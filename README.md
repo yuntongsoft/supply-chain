@@ -135,7 +135,7 @@ supply-chain/
 
 ```bash
 # 克隆项目
-git clone https://github.com/your-username/supply-chain.git
+git clone https://gitee.com/jianxun123/supply-chain.git
 cd supply-chain/supply-chain-backend
 
 # 配置环境变量
@@ -183,7 +183,7 @@ pnpm install
 pnpm dev
 ```
 
-前端访问地址：`http://localhost:5173`
+前端访问地址：`http://localhost:3000`
 
 **4. 启动微信小程序**
 
