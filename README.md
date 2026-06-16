@@ -44,9 +44,7 @@
 
 🔗 访问地址：[https://app.yuntongsoft.cn](https://app.yuntongsoft.cn) ｜ 扫码直达 ↓
 
-<p align="center">
-  <img src="https://gitee.com/jianxun123/supply-chain/raw/main/docs/screenshots/app-qrcode.png" width="200" alt="移动端二维码">
-</p>
+![APP应用](docs/screenshots/app-qrcode.png)
 
 | 角色 | 账号 | 密码 |
 |------|------|------|
