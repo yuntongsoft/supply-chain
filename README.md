@@ -1,57 +1,234 @@
-# 供应链协同采购平台
+<p align="center">
+  <h1 align="center">供应链协同采购平台</h1>
+  <p align="center">
+    <strong>Supply Chain Collaborative Procurement Platform</strong>
+  </p>
+  <p align="center">
+    <a href="#-功能特性">功能</a> •
+    <a href="#-技术栈">技术栈</a> •
+    <a href="#-项目结构">结构</a> •
+    <a href="#-快速开始">部署</a> •
+    <a href="#-项目预览">预览</a>
+  </p>
+</p>
 
-#### 介绍
-基于 Java 21 + Spring Boot 3 + Vue 3 构建的企业级供应链协同采购管理系统，包含后端服务、管理后台和微信小程序端。核心功能涵盖采购订单全流程管理（询价、报价、下单、履约、收货）、多门店协同、供应商管理、异常处理与履约监控，适用于企业级采购协同场景。
+---
 
-> **⚠️ 项目状态**: 本项目目前处于**开发完善阶段**，核心功能已实现，部分功能仍在迭代优化中，敬请期待
+基于 Java 17 + Spring Boot 3 + Vue 3 构建的企业级供应链协同采购管理系统，包含后端服务、管理后台和微信小程序端。核心功能覆盖采购订单全生命周期：需求汇总 → 询价比价 → 供应商报价 → 采购下单 → 履约跟踪 → 异常预警，适用于零售、餐饮、制造等企业级采购协同场景。
 
-#### 软件架构
+> **⚠️ 项目状态**：核心功能已实现并跑通，部分功能持续迭代优化中。欢迎 Star ⭐ 关注更新，也期待你的反馈和贡献。
 
-### 后端技术栈
-| 分类 | 技术 | 版本 | 说明 |
-|------|------|------|------|
-| 语言 | Java | 21 | LTS 版本，支持虚拟线程 |
-| 框架 | Spring Boot | 3.2.x | 社区成熟，生态完善 |
-| ORM | MyBatis Plus | 3.5.x | 增强版MyBatis，简化CRUD |
-| 数据库 | MySQL | 8.0+ | 稳定可靠，支持JSON字段 |
-| 认证 | JWT | - | 无状态Token认证 |
-| 文档 | SpringDoc OpenAPI | 2.3.x | API自动文档生成 |
+---
 
-### 前端技术栈
-| 分类 | 技术 | 版本 | 说明 |
-|------|------|------|------|
-| 框架 | Vue | 3.4.x | 组合式API，性能优秀 |
-| UI组件 | Element Plus | 2.6.x | 企业级组件库 |
-| 语言 | TypeScript | 5.4.x | 类型安全 |
-| 构建工具 | Vite | 6.5.x | 快速构建 |
-| 路由 | Vue Router | 4.3.x | 单页应用路由 |
-| 状态管理 | Pinia | 2.1.x | Vue官方状态管理 |
+## ✨ 功能特性
 
-### 移动端技术栈
-| 分类 | 技术 | 说明 |
+### 采购协同
+- **智能需求汇总** — 多门店要货单自动归集，告别手工 Excel 拼表
+- **询价管理** — 一键发起询价，多供应商同时报价
+- **报价对比** — 多维度对比（价格、交期、历史履约评分），智能择优
+- **采购下单** — 选定报价后自动生成采购订单，流程闭环
+
+### 履约监控
+- **全流程可溯** — 从下单到收货每一步状态实时可见
+- **异常预警** — 超时未发货、数量差异等异常自动标记提醒
+- **发货登记** — 供应商端小程序一键登记发货信息
+
+### 供应商管理
+- **供应商入驻** — 供应商通过小程序自主注册、提交资质
+- **报价响应** — 供应商在线填报报价单，实时响应询价
+- **履约评分** — 基于历史交货表现自动评分，辅助采购决策
+
+### 管理后台
+- **数据看板** — 采购金额趋势、订单状态分布、供应商排名等可视化
+- **商品管理** — 商品信息维护、分类管理
+- **门店管理** — 多门店协同、要货审核
+- **系统配置** — 用户权限、字典管理等
+
+---
+
+## 🛠 技术栈
+
+### 后端
+| 技术 | 版本 | 说明 |
 |------|------|------|
-| 框架 | UniApp | 跨平台开发框架 |
-| 目标平台 | 微信小程序 | 主流小程序平台 |
+| Java | 17 | LTS 版本 |
+| Spring Boot | 3.2.x | 企业级框架 |
+| MyBatis Plus | 3.5.x | 增强 ORM |
+| Sa-Token | 1.37.x | 权限认证 |
+| Knife4j | 4.5.x | API 文档 |
+| MySQL | 8.0+ | 关系型数据库 |
+| Redis | 7.x | 缓存 & 会话 |
+| Hutool | 5.8.x | 工具类库 |
+| Apache POI | 5.2.x | Excel 导入导出 |
+| X-File-Storage | 2.0.x | 文件存储 |
+
+### 管理后台前端
+| 技术 | 版本 | 说明 |
+|------|------|------|
+| Vue | 3.4.x | 组合式 API |
+| TypeScript | 5.4.x | 类型安全 |
+| Element Plus | 2.6.x | UI 组件库 |
+| Vite | 5.2.x | 构建工具 |
+| Pinia | 2.1.x | 状态管理 |
+| Vue Router | 4.3.x | 路由管理 |
+| ECharts | 5.5.x | 数据可视化 |
+
+### 移动端（微信小程序）
+| 技术 | 说明 |
+|------|------|
+| UniApp | 跨平台开发框架 |
+| 微信小程序 | 目标平台 |
+
+---
+
+## 📁 项目结构
+
+```
+supply-chain/
+├── supply-chain-backend/          # 后端服务（Spring Boot）
+│   ├── src/main/java/             # Java 源码
+│   ├── src/main/resources/        # 配置文件
+│   ├── sql/                       # 数据库脚本
+│   ├── Dockerfile                 # 后端镜像构建
+│   ├── docker-compose.yml         # 容器编排
+│   └── pom.xml
+├── supply-chain-admin/            # 管理后台（Vue 3）
+│   ├── src/                       # 前端源码
+│   │   ├── api/                   # 接口请求
+│   │   ├── components/            # 公共组件
+│   │   ├── layout/                # 布局组件
+│   │   ├── router/                # 路由配置
+│   │   ├── store/                 # 状态管理
+│   │   ├── styles/                # 全局样式
+│   │   ├── utils/                 # 工具函数
+│   │   └── views/                 # 页面视图
+│   ├── package.json
+│   └── vite.config.ts
+├── supply-chain-app/              # 微信小程序（UniApp）
+│   ├── pages/                     # 小程序页面
+│   │   ├── login/                 # 登录
+│   │   └── supplier/              # 供应商端
+│   │       ├── inquiry/           # 询价中心
+│   │       ├── quote/             # 填报报价
+│   │       ├── fulfillment/       # 履约管理
+│   │       └── shipping/          # 发货登记
+│   ├── manifest.json
+│   └── pages.json
+├── docs/                          # 文档 & 截图
+└── pom.xml                        # Maven 父工程
+```
+
+---
+
+## 🚀 快速开始
+
+### 环境要求
+
+- JDK 17+
+- Node.js 18+
+- MySQL 8.0+
+- Redis 7.0+
+- Maven 3.8+
+- pnpm（推荐）或 npm
+
+### 方式一：Docker Compose（推荐）
+
+```bash
+# 克隆项目
+git clone https://github.com/your-username/supply-chain.git
+cd supply-chain/supply-chain-backend
+
+# 配置环境变量
+cp .env.example .env
+# 编辑 .env 填入数据库密码等配置
+
+# 一键启动（MySQL + Redis + 后端）
+docker-compose up -d
+```
+
+### 方式二：本地开发
+
+**1. 初始化数据库**
+
+```bash
+# 创建数据库并导入
+mysql -u root -p < supply-chain-backend/sql/supply_chain.sql
+```
+
+**2. 启动后端**
+
+```bash
+cd supply-chain-backend
+
+# 修改 src/main/resources/application.yml 中的数据库和 Redis 连接信息
+
+# 编译运行
+mvn clean package -DskipTests
+java -jar target/supply-chain-backend.jar
+```
+
+后端启动后访问 API 文档：`http://localhost:8080/doc.html`
+
+**3. 启动管理后台前端**
+
+```bash
+cd supply-chain-admin
+
+# 安装依赖
+pnpm install
+
+# 修改 .env.development 中的 API 地址
+
+# 启动开发服务器
+pnpm dev
+```
+
+前端访问地址：`http://localhost:5173`
+
+**4. 启动微信小程序**
+
+使用 HBuilderX 打开 `supply-chain-app` 目录，运行到微信小程序模拟器即可。
+
+---
 
 ## 📷 项目预览
+
 ### 管理后台
-![输入图片说明](docs/screenshotsScreenShot_2026-06-13_092603_531.png)
-![输入图片说明](docs/screenshotsScreenShot_2026-06-13_092625_066.png)
-![输入图片说明](docs/screenshotsScreenShot_2026-06-13_092640_257.png)
-![输入图片说明](docs/screenshotsScreenShot_2026-06-13_092719_328.png)
-![输入图片说明](docs/screenshotsScreenShot_2026-06-13_092744_443.png)
-![输入图片说明](docs/screenshotsScreenShot_2026-06-13_092807_210.png)
-![输入图片说明](docs/screenshotsScreenShot_2026-06-13_092819_906.png)
-### 移动端小程序
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093605_62_37.jpg)
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093606_63_37.jpg)
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093608_65_37.jpg)
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093610_67_37.jpg)
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093609_66_37.jpg)
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093612_69_37.jpg)
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093613_70_37.jpg)
-![输入图片说明](docs/screenshots%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20260613093639_73_37.jpg)
 
-如需技术交流，请添加微信 `mtools123`（备注：供应链项目）
+| 数据看板 | 要货审核 |
+|:---:|:---:|
+| ![数据看板](docs/screenshots/ScreenShot_2026-06-13_092603_531.png) | ![要货审核](docs/screenshots/ScreenShot_2026-06-13_092625_066.png) |
 
-![输入图片说明](ScreenShot_2026-06-13_114924_372.png)
+| 要货单详情 | 询价管理 |
+|:---:|:---:|
+| ![要货单详情](docs/screenshots/ScreenShot_2026-06-13_092640_257.png) | ![询价管理](docs/screenshots/ScreenShot_2026-06-13_092719_328.png) |
+
+| 报价对比 | 采购履约 |
+|:---:|:---:|
+| ![报价对比](docs/screenshots/ScreenShot_2026-06-13_092744_443.png) | ![采购履约](docs/screenshots/ScreenShot_2026-06-13_092807_210.png) |
+
+| 履约异常管理 | |
+|:---:|:---:|
+| ![履约异常管理](docs/screenshots/ScreenShot_2026-06-13_092819_906.png) | |
+
+### 微信小程序（供应商端）
+
+| 登录 | 询价中心 |
+|:---:|:---:|
+| ![登录](docs/screenshots/mini-login.jpg) | ![询价中心](docs/screenshots/mini-inquiry.jpg) |
+
+| 填报报价 | 履约管理 |
+|:---:|:---:|
+| ![填报报价](docs/screenshots/mini-quote.jpg) | ![履约管理](docs/screenshots/mini-fulfillment.jpg) |
+
+---
+
+## 📮 交流反馈
+
+如需技术交流或试用咨询，请添加微信 `mtools123`（备注：供应链项目）
+
+---
+
+## 📄 开源协议
+
+本项目基于 [Apache License 2.0](LICENSE) 开源。
