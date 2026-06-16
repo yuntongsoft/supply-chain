@@ -195,6 +195,7 @@ pnpm dev
 
 ### 管理后台
 
+<<<<<<< HEAD
 | 数据看板 | 要货审核 |
 |:---:|:---:|
 | ![数据看板](docs/screenshots/ScreenShot_2026-06-13_092603_531.png) | ![要货审核](docs/screenshots/ScreenShot_2026-06-13_092625_066.png) |
@@ -232,3 +233,6 @@ pnpm dev
 ## 📄 开源协议
 
 本项目基于 [Apache License 2.0](LICENSE) 开源。
+=======
+如需技术交流，请添加微信 `mtools123`（备注：供应链项目）
+![输入图片说明](docs/ScreenShot_2026-06-13_114924_372.png)
