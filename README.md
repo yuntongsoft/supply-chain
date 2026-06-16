@@ -4,6 +4,7 @@
     <strong>Supply Chain Collaborative Procurement Platform</strong>
   </p>
   <p align="center">
+    <a href="#-交流反馈">联系</a> •
     <a href="#-功能特性">功能</a> •
     <a href="#-技术栈">技术栈</a> •
     <a href="#-项目结构">结构</a> •
@@ -17,6 +18,14 @@
 基于 Java 17 + Spring Boot 3 + Vue 3 构建的企业级供应链协同采购管理系统，包含后端服务、管理后台和微信小程序端。核心功能覆盖采购订单全生命周期：需求汇总 → 询价比价 → 供应商报价 → 采购下单 → 履约跟踪 → 异常预警，适用于零售、餐饮、制造等企业级采购协同场景。
 
 > **⚠️ 项目状态**：核心功能已实现并跑通，部分功能持续迭代优化中。欢迎 Star ⭐ 关注更新，也期待你的反馈和贡献。
+
+---
+
+## 📮 交流反馈
+
+如需技术交流或试用咨询，请添加微信 `mtools123`（备注：供应链项目）
+
+![微信二维码](docs/screenshots/wechat-qr.png)
 
 ---
 
@@ -195,7 +204,6 @@ pnpm dev
 
 ### 管理后台
 
-<<<<<<< HEAD
 | 数据看板 | 要货审核 |
 |:---:|:---:|
 | ![数据看板](docs/screenshots/ScreenShot_2026-06-13_092603_531.png) | ![要货审核](docs/screenshots/ScreenShot_2026-06-13_092625_066.png) |
@@ -224,15 +232,6 @@ pnpm dev
 
 ---
 
-## 📮 交流反馈
-
-如需技术交流或试用咨询，请添加微信 `mtools123`（备注：供应链项目）
-
----
-
 ## 📄 开源协议
 
 本项目基于 [Apache License 2.0](LICENSE) 开源。
-=======
-如需技术交流，请添加微信 `mtools123`（备注：供应链项目）
-![微信](docs/screenshots/wechat-qr.png)
