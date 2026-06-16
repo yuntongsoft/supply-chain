@@ -24,7 +24,7 @@
 
 ## 📮 交流反馈
 
-如需技术交流或问题咨询，请添加微信 `mtools123`（备注：供应链项目）
+如需技术交流或试用咨询，请添加微信 `mtools123`（备注：供应链项目）
 
 ![微信二维码](docs/screenshots/wechat-qr.png)
 
@@ -255,14 +255,6 @@ pnpm dev
 | 填报报价 | 履约管理 |
 |:---:|:---:|
 | ![填报报价](docs/screenshots/mini-quote.jpg) | ![履约管理](docs/screenshots/mini-fulfillment.jpg) |
-
-| 发货登记 | 个人中心 |
-|:---:|:---:|
-| ![发货登记](docs/screenshots/mini-shipping.jpg) | ![个人中心](docs/screenshots/mini-profile.jpg) |
-
-| 消息通知 | 协议签署 |
-|:---:|:---:|
-| ![消息通知](docs/screenshots/mini-notification.jpg) | ![协议签署](docs/screenshots/mini-agreement.jpg) |
 
 | 发货登记 | 个人中心 |
 |:---:|:---:|
