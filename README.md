@@ -5,6 +5,7 @@
   </p>
   <p align="center">
     <a href="#-交流反馈">联系</a> •
+    <a href="#-在线体验">体验</a> •
     <a href="#-功能特性">功能</a> •
     <a href="#-技术栈">技术栈</a> •
     <a href="#-项目结构">结构</a> •
@@ -26,6 +27,33 @@
 如需技术交流或试用咨询，请添加微信 `mtools123`（备注：供应链项目）
 
 ![微信二维码](docs/screenshots/wechat-qr.png)
+
+---
+
+## 🌐 在线体验
+
+### 管理后台（PC端）
+
+🔗 访问地址：[https://scm.yuntongsoft.cn](https://scm.yuntongsoft.cn)
+
+| 角色 | 账号 | 密码 |
+|------|------|------|
+| 管理员 | admin | admin123 |
+
+### 供应商 & 门店入口（移动端）
+
+🔗 访问地址：[https://app.yuntongsoft.cn](https://app.yuntongsoft.cn) ｜ 扫码直达 ↓
+
+<p align="center">
+  <img src="https://gitee.com/jianxun123/supply-chain/raw/main/docs/screenshots/app-qrcode.png" width="200" alt="移动端二维码">
+</p>
+
+| 角色 | 账号 | 密码 |
+|------|------|------|
+| 门店 | store_bj_cy | admin123 |
+| 供应商 | supp_xinyuan | admin123 |
+
+> 💡 **提示**：演示数据会定期重置，请放心操作。微信内如无法直接打开链接，请点击右上角「⋯」→「在浏览器中打开」。
 
 ---
 
@@ -229,6 +257,22 @@ pnpm dev
 | 填报报价 | 履约管理 |
 |:---:|:---:|
 | ![填报报价](docs/screenshots/mini-quote.jpg) | ![履约管理](docs/screenshots/mini-fulfillment.jpg) |
+
+| 发货登记 | 个人中心 |
+|:---:|:---:|
+| ![发货登记](docs/screenshots/mini-shipping.jpg) | ![个人中心](docs/screenshots/mini-profile.jpg) |
+
+| 消息通知 | 协议签署 |
+|:---:|:---:|
+| ![消息通知](docs/screenshots/mini-notification.jpg) | ![协议签署](docs/screenshots/mini-agreement.jpg) |
+
+| 发货登记 | 个人中心 |
+|:---:|:---:|
+| ![发货登记](docs/screenshots/mini-shipping.jpg) | ![个人中心](docs/screenshots/mini-profile.jpg) |
+
+| 消息通知 | 协议签署 |
+|:---:|:---:|
+| ![消息通知](docs/screenshots/mini-notification.jpg) | ![协议签署](docs/screenshots/mini-agreement.jpg) |
 
 ---
 
