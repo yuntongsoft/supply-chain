@@ -1,0 +1,85 @@
+{
+    "name" : "供应链协同采购平台",
+    "appid" : "__UNI__DA8CDD9",
+    "versionName" : "1.0.0",
+    "versionCode" : "100",
+    "description" : "供应链协同采购平台 - 统一小程序（供应商+门店）",
+    "transformPx" : false,
+    "uni-app" : {
+        "compilerVersion" : "3.0.0"
+    },
+    "mp-weixin" : {
+        "appid" : "wx0701d0c4af4aef6a",
+        "setting" : {
+            "urlCheck" : false,
+            "es6" : true,
+            "postcss" : true,
+            "minified" : true
+        },
+        "usingComponents" : true
+    },
+    "vueVersion" : "3",
+    "h5" : {
+        "title" : "供应链询价",
+        "router" : {
+            "base" : ""
+        }
+    },
+    "app-plus" : {
+        "distribute" : {
+            "icons" : {
+                "android" : {
+                    "hdpi" : "static/logo.png",
+                    "xhdpi" : "static/logo.png",
+                    "xxhdpi" : "static/logo.png",
+                    "xxxhdpi" : "static/logo.png"
+                },
+                "ios" : {
+                    "appstore" : "",
+                    "iphone" : {
+                        "app@2x" : "static/logo.png",
+                        "app@3x" : "static/logo.png",
+                        "spotlight@2x" : "static/logo.png",
+                        "spotlight@3x" : "static/logo.png",
+                        "settings@2x" : "static/logo.png",
+                        "settings@3x" : "static/logo.png",
+                        "notification@2x" : "static/logo.png",
+                        "notification@3x" : "static/logo.png"
+                    },
+                    "ipad" : {
+                        "app" : "static/logo.png",
+                        "app@2x" : "static/logo.png",
+                        "proapp@2x" : "static/logo.png",
+                        "spotlight" : "static/logo.png",
+                        "spotlight@2x" : "static/logo.png",
+                        "settings" : "static/logo.png",
+                        "settings@2x" : "static/logo.png",
+                        "notification" : "static/logo.png",
+                        "notification@2x" : "static/logo.png"
+                    }
+                }
+            },
+            "android" : {
+                "permissions" : [
+                    "<uses-permission android:name=\"android.permission.INTERNET\" />",
+                    "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" />",
+                    "<uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" />",
+                    "<uses-permission android:name=\"android.permission.READ_PHONE_STATE\" />",
+                    "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />",
+                    "<uses-permission android:name=\"com.asus.msa.SupplementaryDID.ACCESS\" />",
+                    "<uses-permission android:name=\"com.huawei.android.launcher.permission.CHANGE_BADGE\" />",
+                    "<uses-permission android:name=\"android.permission.INSTALL_PACKAGES\" />",
+                    "<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />"
+                ],
+                "abiFilters" : [ "armeabi-v7a", "arm64-v8a", "x86" ]
+            },
+            "ios" : {
+                "dSYMs" : false
+            }
+        },
+        "modules" : {
+            "Camera" : {}
+        }
+    }
+}

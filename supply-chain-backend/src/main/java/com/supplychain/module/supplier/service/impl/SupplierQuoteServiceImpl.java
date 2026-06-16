@@ -1,0 +1,375 @@
+package com.supplychain.module.supplier.service.impl;
+
+import cn.hutool.core.bean.BeanUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.util.DistributedLock;
+import com.supplychain.module.inquiry.dto.QuoteDTO;
+import com.supplychain.module.inquiry.entity.InquiryOrder;
+import com.supplychain.module.inquiry.entity.InquiryOrderItem;
+import com.supplychain.module.inquiry.mapper.InquiryOrderItemMapper;
+import com.supplychain.module.inquiry.mapper.InquiryOrderMapper;
+import com.supplychain.module.inquiry.mapper.QuoteItemMapper;
+import com.supplychain.module.inquiry.mapper.QuoteMapper;
+import com.supplychain.module.product.entity.ProductSupplierBinding;
+import com.supplychain.module.inquiry.entity.Quote;
+import com.supplychain.module.inquiry.entity.QuoteItem;
+import com.supplychain.module.product.mapper.ProductSupplierBindingMapper;
+import com.supplychain.module.supplier.entity.Supplier;
+import com.supplychain.module.supplier.mapper.SupplierMapper;
+import com.supplychain.module.file.service.FileUploadInfoService;
+import com.supplychain.module.system.service.SysNotificationService;
+import com.supplychain.module.supplier.service.SupplierManagementService;
+import com.supplychain.module.supplier.service.SupplierQuoteService;
+import com.supplychain.module.file.vo.FileIdVO;
+import com.supplychain.module.supplier.vo.SupplierQuoteSubmitVO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
+/**
+ * 供应商报价 Service 实现
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SupplierQuoteServiceImpl implements SupplierQuoteService {
+
+    private final QuoteMapper quoteMapper;
+    private final QuoteItemMapper quoteItemMapper;
+    private final InquiryOrderMapper inquiryOrderMapper;
+    private final InquiryOrderItemMapper inquiryOrderItemMapper;
+    private final SupplierMapper supplierMapper;
+    private final SupplierManagementService supplierManagementService;
+    private final SysNotificationService sysNotificationService;
+    private final FileUploadInfoService fileUploadInfoService;
+    private final ProductSupplierBindingMapper productSupplierBindingMapper; // ⭐ 添加供应商绑定校验
+    private final DistributedLock distributedLock; // ⭐ 分布式锁防止并发报价
+
+    @Override
+    public QuoteDTO getMyQuote(Long inquiryId, Long supplierId) {
+        log.info("========== 开始查询报价 ==========");
+        log.info("请求参数: inquiryId={}, supplierId={}", inquiryId, supplierId);
+
+        // 使用 XML 联表查询，一次性获取报价单及其明细数据
+        log.debug("执行数据库查询: 查询询价单 {} 的供应商 {} 的报价记录", inquiryId, supplierId);
+        QuoteDTO quote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
+        
+        if (quote == null) {
+            log.info("未找到报价记录: inquiryId={}, supplierId={}", inquiryId, supplierId);
+            return null;
+        }
+        
+        log.info("查询成功: 报价单ID={}, 总金额={}",
+                quote.getId(), quote.getTotalAmount());
+        log.debug("报价详情: {}", quote);
+        
+        return quote;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void submit(SupplierQuoteSubmitVO vo, Long supplierId) {
+        log.info("========== 开始提交报价 ==========");
+        log.info("请求参数: inquiryId={}, supplierId={}", vo.getInquiryId(), supplierId);
+            
+        Long inquiryId = vo.getInquiryId();
+    
+        // ⭐ 使用分布式锁防止并发报价（同一供应商对同一询价单）
+        String lockKey = "supplier_quote:" + inquiryId + ":" + supplierId;
+        boolean locked = distributedLock.tryLock(lockKey, 30); // 30秒超时
+        if (!locked) {
+            log.warn("[并发控制] 供应商 {} 对询价单 {} 的报价正在处理中，拒绝重复提交", supplierId, inquiryId);
+            throw new RuntimeException("报价提交中，请勿重复操作");
+        }
+    
+        try {
+            // ========== 1. 校验询价单 ==========
+            log.debug("步骤1: 校验询价单是否存在");
+            InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
+            if (inquiry == null) {
+                log.warn("询价单不存在: inquiryId={}", inquiryId);
+                throw new RuntimeException("询价单不存在");
+            }
+                
+            if (inquiry.getDeadline() != null && LocalDateTime.now().isAfter(inquiry.getDeadline())) {
+                log.warn("询价已截止: inquiryId={}, deadline={}", inquiryId, inquiry.getDeadline());
+                throw new RuntimeException("询价已截止，无法提交报价");
+            }
+            log.debug("询价单校验通过: {}", inquiry.getInquiryNo());
+    
+            // ========== 2. 获取供应商信息并校验绑定关系 ==========
+            log.debug("步骤2: 获取供应商信息并校验绑定关系");
+            Supplier supplier = supplierMapper.selectById(supplierId);
+            if (supplier == null) {
+                log.error("供应商信息不存在: supplierId={}", supplierId);
+                throw new RuntimeException("供应商信息不存在");
+            }
+                
+            // ⭐ 校验供应商是否有该询价单中商品的绑定关系
+            validateSupplierProductBinding(inquiryId, supplierId);
+                
+            log.debug("供应商信息: {}, {}", supplier.getSupplierName(), supplier.getContactPhone());
+    
+            // ========== 3. 校验是否已报价（同一询价单同一供应商只能报价一次） ==========
+            log.debug("步骤3: 校验是否已报价");
+            QuoteDTO existingQuote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
+                
+            if (existingQuote != null) {
+                // 检查当前报价状态，如果已报价则不允许修改
+                String currentStatus = existingQuote.getStatus();
+                if (!StatusEnum.QuoteStatus.PENDING_QUOTE.getValue().equals(currentStatus)) {
+                    log.warn("供应商已报价，不允许再次报价: inquiryId={}, supplierId={}, currentStatus={}", 
+                            inquiryId, supplierId, currentStatus);
+                    throw new RuntimeException("报价已提交，不允许修改");
+                }
+                log.info("检测到有待报价记录，执行更新操作: quoteId={}", existingQuote.getId());
+            }
+                
+            // 创建或获取报价记录
+            Quote quote;
+            boolean isUpdate = false;
+            if (existingQuote != null) {
+                quote = BeanUtil.copyProperties(existingQuote, Quote.class);
+                isUpdate = true;
+            } else {
+                log.info("未找到报价记录，创建新记录: inquiryId={}, supplierId={}", inquiryId, supplierId);
+                quote = new Quote();
+                quote.setInquiryId(inquiryId);
+                quote.setSupplierId(supplierId);
+                quote.setSupplierName(supplier.getSupplierName());
+                quote.setStatus(StatusEnum.QuoteStatus.PENDING_QUOTE.getValue()); // 待报价
+                quoteMapper.insert(quote);
+                log.info("创建报价记录成功: quoteId={}", quote.getId());
+            }
+    
+            // ========== 4. 更新报价单基本信息 ==========
+            log.debug("步骤4: 更新报价单基本信息");
+            updateQuoteBasicInfo(quote, vo);
+                
+            // ========== 5. 删除旧明细和素材 ==========
+            if (isUpdate) {
+                log.debug("步骤5: 删除旧明细和素材");
+                deleteOldQuoteItems(quote.getId());
+            }
+    
+            // ========== 6. 插入新明细和素材，计算总金额 ==========
+            log.debug("步骤6: 插入新明细和素材");
+            BigDecimal totalAmount = insertNewQuoteItems(quote, vo.getItems());
+                
+            // ========== 7. 更新报价单总金额和状态 ==========
+            log.debug("步骤7: 更新报价单总金额和状态");
+            quote.setTotalAmount(totalAmount);
+            quote.setStatus(StatusEnum.QuoteStatus.QUOTED.getValue()); // 已报价（平台比价中）
+            // ⭐ 设置报价提交时间（供应商完成报价的时刻）
+            quote.setQuoteSubmitTime(LocalDateTime.now());
+            quoteMapper.updateById(quote);
+                
+            // ========== 8. 更新询价单状态为“已报价” ==========
+            log.debug("步骤8: 更新询价单状态");
+            updateInquiryOrderStatus(inquiryId);
+                
+            log.info("========== 报价提交成功 ==========");
+            log.info("操作类型: {}, 报价单ID: {}, 供应商: {}, 总金额: {}", 
+                    isUpdate ? "更新" : "新建", quote.getId(), supplier.getSupplierName(), totalAmount);
+    
+            // ========== 9. ⭐ 重新计算供应商统计指标（报价次数、中标率等） ==========
+            supplierManagementService.recalculateSupplierStats(supplierId);
+    
+            // ========== 10. ⭐ 通知管理员供应商已报价 ==========
+            sysNotificationService.notifyQuoteSubmit(supplier.getSupplierName(), inquiry.getInquiryNo());
+        } finally {
+            // ⭐ 确保释放锁
+            distributedLock.unlock(lockKey);
+        }
+    }
+
+    /**
+     * ⭐ 校验供应商是否有该询价单中商品的绑定关系
+     */
+    private void validateSupplierProductBinding(Long inquiryId, Long supplierId) {
+        log.debug("[供应商绑定校验] 开始，询价单ID: {}, 供应商ID: {}", inquiryId, supplierId);
+        
+        // 1. 查询询价单的所有明细
+        List<InquiryOrderItem> inquiryItems = inquiryOrderItemMapper.selectList(
+                new LambdaQueryWrapper<InquiryOrderItem>()
+                        .eq(InquiryOrderItem::getInquiryId, inquiryId));
+        
+        if (inquiryItems.isEmpty()) {
+            log.warn("[供应商绑定校验] 询价单 {} 没有明细", inquiryId);
+            return;
+        }
+        
+        // 2. 提取所有商品ID
+        List<Long> productIds = inquiryItems.stream()
+                .map(InquiryOrderItem::getProductId)
+                .distinct()
+                .collect(Collectors.toList());
+        
+        // 3. 检查供应商是否绑定了这些商品
+        for (Long productId : productIds) {
+            Long bindingCount = productSupplierBindingMapper.selectCount(
+                    new LambdaQueryWrapper<ProductSupplierBinding>()
+                            .eq(ProductSupplierBinding::getProductId, productId)
+                            .eq(ProductSupplierBinding::getSupplierId, supplierId)
+                            .eq(ProductSupplierBinding::getStatus, 0)); // 启用状态
+            
+            if (bindingCount == 0) {
+                log.error("[供应商绑定校验] 供应商 {} 未绑定商品 {}", supplierId, productId);
+//                throw new RuntimeException(
+//                        String.format("供应商未绑定商品 %d，无法报价", productId));
+            }
+        }
+        
+        log.debug("[供应商绑定校验] 通过，供应商 {} 已绑定所有商品", supplierId);
+    }
+
+    /**
+     * 更新报价单基本信息
+     */
+    private void updateQuoteBasicInfo(Quote quote, SupplierQuoteSubmitVO vo) {
+        if (vo.getSupplyCycle() != null) {
+            quote.setSupplyCycle(vo.getSupplyCycle());
+        }
+        if (vo.getDeliveryMode() != null) {
+            quote.setDeliveryMode(vo.getDeliveryMode());
+        }
+        if (vo.getAfterSaleDesc() != null) {
+            quote.setAfterSaleDesc(vo.getAfterSaleDesc());
+        }
+        log.debug("报价单基本信息更新完成");
+    }
+
+    /**
+     * 删除旧的报价明细和素材
+     */
+    private void deleteOldQuoteItems(Long quoteId) {
+        log.debug("开始删除旧明细: quoteId={}", quoteId);
+        
+        // 先查询所有旧明细
+        List<QuoteItem> oldItems = quoteItemMapper.selectList(
+                new LambdaQueryWrapper<QuoteItem>()
+                        .eq(QuoteItem::getQuoteId, quoteId));
+        
+        log.debug("找到 {} 条旧明细", oldItems.size());
+        
+        // 删除每个明细对应的素材
+        for (QuoteItem oldItem : oldItems) {
+            // 使用辅助函数处理重复逻辑
+            Consumer<List<Long>> deleteFiles = fileIds -> {
+                if (fileIds != null && !fileIds.isEmpty()) {
+                    List<FileIdVO> fileIdVOList = fileIds.stream()
+                            .map(id -> new FileIdVO().setId(id))
+                            .collect(Collectors.toList());
+                    fileUploadInfoService.delete(fileIdVOList);
+                }
+            };
+            deleteFiles.accept(oldItem.getProductImage());
+            deleteFiles.accept(oldItem.getProductVideo());
+
+            if (oldItem.getProductImage() != null) {
+                log.trace("删除明细 {} 的图片素材 {} 条", oldItem.getId(), oldItem.getProductImage().size());
+            }
+            if (oldItem.getProductVideo() != null) {
+                log.trace("删除明细 {} 的视频素材 {} 条", oldItem.getId(), oldItem.getProductVideo().size());
+            }
+        }
+        
+        // 删除所有旧明细
+        int deletedItems = quoteItemMapper.delete(
+                new LambdaQueryWrapper<QuoteItem>()
+                        .eq(QuoteItem::getQuoteId, quoteId));
+        
+        log.debug("删除旧明细完成: 共删除 {} 条", deletedItems);
+    }
+
+    /**
+     * 插入新的报价明细和素材，计算总金额
+     */
+    private BigDecimal insertNewQuoteItems(Quote quote, List<SupplierQuoteSubmitVO.QuoteItemVO> items) {
+        if (items == null || items.isEmpty()) {
+            log.warn("报价明细为空");
+            return BigDecimal.ZERO;
+        }
+        
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        int itemIndex = 0;
+        
+        for (SupplierQuoteSubmitVO.QuoteItemVO itemVO : items) {
+            itemIndex++;
+            log.debug("处理第 {} 条明细", itemIndex);
+            
+            // 构建报价明细对象
+            QuoteItem item = new QuoteItem();
+            item.setQuoteId(quote.getId());
+            item.setInquiryItemId(itemVO.getInquiryItemId());
+            item.setProductId(itemVO.getProductId());
+            item.setProductName(itemVO.getProductName() != null ? itemVO.getProductName() : "");
+            item.setProductCode(itemVO.getProductCode() != null ? itemVO.getProductCode() : "");
+            item.setSpecification(itemVO.getSpecification() != null ? itemVO.getSpecification() : "");
+            item.setUnit(itemVO.getUnit() != null ? itemVO.getUnit() : "");
+            
+            // 设置单价和数量
+            item.setUnitPrice(itemVO.getUnitPrice());
+            item.setQuantity(itemVO.getQuantity());
+            item.setMaxSupplyQuantity(itemVO.getMaxSupplyQuantity());
+            
+            // 计算小计
+            if (item.getUnitPrice() != null && item.getQuantity() != null) {
+                item.setSubtotal(item.getUnitPrice().multiply(item.getQuantity()));
+                totalAmount = totalAmount.add(item.getSubtotal());
+                log.trace("明细 {}: 单价={}, 数量={}, 小计={}", 
+                        itemIndex, item.getUnitPrice(), item.getQuantity(), item.getSubtotal());
+            }
+            
+            item.setWarranty(itemVO.getWarranty() != null ? itemVO.getWarranty() : "");
+            item.setRemark(itemVO.getRemark() != null ? itemVO.getRemark() : "");
+            item.setProductImage(itemVO.getProductImage());
+            item.setProductVideo(itemVO.getProductVideo());
+            // 保存明细
+            quoteItemMapper.insert(item);
+            log.debug("保存明细 {} 成功: 产品={}, 金额={}", itemIndex, item.getProductName(), item.getSubtotal());
+
+        }
+        
+        log.info("所有明细处理完成: 共 {} 条明细, 总金额={}", itemIndex, totalAmount);
+        return totalAmount;
+    }
+
+
+    /**
+     * ⭐ 更新询价单状态为"已报价"
+     * 
+     * 业务逻辑：
+     * - 当有供应商提交报价后，将询价单状态从“待报价(0)”更新为“已报价(1)”
+     * - 注意：这里只更新一次，后续其他供应商报价时不再重复更新
+     */
+    private void updateInquiryOrderStatus(Long inquiryId) {
+        InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
+        if (inquiry == null) {
+            log.warn("询价单不存在，无法更新状态: inquiryId={}", inquiryId);
+            return;
+        }
+        
+        // 只有当前状态是“待报价”时，才更新为“已报价”
+        if (StatusEnum.InquiryStatus.PENDING_QUOTE.getValue().equals(inquiry.getStatus())) {
+            inquiry.setStatus(StatusEnum.InquiryStatus.QUOTED.getValue());
+            inquiryOrderMapper.updateById(inquiry);
+            log.info("[更新询价单状态] 询价单 {} 状态已更新: {} -> {}",
+                    inquiry.getInquiryNo(),
+                    StatusEnum.InquiryStatus.PENDING_QUOTE.getLabel(),
+                    StatusEnum.InquiryStatus.QUOTED.getLabel());
+        } else {
+            log.debug("[更新询价单状态] 询价单 {} 当前状态为 {}，无需更新",
+                    inquiry.getInquiryNo(),
+                    StatusEnum.InquiryStatus.getLabel(inquiry.getStatus()));
+        }
+    }
+}

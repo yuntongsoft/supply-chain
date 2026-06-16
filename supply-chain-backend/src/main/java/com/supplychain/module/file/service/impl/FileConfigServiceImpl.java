@@ -1,0 +1,290 @@
+package com.supplychain.module.file.service.impl;
+
+import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.io.FileUtil;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.enums.FileStorageEnum;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.module.file.dto.FileConfigDto;
+import com.supplychain.module.file.entity.FileStorageConfig;
+import com.supplychain.module.purchase.mapper.mapper.FileStorageConfigMapper;
+import com.supplychain.module.file.service.FileConfigService;
+import com.supplychain.module.file.vo.FileConfigAddVO;
+import com.supplychain.module.file.vo.FileConfigEditVO;
+import com.supplychain.module.file.vo.FileConfigPageVO;
+import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.dromara.x.file.storage.core.FileStorageProperties;
+import org.dromara.x.file.storage.core.FileStorageService;
+import org.dromara.x.file.storage.core.FileStorageServiceBuilder;
+import org.dromara.x.file.storage.core.platform.FileStorage;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * 文件配置服务实现类
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FileConfigServiceImpl implements FileConfigService {
+
+    private final FileStorageConfigMapper fileStorageConfigMapper;
+
+    @Autowired
+    private FileStorageService fileStorageService;
+
+    /**
+     * 初始化文件存储配置
+     * @throws IOException
+     */
+    @PostConstruct
+    public void init() throws IOException {
+        List<FileStorageConfig> fileConfigs = fileStorageConfigMapper.selectAllEnabled();
+        CopyOnWriteArrayList<FileStorage> list = fileStorageService.getFileStorageList();
+        for (FileStorageConfig fileConfig : fileConfigs) {
+            addStorageAll(fileConfig,list);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void createFileConfig(FileConfigAddVO fileConfigAddVO) {
+        FileStorageConfig config = new FileStorageConfig();
+        config.setName(fileConfigAddVO.getName());
+        config.setStorage(fileConfigAddVO.getStorage());
+        config.setConfig(JSONUtil.toJsonStr(fileConfigAddVO.getConfig()));
+        config.setRemark(fileConfigAddVO.getRemark());
+        
+        // 处理主配置标志
+        if (Boolean.TRUE.equals(fileConfigAddVO.getMaster())) {
+            // 先取消所有主配置
+            fileStorageConfigMapper.clearMaster();
+            config.setMaster(true);
+        } else {
+            config.setMaster(false);
+        }
+        
+        // 生成唯一的存储编号
+        config.setCode(cn.hutool.core.util.RandomUtil.randomString(10));
+
+        fileStorageConfigMapper.insert(config);
+        log.info("创建文件配置成功: id={}, name={}", config.getId(), config.getName());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateFileConfig(FileConfigEditVO fileConfigEditVO) {
+        FileStorageConfig config = fileStorageConfigMapper.selectById(fileConfigEditVO.getId());
+        if (config == null) {
+            throw new RuntimeException("文件配置不存在");
+        }
+
+        config.setName(fileConfigEditVO.getName());
+        config.setStorage(fileConfigEditVO.getStorage());
+        config.setConfig(JSONUtil.toJsonStr(fileConfigEditVO.getConfig()));
+        config.setRemark(fileConfigEditVO.getRemark());
+        
+        // 处理主配置标志
+        if (Boolean.TRUE.equals(fileConfigEditVO.getMaster()) && !Boolean.TRUE.equals(config.getMaster())) {
+            // 如果要设为主配置且当前不是主配置
+            fileStorageConfigMapper.clearMaster();
+            config.setMaster(true);
+        } else if (Boolean.FALSE.equals(fileConfigEditVO.getMaster())) {
+            // 如果明确取消主配置
+            config.setMaster(false);
+        }
+
+        fileStorageConfigMapper.updateById(config);
+        log.info("更新文件配置成功: id={}, name={}", config.getId(), config.getName());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateFileConfigMaster(Long id) {
+        FileStorageConfig config = fileStorageConfigMapper.selectById(id);
+        if (config == null) {
+            throw new RuntimeException("文件配置不存在");
+        }
+
+        // 先取消所有主配置
+        fileStorageConfigMapper.clearMaster();
+
+        // 设置当前配置为主配置
+        config.setMaster(true);
+        fileStorageConfigMapper.updateById(config);
+
+        log.info("设置文件配置为主配置: id={}", id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteFileConfig(Long id) {
+        FileStorageConfig config = fileStorageConfigMapper.selectById(id);
+        if (config == null) {
+            throw new RuntimeException("文件配置不存在");
+        }
+
+        if (Boolean.TRUE.equals(config.getMaster())) {
+            throw new RuntimeException("不能删除主配置");
+        }
+        fileStorageConfigMapper.deleteById(config);
+        log.info("删除文件配置成功: id={}", id);
+    }
+
+    @Override
+    public FileConfigDto getFileConfig(Long id) {
+        FileStorageConfig config = fileStorageConfigMapper.selectById(id);
+        if (config == null) {
+            throw new RuntimeException("文件配置不存在");
+        }
+
+        return convertToDto(config);
+    }
+
+    @Override
+    public PageResult<FileConfigDto> page(PageParam pageParam, FileConfigPageVO fileConfigPageVO) {
+        Page<FileStorageConfig> page = new Page<>(pageParam.getPageNum(), pageParam.getPageSize());
+
+        LambdaQueryWrapper<FileStorageConfig> queryWrapper = new LambdaQueryWrapper<>();
+
+        if (fileConfigPageVO != null) {
+            if (fileConfigPageVO.getKeyword() != null && !fileConfigPageVO.getKeyword().isEmpty()) {
+                queryWrapper.like(FileStorageConfig::getName, fileConfigPageVO.getKeyword());
+            }
+            if (fileConfigPageVO.getStorage() != null && !fileConfigPageVO.getStorage().isEmpty()) {
+                queryWrapper.eq(FileStorageConfig::getStorage, fileConfigPageVO.getStorage());
+            }
+        }
+
+        queryWrapper.orderByDesc(FileStorageConfig::getCreateTime);
+
+        IPage<FileStorageConfig> resultPage = fileStorageConfigMapper.selectPage(page, queryWrapper);
+
+        PageResult<FileConfigDto> pageResult = new PageResult<>();
+        pageResult.setTotal(resultPage.getTotal());
+        pageResult.setPageNum((int) resultPage.getCurrent());
+        pageResult.setPageSize((int) resultPage.getSize());
+        pageResult.setRecords(resultPage.getRecords().stream().map(this::convertToDto).toList());
+
+        return pageResult;
+    }
+
+    /**
+     * 转换为DTO
+     */
+    private FileConfigDto convertToDto(FileStorageConfig config) {
+        FileConfigDto dto = new FileConfigDto();
+        dto.setId(config.getId());
+        dto.setName(config.getName());
+        dto.setStorage(config.getStorage());
+        dto.setConfig(JSONUtil.parseObj(config.getConfig()));
+        dto.setRemark(config.getRemark());
+        dto.setMaster(config.getMaster());
+        dto.setCreateTime(config.getCreateTime());
+        dto.setCode(config.getCode());
+        return dto;
+    }
+
+    /**
+     * 增加文件存储配置
+     * @param fileConfig
+     * @param list
+     */
+    private void addStorageAll(FileStorageConfig fileConfig, CopyOnWriteArrayList<FileStorage> list){
+        //增加文件存储配置
+        //华为云OBS
+        if(FileStorageEnum.HUAWEI_OBS.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.HuaweiObsConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.HuaweiObsConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildHuaweiObsFileStorage(Collections.singletonList(config),null));
+        }
+        //阿里云OSS
+        if(FileStorageEnum.ALIYUN_OSS.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.AliyunOssConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.AliyunOssConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildAliyunOssFileStorage(Collections.singletonList(config),null));
+        }
+        //七牛云Kodo
+        if(FileStorageEnum.QINIU_KODO.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.QiniuKodoConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.QiniuKodoConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildQiniuKodoFileStorage(Collections.singletonList(config),null));
+        }
+        //腾讯云COS
+        if(FileStorageEnum.TENCENT_COS.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.TencentCosConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.TencentCosConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildTencentCosFileStorage(Collections.singletonList(config),null));
+        }
+        //百度云BOS
+        if(FileStorageEnum.BAIDU_BOS.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.BaiduBosConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.BaiduBosConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildBaiduBosFileStorage(Collections.singletonList(config),null));
+        }
+        //又拍云USS
+        if(FileStorageEnum.UPYUN_USS.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.UpyunUssConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.UpyunUssConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildUpyunUssFileStorage(Collections.singletonList(config),null));
+        }
+        //Minio
+        if(FileStorageEnum.MINIO.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.MinioConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.MinioConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildMinioFileStorage(Collections.singletonList(config),null));
+        }
+        //Amazon S3
+        if(FileStorageEnum.AMAZON_S3.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.AmazonS3Config config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.AmazonS3Config.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildAmazonS3FileStorage(Collections.singletonList(config),null));
+        }
+        //FTP
+        if(FileStorageEnum.FTP.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.FtpConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.FtpConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildFtpFileStorage(Collections.singletonList(config),null));
+        }
+        //SFTP
+        if(FileStorageEnum.SFTP.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.SftpConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.SftpConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildSftpFileStorage(Collections.singletonList(config),null));
+        }
+        //WebDAV
+        if(FileStorageEnum.WEBDAV.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.WebDavConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.WebDavConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildWebDavFileStorage(Collections.singletonList(config),null));
+        }
+        //GoogleCloud Storage
+        if(FileStorageEnum.GOOGLE_CLOUD_STORAGE.getCode().equals(fileConfig.getStorage())){
+            FileStorageProperties.GoogleCloudStorageConfig config = BeanUtil.toBean(fileConfig.getConfig(), FileStorageProperties.GoogleCloudStorageConfig.class);
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildGoogleCloudStorageFileStorage(Collections.singletonList(config),null));
+        }
+        //本地存储
+        if(FileStorageEnum.LOCAL.getCode().equals(fileConfig.getStorage())){
+            JSONObject configJson = JSONUtil.parseObj(fileConfig.getConfig());
+            FileStorageProperties.LocalConfig config = BeanUtil.toBean(configJson, FileStorageProperties.LocalConfig.class);
+            // 确保存储目录存在
+            FileUtil.mkdir(config.getBasePath());
+            config.setPlatform(fileConfig.getStorage());
+            list.addAll(FileStorageServiceBuilder.buildLocalFileStorage(Collections.singletonList(config)));
+        }
+    }
+}

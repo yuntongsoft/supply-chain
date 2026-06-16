@@ -1,0 +1,15 @@
+node_modules
+unpackage
+.DS_Store
+dist
+dist-ssr
+*.local
+/dist*
+*-lock.*
+pnpm-debug
+stats.html
+.idea
+.env.dev
+.env.pro
+.env.base
+.history

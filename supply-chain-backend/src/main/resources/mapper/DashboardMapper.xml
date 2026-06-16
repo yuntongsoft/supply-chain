@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.dashboard.mapper.DashboardMapper">
+
+    <!-- 统计各业务模块待处理单据数量 -->
+    <select id="countPendingRequests" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM purchase_request
+        WHERE status = #{status}
+          AND deleted = 0
+    </select>
+
+    <select id="countInquiringOrders" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM inquiry_order
+        WHERE status IN
+        <foreach collection="statuses" item="status" open="(" separator="," close=")">
+            #{status}
+        </foreach>
+          AND deleted = 0
+    </select>
+
+    <select id="countOrdersByStatuses" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM purchase_order
+        WHERE status IN
+        <foreach collection="statuses" item="status" open="(" separator="," close=")">
+            #{status}
+        </foreach>
+          AND deleted = 0
+    </select>
+
+    <!-- 查询待审核要货单列表（限制条数） -->
+    <select id="listPendingRequests" resultType="com.supplychain.module.purchase.entity.PurchaseRequest">
+        SELECT *
+        FROM purchase_request
+        WHERE status = #{status}
+          AND deleted = 0
+        ORDER BY create_time ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 查询报价中询价单列表（限制条数） -->
+    <select id="listInquiringOrders" resultType="com.supplychain.module.inquiry.entity.InquiryOrder">
+        SELECT *
+        FROM inquiry_order
+        WHERE status IN
+        <foreach collection="statuses" item="status" open="(" separator="," close=")">
+            #{status}
+        </foreach>
+          AND deleted = 0
+        ORDER BY create_time ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 查询待履约采购单列表（限制条数） -->
+    <select id="listPendingFulfillmentOrders" resultType="com.supplychain.module.purchase.entity.PurchaseOrder">
+        SELECT *
+        FROM purchase_order
+        WHERE status IN
+        <foreach collection="statuses" item="status" open="(" separator="," close=")">
+            #{status}
+        </foreach>
+          AND deleted = 0
+        ORDER BY create_time ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 批量查询近7天采购统计数据（一次性返回所有数据） -->
+    <select id="getTrendDataLast7Days" resultType="java.util.HashMap">
+        SELECT 
+            DATE_FORMAT(create_time, '%m-%d') AS date,
+            COUNT(*) AS quantity,
+            COALESCE(SUM(total_amount), 0) AS amount
+        FROM purchase_order
+        WHERE deleted = 0
+          AND create_time >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+        GROUP BY DATE_FORMAT(create_time, '%m-%d')
+        ORDER BY date ASC
+    </select>
+
+    <!-- 批量查询商品分类统计（一次性返回所有分类及数量） -->
+    <select id="getCategoryStatistics" resultType="java.util.HashMap">
+        SELECT 
+            p.category_id AS categoryId,
+            c.category_name AS categoryName,
+            COUNT(*) AS productCount
+        FROM product p
+        INNER JOIN product_category c ON p.category_id = c.id
+        WHERE p.deleted = 0
+          AND p.category_id IS NOT NULL
+        GROUP BY p.category_id, c.category_name
+        ORDER BY productCount DESC
+    </select>
+
+</mapper>

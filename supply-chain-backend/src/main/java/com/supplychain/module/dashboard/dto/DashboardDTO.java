@@ -1,0 +1,32 @@
+package com.supplychain.module.dashboard.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+
+/**
+ * 首页看板完整数据 DTO
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "首页看板完整数据")
+public class DashboardDTO {
+
+    @Schema(description = "统计卡片列表")
+    private List<DashboardStatCardDTO> cards;
+
+    @Schema(description = "待处理事项列表")
+    private List<DashboardPendingItemDTO> pendingList;
+
+    @Schema(description = "趋势数据")
+    private DashboardTrendDataDTO trendData;
+
+    @Schema(description = "分类数据")
+    private List<DashboardCategoryItemDTO> categoryData;
+}

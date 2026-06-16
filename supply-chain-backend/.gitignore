@@ -1,0 +1,40 @@
+# === Maven ===
+target/
+*.jar
+*.war
+*.ear
+!.mvn/wrapper/maven-wrapper.jar
+
+# === IDE ===
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+*.class
+
+# === OS ===
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# === Logs ===
+*.log
+logs/
+
+# === Environment ===
+.env
+
+# === Build ===
+/build/
+/dist/
+
+# === Others ===
+*.bak
+*.orig
+*~

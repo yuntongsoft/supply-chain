@@ -1,0 +1,58 @@
+package com.supplychain.module.purchase.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 采购单详情 DTO（管理端）
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "采购单详情")
+public class PurchaseOrderAdminDTO {
+
+    @Schema(description = "采购单ID")
+    private Long id;
+
+    @Schema(description = "采购单号")
+    private String orderNo;
+
+    @Schema(description = "询价单ID")
+    private Long inquiryId;
+
+    @Schema(description = "报价单ID")
+    private Long quoteId;
+
+    @Schema(description = "供应商ID")
+    private Long supplierId;
+
+    @Schema(description = "供应商名称")
+    private String supplierName;
+
+    @Schema(description = "总金额")
+    private BigDecimal totalAmount;
+
+    @Schema(description = "状态编码")
+    private String status;
+
+    @Schema(description = "创建时间")
+    private LocalDateTime createTime;
+
+    @Schema(description = "更新时间")
+    private LocalDateTime updateTime;
+
+    @Schema(description = "备注")
+    private String remark;
+
+    @Schema(description = "商品明细列表")
+    private List<PurchaseOrderItemAdminDTO> items;
+}

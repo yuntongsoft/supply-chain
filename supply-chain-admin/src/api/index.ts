@@ -1,0 +1,524 @@
+import request from './request'
+
+// ==================== 通用类型 ====================
+export interface PageParam {
+  page?: number
+  size?: number
+}
+
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  page: number
+  size: number
+}
+
+// ==================== 1. 认证 Auth ====================
+export const authApi = {
+  login(data: { username: string; password: string }) {
+    return request.post('/auth/login', data)
+  },
+  logout() {
+    return request.post('/auth/logout')
+  },
+  getUserInfo() {
+    return request.get('/auth/user-info')
+  },
+  changePassword(data: { oldPassword: string; newPassword: string }) {
+    return request.put('/auth/change-password', data)
+  },
+}
+
+// ==================== 2. 数据看板 Dashboard ====================
+export const dashboardApi = {
+  getStatistics() {
+    return request.get('/dashboard/statistics')
+  },
+}
+
+// ==================== 3. 要货审核 PurchaseRequest ====================
+export const purchaseRequestApi = {
+  getPendingList(params?: { storeId?: number; keyword?: string; status?: string; urgency?: string; startTime?: string; endTime?: string } & PageParam) {
+    return request.get('/purchase-request/pending', { params })
+  },
+  getDetail(id: number) {
+    return request.get(`/purchase-request/${id}`)
+  },
+  review(data: { id: number; approved: boolean; remark?: string }) {
+    return request.post('/purchase-request/review', data)
+  },
+  batchReview(data: { ids: number[]; approved: boolean; remark?: string }) {
+    return request.post('/purchase-request/batch-review', data)
+  },
+  getAggregate() {
+    return request.get('/purchase-request/aggregate')
+  },
+  getAggregateProductList(params?: { inquiryStatus?: string }) {
+    return request.get('/purchase-request/aggregate-product-list', { params })
+  },
+  completePurchase(data: { productIds: number[] }) {
+    return request.post('/purchase-request/complete-purchase', data)
+  },
+  getReviewLog(params?: { requestId?: number }) {
+    return request.get('/purchase-request/review-log', { params })
+  },
+}
+
+// ==================== 4. 询价管理 Inquiry ====================
+export const inquiryApi = {
+  autoCreate(data: { requestIds: number[]; deadline: string; remark?: string }) {
+    return request.post('/inquiry/auto-create', data)
+  },
+  manualCreate(data: { requestIds: number[]; supplierIds: number[]; deadline: string; remark?: string }) {
+    return request.post('/inquiry/manual-create', data)
+  },
+  getList(params: { status?: string } & PageParam) {
+    return request.get('/inquiry/list', { params })
+  },
+  getDetail(id: number) {
+    return request.get(`/inquiry/${id}`)
+  },
+  getQuoteComparison(id: number) {
+    return request.get(`/inquiry/${id}/quote-comparison`)
+  },
+  selectQuote(data: { quoteId: number; productId: number; purchaseQuantity: number }) {
+    return request.post('/inquiry/quote/select', data)
+  },
+  cancelQuoteSelection(data: { quoteId: number; productId: number }) {
+    return request.post('/inquiry/quote/cancel-selection', data)
+  },
+  // ⭐ 自动分配门店需求
+  autoAllocateStores(quoteItemId: number) {
+    return request.post('/inquiry/quote-item/auto-allocate-stores', null, { params: { quoteItemId } })
+  },
+  // ⭐ 更新报价明细的门店分配
+  updateQuoteItemStoreAllocation(data: { quoteItemId: number; storeAllocations: Array<{ storeId: number; storeName: string; quantity: number }> }) {
+    return request.post('/inquiry/quote-item/update-store-allocation', data)
+  },
+  close(id: number) {
+    return request.post(`/inquiry/${id}/close`)
+  },
+  getStatistics() {
+    return request.get('/inquiry/statistics')
+  },
+}
+
+// ==================== 5. 采购履约 PurchaseOrder ====================
+export const purchaseOrderApi = {
+  create(data: { inquiryId?: number; }) {
+    return request.post('/purchase-order/create', data)
+  },
+  getList(params: { status?: string; keyword?: string; includeCompleted?: boolean; pageNum?: number; pageSize?: number }) {
+    return request.get('/purchase-order/list', { params })
+  },
+  getDetail(id: number) {
+    return request.get(`/purchase-order/${id}`)
+  },
+  getFulfillmentProgress(id: number) {
+    return request.get(`/purchase-order/${id}/fulfillment-progress`)
+  },
+  getStatistics() {
+    return request.get('/purchase-order/statistics')
+  },
+  // ⭐ 预编辑更新采购单
+  preEditUpdate(data: { orderId: number; expectedDate?: string; remark?: string; items?: Array<{ id: number; unitPrice: number }> }) {
+    return request.post('/purchase-order/pre-edit-update', data)
+  },
+}
+
+// ==================== 5.1 异常管理 PurchaseOrderAbnormal ====================
+export const abnormalApi = {
+  // 管理员标记异常（通知门店+供应商）
+  adminMark(orderId: number, data: { abnormalType: string; description: string; evidenceImages?: string; evidenceFiles?: string }) {
+    return request.post(`/purchase-order-abnormal/mark/${orderId}`, data)
+  },
+  // 供应商响应异常
+  supplierRespond(abnormalId: number, data: { response: string }) {
+    return request.post(`/purchase-order-abnormal/supplier/respond/${abnormalId}`, data)
+  },
+  // 管理员处理异常
+  adminHandle(abnormalId: number, data: { handleMethod: string; refundAmount?: number; compensationAmount?: number; adminRemark?: string }) {
+    return request.post(`/purchase-order-abnormal/handle/${abnormalId}`, data)
+  },
+  // 分页查询异常列表
+  page(params: { pageNum?: number; pageSize?: number; abnormalStatus?: string; keyword?: string }) {
+    return request.get('/purchase-order-abnormal/page', { params })
+  },
+  // 异常详情
+  getById(id: number) {
+    return request.get(`/purchase-order-abnormal/${id}`)
+  },
+  // 异常统计
+  getStatistics() {
+    return request.get('/purchase-order-abnormal/statistics')
+  }
+}
+
+// ==================== 6. 商品管理 Product ====================
+export const productApi = {
+  // 分类
+  getCategoryTree() {
+    return request.get('/product/category/tree')
+  },
+  getCategoryList(params: { keyword?: string; pageNum?: number; pageSize?: number }) {
+    return request.get('/product/category/list', { params })
+  },
+  saveCategory(data: { categoryName: string; categoryCode: string; parentId?: number; sortOrder?: number; status?: string }) {
+    return request.post('/product/category/save', data)
+  },
+  updateCategory(data: { id: number; categoryName?: string; categoryCode?: string; sortOrder?: number; status?: string }) {
+    return request.put('/product/category/update', data)
+  },
+  deleteCategory(id: number) {
+    return request.delete(`/product/category/${id}`)
+  },
+  // 商品
+  getList(params: { categoryId?: number; keyword?: string; status?: string; pageNum?: number; pageSize?: number }) {
+    return request.get('/product/list', { params })
+  },
+  save(data: { productName: string; productCode?: string; brand?: string; specification?: string; unit?: string; categoryId?: number; referencePrice?: number; remark?: string; status?: string }) {
+    return request.post('/product/save', data)
+  },
+  update(data: { id: number; productName?: string; brand?: string; specification?: string; unit?: string; categoryId?: number; referencePrice?: number; remark?: string; status?: string }) {
+    return request.put('/product/update', data)
+  },
+  delete(id: number) {
+    return request.delete(`/product/${id}`)
+  },
+  toggleStatus(id: number) {
+    return request.post(`/product/${id}/toggle-status`)
+  },
+  // 供应商绑定
+  getBindingList(params: { categoryId?: number; keyword?: string; pageNum?: number; pageSize?: number }) {
+    return request.get('/product/binding-list', { params })
+  },
+  getSupplierBindings(productId: number) {
+    return request.get(`/product/${productId}/supplier-bindings`)
+  },
+  saveSupplierBinding(data: { productId: number; bindings: any[] }) {
+    return request.post('/product/supplier-binding/save', data)
+  },
+  unbindAllSuppliers(productId: number) {
+    return request.post(`/product/${productId}/supplier-binding/unbind-all`)
+  },
+}
+
+// ==================== 8. 门店管理 Store ====================
+export const storeApi = {
+  getList(params: { region?: string; level?: string; keyword?: string; status?: string } & PageParam) {
+    return request.get('/store/list', { params })
+  },
+  getById(id: number) {
+    return request.get(`/store/${id}`)
+  },
+  save(data: any) {
+    return request.post('/store/save', data)
+  },
+  update(data: any) {
+    return request.put('/store/update', data)
+  },
+  toggleStatus(id: number, status: string) {
+    return request.post(`/store/${id}/toggle-status`, null, { params: { status } })
+  },
+  getStatistics(id: number) {
+    return request.get(`/store/${id}/statistics`)
+  },
+  getRequestList(params: { storeId: number } & PageParam) {
+    const { storeId, ...pageParams } = params
+    return request.get(`/store/${storeId}/request-list`, { params: pageParams })
+  },
+  getRequestDetail(id: number) {
+    return request.get(`/store/request/${id}`)
+  },
+  getReceiveList(params: { storeId: number } & PageParam) {
+    const { storeId, ...pageParams } = params
+    return request.get(`/store/${storeId}/receive-list`, { params: pageParams })
+  },
+  delete(id: number) {
+    return request.delete(`/store/${id}`)
+  },
+}
+
+// ==================== 8.1 门店账号管理 StoreAccount ====================
+export const storeAccountApi = {
+  getList(params: { storeId: number } & PageParam) {
+    return request.get('/store-account/list', { params })
+  },
+  save(data: any) {
+    return request.post('/store-account/save', data)
+  },
+  update(data: any) {
+    return request.put('/store-account/update', data)
+  },
+  toggleStatus(id: number, status: string) {
+    return request.post(`/store-account/${id}/toggle-status`, null, { params: { status } })
+  },
+  resetPassword(id: number) {
+    return request.post(`/store-account/${id}/reset-password`)
+  }
+}
+
+// ==================== 9. 供应商管理 Supplier ====================
+export const supplierApi = {
+  getList(params: { level?: string; status?: string; keyword?: string; pageNum?: number; pageSize?: number }) {
+    return request.get('/supplier/list', { params })
+  },
+  getByProducts(productIds: number[]) {
+    return request.get('/supplier/by-products', { params: { productIds: productIds.join(',') } })
+  },
+  getById(id: number) {
+    return request.get(`/supplier/${id}`)
+  },
+  save(data: any) {
+    return request.post('/supplier/save', data)
+  },
+  update(data: any) {
+    return request.put('/supplier/update', data)
+  },
+  toggleStatus(id: number, status: string) {
+    return request.post(`/supplier/${id}/toggle-status`, null, { params: { status } })
+  },
+  getBoundProductsPaged(id: number, params: PageParam) {
+    return request.get(`/supplier/${id}/bound-products-paged`, { params })
+  },
+  getAccountList(id: number, params: any) {
+    return request.get(`/supplier/${id}/account-list`, { params })
+  },
+  saveAccount(id: number, data: any) {
+    return request.post(`/supplier/${id}/account-save`, data)
+  },
+  updateAccount(data: any) {
+    return request.put('/supplier/account-update', data)
+  },
+  toggleAccountStatus(accountId: number, status: string) {
+    return request.post(`/supplier/account/${accountId}/toggle-status`, null, { params: { status } })
+  },
+  resetAccountPassword(accountId: number) {
+    return request.post(`/supplier/account/${accountId}/reset-password`)
+  },
+  getStatistics(id: number) {
+    return request.get(`/supplier/${id}/statistics`)
+  },
+  getQuoteRecords(id: number, params: PageParam) {
+    return request.get(`/supplier/${id}/quote-records`, { params })
+  },
+  getOrderRecords(id: number, params: PageParam) {
+    return request.get(`/supplier/${id}/order-records`, { params })
+  },
+  delete(id: number) {
+    return request.delete(`/supplier/${id}`)
+  },
+}
+
+// ==================== 10. 数据报表 Report ====================
+export const reportApi = {
+  getStoreStats(params: { startDate?: string; endDate?: string }) {
+    return request.get('/report/store-stats', { params })
+  },
+  getPurchaseStats(params: { startDate?: string; endDate?: string }) {
+    return request.get('/report/purchase-stats', { params })
+  },
+  getSupplierStats(params: { startDate?: string; endDate?: string }) {
+    return request.get('/report/supplier-stats', { params })
+  },
+  exportReport(params: { reportType: string; startDate?: string; endDate?: string }) {
+    return request.get('/report/export', { params, responseType: 'blob' })
+  },
+}
+
+// ==================== 11. 数据字典 Dict ====================
+export const dictApi = {
+  getAllDict() {
+    return request.get('/dict/all')
+  },
+  getCategoryList() {
+    return request.get('/dict/category/list')
+  },
+  saveCategory(data: { categoryName: string; categoryCode: string; description?: string; sortOrder?: number }) {
+    return request.post('/dict/category/save', data)
+  },
+  updateCategory(data: { id: number; categoryName?: string; description?: string; sortOrder?: number }) {
+    return request.put(`/dict/category/update/${data.id}`, {
+      categoryName: data.categoryName,
+      description: data.description,
+      sortOrder: data.sortOrder
+    })
+  },
+  getItems(categoryCode: string) {
+    return request.get(`/dict/${categoryCode}/items`)
+  },
+  saveItem(data: { categoryId: number; itemLabel: string; itemValue: string; itemCode?: string; sortOrder?: number; status?: string; remark?: string }) {
+    return request.post('/dict/item/save', {
+      categoryCode: data.categoryId,  // ⭐ 后端需要 categoryCode，但这里传的是 ID
+      label: data.itemLabel,
+      value: data.itemValue,
+      itemCode: data.itemCode,
+      sortOrder: data.sortOrder,
+      status: data.status,
+      remark: data.remark
+    })
+  },
+  updateItem(data: { id: number; itemLabel?: string; itemValue?: string; itemCode?: string; sortOrder?: number; status?: string; remark?: string }) {
+    return request.put(`/dict/item/update/${data.id}`, {
+      label: data.itemLabel,
+      value: data.itemValue,
+      itemCode: data.itemCode,
+      sortOrder: data.sortOrder,
+      status: data.status,
+      remark: data.remark
+    })
+  },
+  deleteItem(id: number) {
+    return request.delete(`/dict/item/${id}`)
+  },
+}
+
+// ==================== 12. 操作日志 Log ====================
+export const logApi = {
+  getList(params?: { module?: string; operator?: string; operationType?: string; keyword?: string; startTime?: string; endTime?: string } & PageParam) {
+    return request.get('/log/list', { params })
+  },
+}
+
+// ==================== 13. 文件管理 File ====================
+export const fileApi = {
+  // 文件配置
+  getConfigList(params?: PageParam & { keyword?: string; storage?: string }) {
+    return request.get('/file/config/page', { params })
+  },
+  createConfig(data: { name: string; storage: string; config: Record<string, any>; remark?: string }) {
+    return request.post('/file/config/create', data)
+  },
+  updateConfig(data: { id: number; name?: string; storage?: string; config?: Record<string, any>; remark?: string }) {
+    return request.post('/file/config/update', data)
+  },
+  setMasterConfig(id: number) {
+    return request.put('/file/config/update-master', { id })
+  },
+  deleteConfig(id: number) {
+    return request.delete('/file/config/delete', { data: { id } })
+  },
+  // 文件管理
+  getFileList(params?: PageParam & { keyword?: string; objectType?: string; objectId?: string }) {
+    return request.get('/file/page', { params })
+  },
+  uploadFile(file: File) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request.post('/file/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+  deleteFiles(ids: number[]) {
+    const fileIdVOList = ids.map(id => ({ id }))
+    return request.delete('/file/delete', { data: fileIdVOList })
+  },
+  getFilePreviewUrl(id: number) {
+    return request.get('/file/getFilePreviewUrl', { params: { id } })
+  },
+  downloadFile(id: number) {
+    return request.get(`/file/${id}/download`, { responseType: 'blob' })
+  },
+}
+
+// ==================== 14. 系统管理 System ====================
+export const systemApi = {
+  // 用户
+  getUserList(params: { keyword?: string; username?: string; phone?: string; roleId?: number; status?: string } & PageParam) {
+    return request.get('/system/user/list', { params })
+  },
+  saveUser(data: { username: string; password?: string; realName?: string; phone?: string; email?: string; roleId?: number; status?: string }) {
+    return request.post('/system/user/save', data)
+  },
+  updateUser(data: { id: number; realName?: string; phone?: string; email?: string; roleId?: number; status?: string }) {
+    return request.put('/system/user/update', data)
+  },
+  toggleUserStatus(id: number) {
+    return request.post(`/system/user/${id}/toggle-status`)
+  },
+  resetPassword(id: number) {
+    return request.post(`/system/user/${id}/reset-password`)
+  },
+  deleteUser(id: number) {
+    return request.delete(`/system/user/${id}`)
+  },
+  // 角色
+  getRoleList(params?: PageParam & { keyword?: string; status?: string }) {
+    return request.get('/system/role/list', { params })
+  },
+  getAllRoles() {
+    return request.get('/system/role/all')
+  },
+  saveRole(data: { roleName: string; roleCode: string; description?: string; status?: string; sortOrder?: number }) {
+    return request.post('/system/role/save', data)
+  },
+  updateRole(data: { id: number; roleName?: string; description?: string; status?: string; sortOrder?: number }) {
+    return request.put('/system/role/update', data)
+  },
+  toggleRoleStatus(id: number) {
+    return request.post(`/system/role/${id}/toggle-status`)
+  },
+  assignPermissions(id: number, menuIds: number[]) {
+    return request.post(`/system/role/${id}/assign-permissions`, menuIds)
+  },
+  getAssignedMenus(id: number) {
+    return request.get<number[]>(`/system/role/${id}/assigned-menus`)
+  },
+  // 菜单
+  getMenuTree() {
+    return request.get('/system/menu/tree')
+  },
+  getUserMenuTree() {
+    return request.get('/system/menu/user-tree')
+  },
+  getUserPermissions() {
+    return request.get('/system/menu/user-permissions')
+  },
+  saveMenu(data: { menuName: string; menuCode: string; menuType?: string; parentId?: number; icon?: string; path?: string; component?: string; permission?: string; sortOrder?: number; visible?: string; status?: string; remark?: string }) {
+    return request.post('/system/menu/save', data)
+  },
+  updateMenu(data: { id: number; menuName?: string; menuCode?: string; menuType?: string; parentId?: number; icon?: string; path?: string; component?: string; permission?: string; sortOrder?: number; visible?: string; status?: string; remark?: string }) {
+    return request.put('/system/menu/update', data)
+  },
+  deleteMenu(id: number) {
+    return request.delete(`/system/menu/${id}`)
+  },
+  // 系统参数
+  getConfigList(params?: PageParam & { configGroup?: string; keyword?: string }) {
+    return request.get('/system/config/list', { params })
+  },
+  saveConfig(data: { configKey: string; configName: string; configValue: string; configGroup?: string; remark?: string; status?: string }) {
+    return request.post('/system/config/save', data)
+  },
+  updateConfig(data: { id: number; configKey?: string; configName?: string; configValue?: string; configGroup?: string; remark?: string; status?: string }) {
+    return request.put('/system/config/update', data)
+  },
+  deleteConfig(id: number) {
+    return request.delete(`/system/config/${id}`)
+  },
+  // 消息通知
+  getNotificationList(params: { status?: string } & PageParam) {
+    return request.get('/system/notification/list', { params })
+  },
+  // ⭐ 简化发送通知（支持 all/store/supplier 接收范围）
+  sendNotice(data: { title: string; content: string; notifyCode?: string; receiverType?: string; receiverIds?: number[] }) {
+    return request.post('/system/notification/send-notice', data)
+  },
+  // 消息通知配置
+  getNoticeConfigList(params?: { noticeType?: string; keyword?: string } & PageParam) {
+    return request.get('/system/notice-config/list', { params })
+  },
+  saveNoticeConfig(data: { noticeName: string; noticeCode: string; noticeType?: string; smsEnabled?: string; sysEnabled?: string; emailEnabled?: string; triggerRule?: string; remark?: string; status?: string }) {
+    return request.post('/system/notice-config/save', data)
+  },
+  updateNoticeConfig(data: { id: number; noticeName?: string; noticeCode?: string; noticeType?: string; smsEnabled?: string; sysEnabled?: string; emailEnabled?: string; triggerRule?: string; remark?: string; status?: string }) {
+    return request.put('/system/notice-config/update', data)
+  },
+  deleteNoticeConfig(id: number) {
+    return request.delete(`/system/notice-config/${id}`)
+  },
+  toggleNoticeChannel(id: number, channel: string, enabled: string) {
+    return request.post(`/system/notice-config/${id}/toggle-channel`, null, { params: { channel, enabled } })
+  },
+}
+

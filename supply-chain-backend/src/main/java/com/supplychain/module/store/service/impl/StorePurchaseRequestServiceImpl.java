@@ -1,0 +1,693 @@
+package com.supplychain.module.store.service.impl;
+
+import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.util.IdUtil;
+import cn.hutool.json.JSONUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.module.purchase.dto.PurchaseRequestDetailDTO;
+import com.supplychain.module.purchase.dto.PurchaseRequestItemDTO;
+import com.supplychain.module.purchase.dto.PurchaseRequestTimelineDTO;
+import com.supplychain.module.inquiry.entity.InquiryOrder;
+import com.supplychain.module.inquiry.entity.InquiryOrderItem;
+import com.supplychain.module.inquiry.mapper.InquiryOrderItemMapper;
+import com.supplychain.module.inquiry.mapper.InquiryOrderMapper;
+import com.supplychain.module.inquiry.mapper.QuoteItemMapper;
+import com.supplychain.module.inquiry.mapper.QuoteMapper;
+import com.supplychain.module.product.entity.Product;
+import com.supplychain.module.product.entity.ProductSupplierBinding;
+import com.supplychain.module.product.mapper.ProductMapper;
+import com.supplychain.module.product.mapper.ProductSupplierBindingMapper;
+import com.supplychain.module.purchase.entity.*;
+import com.supplychain.module.purchase.mapper.*;
+import com.supplychain.module.store.entity.Store;
+import com.supplychain.module.store.entity.StoreAccount;
+import com.supplychain.module.inquiry.entity.Quote;
+import com.supplychain.module.inquiry.entity.QuoteItem;
+import com.supplychain.module.store.mapper.StoreMapper;
+import com.supplychain.module.supplier.entity.Supplier;
+import com.supplychain.module.supplier.mapper.SupplierMapper;
+import com.supplychain.module.system.service.SysNotificationService;
+import com.supplychain.module.store.service.StorePurchaseRequestService;
+import com.supplychain.module.store.vo.StorePurchaseRequestCreateVO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 门店要货单 Service 实现 - 优化版
+ *
+ * 优化内容：
+ * 1. 修复 buildTimeline() 中错误使用 PurchaseRequest.status 与 PurchaseOrderStatus 比较的问题
+ * 2. 修复 traceFlowChain() 中 JSON 包含匹配的安全问题
+ * 3. 优化 buildTimeline() 的 N+1 查询问题，使用批量预查询
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestService {
+
+    private final PurchaseRequestMapper purchaseRequestMapper;
+    private final PurchaseRequestItemMapper purchaseRequestItemMapper;
+    private final PurchaseRequestReviewLogMapper purchaseRequestReviewLogMapper;
+    private final ProductMapper productMapper;
+    private final StoreMapper storeMapper;
+    private final ProductSupplierBindingMapper productSupplierBindingMapper;
+    private final SupplierMapper supplierMapper;
+    private final DemandAggregateItemMapper demandAggregateItemMapper;
+    private final InquiryOrderItemMapper inquiryOrderItemMapper;
+    private final QuoteItemMapper quoteItemMapper;
+    private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    private final InquiryOrderMapper inquiryOrderMapper;
+    private final PurchaseOrderMapper purchaseOrderMapper;
+    private final QuoteMapper quoteMapper;
+    private final SysNotificationService sysNotificationService;
+
+    private static final DateTimeFormatter TIMELINE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void create(StorePurchaseRequestCreateVO vo) {
+        Long storeId = getCurrentStoreId();
+
+        PurchaseRequest request = new PurchaseRequest();
+        request.setRequestNo("PR" + IdUtil.getSnowflakeNextIdStr());
+        request.setStoreId(storeId);
+        Store store = storeMapper.selectById(storeId);
+        if (store != null) {
+            request.setStoreName(store.getStoreName());
+        }
+        request.setExpectedArrivalTime(vo.getExpectedArrivalTime());
+        request.setUrgentLevel(vo.getUrgentLevel() != null ? vo.getUrgentLevel() : "NORMAL");
+        request.setRemark(vo.getRemark() != null ? vo.getRemark() : "");
+        request.setStatus(StatusEnum.AuditStatus.PENDING_AUDIT.getValue());
+        purchaseRequestMapper.insert(request);
+
+        if (vo.getItems() != null) {
+            for (StorePurchaseRequestCreateVO.ItemVO itemVO : vo.getItems()) {
+                PurchaseRequestItem item = new PurchaseRequestItem();
+                item.setRequestId(request.getId());
+                item.setProductId(itemVO.getProductId());
+                Product product = productMapper.selectById(item.getProductId());
+                if (product != null) {
+                    item.setProductName(product.getProductName());
+                    item.setProductCode(product.getProductCode());
+                    item.setSpecification(product.getSpecification());
+                    item.setUnit(product.getUnit());
+                    item.setReferencePrice(product.getReferencePrice());
+                }
+                item.setQuantity(itemVO.getQuantity());
+                item.setRemark(itemVO.getRemark() != null ? itemVO.getRemark() : "");
+                purchaseRequestItemMapper.insert(item);
+            }
+        }
+
+        int itemCount = vo.getItems() != null ? vo.getItems().size() : 0;
+        sysNotificationService.notifyRequestSubmitted(storeId, request.getStoreName(), request.getRequestNo(), itemCount);
+
+        log.info("门店新建要货单完成, id: {}, storeId: {}", request.getId(), storeId);
+    }
+
+    @Override
+    public PageResult<PurchaseRequestDetailDTO> getList(PageParam param, String status, String keyword, String startTime, String endTime) {
+        Long storeId = getCurrentStoreId();
+        Page<PurchaseRequest> page = new Page<>(param.getPageNum(), param.getPageSize());
+        LambdaQueryWrapper<PurchaseRequest> wrapper = new LambdaQueryWrapper<PurchaseRequest>()
+                .eq(PurchaseRequest::getStoreId, storeId)
+                .eq(status != null && !status.isEmpty(), PurchaseRequest::getStatus, status)
+                .like(keyword != null && !keyword.isEmpty(), PurchaseRequest::getRequestNo, keyword)
+                .orderByDesc(PurchaseRequest::getCreateTime);
+        if (startTime != null && !startTime.isEmpty()) {
+            wrapper.ge(PurchaseRequest::getCreateTime, LocalDateTime.parse(startTime));
+        }
+        if (endTime != null && !endTime.isEmpty()) {
+            wrapper.le(PurchaseRequest::getCreateTime, LocalDateTime.parse(endTime));
+        }
+        Page<PurchaseRequest> result = purchaseRequestMapper.selectPage(page, wrapper);
+
+        List<PurchaseRequestDetailDTO> dtoList = result.getRecords().stream()
+                .map(pr -> {
+                    PurchaseRequestDetailDTO dto = convertToDetailDTO(pr);
+                    List<PurchaseRequestItem> items = purchaseRequestItemMapper.selectList(
+                            new LambdaQueryWrapper<PurchaseRequestItem>()
+                                    .eq(PurchaseRequestItem::getRequestId, pr.getId()));
+
+                    List<PurchaseRequestItemDTO> itemDTOs = items.stream()
+                            .map(this::convertToItemDTO)
+                            .collect(Collectors.toList());
+                    dto.setItems(itemDTOs);
+                    fillSupplierInfoForDTO(dto, items);
+                    return dto;
+                })
+                .collect(Collectors.toList());
+
+        return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
+    }
+
+    @Override
+    public PurchaseRequestDetailDTO getDetail(Long id) {
+        PurchaseRequest request = purchaseRequestMapper.selectById(id);
+        if (request == null) {
+            throw new BusinessException("REQUEST_NOT_FOUND", "要货单不存在");
+        }
+
+        Long storeId = getCurrentStoreId();
+        if (!storeId.equals(request.getStoreId())) {
+            throw new BusinessException("NO_PERMISSION", "无权查看其他门店的要货单");
+        }
+
+        PurchaseRequestDetailDTO dto = convertToDetailDTO(request);
+
+        List<PurchaseRequestItem> items = purchaseRequestItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseRequestItem>()
+                        .eq(PurchaseRequestItem::getRequestId, id));
+
+        List<PurchaseRequestItemDTO> itemDTOs = items.stream()
+                .map(this::convertToItemDTO)
+                .collect(Collectors.toList());
+        dto.setItems(itemDTOs);
+
+        BigDecimal estimatedTotalPrice = BigDecimal.ZERO;
+        for (PurchaseRequestItem item : items) {
+            if (item.getProductId() != null) {
+                Product product = productMapper.selectById(item.getProductId());
+                if (product != null && product.getReferencePrice() != null && item.getQuantity() != null) {
+                    estimatedTotalPrice = estimatedTotalPrice.add(product.getReferencePrice().multiply(item.getQuantity()));
+                }
+            }
+        }
+        dto.setEstimatedPrice(estimatedTotalPrice);
+
+        fillSupplierInfoForDTO(dto, items);
+
+        // ⭐ 优化：构建流程时间轴（批量查询版本）
+        List<PurchaseRequestTimelineDTO> timeline = buildTimelineOptimized(request, items);
+        dto.setTimeline(timeline);
+
+        return dto;
+    }
+
+    private PurchaseRequestDetailDTO convertToDetailDTO(PurchaseRequest request) {
+        PurchaseRequestDetailDTO dto = new PurchaseRequestDetailDTO();
+        dto.setId(request.getId());
+        dto.setRequestNo(request.getRequestNo());
+        dto.setStoreId(request.getStoreId());
+        Store store = storeMapper.selectById(request.getStoreId());
+        dto.setStoreName(store != null ? store.getStoreName() : "");
+        dto.setExpectedArrivalTime(request.getExpectedArrivalTime());
+        dto.setUrgentLevel(request.getUrgentLevel());
+        dto.setStatus(request.getStatus());
+        dto.setRemark(request.getRemark());
+        dto.setCreateTime(request.getCreateTime());
+        return dto;
+    }
+
+    private PurchaseRequestItemDTO convertToItemDTO(PurchaseRequestItem item) {
+        PurchaseRequestItemDTO dto = new PurchaseRequestItemDTO();
+        dto.setId(item.getId());
+        dto.setRequestId(item.getRequestId());
+        dto.setProductId(item.getProductId());
+        dto.setProductName(item.getProductName());
+        dto.setProductCode(item.getProductCode());
+        dto.setQuantity(item.getQuantity());
+        dto.setUnit(item.getUnit());
+        dto.setReferencePrice(item.getReferencePrice());
+        dto.setSpecification(item.getSpecification());
+        dto.setRemark(item.getRemark());
+        return dto;
+    }
+
+    private void fillSupplierInfoForDTO(PurchaseRequestDetailDTO dto, List<PurchaseRequestItem> items) {
+        if (items.isEmpty()) {
+            dto.setSupplierCount(0);
+            return;
+        }
+
+        List<Long> productIds = items.stream()
+                .map(PurchaseRequestItem::getProductId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        if (productIds.isEmpty()) {
+            dto.setSupplierCount(0);
+            return;
+        }
+
+        List<ProductSupplierBinding> bindings = productSupplierBindingMapper.selectList(
+                new LambdaQueryWrapper<ProductSupplierBinding>()
+                        .in(ProductSupplierBinding::getProductId, productIds)
+                        .eq(ProductSupplierBinding::getStatus, StatusEnum.CommontStatus.ENABLED.getValue())
+                        .eq(ProductSupplierBinding::getSupplierType, 0));
+
+        if (bindings.isEmpty()) {
+            dto.setSupplierCount(0);
+            return;
+        }
+
+        List<Long> supplierIds = bindings.stream()
+                .map(ProductSupplierBinding::getSupplierId)
+                .collect(Collectors.toList());
+        List<Supplier> suppliers = supplierMapper.selectList(
+                new LambdaQueryWrapper<Supplier>()
+                        .in(Supplier::getId, supplierIds));
+
+        Map<Long, String> supplierNameMap = suppliers.stream()
+                .collect(Collectors.toMap(Supplier::getId, Supplier::getSupplierName));
+
+        // 构建商品ID到供应商名称的映射（取第一个绑定）
+        Map<Long, String> productSupplierMap = new HashMap<>();
+        for (ProductSupplierBinding binding : bindings) {
+            productSupplierMap.putIfAbsent(binding.getProductId(), supplierNameMap.get(binding.getSupplierId()));
+        }
+
+        for (PurchaseRequestItemDTO itemDTO : dto.getItems()) {
+            String supplierName = productSupplierMap.get(itemDTO.getProductId());
+            if (supplierName != null) {
+                itemDTO.setSupplierName(supplierName);
+            }
+        }
+
+        dto.setSupplierCount((int) supplierIds.stream().distinct().count());
+    }
+
+    private Long getCurrentStoreId() {
+        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        if (account == null) {
+            throw new BusinessException("NOT_LOGGED_IN", "未登录或登录已过期");
+        }
+        return account.getStoreId();
+    }
+
+    /**
+     * ⭐ 优化版：构建要货单流程时间轴
+     * 使用批量查询解决 N+1 问题，并修复状态比较错误
+     */
+    private List<PurchaseRequestTimelineDTO> buildTimelineOptimized(PurchaseRequest request, List<PurchaseRequestItem> items) {
+        List<PurchaseRequestTimelineDTO> timeline = new ArrayList<>();
+
+        // 1. 要货单提交
+        timeline.add(PurchaseRequestTimelineDTO.builder()
+                .title("提交要货申请")
+                .detail("门店提交了要货申请")
+                .time(formatDateTime(request.getCreateTime()))
+                .active(true)
+                .type("request")
+                .relatedId(request.getId())
+                .relatedNo(request.getRequestNo())
+                .build());
+
+        // 2. 审核状态（使用正确的枚举值）
+        if (StatusEnum.AuditStatus.REJECTED.getValue().equals(request.getStatus())) {
+            // 查询驳回原因
+            String rejectReason = getLatestRejectReason(request.getId());
+            String detail = "要货申请审核未通过";
+            if (rejectReason != null && !rejectReason.isEmpty()) {
+                detail += "，原因：" + rejectReason;
+            }
+            timeline.add(PurchaseRequestTimelineDTO.builder()
+                    .title("审核驳回")
+                    .detail(detail)
+                    .time(formatDateTime(request.getUpdateTime()))
+                    .active(true)
+                    .type("audit")
+                    .build());
+        } else if (!StatusEnum.AuditStatus.PENDING_AUDIT.getValue().equals(request.getStatus())) {
+            timeline.add(PurchaseRequestTimelineDTO.builder()
+                    .title("审核通过")
+                    .detail("后台审核通过，进入需求汇总")
+                    .time(formatDateTime(request.getUpdateTime()))
+                    .active(true)
+                    .type("audit")
+                    .build());
+        }
+
+        // 3. ⭐ 批量查询流程数据（解决 N+1 问题）
+        FlowData flowData = batchQueryFlowData(items);
+
+        // 4. 添加询价节点
+        for (InquiryOrder inquiry : flowData.inquiries) {
+            String detail = String.format("已发起询价，涉及%d个商品", flowData.inquiryItemCountMap.getOrDefault(inquiry.getId(), 0));
+            timeline.add(PurchaseRequestTimelineDTO.builder()
+                    .title("发起询价")
+                    .detail(detail)
+                    .time(formatDateTime(inquiry.getCreateTime()))
+                    .active(true)
+                    .type("inquiry")
+                    .relatedId(inquiry.getId())
+                    .relatedNo(inquiry.getInquiryNo())
+                    .build());
+        }
+
+        // 5. 添加报价节点
+        for (Quote quote : flowData.quotes) {
+            if (quote.getQuoteSubmitTime() != null) {
+                String supplierName = flowData.supplierNameMap.getOrDefault(quote.getSupplierId(), "未知供应商");
+                String detail = String.format("%s 已提交报价", supplierName);
+                timeline.add(PurchaseRequestTimelineDTO.builder()
+                        .title("供应商报价")
+                        .detail(detail)
+                        .time(formatDateTime(quote.getQuoteSubmitTime()))
+                        .active(true)
+                        .type("quote")
+                        .relatedId(quote.getId())
+                        .build());
+            }
+        }
+
+        // 6. 添加采购节点
+        for (PurchaseOrder order : flowData.purchaseOrders) {
+            String detail = String.format("已生成采购单，总金额￥%.2f",
+                    order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO);
+            timeline.add(PurchaseRequestTimelineDTO.builder()
+                    .title("生成采购单")
+                    .detail(detail)
+                    .time(formatDateTime(order.getCreateTime()))
+                    .active(true)
+                    .type("purchase")
+                    .relatedId(order.getId())
+                    .relatedNo(order.getOrderNo())
+                    .build());
+        }
+
+        // 7. ⭐ 正确获取关联的采购单状态（而非使用 PurchaseRequest 的状态）
+        if (!flowData.purchaseOrders.isEmpty()) {
+            // 获取最新的采购单状态作为流程状态
+            PurchaseOrder latestOrder = flowData.purchaseOrders.stream()
+                    .max(Comparator.comparing(PurchaseOrder::getCreateTime))
+                    .orElse(null);
+
+            if (latestOrder != null) {
+                String status = latestOrder.getStatus();
+
+                if (StatusEnum.PurchaseOrderStatus.PICKING.getValue().equals(status)) {
+                    timeline.add(PurchaseRequestTimelineDTO.builder()
+                            .title("待配货")
+                            .detail("等待供应商配货")
+                            .time("")
+                            .active(true)
+                            .type("delivery")
+                            .build());
+                }
+                if (StatusEnum.PurchaseOrderStatus.PICKED.getValue().equals(status)) {
+                    timeline.add(PurchaseRequestTimelineDTO.builder()
+                            .title("配货完成")
+                            .detail("供应商配货完成")
+                            .time("")
+                            .active(true)
+                            .type("delivery")
+                            .build());
+                }
+                if (StatusEnum.PurchaseOrderStatus.SHIPPED.getValue().equals(status) ||
+                        StatusEnum.PurchaseOrderStatus.STORE_PENDING_RECEIVE.getValue().equals(status)) {
+                    timeline.add(PurchaseRequestTimelineDTO.builder()
+                            .title("已发货")
+                            .detail("供应商已发货，等待门店收货")
+                            .time("")
+                            .active(true)
+                            .type("delivery")
+                            .build());
+                }
+                if (StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue().equals(status)) {
+                    timeline.add(PurchaseRequestTimelineDTO.builder()
+                            .title("履约异常")
+                            .detail("采购订单异常")
+                            .time(formatDateTime(latestOrder.getUpdateTime()))
+                            .active(true)
+                            .type("receipt")
+                            .build());
+                }
+                if (StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(status)) {
+                    timeline.add(PurchaseRequestTimelineDTO.builder()
+                            .title("已收货")
+                            .detail("门店已签收，流程完成")
+                            .time(formatDateTime(latestOrder.getUpdateTime()))
+                            .active(true)
+                            .type("receipt")
+                            .build());
+                }
+            }
+        }
+
+        // 按时间排序
+        timeline.sort((t1, t2) -> {
+            String time1 = t1.getTime();
+            String time2 = t2.getTime();
+            if ((time1 == null || time1.isEmpty()) && (time2 == null || time2.isEmpty())) return 0;
+            if (time1 == null || time1.isEmpty()) return 1;
+            if (time2 == null || time2.isEmpty()) return -1;
+            return time1.compareTo(time2);
+        });
+
+        return timeline;
+    }
+
+    /**
+     * ⭐ 批量查询流程数据(解决 N+1 问题)
+     */
+    private FlowData batchQueryFlowData(List<PurchaseRequestItem> items) {
+        FlowData flowData = new FlowData();
+    
+        // 1. 获取所有要货明细ID
+        List<Long> requestItemIds = items.stream()
+                .map(PurchaseRequestItem::getId)
+                .collect(Collectors.toList());
+    
+        if (requestItemIds.isEmpty()) {
+            return flowData;
+        }
+    
+        // 2. 批量查询汇总明细
+        List<DemandAggregateItem> aggregateItems = demandAggregateItemMapper.selectList(
+                new LambdaQueryWrapper<DemandAggregateItem>()
+                        .in(DemandAggregateItem::getRequestItemId, requestItemIds));
+    
+        if (aggregateItems.isEmpty()) {
+            return flowData;
+        }
+    
+        Set<Long> aggregateItemIds = aggregateItems.stream()
+                .map(DemandAggregateItem::getId)
+                .collect(Collectors.toSet());
+    
+        // 3. 批量查询询价明细
+        List<InquiryOrderItem> allInquiryItems = inquiryOrderItemMapper.selectList(
+                new LambdaQueryWrapper<InquiryOrderItem>());
+    
+        Set<Long> inquiryIds = new HashSet<>();
+        Map<Long, Integer> inquiryItemCountMap = new HashMap<>();
+        Map<Long, List<Long>> inquiryItemToQuoteItemIds = new HashMap<>();
+    
+        for (InquiryOrderItem inquiryItem : allInquiryItems) {
+            if (inquiryItem.getAggregateItemIds() != null && !inquiryItem.getAggregateItemIds().isEmpty()) {
+                try {
+                    // ⭐ 安全解析 JSON 数组，避免 SQL 注入和类型转换错误
+                    List<Long> ids = JSONUtil.toList(inquiryItem.getAggregateItemIds(), Long.class);
+                        
+                    // ⭐ 使用集合交集判断，而不是字符串包含匹配（修复安全问题）
+                    boolean containsAny = ids.stream().anyMatch(aggregateItemIds::contains);
+    
+                    if (containsAny) {
+                        inquiryIds.add(inquiryItem.getInquiryId());
+                        inquiryItemCountMap.merge(inquiryItem.getInquiryId(), 1, Integer::sum);
+                        inquiryItemToQuoteItemIds.put(inquiryItem.getId(), new ArrayList<>());
+                    }
+                } catch (Exception e) {
+                    log.warn("解析 JSON 失败: {}", inquiryItem.getAggregateItemIds(), e);
+                }
+            }
+        }
+
+        if (inquiryIds.isEmpty()) {
+            return flowData;
+        }
+
+        // 4. 批量查询询价单
+        flowData.inquiries = inquiryOrderMapper.selectList(
+                new LambdaQueryWrapper<InquiryOrder>()
+                        .in(InquiryOrder::getId, inquiryIds));
+        flowData.inquiryItemCountMap = inquiryItemCountMap;
+
+        // 5. 批量查询报价明细和报价单
+        List<Long> inquiryItemIdList = new ArrayList<>(inquiryItemToQuoteItemIds.keySet());
+        if (!inquiryItemIdList.isEmpty()) {
+            List<QuoteItem> quoteItems = quoteItemMapper.selectList(
+                    new LambdaQueryWrapper<QuoteItem>()
+                            .in(QuoteItem::getInquiryItemId, inquiryItemIdList));
+
+            Set<Long> quoteIds = quoteItems.stream()
+                    .map(QuoteItem::getQuoteId)
+                    .collect(Collectors.toSet());
+
+            if (!quoteIds.isEmpty()) {
+                flowData.quotes = quoteMapper.selectList(
+                        new LambdaQueryWrapper<Quote>()
+                                .in(Quote::getId, quoteIds));
+
+                // 收集供应商ID
+                Set<Long> supplierIds = flowData.quotes.stream()
+                        .map(Quote::getSupplierId)
+                        .collect(Collectors.toSet());
+
+                if (!supplierIds.isEmpty()) {
+                    List<Supplier> suppliers = supplierMapper.selectList(
+                            new LambdaQueryWrapper<Supplier>()
+                                    .in(Supplier::getId, supplierIds));
+                    flowData.supplierNameMap = suppliers.stream()
+                            .collect(Collectors.toMap(Supplier::getId, Supplier::getSupplierName));
+                }
+
+                // 6. 批量查询采购明细和采购单
+                List<Long> quoteItemIds = quoteItems.stream()
+                        .map(QuoteItem::getId)
+                        .collect(Collectors.toList());
+
+                if (!quoteItemIds.isEmpty()) {
+                    List<PurchaseOrderItem> purchaseItems = purchaseOrderItemMapper.selectList(
+                            new LambdaQueryWrapper<PurchaseOrderItem>()
+                                    .in(PurchaseOrderItem::getQuoteItemId, quoteItemIds));
+
+                    Set<Long> orderIds = purchaseItems.stream()
+                            .map(PurchaseOrderItem::getOrderId)
+                            .collect(Collectors.toSet());
+
+                    if (!orderIds.isEmpty()) {
+                        flowData.purchaseOrders = purchaseOrderMapper.selectList(
+                                new LambdaQueryWrapper<PurchaseOrder>()
+                                        .in(PurchaseOrder::getId, orderIds));
+                    }
+                }
+            }
+        }
+
+        return flowData;
+    }
+
+    /**
+     * 内部类：流程数据缓存
+     */
+    private static class FlowData {
+        List<InquiryOrder> inquiries = new ArrayList<>();
+        List<Quote> quotes = new ArrayList<>();
+        List<PurchaseOrder> purchaseOrders = new ArrayList<>();
+        Map<Long, Integer> inquiryItemCountMap = new HashMap<>();
+        Map<Long, String> supplierNameMap = new HashMap<>();
+    }
+
+    private int countInquiryItemsForInquiry(Long inquiryId) {
+        Long count = inquiryOrderItemMapper.selectCount(
+                new LambdaQueryWrapper<InquiryOrderItem>()
+                        .eq(InquiryOrderItem::getInquiryId, inquiryId));
+        return count != null ? count.intValue() : 0;
+    }
+
+    private String formatDateTime(LocalDateTime dateTime) {
+        if (dateTime == null) {
+            return "";
+        }
+        return dateTime.format(TIMELINE_FORMATTER);
+    }
+
+    /**
+     * 获取最新的驳回原因
+     */
+    private String getLatestRejectReason(Long requestId) {
+        PurchaseRequestReviewLog latestLog = purchaseRequestReviewLogMapper.selectOne(
+                new LambdaQueryWrapper<PurchaseRequestReviewLog>()
+                        .eq(PurchaseRequestReviewLog::getRequestId, requestId)
+                        .eq(PurchaseRequestReviewLog::getReviewResult, 1)  // 1-驳回
+                        .orderByDesc(PurchaseRequestReviewLog::getCreateTime)
+                        .last("LIMIT 1"));
+        return latestLog != null ? latestLog.getRejectReason() : null;
+    }
+
+    @Override
+    public PageResult<PurchaseRequestDetailDTO> getListForAdmin(Long storeId, PageParam param) {
+        log.info("[管理后台-门店要货记录] 查询门店ID: {}, 页码: {}, 每页数量: {}", storeId, param.getPageNum(), param.getPageSize());
+
+        Page<PurchaseRequest> page = new Page<>(param.getPageNum(), param.getPageSize());
+        LambdaQueryWrapper<PurchaseRequest> wrapper = new LambdaQueryWrapper<PurchaseRequest>()
+                .eq(PurchaseRequest::getStoreId, storeId)
+                .orderByDesc(PurchaseRequest::getCreateTime);
+        Page<PurchaseRequest> result = purchaseRequestMapper.selectPage(page, wrapper);
+
+        List<PurchaseRequestDetailDTO> dtoList = result.getRecords().stream()
+                .map(pr -> {
+                    PurchaseRequestDetailDTO dto = convertToDetailDTO(pr);
+                    List<PurchaseRequestItem> items = purchaseRequestItemMapper.selectList(
+                            new LambdaQueryWrapper<PurchaseRequestItem>()
+                                    .eq(PurchaseRequestItem::getRequestId, pr.getId()));
+
+                    List<PurchaseRequestItemDTO> itemDTOs = items.stream()
+                            .map(this::convertToItemDTO)
+                            .collect(Collectors.toList());
+                    dto.setItems(itemDTOs);
+
+                    dto.setItemCount(items.size());
+                    String productSummary = items.stream()
+                            .map(PurchaseRequestItem::getProductName)
+                            .distinct()
+                            .limit(3)
+                            .collect(Collectors.joining("、"));
+                    if (items.size() > 3) {
+                        productSummary += " 等";
+                    }
+                    dto.setProductSummary(productSummary);
+
+                    fillSupplierInfoForDTO(dto, items);
+                    return dto;
+                })
+                .collect(Collectors.toList());
+
+        return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
+    }
+
+    @Override
+    public PurchaseRequestDetailDTO getDetailForAdmin(Long id) {
+        log.info("[管理后台-要货单详情] 查询要货单ID: {}", id);
+        PurchaseRequest request = purchaseRequestMapper.selectById(id);
+        if (request == null) {
+            throw new BusinessException("REQUEST_NOT_FOUND", "要货单不存在");
+        }
+
+        PurchaseRequestDetailDTO dto = convertToDetailDTO(request);
+
+        List<PurchaseRequestItem> items = purchaseRequestItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseRequestItem>()
+                        .eq(PurchaseRequestItem::getRequestId, id));
+
+        List<PurchaseRequestItemDTO> itemDTOs = items.stream()
+                .map(this::convertToItemDTO)
+                .collect(Collectors.toList());
+        dto.setItems(itemDTOs);
+        dto.setItemCount(items.size());
+
+        String productSummary = items.stream()
+                .map(PurchaseRequestItem::getProductName)
+                .distinct()
+                .limit(3)
+                .collect(Collectors.joining("、"));
+        if (items.size() > 3) {
+            productSummary += " 等";
+        }
+        dto.setProductSummary(productSummary);
+
+        fillSupplierInfoForDTO(dto, items);
+
+        // 使用优化版时间轴
+        List<PurchaseRequestTimelineDTO> timeline = buildTimelineOptimized(request, items);
+        dto.setTimeline(timeline);
+
+        return dto;
+    }
+}

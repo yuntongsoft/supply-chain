@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.inquiry.mapper.QuoteMapper">
+
+    <!-- 查询报价单及其明细（一次性联表查询） -->
+    <resultMap id="QuoteWithItemsResultMap" type="com.supplychain.module.inquiry.dto.QuoteDTO">
+        <id column="quote_id" property="id"/>
+        <result column="inquiry_id" property="inquiryId"/>
+        <result column="supplier_id" property="supplierId"/>
+        <result column="supplier_name" property="supplierName"/>
+        <result column="total_amount" property="totalAmount"/>
+        <result column="supply_cycle" property="supplyCycle"/>
+        <result column="delivery_mode" property="deliveryMode"/>
+        <result column="after_sale_desc" property="afterSaleDesc"/>
+        <result column="status" property="status"/>
+        <result column="performance_score" property="performanceScore"/>
+
+        <!-- 关联查询报价明细 -->
+        <collection property="items" ofType="com.supplychain.module.inquiry.dto.QuoteItemDTO">
+            <id column="item_id" property="id"/>
+            <result column="quote_id" property="quoteId"/>
+            <result column="inquiry_item_id" property="inquiryItemId"/>
+            <result column="product_id" property="productId"/>
+            <result column="product_name" property="productName"/>
+            <result column="product_code" property="productCode"/>
+            <result column="specification" property="specification"/>
+            <result column="unit" property="unit"/>
+            <result column="unit_price" property="unitPrice"/>
+            <result column="quantity" property="quantity"/>
+            <result column="purchase_quantity" property="purchaseQuantity"/>
+            <result column="max_supply_quantity" property="maxSupplyQuantity"/>
+            <result column="subtotal" property="subtotal"/>
+            <result column="warranty" property="warranty"/>
+            <result column="item_remark" property="remark"/>
+            <result column="item_status" property="status"/>
+            <result column="store_allocations" property="storeAllocations"/>
+            <result column="product_image" property="productImage" typeHandler="com.supplychain.common.handler.LongListTypeHandler"/>
+            <result column="product_video" property="productVideo" typeHandler="com.supplychain.common.handler.LongListTypeHandler"/>
+        </collection>
+    </resultMap>
+
+    <!-- 根据询价单ID和供应商ID查询报价（含明细） -->
+    <select id="selectByInquiryAndSupplier" resultMap="QuoteWithItemsResultMap">
+        SELECT
+            q.id AS quote_id,
+            q.inquiry_id,
+            q.supplier_id,
+            q.supplier_name,
+            q.total_amount,
+            q.supply_cycle,
+            q.delivery_mode,
+            q.after_sale_desc,
+            q.status,
+            s.performance_score,
+            qi.id AS item_id,
+            qi.quote_id,
+            qi.inquiry_item_id,
+            qi.product_id,
+            qi.product_name,
+            qi.product_code,
+            qi.specification,
+            qi.unit,
+            qi.unit_price,
+            qi.quantity,
+            qi.subtotal,
+            qi.max_supply_quantity,
+            qi.purchase_quantity,
+            qi.warranty,
+            qi.remark AS item_remark,
+            qi.status AS item_status,
+            qi.store_allocations,
+            qi.product_image,
+            qi.product_video
+        FROM quote q
+        LEFT JOIN supplier s ON q.supplier_id = s.id AND s.deleted = 0
+        LEFT JOIN quote_item qi ON q.id = qi.quote_id AND qi.deleted = 0
+        WHERE q.inquiry_id = #{inquiryId}
+          AND q.supplier_id = #{supplierId}
+          AND q.deleted = 0
+    </select>
+
+    <!-- 根据询价单ID查询所有报价（含明细） -->
+    <select id="selectByInquiryId" resultMap="QuoteWithItemsResultMap">
+        SELECT
+            q.id AS quote_id,
+            q.inquiry_id,
+            q.supplier_id,
+            q.supplier_name,
+            q.total_amount,
+            q.supply_cycle,
+            q.delivery_mode,
+            q.after_sale_desc,
+            q.status,
+            s.performance_score,
+            qi.id AS item_id,
+            qi.quote_id,
+            qi.inquiry_item_id,
+            qi.product_id,
+            qi.product_name,
+            qi.product_code,
+            qi.specification,
+            qi.unit,
+            qi.unit_price,
+            qi.quantity,
+            qi.subtotal,
+            qi.max_supply_quantity,
+            qi.purchase_quantity,
+            qi.warranty,
+            qi.remark AS item_remark,
+            qi.status AS item_status,
+            qi.store_allocations,
+            qi.product_image,
+            qi.product_video
+        FROM quote q
+        LEFT JOIN supplier s ON q.supplier_id = s.id AND s.deleted = 0
+        LEFT JOIN quote_item qi ON q.id = qi.quote_id AND qi.deleted = 0
+        WHERE q.inquiry_id = #{inquiryId}
+          AND q.deleted = 0
+        ORDER BY q.id, qi.id
+    </select>
+
+</mapper>

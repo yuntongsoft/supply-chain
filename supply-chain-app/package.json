@@ -1,0 +1,20 @@
+{
+  "name": "supply-chain-app",
+  "version": "1.0.0",
+  "description": "供应链协同采购平台 - 统一小程序（供应商+门店）",
+  "main": "main.js",
+  "scripts": {
+    "dev:mp-weixin": "uni -p mp-weixin",
+    "build:mp-weixin": "uni build -p mp-weixin"
+  },
+  "keywords": [
+    "uni-app",
+    "supply-chain",
+    "wechat-miniprogram"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "js-md5": "^0.8.3"
+  }
+}

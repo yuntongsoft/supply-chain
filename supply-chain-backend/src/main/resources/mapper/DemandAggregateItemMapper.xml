@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.purchase.mapper.DemandAggregateItemMapper">
+
+    <!-- ⭐ 结果映射 -->
+    <resultMap id="AggregateProductResultMap" type="com.supplychain.module.purchase.dto.AggregateProductDTO">
+        <id column="productId" property="productId"/>
+        <result column="productName" property="productName"/>
+        <result column="productCode" property="productCode"/>
+        <result column="specification" property="specification"/>
+        <result column="unit" property="unit"/>
+        <result column="totalQuantity" property="totalQuantity"/>
+        <result column="storeCount" property="storeCount"/>
+        <result column="inquiryStatus" property="inquiryStatus"/>
+    </resultMap>
+
+    <!-- ⭐ 按商品维度统计待询价数据（支持 MyBatis-Plus 分页） -->
+    <select id="selectProductStatistics" resultMap="AggregateProductResultMap">
+        SELECT
+            dai.product_id AS productId,
+            dai.product_name AS productName,
+            dai.product_code AS productCode,
+            dai.specification AS specification,
+            dai.unit AS unit,
+            SUM(dai.total_quantity) AS totalQuantity,
+            COUNT(DISTINCT dai.store_id) AS storeCount,
+            dai.inquiry_status AS inquiryStatus,
+            MIN(dai.aggregate_id) AS aggregateId
+        FROM demand_aggregate_item dai
+        INNER JOIN demand_aggregate da ON dai.aggregate_id = da.id
+        WHERE dai.deleted = 0
+          AND da.deleted = 0
+          AND dai.inquiry_status = #{inquiryStatus}
+        <if test="productName != null and productName != ''">
+          AND dai.product_name LIKE CONCAT('%', #{productName}, '%')
+        </if>
+        GROUP BY
+            dai.product_id,
+            dai.product_name,
+            dai.product_code,
+            dai.specification,
+            dai.unit,
+            dai.inquiry_status
+        ORDER BY dai.product_id ASC
+    </select>
+
+</mapper>

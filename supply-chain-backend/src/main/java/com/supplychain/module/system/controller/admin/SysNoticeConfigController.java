@@ -1,0 +1,106 @@
+package com.supplychain.module.system.controller.admin;
+
+import com.supplychain.common.annotation.OperationLog;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.dto.Result;
+import com.supplychain.module.system.entity.SysNoticeConfig;
+import com.supplychain.module.system.service.SysNoticeConfigService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 管理后台 - 消息通知配置 Controller
+ */
+@Slf4j
+@RestController
+@RequestMapping("/api/admin/system/notice-config")
+@Tag(name = "SysNoticeConfigController", description = "消息通知配置管理")
+@RequiredArgsConstructor
+public class SysNoticeConfigController {
+
+    private final SysNoticeConfigService sysNoticeConfigService;
+
+    @GetMapping("/list")
+    @Operation(summary = "配置列表")
+    public Result<PageResult<SysNoticeConfig>> list(@Valid PageParam param,
+                                                     @RequestParam(required = false) String noticeType,
+                                                     @RequestParam(required = false) String keyword) {
+        return Result.success(sysNoticeConfigService.page(param, noticeType, keyword));
+    }
+
+    @GetMapping("/all")
+    @Operation(summary = "所有启用的配置")
+    public Result<List<SysNoticeConfig>> listAll() {
+        return Result.success(sysNoticeConfigService.listAll());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "获取配置详情")
+    public Result<SysNoticeConfig> getById(@PathVariable Long id) {
+        SysNoticeConfig config = sysNoticeConfigService.getById(id);
+        if (config == null) {
+            return Result.error("配置不存在");
+        }
+        return Result.success(config);
+    }
+
+    @PostMapping("/save")
+    @Operation(summary = "新增配置")
+    @OperationLog(module = "通知配置", operationType = "新增", description = "新增通知配置: #{#config.noticeCode}")
+    public Result<Void> save(@RequestBody SysNoticeConfig config) {
+        if (config.getNoticeName() == null || config.getNoticeName().isEmpty()) {
+            return Result.error("通知名称不能为空");
+        }
+        if (config.getNoticeCode() == null || config.getNoticeCode().isEmpty()) {
+            return Result.error("通知编码不能为空");
+        }
+        sysNoticeConfigService.save(config);
+        log.info("新增消息通知配置: {}", config.getNoticeCode());
+        return Result.success();
+    }
+
+    @PutMapping("/update")
+    @Operation(summary = "编辑配置")
+    @OperationLog(module = "通知配置", operationType = "修改", description = "编辑通知配置，ID: #{#config.id}")
+    public Result<Void> update(@RequestBody SysNoticeConfig config) {
+        if (config.getId() == null) {
+            return Result.error("配置ID不能为空");
+        }
+        sysNoticeConfigService.update(config);
+        log.info("更新消息通知配置: {}", config.getId());
+        return Result.success();
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "删除配置")
+    @OperationLog(module = "通知配置", operationType = "删除", description = "删除通知配置，ID: #{#id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        sysNoticeConfigService.delete(id);
+        log.info("删除消息通知配置: {}", id);
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/toggle-status")
+    @Operation(summary = "启用/禁用配置")
+    @OperationLog(module = "通知配置", operationType = "状态切换", description = "切换通知配置状态，ID: #{#id}")
+    public Result<Void> toggleStatus(@PathVariable Long id) {
+        sysNoticeConfigService.toggleStatus(id);
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/toggle-channel")
+    @Operation(summary = "切换通知渠道")
+    public Result<Void> toggleChannel(@PathVariable Long id,
+                                       @RequestParam String channel,
+                                       @RequestParam String enabled) {
+        sysNoticeConfigService.toggleChannel(id, channel, enabled);
+        return Result.success();
+    }
+}

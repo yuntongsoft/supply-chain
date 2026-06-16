@@ -1,0 +1,41 @@
+package com.supplychain.module.purchase.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * 采购单异常统计 DTO
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class PurchaseOrderAbnormalStatisticsDTO {
+
+    /**
+     * 待处理数量
+     */
+    private Long pending;
+
+    /**
+     * 处理中数量
+     */
+    private Long processing;
+
+    /**
+     * 已解决数量
+     */
+    private Long resolved;
+
+    /**
+     * 已升级数量
+     */
+    private Long escalated;
+
+    /**
+     * 今日新增数量
+     */
+    private Long todayNew;
+}

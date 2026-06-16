@@ -1,0 +1,22 @@
+package com.supplychain.module.supplier.service;
+
+import com.supplychain.module.inquiry.dto.QuoteDTO;
+import com.supplychain.module.inquiry.entity.Quote;
+import com.supplychain.module.supplier.vo.SupplierQuoteSubmitVO;
+
+/**
+ * 供应商报价 Service 接口
+ */
+public interface SupplierQuoteService {
+
+    /**
+     * 查看我的报价
+     */
+    QuoteDTO getMyQuote(Long inquiryId, Long supplierId);
+
+    /**
+     * 提交或更新报价
+     */
+    void submit(SupplierQuoteSubmitVO vo, Long supplierId);
+
+}

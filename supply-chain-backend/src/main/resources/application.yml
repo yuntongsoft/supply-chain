@@ -1,0 +1,96 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: supply-chain-backend
+  profiles:
+    active: prod
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/supply_chain?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 300000
+      max-lifetime: 1200000
+      connection-timeout: 30000
+
+# MyBatis-Plus
+mybatis-plus:
+  mapper-locations: classpath:mapper/**/*.xml
+  type-aliases-package: com.supplychain.modules.*.entity
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+    banner: false
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# Sa-Token
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 86400
+  active-timeout: 1800
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+  is-log: true
+
+# Knife4j
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+knife4j:
+  enable: true
+  setting:
+    language: zh-CN
+
+# 日志
+logging:
+  level:
+    com.supplychain: debug
+    com.baomidou.mybatisplus: debug
+
+# X-File-Storage 配置
+file-storage:
+  # 默认存储平台
+  default-platform: local
+  # 本地存储配置
+  local:
+    # 存储路径
+    storage-path: ${user.dir}/data/file-storage
+    # 访问域名（用于生成访问URL）
+    domain: http://localhost:8080
+    # 访问路径前缀
+    access-path: /api/admin/file/download/
+  # 本地缓存配置（可选）
+  local-cache:
+    enabled: true
+    cache-path: ${user.dir}/data/file-cache
+  # 配置密钥（文件路径加密用）
+  path-secret: supply-chain-file-storage-2024
+  # 是否使用时间路径（按日期分层存储）
+  use-time-path: true
+  # 是否自动格式化 URL
+  auto-format-url: true
+
+# 文件服务配置
+file:
+  # 服务地址（用于生成预览和下载URL）
+  server-url: http://localhost:8080

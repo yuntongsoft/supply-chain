@@ -1,0 +1,230 @@
+package com.supplychain.module.store.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.module.store.dto.StorePurchaseOrderDTO;
+import com.supplychain.module.store.dto.StorePurchaseOrderStatisticsDTO;
+import com.supplychain.module.purchase.entity.PurchaseOrder;
+import com.supplychain.module.purchase.entity.PurchaseOrderItem;
+import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
+import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
+import com.supplychain.module.store.service.StorePurchaseOrderService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 门店采购单 Service 实现
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService {
+
+    private final PurchaseOrderMapper purchaseOrderMapper;
+    private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+
+    @Override
+    public PageResult<StorePurchaseOrderDTO> getOrderList(Long storeId, PageParam param, String status, String keyword) {
+        log.info("[门店采购单列表] 查询门店ID: {}, 页码: {}, 每页数量: {}, 状态: {}, 关键词: {}", 
+                storeId, param.getPageNum(), param.getPageSize(), status, keyword);
+        
+        // ⭐ 先查询总数（去重后）
+        long total = purchaseOrderMapper.selectStoreOrderCount(storeId, status, keyword);
+        
+        if (total == 0) {
+            return PageResult.of(new ArrayList<>(), 0L, param.getPageNum(), param.getPageSize());
+        }
+        
+        // ⭐ 计算偏移量（手动分页）
+        long offset = (param.getPageNum() - 1) * param.getPageSize();
+        
+        // ⭐ 使用XML Mapper联表查询，一次性获取采购单和明细（不使用Page对象，避免MyBatis-Plus分页插件干扰）
+        List<StorePurchaseOrderDTO> records = purchaseOrderMapper.selectStoreOrderPage(
+                storeId, offset, param.getPageSize(), status, keyword);
+        
+        if (records.isEmpty()) {
+            return PageResult.of(new ArrayList<>(), total, param.getPageNum(), param.getPageSize());
+        }
+        
+        // ⭐ 处理商品摘要和状态转换（使用公共方法）
+        List<StorePurchaseOrderDTO> dtoList = records.stream()
+            .peek(this::processOrderDTO)
+            .collect(Collectors.toList());
+        
+        return PageResult.of(dtoList, total, param.getPageNum(), param.getPageSize());
+    }
+
+    @Override
+    public StorePurchaseOrderDTO getOrderDetail(Long orderId, Long storeId) {
+        log.info("[采购单详情] 查询订单ID: {}, 门店ID: {}", orderId, storeId);
+        
+        // 查询采购单
+        PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
+        if (order == null) {
+            throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
+        }
+        
+        // 查询该门店的采购单明细（权限校验）
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, orderId)
+                        .eq(PurchaseOrderItem::getStoreId, storeId));
+        
+        if (items.isEmpty()) {
+            throw new BusinessException("NO_PERMISSION", "无权查看此采购单");
+        }
+        
+        // 转换为DTO
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        StorePurchaseOrderDTO dto = new StorePurchaseOrderDTO();
+        dto.setId(order.getId());
+        dto.setOrderNo(order.getOrderNo());
+        dto.setSupplierId(order.getSupplierId());
+        dto.setSupplierName(order.getSupplierName());
+        dto.setTotalAmount(order.getTotalAmount());
+        dto.setStatus(order.getStatus()); // ⭐ 只返回status编码值
+        dto.setCreateTime(order.getCreateTime() != null ? 
+                order.getCreateTime().format(formatter) : "");
+        
+        // 转换明细
+        List<StorePurchaseOrderDTO.ItemDTO> itemDTOList = items.stream().map(item -> {
+            StorePurchaseOrderDTO.ItemDTO itemDto = new StorePurchaseOrderDTO.ItemDTO();
+            itemDto.setProductId(item.getProductId());
+            itemDto.setProductName(item.getProductName());
+            itemDto.setProductCode(item.getProductCode());
+            itemDto.setSpecification(item.getSpecification());
+            itemDto.setUnit(item.getUnit());
+            itemDto.setQuantity(item.getQuantity());
+            itemDto.setUnitPrice(item.getUnitPrice());
+            itemDto.setSubtotal(item.getSubtotal());
+            itemDto.setPickingStatus(item.getPickingStatus());
+            return itemDto;
+        }).collect(Collectors.toList());
+        dto.setItems(itemDTOList);
+        
+        // ⭐ 使用公共方法处理
+        processOrderDTO(dto);
+        
+        return dto;
+    }
+
+    @Override
+    public StorePurchaseOrderStatisticsDTO getStatistics(Long storeId) {
+        log.info("[门店采购单统计] 查询门店ID: {}", storeId);
+
+        // 如果门店ID为空，返回空统计
+        if (storeId == null) {
+            return createEmptyStatistics();
+        }
+
+        // ⭐ 使用XML SQL一次性统计，避免N+1查询
+        List<Map<String, Object>> statsList = purchaseOrderMapper.selectStoreOrderStatistics(storeId);
+        Map<String, Object> stats = statsList.isEmpty() ? Map.of() : statsList.get(0);
+        
+        long inProgress = stats.containsKey("inProgress") ? ((Number) stats.get("inProgress")).longValue() : 0L;
+        long completed = stats.containsKey("completed") ? ((Number) stats.get("completed")).longValue() : 0L;
+        long exception = stats.containsKey("exception") ? ((Number) stats.get("exception")).longValue() : 0L;
+        long total = stats.containsKey("total") ? ((Number) stats.get("total")).longValue() : 0L;
+        
+        // 计算百分比
+        int inProgressPercent = total > 0 ? (int) (inProgress * 100 / total) : 0;
+        int completedPercent = total > 0 ? (int) (completed * 100 / total) : 0;
+        int exceptionPercent = total > 0 ? (int) (exception * 100 / total) : 0;
+
+        log.info("[门店采购单统计] 查询完成: 进行中={}, 已完成={}, 异常={}, 总数={}", inProgress, completed, exception, total);
+
+        return StorePurchaseOrderStatisticsDTO.builder()
+                .inProgress(inProgress)
+                .inProgressPercent(inProgressPercent)
+                .completed(completed)
+                .completedPercent(completedPercent)
+                .exception(exception)
+                .exceptionPercent(exceptionPercent)
+                .total(total)
+                .build();
+    }
+
+    /**
+     * 处理订单DTO：设置商品摘要、itemCount和状态转换
+     */
+    private void processOrderDTO(StorePurchaseOrderDTO dto) {
+        if (dto.getItems() == null || dto.getItems().isEmpty()) {
+            return;
+        }
+        
+        // 设置itemCount
+        dto.setItemCount(dto.getItems().size());
+        
+        // 生成商品摘要（截取前3个商品）
+        String productSummary = dto.getItems().stream()
+                .map(StorePurchaseOrderDTO.ItemDTO::getProductName)
+                .distinct()
+                .limit(3)
+                .collect(Collectors.joining("、"));
+        if (dto.getItems().size() > 3) {
+            productSummary += " 等";
+        }
+        dto.setProductSummary(productSummary);
+        
+        // ⭐ 状态转换：当采购单状态是"部分收货"或"部分异常"时，根据门店明细状态转换
+        convertOrderStatus(dto);
+    }
+
+    /**
+     * 状态转换：根据门店明细状态确定显示状态
+     */
+    private void convertOrderStatus(StorePurchaseOrderDTO dto) {
+        String status = dto.getStatus();
+        
+        // 只有部分收货或部分异常状态才需要转换
+        if (!StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue().equals(status) &&
+            !StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue().equals(status)) {
+            return;
+        }
+        
+        // 检查该门店的明细状态
+        boolean hasException = dto.getItems().stream()
+                .anyMatch(item -> StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(item.getPickingStatus()));
+        
+        boolean allReceived = dto.getItems().stream()
+                .allMatch(item -> StatusEnum.ReceivingStatus.RECEIVED.getValue().equals(item.getPickingStatus()) ||
+                                 StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(item.getPickingStatus()));
+        
+        if (hasException) {
+            // 有异常，显示异常状态
+            dto.setStatus(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue());
+        } else if (allReceived) {
+            // 全部收货完成，显示已完结
+            dto.setStatus(StatusEnum.PurchaseOrderStatus.RECEIVED.getValue());
+        } else {
+            // 还有未收货的，显示门店待收货
+            dto.setStatus(StatusEnum.PurchaseOrderStatus.STORE_PENDING_RECEIVE.getValue());
+        }
+    }
+
+    /**
+     * 创建空统计结果
+     */
+    private StorePurchaseOrderStatisticsDTO createEmptyStatistics() {
+        return StorePurchaseOrderStatisticsDTO.builder()
+                .inProgress(0L)
+                .inProgressPercent(0)
+                .completed(0L)
+                .completedPercent(0)
+                .exception(0L)
+                .exceptionPercent(0)
+                .total(0L)
+                .build();
+    }
+}

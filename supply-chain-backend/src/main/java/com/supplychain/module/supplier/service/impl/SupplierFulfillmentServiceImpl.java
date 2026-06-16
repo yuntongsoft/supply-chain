@@ -1,0 +1,383 @@
+package com.supplychain.module.supplier.service.impl;
+
+import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.module.purchase.dto.PurchaseOrderDetailDTO;
+import com.supplychain.module.supplier.dto.SupplierFulfillmentDTO;
+import com.supplychain.module.supplier.dto.SupplierLedgerDTO;
+import com.supplychain.module.inquiry.mapper.QuoteMapper;
+import com.supplychain.module.purchase.entity.PurchaseOrder;
+import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
+import com.supplychain.module.purchase.entity.PurchaseOrderItem;
+import com.supplychain.module.inquiry.entity.Quote;
+import com.supplychain.module.purchase.mapper.PurchaseOrderFulfillmentMapper;
+import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
+import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
+import com.supplychain.module.supplier.entity.SupplierAccount;
+import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
+import com.supplychain.module.system.service.SysNotificationService;
+import com.supplychain.module.supplier.service.SupplierFulfillmentService;
+import com.supplychain.module.supplier.vo.SupplierPickingVO;
+import com.supplychain.module.supplier.vo.SupplierShippingVO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 供应商履约 Service 实现
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentService {
+
+    private final PurchaseOrderMapper purchaseOrderMapper;
+    private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    private final PurchaseOrderFulfillmentMapper fulfillmentMapper;
+    private final SupplierAccountMapper supplierAccountMapper;
+    private final QuoteMapper quoteMapper;
+    private final SysNotificationService sysNotificationService;
+
+    @Override
+    public PageResult<SupplierFulfillmentDTO> getOrderList(PageParam param, String status) {
+        Long supplierId = getCurrentSupplierId();
+
+        Page<PurchaseOrder> page = new Page<>(param.getPageNum(), param.getPageSize());
+        LambdaQueryWrapper<PurchaseOrder> wrapper = new LambdaQueryWrapper<PurchaseOrder>()
+                // MyBatis-Plus 自动添加 WHERE deleted = 0，无需手动指定
+                .eq(PurchaseOrder::getSupplierId, supplierId)
+                .eq(status != null && !status.isEmpty(), PurchaseOrder::getStatus, status)
+                .orderByDesc(PurchaseOrder::getCreateTime);
+        
+        Page<PurchaseOrder> result = purchaseOrderMapper.selectPage(page, wrapper);
+
+        // 转换为 DTO
+        List<SupplierFulfillmentDTO> dtoList = result.getRecords().stream()
+                .map(this::convertToFulfillmentDTO)
+                .collect(Collectors.toList());
+
+        return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
+    }
+
+    @Override
+    public PurchaseOrderDetailDTO getOrderDetail(Long id) {
+        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        if (order == null) {
+            throw new RuntimeException("采购单不存在");
+        }
+
+        // 查询报价单获取配送方式
+        String quoteDeliveryMode = null;
+        if (order.getQuoteId() != null) {
+            Quote quote = quoteMapper.selectById(order.getQuoteId());
+            if (quote != null) {
+                quoteDeliveryMode = quote.getDeliveryMode();
+            }
+        }
+
+        // 加载明细
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, id));
+
+        // 按门店分组
+        Map<Long, List<PurchaseOrderItem>> itemsByStore = items.stream()
+                .collect(Collectors.groupingBy(item -> item.getStoreId() != null ? item.getStoreId() : 0L));
+
+        // 构建门店配送列表
+        List<PurchaseOrderDetailDTO.StoreShipmentDTO> storeShipments = new ArrayList<>();
+        for (Map.Entry<Long, List<PurchaseOrderItem>> entry : itemsByStore.entrySet()) {
+            Long storeId = entry.getKey();
+            List<PurchaseOrderItem> storeItems = entry.getValue();
+            
+            // 获取门店信息（从第一条记录获取）
+            PurchaseOrderItem firstItem = storeItems.get(0);
+            String storeName = firstItem.getStoreName() != null ? firstItem.getStoreName() : "未知门店";
+            String storeAddress = firstItem.getStoreAddress() != null ? firstItem.getStoreAddress() : "";
+
+            // 构建商品列表
+            List<PurchaseOrderDetailDTO.StoreProductDTO> products = storeItems.stream()
+                    .map(item -> {
+                        PurchaseOrderDetailDTO.StoreProductDTO product = PurchaseOrderDetailDTO.StoreProductDTO.builder()
+                                .itemId(item.getId())
+                                .productId(item.getProductId())
+                                .productName(item.getProductName())
+                                .specification(item.getSpecification())
+                                .unit(item.getUnit())
+                                .quantity(item.getQuantity())
+                                .price(item.getUnitPrice())
+                                .subtotal(item.getQuantity() != null && item.getUnitPrice() != null ? 
+                                        item.getQuantity().multiply(item.getUnitPrice()) : BigDecimal.ZERO)
+                                .pickingStatus(item.getPickingStatus() != null ? item.getPickingStatus() : StatusEnum.PickingStatus.UNPICKED.getValue())
+                                .pickedQuantity(item.getPickedQuantity())
+                                .build();
+                        return product;
+                    })
+                    .collect(Collectors.toCollection(ArrayList::new));
+
+            // 构建门店配送信息
+            PurchaseOrderDetailDTO.StoreShipmentDTO storeShipment = PurchaseOrderDetailDTO.StoreShipmentDTO.builder()
+                    .storeId(storeId)
+                    .storeName(storeName)
+                    .storeAddress(storeAddress)
+                    .products(products)
+                    .shipStatus(0) // 默认待发货
+                    .build();
+
+            storeShipments.add(storeShipment);
+        }
+
+        return PurchaseOrderDetailDTO.builder()
+                .id(order.getId())
+                .orderNo(order.getOrderNo())
+                .status(order.getStatus())
+                .totalAmount(order.getTotalAmount())
+                .createTime(order.getCreateTime() != null ? order.getCreateTime().toString() : "")
+                .storeShipments(storeShipments)
+                .quoteDeliveryMode(quoteDeliveryMode)
+                .build();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void picking(Long id, SupplierPickingVO vo) {
+        Long supplierId = getCurrentSupplierId();
+        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+
+        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        if (order == null) {
+            throw new RuntimeException("采购单不存在");
+        }
+        // 允许待配送(0)和待配货(1)状态进行配货
+        String currentStatus = order.getStatus();
+        if (!StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue().equals(currentStatus) &&
+            !StatusEnum.PurchaseOrderStatus.PICKING.getValue().equals(currentStatus)) {
+            throw new RuntimeException("采购单当前状态不允许配货登记，当前状态：" + currentStatus);
+        }
+
+        // 创建履约记录
+        PurchaseOrderFulfillment fulfillment = new PurchaseOrderFulfillment();
+        fulfillment.setOrderId(id);
+        fulfillment.setStage(StatusEnum.StageStatus.PICKING.getValue());
+        fulfillment.setStockoutRemark(vo.getRemark() != null ? vo.getRemark() : "");
+        fulfillment.setOperatorId(StpUtil.getLoginIdAsLong());
+        fulfillment.setOperatorName(account.getContactName());
+        fulfillmentMapper.insert(fulfillment);
+
+        // 更新采购单状态为配货完成(2)
+        PurchaseOrder orderUpdate = new PurchaseOrder();
+        orderUpdate.setId(id);
+        orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PICKED.getValue());
+        purchaseOrderMapper.updateById(orderUpdate);
+
+        log.info("供应商配货完成, orderId: {}, supplierId: {}", id, supplierId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void ship(Long id, SupplierShippingVO vo) {
+        Long supplierId = getCurrentSupplierId();
+        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+
+        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        if (order == null) {
+            throw new RuntimeException("采购单不存在");
+        }
+        // 只允许配货完成(2)状态进行发货
+        String currentStatus = order.getStatus();
+        if (!StatusEnum.PurchaseOrderStatus.PICKED.getValue().equals(currentStatus)) {
+            throw new RuntimeException("采购单当前状态不允许发货登记，当前状态：" + currentStatus);
+        }
+
+        List<SupplierShippingVO.ShipDetail> shipDetails = vo.getShipDetails();
+        if (shipDetails == null || shipDetails.isEmpty()) {
+            throw new RuntimeException("请至少为一家门店登记发货信息");
+        }
+
+        // 为每家门店创建发货记录
+        for (SupplierShippingVO.ShipDetail detail : shipDetails) {
+            PurchaseOrderFulfillment fulfillment = new PurchaseOrderFulfillment();
+            fulfillment.setOrderId(id);
+            fulfillment.setStage(StatusEnum.StageStatus.SHIPPED.getValue());
+            fulfillment.setStoreId(detail.getStoreId());
+            fulfillment.setTrackingNo(detail.getTrackingNo());
+            fulfillment.setCourierCompany(detail.getLogisticsCompany());
+            fulfillment.setDeliveryType(detail.getDeliveryType()); // ⭐ 直接使用字符串类型
+            fulfillment.setDeliveryTime(LocalDateTime.now());
+            fulfillment.setDeliveryProof(detail.getRemark() != null ? detail.getRemark() : "");
+            fulfillment.setPackingVideo("");
+            fulfillment.setOperatorId(StpUtil.getLoginIdAsLong());
+            fulfillment.setOperatorName(account.getContactName());
+            fulfillmentMapper.insert(fulfillment);
+
+            log.info("供应商发货登记, orderId: {}, storeId: {}, trackingNo: {}", 
+                    id, detail.getStoreId(), detail.getTrackingNo());
+            
+            // ⭐ 业务逻辑修复：更新该门店采购单明细的配货状态为"已发货"
+            List<PurchaseOrderItem> storeItems = purchaseOrderItemMapper.selectList(
+                    new LambdaQueryWrapper<PurchaseOrderItem>()
+                            .eq(PurchaseOrderItem::getOrderId, id)
+                            .eq(PurchaseOrderItem::getStoreId, detail.getStoreId()));
+            
+            for (PurchaseOrderItem item : storeItems) {
+                PurchaseOrderItem updateItem = new PurchaseOrderItem();
+                updateItem.setId(item.getId());
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue()); // 配货状态 = 待收货
+                purchaseOrderItemMapper.updateById(updateItem);
+            }
+        }
+
+        // 更新采购单状态为已发货(3)
+        PurchaseOrder orderUpdate = new PurchaseOrder();
+        orderUpdate.setId(id);
+        orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.SHIPPED.getValue());
+        purchaseOrderMapper.updateById(orderUpdate);
+
+        // ⭐ 通知各门店供应商已发货
+        for (SupplierShippingVO.ShipDetail detail : shipDetails) {
+            sysNotificationService.notifyShipped(detail.getStoreId(), order.getOrderNo(), order.getSupplierName());
+        }
+
+        log.info("采购单发货完成, orderId: {}, totalStores: {}", id, shipDetails.size());
+    }
+
+    @Override
+    public SupplierLedgerDTO getLedger() {
+        Long supplierId = getCurrentSupplierId();
+
+        // 中标采购单
+        List<PurchaseOrder> orders = purchaseOrderMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrder>()
+                        // MyBatis-Plus 自动添加 WHERE deleted = 0，无需手动指定
+                        .eq(PurchaseOrder::getSupplierId, supplierId));
+
+        long completedOrders = orders.stream()
+                .filter(o -> StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(o.getStatus()))
+                .count();
+
+        long pendingOrders = orders.size() - completedOrders;
+
+        BigDecimal totalSalesAmount = orders.stream()
+                .map(PurchaseOrder::getTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return SupplierLedgerDTO.builder()
+                .totalOrders(orders.size())
+                .completedOrders((int) completedOrders)
+                .pendingOrders((int) pendingOrders)
+                .totalSalesAmount(totalSalesAmount)
+                .monthlySalesAmount(BigDecimal.ZERO)
+                .build();
+    }
+
+    private Long getCurrentSupplierId() {
+        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        if (account == null) {
+            throw new RuntimeException("未登录或登录已过期");
+        }
+        return account.getSupplierId();
+    }
+
+    /**
+     * 将 PurchaseOrder 转换为 SupplierFulfillmentDTO
+     */
+    private SupplierFulfillmentDTO convertToFulfillmentDTO(PurchaseOrder order) {
+        SupplierFulfillmentDTO dto = new SupplierFulfillmentDTO();
+        dto.setId(order.getId());
+        dto.setOrderNo(order.getOrderNo());
+        
+        // 返回状态 value，由前端转换为 label
+        dto.setStatus(order.getStatus());
+        
+        // 获取商品名称（从采购单明细中获取第一个商品的名称）
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, order.getId())
+                        .last("LIMIT 1"));
+        if (!items.isEmpty()) {
+            dto.setProductName(items.get(0).getProductName());
+        } else {
+            dto.setProductName("未知商品");
+        }
+        
+        // 设置总金额
+        dto.setAmount(order.getTotalAmount());
+        
+        // 获取门店信息（从采购单关联的要货单中获取）
+        List<SupplierFulfillmentDTO.StoreDetail> storeDetails = getStoreDetails(order.getId());
+        dto.setStoreDetails(storeDetails);
+        
+        // 提取门店名称列表
+        List<String> stores = storeDetails.stream()
+                .map(SupplierFulfillmentDTO.StoreDetail::getName)
+                .collect(Collectors.toList());
+        dto.setStores(stores);
+        
+        return dto;
+    }
+    
+    /**
+     * 获取门店明细信息
+     */
+    private List<SupplierFulfillmentDTO.StoreDetail> getStoreDetails(Long orderId) {
+        // 从采购单明细中查询门店信息
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, orderId));
+
+        // 按门店分组
+        Map<Long, List<PurchaseOrderItem>> itemsByStore = items.stream()
+                .collect(Collectors.groupingBy(item -> item.getStoreId() != null ? item.getStoreId() : 0L,
+                        LinkedHashMap::new, Collectors.toList()));
+
+        List<SupplierFulfillmentDTO.StoreDetail> result = new ArrayList<>();
+
+        for (Map.Entry<Long, List<PurchaseOrderItem>> entry : itemsByStore.entrySet()) {
+            Long storeId = entry.getKey();
+            List<PurchaseOrderItem> storeItems = entry.getValue();
+
+            SupplierFulfillmentDTO.StoreDetail detail = new SupplierFulfillmentDTO.StoreDetail();
+            detail.setStoreId(storeId);
+
+            // 获取门店名称（从第一条记录）
+            String storeName = storeItems.get(0).getStoreName();
+            detail.setName(storeName != null ? storeName : "未知门店");
+
+            // 构建商品明细列表
+            List<SupplierFulfillmentDTO.ProductDetail> products = new ArrayList<>();
+            BigDecimal totalQty = BigDecimal.ZERO;
+
+            for (PurchaseOrderItem item : storeItems) {
+                SupplierFulfillmentDTO.ProductDetail product = new SupplierFulfillmentDTO.ProductDetail();
+                product.setProductId(item.getProductId());
+                product.setProductName(item.getProductName());
+                product.setSpecification(item.getSpecification());
+                product.setUnit(item.getUnit());
+                product.setQuantity(item.getQuantity() != null ? item.getQuantity().toString() : "0");
+                products.add(product);
+
+                // 累加总数量
+                if (item.getQuantity() != null) {
+                    totalQty = totalQty.add(item.getQuantity());
+                }
+            }
+
+            detail.setProducts(products);
+            detail.setQuantity(totalQty.toString());
+            result.add(detail);
+        }
+
+        return result;
+    }
+}

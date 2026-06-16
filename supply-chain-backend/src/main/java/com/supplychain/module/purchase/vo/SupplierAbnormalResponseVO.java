@@ -1,0 +1,17 @@
+package com.supplychain.module.purchase.vo;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import lombok.Data;
+
+/**
+ * 供应商响应异常 VO
+ */
+@Data
+@Schema(description = "供应商响应异常")
+public class SupplierAbnormalResponseVO {
+
+    @NotBlank(message = "回复内容不能为空")
+    @Schema(description = "供应商回复", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String response;
+}

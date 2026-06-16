@@ -1,0 +1,46 @@
+/* 全局样式变量 */
+
+/* 主色调 */
+$uni-color-primary: #1a365d;
+$uni-color-secondary: #2c5282;
+
+/* 背景色 */
+$uni-bg-color: #f5f6fa;
+
+/* 状态五色体系 - 背景色 */
+$status-gray-bg: #f3f4f6;
+$status-green-bg: #d1fae5;
+$status-red-bg: #fee2e2;
+$status-blue-bg: #dbeafe;
+$status-orange-bg: #ffedd5;
+
+/* 状态五色体系 - 文字色 */
+$status-gray-text: #6b7280;
+$status-green-text: #065f46;
+$status-red-text: #991b1b;
+$status-blue-text: #1e40af;
+$status-orange-text: #9a3412;
+
+/* 圆角 */
+$border-radius-sm: 8px;
+$border-radius-md: 12px;
+$border-radius-lg: 16px;
+
+/* 阴影 */
+$box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+$box-shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.08);
+
+/* 字体大小 */
+$font-size-xs: 22rpx;
+$font-size-sm: 24rpx;
+$font-size-base: 28rpx;
+$font-size-lg: 32rpx;
+$font-size-xl: 36rpx;
+$font-size-xxl: 40rpx;
+
+/* 间距 */
+$spacing-xs: 8rpx;
+$spacing-sm: 12rpx;
+$spacing-base: 16rpx;
+$spacing-lg: 24rpx;
+$spacing-xl: 32rpx;

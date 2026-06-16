@@ -1,0 +1,34 @@
+{
+  "routes": [
+    { "path": "/login", "src": "src/views/login/index.vue" },
+    { "path": "/dashboard", "src": "src/views/dashboard/index.vue" },
+    { "path": "/purchase-request", "src": "src/views/purchase-request/index.vue" },
+    { "path": "/inquiry", "src": "src/views/inquiry/index.vue" },
+    { "path": "/purchase-order", "src": "src/views/purchase-order/index.vue" },
+    { "path": "/product", "src": "src/views/product/index.vue" },
+    { "path": "/product/category", "src": "src/views/product/category.vue" },
+    { "path": "/product/binding", "src": "src/views/product/binding.vue" },
+    { "path": "/material", "src": "src/views/material/index.vue" },
+    { "path": "/store", "src": "src/views/store/index.vue" },
+    { "path": "/supplier", "src": "src/views/supplier/index.vue" },
+    { "path": "/report", "src": "src/views/report/index.vue" },
+    { "path": "/system/user", "src": "src/views/system/user-management.vue" },
+    { "path": "/system/role", "src": "src/views/system/role-management.vue" },
+    { "path": "/system/menu", "src": "src/views/system/menu-management.vue" },
+    { "path": "/system/dictionary", "src": "src/views/system/dictionary.vue" },
+    { "path": "/system/config", "src": "src/views/system/config.vue" },
+    { "path": "/system/logs", "src": "src/views/system/logs.vue" },
+    { "path": "/system/message", "src": "src/views/system/message.vue" }
+  ],
+  "components": [
+    { "name": "Sidebar", "src": "src/layout/Sidebar.vue" },
+    { "name": "StatusTag", "src": "src/components/StatusTag.vue" },
+    { "name": "PageHeader", "src": "src/components/PageHeader.vue" },
+    { "name": "StatCard", "src": "src/components/StatCard.vue" },
+    { "name": "KanbanCard", "src": "src/components/KanbanCard.vue" },
+    { "name": "BaseDialog", "src": "src/components/BaseDialog.vue" },
+    { "name": "ContentCard", "src": "src/components/ContentCard.vue" },
+    { "name": "FilterBar", "src": "src/components/FilterBar.vue" },
+    { "name": "ActionBar", "src": "src/components/ActionBar.vue" }
+  ]
+}

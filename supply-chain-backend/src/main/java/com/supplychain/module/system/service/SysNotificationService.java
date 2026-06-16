@@ -1,0 +1,92 @@
+package com.supplychain.module.system.service;
+
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.module.system.dto.AdminSendNoticeDTO;
+import com.supplychain.module.system.dto.UnreadCountDTO;
+import com.supplychain.module.system.entity.SysNotification;
+
+import java.util.List;
+
+/**
+ * 系统通知 Service 接口
+ */
+public interface SysNotificationService {
+
+    /**
+     * 分页查询消息列表
+     */
+    PageResult<SysNotification> page(PageParam param, Integer receiverType, Long receiverId, String notifyType, 
+                                      Boolean unreadOnly, String keyword, String isRead);
+
+    /**
+     * 批量发送消息
+     */
+    void sendBatch(List<SysNotification> notifications);
+
+    /**
+     * 标记已读
+     */
+    void markRead(Long id, Long receiverId);
+
+    /**
+     * 全部标记已读
+     */
+    void markAllRead(Long receiverId, Integer receiverType);
+
+    // ==================== ⭐ 业务通知便捷方法 ====================
+
+    /** 要货申请提交 → 通知管理员 */
+    void notifyRequestSubmitted(Long storeId, String storeName, String requestNo, int itemCount);
+
+    /** 要货审核通过 → 通知门店 */
+    void notifyRequestApproved(Long storeId, String requestNo);
+
+    /** 要货审核驳回 → 通知门店 */
+    void notifyRequestRejected(Long storeId, String requestNo, String rejectReason);
+
+    /** 询价邀请 → 通知供应商 */
+    void notifyInquiryInvite(Long supplierId, String inquiryNo);
+
+    /** 供应商已报价 → 通知管理员 */
+    void notifyQuoteSubmit(String supplierName, String inquiryNo);
+
+    /** 中标结果 → 通知供应商 */
+    void notifyBidWon(Long supplierId, String inquiryNo);
+
+    /** 未中标通知 → 通知供应商 */
+    void notifyBidLost(Long supplierId, String inquiryNo);
+
+    /** 采购单下达 → 通知供应商 */
+    void notifyPoCreated(Long supplierId, String orderNo);
+
+    /** 供应商发货 → 通知门店 */
+    void notifyShipped(Long storeId, String orderNo, String supplierName);
+
+    /** 门店确认收货 → 通知供应商 */
+    void notifyReceived(Long supplierId, String orderNo, String storeName);
+
+    /** 履约异常 → 通知供应商 + 管理员 */
+    void notifyAbnormal(Long supplierId, String orderNo);
+    
+    /** 管理员标记异常 → 通知门店 + 供应商 + 管理员 */
+    void notifyAbnormalToStoreAndSupplier(Long storeId, Long supplierId, String orderNo);
+
+    /** 采购单终止 → 通知门店重新发起要货申请 */
+    void notifyStoreReorderRequest(Long storeId, String orderNo, String reason);
+
+    // ==================== ⭐ 管理后台便捷方法 ====================
+
+    /**
+     * 发送通知（管理后台简化接口）
+     * @param dto 通知参数
+     */
+    void sendNotice(AdminSendNoticeDTO dto);
+
+    /**
+     * 填充接收人信息：根据 receiverId 反查账号和门店/供应商名称
+     * @param notifications 通知列表
+     */
+    void enrichWithReceiverInfo(List<SysNotification> notifications);
+
+}

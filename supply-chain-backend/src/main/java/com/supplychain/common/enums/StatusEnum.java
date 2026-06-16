@@ -1,0 +1,435 @@
+package com.supplychain.common.enums;
+
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * 通用状态枚举
+ */
+public class StatusEnum {
+
+    /**
+     * 审核状态
+     * 0-待审核 1-审核通过 2-审核驳回
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum AuditStatus {
+        PENDING_AUDIT("0", "待审核"),
+        APPROVED("1", "审核通过"),
+        REJECTED("2", "审核驳回");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (AuditStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 询价单状态
+     * 0-待报价 1-已报价 2-评标中 3-已完成 4-已关闭 5-已过期
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum InquiryStatus {
+        PENDING_QUOTE("0", "待报价"),
+        QUOTED("1", "已报价"),
+        EVALUATING("2", "评标中"),
+        COMPLETED("3", "已完成"),
+        CLOSED("4", "已关闭"),
+        EXPIRED("5", "已过期");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (InquiryStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 报价状态（双维度使用）
+     * 
+     * 【报价单级别 quote.status】
+     * 0-待报价 1-已报价 2-平台比价中 3-已中标 4-未中标 5-已过期 6-部分中标 7-已关闭
+     * 
+     * 【明细级别 quote_item.status】
+     * 0-待评标 3-已中标 4-未中标
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum QuoteStatus {
+        PENDING_QUOTE("0", "待报价"),
+        QUOTED("1", "已报价"),
+        COMPARING("2", "平台比价中"),
+        WON("3", "已中标"),
+        LOST("4", "未中标"),
+        EXPIRED("5", "已过期"),
+        PARTIALLY_WON("6", "部分中标"),  
+        CLOSED("7", "已关闭");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (QuoteStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 采购单状态
+     * 0-待配送 1-待配货 2-配货完成 3-已发货 4-门店待收货 5-已完结 6-履约异常 7-部分收货
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum PurchaseOrderStatus {
+        PENDING_DELIVERY("0", "待配送"),
+        PICKING("1", "待配货"),
+        PICKED("2", "配货完成"),
+        SHIPPED("3", "已发货"),
+        STORE_PENDING_RECEIVE("4", "门店待收货"),
+        RECEIVED("5", "已完结"),
+        ABNORMAL("6", "履约异常"),
+        PARTIALLY_RECEIVED("7", "部分收货"),
+        PARTIALLY_ABNORMAL("8", "部分异常");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (PurchaseOrderStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+
+
+        
+        /**
+         * 根据标签获取状态值
+         */
+        public static String getValueByLabel(String label) {
+            for (PurchaseOrderStatus status : values()) {
+                if (status.getLabel().equals(label)) {
+                    return status.getValue();
+                }
+            }
+            return label;
+        }
+    }
+    /**
+     * 配货状态
+     * 0-未配货 1-已配货
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum PickingStatus{
+        UNPICKED("0", "未配货"),
+        PICKED("1", "已配货");
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (PickingStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+
+        /**
+         * 根据标签获取状态值
+         */
+        public static String getValueByLabel(String label) {
+            for (PickingStatus status : values()) {
+                if (status.getLabel().equals(label)) {
+                    return status.getValue();
+                }
+            }
+            return label;
+        }
+    }
+    /**
+     * 收货状态
+     * 收货状态：0-待收货 1-已收货 2-部分收货 3-异常
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum  ReceivingStatus{
+        PENDING_RECEIVE("0", "待收货"),
+        RECEIVED("1", "已收货"),
+        PARTIALLY_RECEIVED("2", "部分收货"),
+        EXCEPTION("3", "异常");
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (ReceivingStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+
+        /**
+         * 根据标签获取状态值
+         */
+        public static String getValueByLabel(String label) {
+            for (ReceivingStatus status : values()) {
+                if (status.getLabel().equals(label)) {
+                    return status.getValue();
+                }
+            }
+            return label;
+        }
+    }
+    /**
+     * 阶段状态
+     * -1:异常 0-配货中 1-配货完成 2-已发货
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum StageStatus {
+        EXCEPTION("-1", "异常"),
+        PICKING("0", "待配货"),
+        PICKED("1", "配货完成"),
+        SHIPPED("2", "已发货");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (StageStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+
+        /**
+         * 根据标签获取状态值
+         */
+        public static String getValueByLabel(String label) {
+            for (StageStatus status : values()) {
+                if (status.getLabel().equals(label)) {
+                    return status.getValue();
+                }
+            }
+            return label;
+        }
+    }
+
+    /**
+     * 公共状态状态
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum CommontStatus {
+        ENABLED("0", "正常"),
+        DISABLED("1", "禁用");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (CommontStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return String.valueOf(value);
+        }
+    }
+
+    /**
+     * 显示状态
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum VisibleStatus {
+        ENABLED("0", "显示"),
+        DISABLED("1", "隐藏");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (VisibleStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return String.valueOf(value);
+        }
+    }
+
+    /**
+     * 成功状态
+     * 0-成功 1-失败
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum SuccessStatus {
+        SUCCESS("0", "成功"),
+        FAIL("1", "失败");
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (SuccessStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return String.valueOf(value);
+        }
+    }
+
+
+    /**
+     * 需求汇总状态
+     * 0-待处理 1-已询价 2-已完成
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum DemandAggregateStatus {
+        PENDING("0", "待处理"),
+        INQUIRED("1", "已询价"),
+        COMPLETED("2", "已完成");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (DemandAggregateStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return String.valueOf(value);
+        }
+    }
+
+    /**
+     * 是否已汇总（用于 purchase_request.aggregated 字段）
+     * 0-未汇总 1-已汇总
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum AggregatedStatus {
+        NOT_AGGREGATED("0", "未汇总"),
+        AGGREGATED("1", "已汇总");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (AggregatedStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return String.valueOf(value);
+        }
+    }
+
+    /**
+     * 异常类型枚举
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum AbnormalType {
+        QUALITY_ISSUE("QUALITY_ISSUE", "质量问题"),
+        QUANTITY_SHORTAGE("QUANTITY_SHORTAGE", "数量短缺"),
+        WRONG_PRODUCT("WRONG_PRODUCT", "错发商品"),
+        DELAY_DELIVERY("DELAY_DELIVERY", "延迟配送"),
+        OVERDUE_PICKING("OVERDUE_PICKING", "逾期未配货"),
+        OVERDUE_SHIPPING("OVERDUE_SHIPPING", "逾期未发货"),
+        PRICE_DISPUTE("PRICE_DISPUTE", "价格争议"),
+        OTHER("OTHER", "其他异常");
+
+        private final String code;
+        private final String label;
+
+        public static String getLabel(String code) {
+            for (AbnormalType type : values()) {
+                if (type.getCode().equals(code)) {
+                    return type.getLabel();
+                }
+            }
+            return code;
+        }
+    }
+
+    /**
+     * 异常处理方式枚举
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum AbnormalHandleMethod {
+        ONLINE_COMMUNICATION("0", "线上沟通解决"),
+        TERMINATE_REPURCHASE("1", "终止并重新采购"),
+        PARTIAL_REFUND("2", "部分退款"),
+        FULL_REFUND("3", "全额退款"),
+        COMPENSATION("4", "赔偿处理");
+
+        private final String code;
+        private final String label;
+
+        public static String getLabel(Integer code) {
+            for (AbnormalHandleMethod method : values()) {
+                if (method.getCode().equals(code)) {
+                    return method.getLabel();
+                }
+            }
+            return String.valueOf(code);
+        }
+    }
+
+    /**
+     * 异常处理状态枚举
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum AbnormalStatus {
+        PENDING("0", "待处理"),
+        PROCESSING("1", "处理中"),
+        RESOLVED("2", "已解决"),
+        CLOSED("3", "已关闭"),
+        ESCALATED("4", "已升级");
+
+        private final String code;
+        private final String label;
+
+        public static String getLabel(Integer code) {
+            for (AbnormalStatus status : values()) {
+                if (status.getCode().equals(code)) {
+                    return status.getLabel();
+                }
+            }
+            return String.valueOf(code);
+        }
+    }
+}

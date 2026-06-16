@@ -1,0 +1,87 @@
+package com.supplychain.module.purchase.controller.store;
+
+import cn.dev33.satoken.stp.StpUtil;
+import com.supplychain.common.annotation.OperationLog;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.dto.Result;
+import com.supplychain.module.product.dto.ProductCategorySimpleDTO;
+import com.supplychain.module.product.dto.ProductSimpleDTO;
+import com.supplychain.module.purchase.dto.PurchaseRequestDetailDTO;
+import com.supplychain.module.store.entity.Store;
+import com.supplychain.module.product.service.ProductCategoryService;
+import com.supplychain.module.product.service.ProductService;
+import com.supplychain.module.store.service.StorePurchaseRequestService;
+import com.supplychain.module.store.vo.StorePurchaseRequestCreateVO;
+import com.supplychain.module.store.vo.StorePurchaseRequestQueryVO;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 门店小程序端 - 要货单管理 Controller
+ */
+@Slf4j
+@RestController
+@RequestMapping("/api/store/purchase-request")
+@Tag(name = "StorePurchaseRequestController", description = "门店端要货单管理")
+@RequiredArgsConstructor
+public class StorePurchaseRequestController {
+
+    private final StorePurchaseRequestService storePurchaseRequestService;
+    private final ProductService productService;
+    private final ProductCategoryService productCategoryService;
+
+    @PostMapping("/create")
+    @Operation(summary = "新建要货单")
+    @OperationLog(module = "门店要货", operationType = "新增", description = "门店新建要货单")
+    public Result<Void> create(@Valid @RequestBody StorePurchaseRequestCreateVO vo) {
+        storePurchaseRequestService.create(vo);
+        log.info("门店新建要货单成功");
+        return Result.success();
+    }
+
+    @GetMapping("/list")
+    @Operation(summary = "要货单列表")
+    public Result<PageResult<PurchaseRequestDetailDTO>> list(@Valid StorePurchaseRequestQueryVO queryVO) {
+        PageParam param = new PageParam();
+        param.setPageNum(queryVO.getPageNum());
+        param.setPageSize(queryVO.getPageSize());
+        return Result.success(storePurchaseRequestService.getList(param, queryVO.getStatus(), 
+                queryVO.getKeyword(), queryVO.getStartTime(), queryVO.getEndTime()));
+    }
+
+    @GetMapping("/category-list")
+    @Operation(summary = "获取商品分类列表")
+    public Result<List<ProductCategorySimpleDTO>> categoryList() {
+        return Result.success(productCategoryService.getCategoryList());
+    }
+
+    @GetMapping("/product-list")
+    @Operation(summary = "获取商品列表")
+    public Result<List<ProductSimpleDTO>> productList(@RequestParam(required = false) Long categoryId,
+                                                         @RequestParam(required = false) String keyword) {
+        return Result.success(productService.getProductListForStore(categoryId, keyword));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "要货单详情")
+    public Result<PurchaseRequestDetailDTO> detail(@PathVariable Long id) {
+        return Result.success(storePurchaseRequestService.getDetail(id));
+    }
+
+    @GetMapping("/info")
+    @Operation(summary = "获取当前门店信息")
+    public Result<Store> info() {
+        Store store = (Store) StpUtil.getSession().get("store");
+        if (store == null) {
+            return Result.error("获取门店信息失败");
+        }
+        return Result.success(store);
+    }
+}

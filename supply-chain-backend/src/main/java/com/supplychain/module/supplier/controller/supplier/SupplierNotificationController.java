@@ -1,0 +1,99 @@
+package com.supplychain.module.supplier.controller.supplier;
+
+import cn.dev33.satoken.stp.StpUtil;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.dto.Result;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.module.system.dto.UnreadCountDTO;
+import com.supplychain.module.supplier.entity.SupplierAccount;
+import com.supplychain.module.system.entity.SysNotification;
+import com.supplychain.module.system.service.SysNotificationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
+
+import java.util.Map;
+
+/**
+ * 供应商小程序端 - 消息通知 Controller
+ */
+@Slf4j
+@RestController
+@RequestMapping("/api/supplier/notification")
+@Tag(name = "SupplierNotificationController", description = "供应商端消息通知")
+@RequiredArgsConstructor
+public class SupplierNotificationController {
+
+    private final SysNotificationService sysNotificationService;
+    private final SupplierAccountMapper supplierAccountMapper;
+
+    @GetMapping("/list")
+    @Operation(summary = "供应商消息列表")
+    public Result<PageResult<SysNotification>> list(@Valid PageParam param,
+                                                   @RequestParam(required = false) String notifyType,
+                                                   @RequestParam(required = false) Boolean unreadOnly) {
+        Long receiverId = getCurrentAccountId();
+        // 供应商接收者类型为 1
+        return Result.success(sysNotificationService.page(param, 1, receiverId, notifyType, unreadOnly,null,null));
+    }
+
+    @PostMapping("/{id}/read")
+    @Operation(summary = "标记已读")
+    public Result<Void> markRead(@PathVariable Long id) {
+        Long receiverId = getCurrentAccountId();
+        sysNotificationService.markRead(id, receiverId);
+        return Result.success();
+    }
+
+    @PostMapping("/read-all")
+    @Operation(summary = "全部标记已读")
+    public Result<Void> readAll() {
+        Long receiverId = getCurrentAccountId();
+        sysNotificationService.markAllRead(receiverId, 1);
+        return Result.success();
+    }
+
+    // ==================== 通知偏好 ====================
+
+    @GetMapping("/preference")
+    @Operation(summary = "获取通知偏好")
+    public Result<Map<String, Object>> getPreference() {
+        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        if (account == null) throw new RuntimeException("未登录或登录已过期");
+        SupplierAccount db = supplierAccountMapper.selectById(account.getId());
+        String enabled = db != null && db.getNotificationEnabled() != null ? db.getNotificationEnabled() : StatusEnum.CommontStatus.DISABLED.getValue();
+        return Result.success(Map.of("notificationEnabled", enabled));
+    }
+
+    @PostMapping("/preference")
+    @Operation(summary = "更新通知偏好")
+    public Result<Void> updatePreference(@RequestBody Map<String, Object> body) {
+        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        if (account == null) throw new RuntimeException("未登录或登录已过期");
+        Object val = body.get("notificationEnabled");
+        if (val == null) return Result.error("参数缺失");
+        SupplierAccount update = new SupplierAccount();
+        update.setId(account.getId());
+        update.setNotificationEnabled(val.toString());
+        supplierAccountMapper.updateById(update);
+        // 同步更新 Session 中的账号信息
+        account.setNotificationEnabled(val.toString());
+        StpUtil.getSession().set("account", account);
+        log.info("供应商通知偏好更新: accountId={}, enabled={}", account.getId(), val);
+        return Result.success();
+    }
+
+    private Long getCurrentAccountId() {
+        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        if (account == null) {
+            throw new RuntimeException("未登录或登录已过期");
+        }
+        return account.getId();
+    }
+}

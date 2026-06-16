@@ -1,0 +1,211 @@
+{
+  "pages": [
+    {
+      "path": "pages/login/index",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/login/agreement",
+      "style": {
+        "navigationBarTitleText": "用户服务协议",
+        "navigationBarBackgroundColor": "#1a365d",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/supplier/inquiry/index",
+      "style": {
+        "navigationBarTitleText": "询价中心"
+      }
+    },
+    {
+      "path": "pages/supplier/quote/index",
+      "style": {
+        "navigationBarTitleText": "填报报价单"
+      }
+    },
+    {
+      "path": "pages/supplier/fulfillment/index",
+      "style": {
+        "navigationBarTitleText": "履约单管理"
+      }
+    },
+    {
+      "path": "pages/supplier/shipping/index",
+      "style": {
+        "navigationBarTitleText": "登记发货"
+      }
+    },
+    {
+      "path": "pages/supplier/profile/index",
+      "style": {
+        "navigationBarTitleText": "我的"
+      }
+    },
+    {
+      "path": "pages/supplier/notification/index",
+      "style": {
+        "navigationBarTitleText": "消息通知"
+      }
+    },
+    {
+      "path": "pages/supplier/profile/about",
+      "style": {
+        "navigationBarTitleText": "关于我们"
+      }
+    },
+    {
+      "path": "pages/supplier/profile/privacy",
+      "style": {
+        "navigationBarTitleText": "隐私政策"
+      }
+    },
+    {
+      "path": "pages/supplier/profile/settings",
+      "style": {
+        "navigationBarTitleText": "设置"
+      }
+    },
+    {
+      "path": "pages/supplier/profile/change-password",
+      "style": {
+        "navigationBarTitleText": "修改密码"
+      }
+    },
+    {
+      "path": "pages/supplier/fulfillment/abnormal",
+      "style": {
+        "navigationBarTitleText": "异常管理",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/supplier/fulfillment/abnormal-detail",
+      "style": {
+        "navigationBarTitleText": "异常详情"
+      }
+    },
+    {
+      "path": "pages/store/index/index",
+      "style": {
+        "navigationBarTitleText": "要货管理"
+      }
+    },
+    {
+      "path": "pages/store/inquiry/new",
+      "style": {
+        "navigationBarTitleText": "新建要货单"
+      }
+    },
+    {
+      "path": "pages/store/inquiry/index",
+      "style": {
+        "navigationBarTitleText": "采购进度"
+      }
+    },
+    {
+      "path": "pages/store/inquiry/detail",
+      "style": {
+        "navigationBarTitleText": "要货单详情"
+      }
+    },
+    {
+      "path": "pages/store/inquiry/purchase-detail",
+      "style": {
+        "navigationBarTitleText": "采购单详情"
+      }
+    },
+    {
+      "path": "pages/store/inquiry/message",
+      "style": {
+        "navigationBarTitleText": "消息通知"
+      }
+    },
+    {
+      "path": "pages/store/receipt/index",
+      "style": {
+        "navigationBarTitleText": "收货管理"
+      }
+    },
+    {
+      "path": "pages/store/mine/index",
+      "style": {
+        "navigationBarTitleText": "我的"
+      }
+    },
+    {
+      "path": "pages/store/mine/privacy",
+      "style": {
+        "navigationBarTitleText": "隐私政策"
+      }
+    },
+    {
+      "path": "pages/store/mine/about",
+      "style": {
+        "navigationBarTitleText": "关于我们"
+      }
+    },
+    {
+      "path": "pages/store/mine/settings",
+      "style": {
+        "navigationBarTitleText": "设置"
+      }
+    },
+    {
+      "path": "pages/store/mine/change-password",
+      "style": {
+        "navigationBarTitleText": "修改密码"
+      }
+    },
+    {
+      "path": "pages/store/mine/abnormal-submit",
+      "style": {
+        "navigationBarTitleText": "提交异常"
+      }
+    },
+    {
+      "path": "pages/store/mine/my-abnormals",
+      "style": {
+        "navigationBarTitleText": "我的异常"
+      }
+    },
+    {
+      "path": "pages/store/mine/abnormal-detail",
+      "style": {
+        "navigationBarTitleText": "异常详情"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "供应链协同采购平台",
+    "navigationBarBackgroundColor": "#1a365d",
+    "backgroundColor": "#f9fafb",
+    "usingComponents": {}
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#999999",
+    "selectedColor": "#1a365d",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/supplier/inquiry/index",
+        "text": "询价"
+      },
+      {
+        "pagePath": "pages/supplier/fulfillment/index",
+        "text": "履约"
+      },
+      {
+        "pagePath": "pages/supplier/profile/index",
+        "text": "我的"
+      }
+    ]
+  },
+  "subPackages": []
+}

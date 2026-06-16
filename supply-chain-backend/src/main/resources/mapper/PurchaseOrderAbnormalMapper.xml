@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.purchase.mapper.PurchaseOrderAbnormalMapper">
+
+    <!-- ⭐ 管理员分页查询异常列表（防SQL注入） -->
+    <select id="pageWithKeyword" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
+        SELECT poa.*
+        FROM purchase_order_abnormal poa
+        <where>
+            poa.deleted = 0
+            <if test="abnormalStatus != null">
+                AND poa.abnormal_status = #{abnormalStatus}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    poa.abnormal_type LIKE CONCAT('%', #{keyword}, '%')
+                    OR poa.description LIKE CONCAT('%', #{keyword}, '%')
+                    OR poa.order_id IN (
+                        SELECT id FROM purchase_order 
+                        WHERE order_no LIKE CONCAT('%', #{keyword}, '%')
+                        AND deleted = 0
+                    )
+                )
+            </if>
+        </where>
+        ORDER BY poa.create_time DESC
+    </select>
+
+    <!-- ⭐ 供应商分页查询异常列表（防SQL注入） -->
+    <select id="pageBySupplierWithKeyword" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
+        SELECT poa.*
+        FROM purchase_order_abnormal poa
+        INNER JOIN purchase_order po ON poa.order_id = po.id
+        <where>
+            poa.deleted = 0
+            AND po.supplier_id = #{supplierId}
+            AND po.deleted = 0
+            <if test="abnormalStatus != null">
+                AND poa.abnormal_status = #{abnormalStatus}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (
+                    poa.abnormal_type LIKE CONCAT('%', #{keyword}, '%')
+                    OR poa.description LIKE CONCAT('%', #{keyword}, '%')
+                    OR po.order_no LIKE CONCAT('%', #{keyword}, '%')
+                )
+            </if>
+        </where>
+        ORDER BY poa.create_time DESC
+    </select>
+
+    <!-- ⭐ 门店分页查询异常列表（防SQL注入） -->
+    <select id="pageByStore" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
+        SELECT DISTINCT poa.*
+        FROM purchase_order_abnormal poa
+        INNER JOIN purchase_order po ON poa.order_id = po.id
+        INNER JOIN purchase_order_item poi ON po.id = poi.order_id
+        <where>
+            poa.deleted = 0
+            AND po.deleted = 0
+            AND poi.deleted = 0
+            AND poi.store_id = #{storeId}
+            AND (poa.store_id = #{storeId} OR poa.store_id IS NULL)
+            <if test="abnormalStatus != null">
+                AND poa.abnormal_status = #{abnormalStatus}
+            </if>
+        </where>
+        ORDER BY poa.create_time DESC
+    </select>
+
+    <!-- ⭐ 统计供应商异常数量（防SQL注入） -->
+    <select id="countBySupplierId" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
+        SELECT poa.*
+        FROM purchase_order_abnormal poa
+        INNER JOIN purchase_order po ON poa.order_id = po.id
+        WHERE poa.deleted = 0
+          AND po.deleted = 0
+          AND po.supplier_id = #{supplierId}
+    </select>
+
+    <!-- ⭐ 统计门店异常数量（防SQL注入） -->
+    <select id="countByStoreId" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
+        SELECT DISTINCT poa.*
+        FROM purchase_order_abnormal poa
+        INNER JOIN purchase_order po ON poa.order_id = po.id
+        INNER JOIN purchase_order_item poi ON po.id = poi.order_id
+        WHERE poa.deleted = 0
+          AND po.deleted = 0
+          AND poi.deleted = 0
+          AND poi.store_id = #{storeId}
+    </select>
+
+</mapper>

@@ -1,0 +1,53 @@
+package com.supplychain.module.system.controller.admin;
+
+import com.supplychain.common.annotation.OperationLog;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.dto.Result;
+import com.supplychain.module.system.dto.AdminSendNoticeDTO;
+import com.supplychain.module.system.dto.UnreadCountDTO;
+import com.supplychain.module.system.vo.SysNotificationQueryVO;
+import com.supplychain.module.system.entity.SysNotification;
+import com.supplychain.module.system.service.SysNotificationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 管理后台 - 系统消息管理 Controller
+ */
+@Slf4j
+@RestController
+@RequestMapping("/api/admin/system/notification")
+@Tag(name = "SysNotificationController", description = "系统消息管理")
+@RequiredArgsConstructor
+public class SysNotificationController {
+
+    private final SysNotificationService sysNotificationService;
+
+    @GetMapping("/list")
+    @Operation(summary = "消息列表")
+    public Result<PageResult<SysNotification>> list(@Valid PageParam param,
+                                                    @ModelAttribute SysNotificationQueryVO queryVO) {
+        PageResult<SysNotification> result = sysNotificationService.page(param, 
+                queryVO.getReceiverType(), queryVO.getReceiverId(), queryVO.getNotifyType(), 
+                null, queryVO.getKeyword(), queryVO.getIsRead());
+        // ⭐ 填充接收人信息
+        sysNotificationService.enrichWithReceiverInfo(result.getRecords());
+        return Result.success(result);
+    }
+
+
+    @PostMapping("/send-notice")
+    @Operation(summary = "发送通知（管理后台简化接口）")
+    @OperationLog(module = "消息管理", operationType = "发送通知", description = "发送通知: #{#dto.title}")
+    public Result<Void> sendNotice(@RequestBody AdminSendNoticeDTO dto) {
+        sysNotificationService.sendNotice(dto);
+        return Result.success();
+    }
+}

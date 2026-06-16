@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper">
+
+    <!-- 门店收货记录DTO结果映射 -->
+    <resultMap id="StoreReceiveOrderResultMap" type="com.supplychain.module.store.dto.StorePurchaseOrderDTO">
+        <id column="order_id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="supplier_name" property="supplierName"/>
+        <result column="total_amount" property="totalAmount"/>
+        <result column="status" property="status"/>
+        <result column="create_time" property="createTime"/>
+        <result column="item_count" property="itemCount"/>
+        <result column="product_summary" property="productSummary"/>
+    </resultMap>
+
+    <!-- 查询门店收货记录列表（分页） -->
+    <select id="selectStoreReceiveList" resultMap="StoreReceiveOrderResultMap">
+        SELECT
+            po.id AS order_id,
+            po.order_no,
+            po.supplier_name,
+            po.total_amount,
+            po.status,
+            DATE_FORMAT(po.create_time, '%Y-%m-%d %H:%i:%s') AS create_time,
+            COUNT(poi.id) AS item_count,
+            (
+                SELECT GROUP_CONCAT(DISTINCT poi2.product_name SEPARATOR '、')
+                FROM purchase_order_item poi2
+                WHERE poi2.order_id = po.id
+                    AND poi2.store_id = #{storeId}
+                    AND poi2.picking_status = '1'
+                LIMIT 3
+            ) AS product_summary
+        FROM purchase_order po
+        INNER JOIN purchase_order_item poi ON po.id = poi.order_id
+        WHERE poi.store_id = #{storeId}
+            AND poi.picking_status = '1'
+            AND poi.deleted = 0
+        GROUP BY po.id, po.order_no, po.supplier_name, po.total_amount, po.status, po.create_time
+        ORDER BY create_time DESC
+        LIMIT #{pageSize} OFFSET #{offset}
+    </select>
+
+    <!-- 查询门店收货记录总数 -->
+    <select id="selectStoreReceiveListCount" resultType="long">
+        SELECT COUNT(DISTINCT po.id)
+        FROM purchase_order po
+        INNER JOIN purchase_order_item poi ON po.id = poi.order_id
+        WHERE poi.store_id = #{storeId}
+            AND poi.picking_status = '1'
+            AND poi.deleted = 0
+    </select>
+
+</mapper>

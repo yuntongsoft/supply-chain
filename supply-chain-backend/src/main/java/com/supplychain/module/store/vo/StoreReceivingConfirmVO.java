@@ -1,0 +1,34 @@
+package com.supplychain.module.store.vo;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * 门店确认收货请求 VO
+ */
+@Data
+@Schema(description = "门店确认收货请求")
+public class StoreReceivingConfirmVO {
+
+    @Schema(description = "实收数量列表", required = true)
+    private List<ItemQuantityVO> items;
+
+    @Schema(description = "备注")
+    private String remark;
+
+    @Data
+    @Schema(description = "商品实收数量")
+    public static class ItemQuantityVO {
+        @Schema(description = "采购单明细ID", required = true)
+        private Long orderItemId;
+
+        @Schema(description = "实收数量", required = true)
+        private BigDecimal receivedQuantity;
+
+        @Schema(description = "是否合格：QUALIFIED-合格，UNQUALIFIED-不合格")
+        private String qualityStatus;
+    }
+}

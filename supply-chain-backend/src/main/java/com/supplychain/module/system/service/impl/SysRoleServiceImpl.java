@@ -1,0 +1,138 @@
+package com.supplychain.module.system.service.impl;
+
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.dto.PageParam;
+import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.module.system.entity.SysNoticeConfig;
+import com.supplychain.module.system.entity.SysRole;
+import com.supplychain.module.system.entity.SysRoleMenu;
+import com.supplychain.module.system.mapper.SysRoleMapper;
+import com.supplychain.module.system.mapper.SysRoleMenuMapper;
+import com.supplychain.module.system.service.SysRoleService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * 系统角色 Service 实现
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SysRoleServiceImpl implements SysRoleService {
+
+    private final SysRoleMapper sysRoleMapper;
+    private final SysRoleMenuMapper sysRoleMenuMapper;
+
+    @Override
+    public PageResult<SysRole> page(PageParam param, String keyword,String status) {
+        Page<SysRole> page = new Page<>(param.getPageNum(), param.getPageSize());
+        LambdaQueryWrapper<SysRole> wrapper = new LambdaQueryWrapper<SysRole>()
+                .eq(StrUtil.isNotBlank(status), SysRole::getStatus, status)
+                .and(StrUtil.isNotBlank(keyword), w -> w
+                        .like(SysRole::getRoleName, keyword)
+                        .or()
+                        .like(SysRole::getRoleCode, keyword))
+                .orderByAsc(SysRole::getSortOrder)
+                .orderByDesc(SysRole::getCreateTime);
+        Page<SysRole> result = sysRoleMapper.selectPage(page, wrapper);
+        return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
+    }
+
+    @Override
+    public List<SysRole> listAll() {
+        return sysRoleMapper.selectList(
+                new LambdaQueryWrapper<SysRole>()
+                        .eq(SysRole::getStatus, 0)
+                        .orderByAsc(SysRole::getSortOrder));
+    }
+
+    @Override
+    public SysRole getById(Long id) {
+        return sysRoleMapper.selectById(id);
+    }
+
+    @Override
+    public void save(SysRole role) {
+        if (role.getStatus() == null) {
+            role.setStatus(StatusEnum.CommontStatus.ENABLED.getValue());
+        }
+        sysRoleMapper.insert(role);
+        log.info("新增角色: {}", role.getRoleName());
+    }
+
+    @Override
+    public void update(SysRole role) {
+        SysRole existing = sysRoleMapper.selectById(role.getId());
+        if (existing == null) {
+            throw new RuntimeException("角色不存在");
+        }
+        sysRoleMapper.updateById(role);
+        log.info("更新角色: {}", role.getRoleName());
+    }
+
+    @Override
+    public void delete(Long id) {
+        sysRoleMapper.deleteById(id);
+        log.info("删除角色ID: {}", id);
+    }
+
+    @Override
+    public void toggleStatus(Long id) {
+        SysRole role = sysRoleMapper.selectById(id);
+        if (role == null) {
+            throw new RuntimeException("角色不存在");
+        }
+        SysRole update = new SysRole();
+        update.setId(id);
+        update.setStatus(StatusEnum.CommontStatus.ENABLED.getValue().equals(role.getStatus()) ?StatusEnum.CommontStatus.DISABLED.getValue() : StatusEnum.CommontStatus.ENABLED.getValue());
+        sysRoleMapper.updateById(update);
+        log.info("切换角色状态: id={}, newStatus={}", id, update.getStatus());
+    }
+
+    @Override
+    public void assignPermissions(Long roleId, List<Long> permissionIds) {
+        SysRole role = sysRoleMapper.selectById(roleId);
+        if (role == null) {
+            throw new RuntimeException("角色不存在");
+        }
+
+        // 1. 删除该角色的所有旧关联
+        sysRoleMenuMapper.deleteByRoleId(roleId);
+
+        // 2. 批量插入新关联
+        if (permissionIds != null && !permissionIds.isEmpty()) {
+            List<SysRoleMenu> list = permissionIds.stream()
+                    .map(menuId -> SysRoleMenu.builder().roleId(roleId).menuId(menuId).build())
+                    .toList();
+            sysRoleMenuMapper.batchInsert(list);
+        }
+
+        log.info("分配角色权限完成, roleId: {}, 菜单数: {}", roleId,
+                permissionIds != null ? permissionIds.size() : 0);
+    }
+
+    @Override
+    public List<Long> getAssignedMenuIds(Long roleId) {
+        log.info("[查询角色已分配菜单] 开始查询，角色ID: {}", roleId);
+        
+        // 校验角色是否存在
+        SysRole role = sysRoleMapper.selectById(roleId);
+        if (role == null) {
+            log.warn("[查询角色已分配菜单] 角色不存在，角色ID: {}", roleId);
+            return Collections.emptyList();
+        }
+        
+        // 从角色-菜单关联表中查询菜单ID列表
+        List<Long> menuIds = sysRoleMenuMapper.selectMenuIdsByRoleId(roleId);
+        
+        log.info("[查询角色已分配菜单] 查询完成，角色ID: {}, 菜单数: {}", roleId, menuIds.size());
+        return menuIds;
+    }
+}

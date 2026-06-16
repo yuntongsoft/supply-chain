@@ -1,0 +1,12 @@
+package com.supplychain.module.inquiry.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.supplychain.module.inquiry.entity.InquiryOrder;
+import org.apache.ibatis.annotations.Mapper;
+
+/**
+ * 询价单 Mapper 接口
+ */
+@Mapper
+public interface InquiryOrderMapper extends BaseMapper<InquiryOrder> {
+}

@@ -1,0 +1,29 @@
+package com.supplychain.module.supplier.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "供应商统计信息")
+public class SupplierStatisticsDTO {
+
+    @Schema(description = "累计报价数")
+    private Integer totalQuotes;
+
+    @Schema(description = "中标订单数")
+    private Integer winCount;
+
+    @Schema(description = "绑定商品数")
+    private Integer boundProductCount;
+
+    @Schema(description = "评分")
+    private BigDecimal score;
+}
