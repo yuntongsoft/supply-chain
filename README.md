@@ -235,4 +235,4 @@ pnpm dev
 本项目基于 [Apache License 2.0](LICENSE) 开源。
 =======
 如需技术交流，请添加微信 `mtools123`（备注：供应链项目）
-![输入图片说明](docs/ScreenShot_2026-06-13_114924_372.png)
+![微信](docs/screenshots/ScreenShot_2026-06-13_114924_372.png)
