@@ -94,12 +94,22 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         request.setStatus(StatusEnum.AuditStatus.PENDING_AUDIT.getValue());
         purchaseRequestMapper.insert(request);
 
-        if (vo.getItems() != null) {
+        if (vo.getItems() != null && !vo.getItems().isEmpty()) {
+            // ⭐ 批量查询商品信息，避免循环内逐条查询
+            List<Long> productIds = vo.getItems().stream()
+                    .map(StorePurchaseRequestCreateVO.ItemVO::getProductId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .collect(Collectors.toList());
+            Map<Long, Product> productMap = productIds.isEmpty() ? Collections.emptyMap() :
+                    productMapper.selectBatchIds(productIds).stream()
+                            .collect(Collectors.toMap(Product::getId, p -> p));
+
             for (StorePurchaseRequestCreateVO.ItemVO itemVO : vo.getItems()) {
                 PurchaseRequestItem item = new PurchaseRequestItem();
                 item.setRequestId(request.getId());
                 item.setProductId(itemVO.getProductId());
-                Product product = productMapper.selectById(item.getProductId());
+                Product product = productMap.get(item.getProductId());
                 if (product != null) {
                     item.setProductName(product.getProductName());
                     item.setProductCode(product.getProductCode());
@@ -136,13 +146,25 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         }
         Page<PurchaseRequest> result = purchaseRequestMapper.selectPage(page, wrapper);
 
+        if (result.getRecords().isEmpty()) {
+            return PageResult.of(Collections.emptyList(), result.getTotal(), param.getPageNum(), param.getPageSize());
+        }
+
+        // ⭐ 批量查询所有要货单的明细，避免N+1查询
+        List<Long> requestIds = result.getRecords().stream().map(PurchaseRequest::getId).collect(Collectors.toList());
+        Map<Long, List<PurchaseRequestItem>> itemsByRequestId = purchaseRequestItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseRequestItem>().in(PurchaseRequestItem::getRequestId, requestIds))
+                .stream().collect(Collectors.groupingBy(PurchaseRequestItem::getRequestId));
+
+        // ⭐ 批量查询门店信息，避免convertToDetailDTO中逐条查询
+        Set<Long> storeIds = result.getRecords().stream().map(PurchaseRequest::getStoreId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> storeNameMap = storeIds.isEmpty() ? Collections.emptyMap() :
+                storeMapper.selectBatchIds(storeIds).stream().collect(Collectors.toMap(Store::getId, Store::getStoreName));
+
         List<PurchaseRequestDetailDTO> dtoList = result.getRecords().stream()
                 .map(pr -> {
-                    PurchaseRequestDetailDTO dto = convertToDetailDTO(pr);
-                    List<PurchaseRequestItem> items = purchaseRequestItemMapper.selectList(
-                            new LambdaQueryWrapper<PurchaseRequestItem>()
-                                    .eq(PurchaseRequestItem::getRequestId, pr.getId()));
-
+                    PurchaseRequestDetailDTO dto = convertToDetailDTOWithCache(pr, storeNameMap);
+                    List<PurchaseRequestItem> items = itemsByRequestId.getOrDefault(pr.getId(), Collections.emptyList());
                     List<PurchaseRequestItemDTO> itemDTOs = items.stream()
                             .map(this::convertToItemDTO)
                             .collect(Collectors.toList());
@@ -178,12 +200,23 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 .collect(Collectors.toList());
         dto.setItems(itemDTOs);
 
+        // ⭐ 批量查询商品价格，避免循环内逐条查询
+        List<Long> productIds = items.stream()
+                .map(PurchaseRequestItem::getProductId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
         BigDecimal estimatedTotalPrice = BigDecimal.ZERO;
-        for (PurchaseRequestItem item : items) {
-            if (item.getProductId() != null) {
-                Product product = productMapper.selectById(item.getProductId());
-                if (product != null && product.getReferencePrice() != null && item.getQuantity() != null) {
-                    estimatedTotalPrice = estimatedTotalPrice.add(product.getReferencePrice().multiply(item.getQuantity()));
+        if (!productIds.isEmpty()) {
+            Map<Long, BigDecimal> priceMap = productMapper.selectBatchIds(productIds).stream()
+                    .filter(p -> p.getReferencePrice() != null)
+                    .collect(Collectors.toMap(Product::getId, Product::getReferencePrice));
+            for (PurchaseRequestItem item : items) {
+                if (item.getProductId() != null && item.getQuantity() != null) {
+                    BigDecimal price = priceMap.get(item.getProductId());
+                    if (price != null) {
+                        estimatedTotalPrice = estimatedTotalPrice.add(price.multiply(item.getQuantity()));
+                    }
                 }
             }
         }
@@ -203,8 +236,25 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         dto.setId(request.getId());
         dto.setRequestNo(request.getRequestNo());
         dto.setStoreId(request.getStoreId());
-        Store store = storeMapper.selectById(request.getStoreId());
-        dto.setStoreName(store != null ? store.getStoreName() : "");
+        // ⭐ 直接使用已存储的 storeName，避免重复查询
+        dto.setStoreName(request.getStoreName() != null ? request.getStoreName() : "");
+        dto.setExpectedArrivalTime(request.getExpectedArrivalTime());
+        dto.setUrgentLevel(request.getUrgentLevel());
+        dto.setStatus(request.getStatus());
+        dto.setRemark(request.getRemark());
+        dto.setCreateTime(request.getCreateTime());
+        return dto;
+    }
+
+    /**
+     * ⭐ 使用缓存Map转换DTO，避免逐条查询门店
+     */
+    private PurchaseRequestDetailDTO convertToDetailDTOWithCache(PurchaseRequest request, Map<Long, String> storeNameMap) {
+        PurchaseRequestDetailDTO dto = new PurchaseRequestDetailDTO();
+        dto.setId(request.getId());
+        dto.setRequestNo(request.getRequestNo());
+        dto.setStoreId(request.getStoreId());
+        dto.setStoreName(storeNameMap.getOrDefault(request.getStoreId(), request.getStoreName() != null ? request.getStoreName() : ""));
         dto.setExpectedArrivalTime(request.getExpectedArrivalTime());
         dto.setUrgentLevel(request.getUrgentLevel());
         dto.setStatus(request.getStatus());
@@ -453,7 +503,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     }
 
     /**
-     * ⭐ 批量查询流程数据(解决 N+1 问题)
+     * ⭐ 批量查询流程数据（已优化：避免全量查询InquiryOrderItem）
      */
     private FlowData batchQueryFlowData(List<PurchaseRequestItem> items) {
         FlowData flowData = new FlowData();
@@ -475,30 +525,51 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         if (aggregateItems.isEmpty()) {
             return flowData;
         }
-    
+
+        // ⭐ 3. 通过 aggregateId 批量查询询价单（替代全量查询InquiryOrderItem）
+        Set<Long> aggregateIds = aggregateItems.stream()
+                .map(DemandAggregateItem::getAggregateId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (aggregateIds.isEmpty()) {
+            return flowData;
+        }
+
+        // ⭐ 按 aggregateId 查询询价单（只查询相关询价单，不全量查询）
+        List<InquiryOrder> relatedInquiries = inquiryOrderMapper.selectList(
+                new LambdaQueryWrapper<InquiryOrder>()
+                        .in(InquiryOrder::getAggregateId, aggregateIds));
+
+        if (relatedInquiries.isEmpty()) {
+            return flowData;
+        }
+
+        flowData.inquiries = relatedInquiries;
+
+        // ⭐ 4. 通过 inquiryId 批量查询询价明细（替代全量无条件查询）
+        Set<Long> inquiryIds = relatedInquiries.stream()
+                .map(InquiryOrder::getId)
+                .collect(Collectors.toSet());
+
         Set<Long> aggregateItemIds = aggregateItems.stream()
                 .map(DemandAggregateItem::getId)
                 .collect(Collectors.toSet());
-    
-        // 3. 批量查询询价明细
+
         List<InquiryOrderItem> allInquiryItems = inquiryOrderItemMapper.selectList(
-                new LambdaQueryWrapper<InquiryOrderItem>());
-    
-        Set<Long> inquiryIds = new HashSet<>();
+                new LambdaQueryWrapper<InquiryOrderItem>()
+                        .in(InquiryOrderItem::getInquiryId, inquiryIds));
+
         Map<Long, Integer> inquiryItemCountMap = new HashMap<>();
         Map<Long, List<Long>> inquiryItemToQuoteItemIds = new HashMap<>();
-    
+
         for (InquiryOrderItem inquiryItem : allInquiryItems) {
             if (inquiryItem.getAggregateItemIds() != null && !inquiryItem.getAggregateItemIds().isEmpty()) {
                 try {
-                    // ⭐ 安全解析 JSON 数组，避免 SQL 注入和类型转换错误
                     List<Long> ids = JSONUtil.toList(inquiryItem.getAggregateItemIds(), Long.class);
-                        
-                    // ⭐ 使用集合交集判断，而不是字符串包含匹配（修复安全问题）
                     boolean containsAny = ids.stream().anyMatch(aggregateItemIds::contains);
-    
+
                     if (containsAny) {
-                        inquiryIds.add(inquiryItem.getInquiryId());
                         inquiryItemCountMap.merge(inquiryItem.getInquiryId(), 1, Integer::sum);
                         inquiryItemToQuoteItemIds.put(inquiryItem.getId(), new ArrayList<>());
                     }
@@ -508,14 +579,6 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             }
         }
 
-        if (inquiryIds.isEmpty()) {
-            return flowData;
-        }
-
-        // 4. 批量查询询价单
-        flowData.inquiries = inquiryOrderMapper.selectList(
-                new LambdaQueryWrapper<InquiryOrder>()
-                        .in(InquiryOrder::getId, inquiryIds));
         flowData.inquiryItemCountMap = inquiryItemCountMap;
 
         // 5. 批量查询报价明细和报价单
@@ -534,7 +597,6 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                         new LambdaQueryWrapper<Quote>()
                                 .in(Quote::getId, quoteIds));
 
-                // 收集供应商ID
                 Set<Long> supplierIds = flowData.quotes.stream()
                         .map(Quote::getSupplierId)
                         .collect(Collectors.toSet());
@@ -621,12 +683,20 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 .orderByDesc(PurchaseRequest::getCreateTime);
         Page<PurchaseRequest> result = purchaseRequestMapper.selectPage(page, wrapper);
 
+        if (result.getRecords().isEmpty()) {
+            return PageResult.of(Collections.emptyList(), result.getTotal(), param.getPageNum(), param.getPageSize());
+        }
+
+        // ⭐ 批量查询所有要货单的明细，避免N+1查询
+        List<Long> requestIds = result.getRecords().stream().map(PurchaseRequest::getId).collect(Collectors.toList());
+        Map<Long, List<PurchaseRequestItem>> itemsByRequestId = purchaseRequestItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseRequestItem>().in(PurchaseRequestItem::getRequestId, requestIds))
+                .stream().collect(Collectors.groupingBy(PurchaseRequestItem::getRequestId));
+
         List<PurchaseRequestDetailDTO> dtoList = result.getRecords().stream()
                 .map(pr -> {
                     PurchaseRequestDetailDTO dto = convertToDetailDTO(pr);
-                    List<PurchaseRequestItem> items = purchaseRequestItemMapper.selectList(
-                            new LambdaQueryWrapper<PurchaseRequestItem>()
-                                    .eq(PurchaseRequestItem::getRequestId, pr.getId()));
+                    List<PurchaseRequestItem> items = itemsByRequestId.getOrDefault(pr.getId(), Collections.emptyList());
 
                     List<PurchaseRequestItemDTO> itemDTOs = items.stream()
                             .map(this::convertToItemDTO)

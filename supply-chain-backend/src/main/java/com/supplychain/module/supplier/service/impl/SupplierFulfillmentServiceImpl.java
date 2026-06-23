@@ -61,9 +61,21 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         
         Page<PurchaseOrder> result = purchaseOrderMapper.selectPage(page, wrapper);
 
-        // 转换为 DTO
+        // ⭐ 批量查询本页所有订单的明细，避免convertToFulfillmentDTO中的N+1
+        List<Long> orderIds = result.getRecords().stream().map(PurchaseOrder::getId).collect(Collectors.toList());
+        Map<Long, List<PurchaseOrderItem>> itemsByOrderId = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            purchaseOrderItemMapper.selectList(
+                    new LambdaQueryWrapper<PurchaseOrderItem>()
+                            .in(PurchaseOrderItem::getOrderId, orderIds))
+                    .forEach(item -> itemsByOrderId
+                            .computeIfAbsent(item.getOrderId(), k -> new ArrayList<>())
+                            .add(item));
+        }
+
+        // 转换为 DTO（使用预加载的明细缓存）
         List<SupplierFulfillmentDTO> dtoList = result.getRecords().stream()
-                .map(this::convertToFulfillmentDTO)
+                .map(order -> convertToFulfillmentDTOWithCache(order, itemsByOrderId.getOrDefault(order.getId(), new ArrayList<>())))
                 .collect(Collectors.toList());
 
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
@@ -204,6 +216,17 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             throw new RuntimeException("请至少为一家门店登记发货信息");
         }
 
+        // ⭐ 批量查询所有门店的采购单明细，避免循环内N+1查询
+        List<Long> storeIds = shipDetails.stream().map(SupplierShippingVO.ShipDetail::getStoreId).collect(Collectors.toList());
+        Map<Long, List<PurchaseOrderItem>> itemsByStoreId = new HashMap<>();
+        purchaseOrderItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, id)
+                        .in(PurchaseOrderItem::getStoreId, storeIds))
+                .forEach(item -> itemsByStoreId
+                        .computeIfAbsent(item.getStoreId(), k -> new ArrayList<>())
+                        .add(item));
+
         // 为每家门店创建发货记录
         for (SupplierShippingVO.ShipDetail detail : shipDetails) {
             PurchaseOrderFulfillment fulfillment = new PurchaseOrderFulfillment();
@@ -223,17 +246,15 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             log.info("供应商发货登记, orderId: {}, storeId: {}, trackingNo: {}", 
                     id, detail.getStoreId(), detail.getTrackingNo());
             
-            // ⭐ 业务逻辑修复：更新该门店采购单明细的配货状态为"已发货"
-            List<PurchaseOrderItem> storeItems = purchaseOrderItemMapper.selectList(
-                    new LambdaQueryWrapper<PurchaseOrderItem>()
-                            .eq(PurchaseOrderItem::getOrderId, id)
-                            .eq(PurchaseOrderItem::getStoreId, detail.getStoreId()));
-            
-            for (PurchaseOrderItem item : storeItems) {
+            // ⭐ 使用预加载明细，批量更新该门店采购单明细的配货状态
+            List<PurchaseOrderItem> storeItems = itemsByStoreId.getOrDefault(detail.getStoreId(), new ArrayList<>());
+            if (!storeItems.isEmpty()) {
+                List<Long> itemIds = storeItems.stream().map(PurchaseOrderItem::getId).collect(Collectors.toList());
                 PurchaseOrderItem updateItem = new PurchaseOrderItem();
-                updateItem.setId(item.getId());
-                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue()); // 配货状态 = 待收货
-                purchaseOrderItemMapper.updateById(updateItem);
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue());
+                purchaseOrderItemMapper.update(updateItem,
+                        new LambdaQueryWrapper<PurchaseOrderItem>()
+                                .in(PurchaseOrderItem::getId, itemIds));
             }
         }
 
@@ -290,74 +311,56 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
     }
 
     /**
-     * 将 PurchaseOrder 转换为 SupplierFulfillmentDTO
+     * 将 PurchaseOrder 转换为 SupplierFulfillmentDTO（带预加载明细缓存，避免N+1）
      */
-    private SupplierFulfillmentDTO convertToFulfillmentDTO(PurchaseOrder order) {
+    private SupplierFulfillmentDTO convertToFulfillmentDTOWithCache(PurchaseOrder order, List<PurchaseOrderItem> items) {
         SupplierFulfillmentDTO dto = new SupplierFulfillmentDTO();
         dto.setId(order.getId());
         dto.setOrderNo(order.getOrderNo());
-        
-        // 返回状态 value，由前端转换为 label
         dto.setStatus(order.getStatus());
-        
-        // 获取商品名称（从采购单明细中获取第一个商品的名称）
-        List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(
-                new LambdaQueryWrapper<PurchaseOrderItem>()
-                        .eq(PurchaseOrderItem::getOrderId, order.getId())
-                        .last("LIMIT 1"));
+
+        // 从预加载的明细中取第一个商品名称
         if (!items.isEmpty()) {
             dto.setProductName(items.get(0).getProductName());
         } else {
             dto.setProductName("未知商品");
         }
-        
-        // 设置总金额
+
         dto.setAmount(order.getTotalAmount());
-        
-        // 获取门店信息（从采购单关联的要货单中获取）
-        List<SupplierFulfillmentDTO.StoreDetail> storeDetails = getStoreDetails(order.getId());
+
+        // 从预加载的明细构建门店明细列表（无额外查询）
+        List<SupplierFulfillmentDTO.StoreDetail> storeDetails = buildStoreDetailsFromItems(items);
         dto.setStoreDetails(storeDetails);
-        
-        // 提取门店名称列表
+
         List<String> stores = storeDetails.stream()
                 .map(SupplierFulfillmentDTO.StoreDetail::getName)
                 .collect(Collectors.toList());
         dto.setStores(stores);
-        
+
         return dto;
     }
-    
-    /**
-     * 获取门店明细信息
-     */
-    private List<SupplierFulfillmentDTO.StoreDetail> getStoreDetails(Long orderId) {
-        // 从采购单明细中查询门店信息
-        List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(
-                new LambdaQueryWrapper<PurchaseOrderItem>()
-                        .eq(PurchaseOrderItem::getOrderId, orderId));
 
-        // 按门店分组
+    /**
+     * 从预加载的明细列表构建门店明细信息（不发起额外查询）
+     */
+    private List<SupplierFulfillmentDTO.StoreDetail> buildStoreDetailsFromItems(List<PurchaseOrderItem> items) {
         Map<Long, List<PurchaseOrderItem>> itemsByStore = items.stream()
-                .collect(Collectors.groupingBy(item -> item.getStoreId() != null ? item.getStoreId() : 0L,
+                .collect(Collectors.groupingBy(
+                        item -> item.getStoreId() != null ? item.getStoreId() : 0L,
                         LinkedHashMap::new, Collectors.toList()));
 
         List<SupplierFulfillmentDTO.StoreDetail> result = new ArrayList<>();
-
         for (Map.Entry<Long, List<PurchaseOrderItem>> entry : itemsByStore.entrySet()) {
             Long storeId = entry.getKey();
             List<PurchaseOrderItem> storeItems = entry.getValue();
 
             SupplierFulfillmentDTO.StoreDetail detail = new SupplierFulfillmentDTO.StoreDetail();
             detail.setStoreId(storeId);
-
-            // 获取门店名称（从第一条记录）
             String storeName = storeItems.get(0).getStoreName();
             detail.setName(storeName != null ? storeName : "未知门店");
 
-            // 构建商品明细列表
             List<SupplierFulfillmentDTO.ProductDetail> products = new ArrayList<>();
             BigDecimal totalQty = BigDecimal.ZERO;
-
             for (PurchaseOrderItem item : storeItems) {
                 SupplierFulfillmentDTO.ProductDetail product = new SupplierFulfillmentDTO.ProductDetail();
                 product.setProductId(item.getProductId());
@@ -366,18 +369,15 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                 product.setUnit(item.getUnit());
                 product.setQuantity(item.getQuantity() != null ? item.getQuantity().toString() : "0");
                 products.add(product);
-
-                // 累加总数量
                 if (item.getQuantity() != null) {
                     totalQty = totalQty.add(item.getQuantity());
                 }
             }
-
             detail.setProducts(products);
             detail.setQuantity(totalQty.toString());
             result.add(detail);
         }
-
         return result;
     }
+
 }

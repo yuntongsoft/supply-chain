@@ -37,7 +37,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -84,13 +88,23 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         Page<ReceivingRecord> result = receivingRecordMapper.selectPage(page, wrapper);
         
         // 转换为 DTO 并加载收货明细
+        List<Long> recordIds = result.getRecords().stream()
+                .map(ReceivingRecord::getId).collect(Collectors.toList());
+        // ⭐ 批量查询所有收货记录的明细，避免N+1
+        Map<Long, List<ReceivingItem>> itemsByRecordId = new HashMap<>();
+        if (!recordIds.isEmpty()) {
+            receivingItemMapper.selectList(
+                    new LambdaQueryWrapper<ReceivingItem>()
+                            .in(ReceivingItem::getReceivingId, recordIds))
+                    .forEach(item -> itemsByRecordId
+                            .computeIfAbsent(item.getReceivingId(), k -> new ArrayList<>())
+                            .add(item));
+        }
         List<ReceivingRecordDTO> dtoList = result.getRecords().stream()
                 .map(record -> {
                     ReceivingRecordDTO dto = convertToReceivingRecordDTO(record);
-                    List<ReceivingItem> items = receivingItemMapper.selectList(
-                            new LambdaQueryWrapper<ReceivingItem>()
-                                    .eq(ReceivingItem::getReceivingId, record.getId()));
-                    List<ReceivingItemDTO> itemDTOs = items.stream()
+                    List<ReceivingItemDTO> itemDTOs = itemsByRecordId.getOrDefault(record.getId(), Collections.emptyList())
+                            .stream()
                             .map(this::convertToReceivingItemDTO)
                             .collect(Collectors.toList());
                     dto.setItems(itemDTOs);
@@ -143,12 +157,22 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         record.setStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
         receivingRecordMapper.insert(record);
 
+        // ⭐ 批量预查询所有收货明细对应的采购单明细，避免循环内逐条selectById
+        Map<Long, PurchaseOrderItem> orderItemMap = new HashMap<>();
+        if (vo.getItems() != null && !vo.getItems().isEmpty()) {
+            List<Long> orderItemIds = vo.getItems().stream()
+                    .map(StoreReceivingConfirmVO.ItemQuantityVO::getOrderItemId)
+                    .collect(Collectors.toList());
+            purchaseOrderItemMapper.selectBatchIds(orderItemIds)
+                    .forEach(item -> orderItemMap.put(item.getId(), item));
+        }
+
         // 保存收货明细
         boolean hasAbnormal = false;
         if (vo.getItems() != null) {
             for (StoreReceivingConfirmVO.ItemQuantityVO itemVO : vo.getItems()) {
-                // ⭐ 查询采购单明细获取商品信息
-                PurchaseOrderItem orderItem = purchaseOrderItemMapper.selectById(itemVO.getOrderItemId());
+                // ⭐ 从预加载Map取，不再逐条查询
+                PurchaseOrderItem orderItem = orderItemMap.get(itemVO.getOrderItemId());
                 if (orderItem == null) {
                     throw new RuntimeException("采购单明细不存在，ID: " + itemVO.getOrderItemId());
                 }

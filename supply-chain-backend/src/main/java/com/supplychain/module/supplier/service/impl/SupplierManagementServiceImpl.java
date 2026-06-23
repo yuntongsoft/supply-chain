@@ -81,9 +81,9 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         if (supplierIds.isEmpty()) {
             return new ArrayList<>();
         }
-        List<Supplier> suppliers = supplierIds.stream()
-                .map(supplierMapper::selectById)
-                .filter(s -> s != null && StatusEnum.CommontStatus.ENABLED.getValue().equals(s.getStatus()))
+        // ⭐ 批量查询供应商，避免循环内逐条selectById
+        List<Supplier> suppliers = supplierMapper.selectBatchIds(supplierIds).stream()
+                .filter(s -> StatusEnum.CommontStatus.ENABLED.getValue().equals(s.getStatus()))
                 .collect(Collectors.toList());
         return suppliers;
     }

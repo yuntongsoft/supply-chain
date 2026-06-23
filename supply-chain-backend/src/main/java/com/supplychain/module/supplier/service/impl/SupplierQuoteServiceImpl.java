@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -213,15 +214,18 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
                 .distinct()
                 .collect(Collectors.toList());
         
-        // 3. 检查供应商是否绑定了这些商品
+        // ⭐ 一次批量查询该供应商对这些商品的绑定关系，避免循环内逐条selectCount
+        List<ProductSupplierBinding> bindings = productSupplierBindingMapper.selectList(
+                new LambdaQueryWrapper<ProductSupplierBinding>()
+                        .in(ProductSupplierBinding::getProductId, productIds)
+                        .eq(ProductSupplierBinding::getSupplierId, supplierId)
+                        .eq(ProductSupplierBinding::getStatus, 0));
+        Set<Long> boundProductIds = bindings.stream()
+                .map(ProductSupplierBinding::getProductId)
+                .collect(Collectors.toSet());
+
         for (Long productId : productIds) {
-            Long bindingCount = productSupplierBindingMapper.selectCount(
-                    new LambdaQueryWrapper<ProductSupplierBinding>()
-                            .eq(ProductSupplierBinding::getProductId, productId)
-                            .eq(ProductSupplierBinding::getSupplierId, supplierId)
-                            .eq(ProductSupplierBinding::getStatus, 0)); // 启用状态
-            
-            if (bindingCount == 0) {
+            if (!boundProductIds.contains(productId)) {
                 log.error("[供应商绑定校验] 供应商 {} 未绑定商品 {}", supplierId, productId);
 //                throw new RuntimeException(
 //                        String.format("供应商未绑定商品 %d，无法报价", productId));

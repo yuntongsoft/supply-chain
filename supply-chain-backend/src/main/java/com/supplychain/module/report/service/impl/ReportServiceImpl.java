@@ -104,43 +104,64 @@ public class ReportServiceImpl implements ReportService {
         List<Store> stores = storeMapper.selectList(
                 new LambdaQueryWrapper<Store>().eq(Store::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
         List<StoreStatsDTO.StoreRecord> records = new ArrayList<>();
-        
-        for (Store store : stores) {
-            Long requestCount = purchaseRequestMapper.selectCount(
-                    new LambdaQueryWrapper<PurchaseRequest>()
-                            .eq(PurchaseRequest::getStoreId, store.getId())
-                            .between(PurchaseRequest::getCreateTime, start, end));
 
-            List<PurchaseOrderItem> storeItems = purchaseOrderItemMapper.selectList(
+        if (!stores.isEmpty()) {
+            List<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toList());
+
+            // ⭐ 批量查询各门店要货单数量（按门店分组）
+            List<PurchaseRequest> allRequests = purchaseRequestMapper.selectList(
+                    new LambdaQueryWrapper<PurchaseRequest>()
+                            .in(PurchaseRequest::getStoreId, storeIds)
+                            .between(PurchaseRequest::getCreateTime, start, end)
+                            .select(PurchaseRequest::getStoreId));
+            Map<Long, Long> requestCountByStore = allRequests.stream()
+                    .collect(Collectors.groupingBy(PurchaseRequest::getStoreId, Collectors.counting()));
+
+            // ⭐ 批量查询所有门店的采购单明细（只取storeId和orderId字段）
+            List<PurchaseOrderItem> allStoreItems = purchaseOrderItemMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrderItem>()
-                            .eq(PurchaseOrderItem::getStoreId, store.getId()));
-            
-            Set<Long> orderIds = storeItems.stream()
-                    .map(PurchaseOrderItem::getOrderId)
-                    .collect(Collectors.toSet());
-            
-            BigDecimal storeAmount = BigDecimal.ZERO;
-            int orderCount = 0;
-            
-            if (!orderIds.isEmpty()) {
-                List<PurchaseOrder> storeOrders = purchaseOrderMapper.selectList(
+                            .in(PurchaseOrderItem::getStoreId, storeIds)
+                            .select(PurchaseOrderItem::getStoreId, PurchaseOrderItem::getOrderId));
+            // 按门店分组，得到每个门店关联的orderId集合
+            Map<Long, Set<Long>> orderIdsByStore = allStoreItems.stream()
+                    .collect(Collectors.groupingBy(
+                            PurchaseOrderItem::getStoreId,
+                            Collectors.mapping(PurchaseOrderItem::getOrderId, Collectors.toSet())));
+
+            // ⭐ 汇总所有门店的orderIds，一次批量查询采购单
+            Set<Long> allOrderIds = allStoreItems.stream()
+                    .map(PurchaseOrderItem::getOrderId).collect(Collectors.toSet());
+            Map<Long, PurchaseOrder> orderMap = new HashMap<>();
+            if (!allOrderIds.isEmpty()) {
+                purchaseOrderMapper.selectList(
                         new LambdaQueryWrapper<PurchaseOrder>()
-                                .in(PurchaseOrder::getId, orderIds)
+                                .in(PurchaseOrder::getId, allOrderIds)
                                 .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue())
-                                .between(PurchaseOrder::getCreateTime, start, end));
-                
-                storeAmount = storeOrders.stream()
-                        .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-                orderCount = storeOrders.size();
+                                .between(PurchaseOrder::getCreateTime, start, end))
+                        .forEach(o -> orderMap.put(o.getId(), o));
             }
 
-            records.add(StoreStatsDTO.StoreRecord.builder()
-                    .name(store.getStoreName())
-                    .requestCount(requestCount)
-                    .amount(storeAmount)
-                    .orderCount(orderCount)
-                    .build());
+            for (Store store : stores) {
+                long requestCount = requestCountByStore.getOrDefault(store.getId(), 0L);
+                Set<Long> storeOrderIds = orderIdsByStore.getOrDefault(store.getId(), Collections.emptySet());
+
+                BigDecimal storeAmount = BigDecimal.ZERO;
+                int orderCount = 0;
+                for (Long oid : storeOrderIds) {
+                    PurchaseOrder o = orderMap.get(oid);
+                    if (o != null) {
+                        storeAmount = storeAmount.add(o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO);
+                        orderCount++;
+                    }
+                }
+
+                records.add(StoreStatsDTO.StoreRecord.builder()
+                        .name(store.getStoreName())
+                        .requestCount(requestCount)
+                        .amount(storeAmount)
+                        .orderCount(orderCount)
+                        .build());
+            }
         }
         
         // 按金额降序排序
@@ -202,7 +223,11 @@ public class ReportServiceImpl implements ReportService {
             Map<Long, List<PurchaseOrderItem>> orderItemsMap = allItems.stream()
                     .collect(Collectors.groupingBy(PurchaseOrderItem::getOrderId));
             
-            List<Product> allProducts = productMapper.selectList(new LambdaQueryWrapper<Product>());
+            // ⭐ 只查询与这些订单明细相关的商品（非全量）
+            Set<Long> involvedProductIds = allItems.stream()
+                    .map(PurchaseOrderItem::getProductId).filter(Objects::nonNull).collect(Collectors.toSet());
+            List<Product> allProducts = involvedProductIds.isEmpty() ? new ArrayList<>() :
+                    productMapper.selectBatchIds(involvedProductIds);
             
             List<ProductCategory> categories = productCategoryMapper.selectList(
                     new LambdaQueryWrapper<ProductCategory>()

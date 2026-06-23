@@ -244,4 +244,14 @@
         ORDER BY po.create_time DESC
     </select>
 
+    <!-- ⭐ 一次查询采购单各状态统计数量 -->
+    <select id="selectStatusStatistics" resultType="java.util.Map">
+        SELECT
+            status,
+            COUNT(*) AS cnt
+        FROM purchase_order
+        WHERE deleted = 0
+        GROUP BY status
+    </select>
+
 </mapper>

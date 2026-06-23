@@ -512,11 +512,12 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         // 3. 初始化报价单（如果失败会回滚整个事务）
         initializeQuotesForProduct(inquiryId, inquiryItem.getId(), productId, totalQuantity);
 
-        // 4. 更新明细状态
-        for (DemandAggregateItem item : productItems) {
-            item.setInquiryStatus(StatusEnum.DemandAggregateStatus.INQUIRED.getValue());
-            demandAggregateItemMapper.updateById(item);
-        }
+        // 4. ⭐ 批量更新明细状态（一次SQL替代循环N条）
+        List<Long> productItemIds = productItems.stream().map(DemandAggregateItem::getId).collect(Collectors.toList());
+        demandAggregateItemMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<DemandAggregateItem>()
+                        .set(DemandAggregateItem::getInquiryStatus, StatusEnum.DemandAggregateStatus.INQUIRED.getValue())
+                        .in(DemandAggregateItem::getId, productItemIds));
 
         log.debug("[添加商品到询价单] 完成，商品: {}, 数量: {}", firstItem.getProductName(), totalQuantity);
     }
@@ -524,7 +525,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
 
 
     /**
-     * ⭐ 根据商品找到供应商并初始化报价单
+     * ⭐ 根据商品找到供应商并初始化报价单（已优化 N+1 问题）
      *
      * @param inquiryId 询价单ID
      * @param inquiryItemId 询价单明细ID
@@ -548,15 +549,36 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
 
         log.debug("[初始化报价单] 商品 {} 找到 {} 个供应商", productId, bindings.size());
 
+        // ⭐ 批量查询供应商信息，避免循环内逐条查询
+        List<Long> supplierIds = bindings.stream().map(ProductSupplierBinding::getSupplierId).distinct().collect(Collectors.toList());
+        Map<Long, String> supplierNameMap = supplierMapper.selectBatchIds(supplierIds).stream()
+                .collect(Collectors.toMap(Supplier::getId, Supplier::getSupplierName));
+
+        // ⭐ 提前查询询价单（循环外查询一次，避免循环内多次查询）
+        InquiryOrder inquiryOrder = inquiryOrderMapper.selectById(inquiryId);
+
         for (ProductSupplierBinding binding : bindings) {
             Long supplierId = binding.getSupplierId();
             QuoteDTO existingQuote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
 
-            Long  quoteId;
+            Long quoteId;
             if (existingQuote != null) {
-                quoteId =  existingQuote.getId();
+                quoteId = existingQuote.getId();
             } else {
-                quoteId = createQuoteForSupplier(inquiryId, supplierId).getId();
+                // ⭐ 直接复用已查询的供应商名称和询价单，无需再查一次
+                String supplierName = supplierNameMap.getOrDefault(supplierId, "供应商" + supplierId);
+                Quote quote = new Quote();
+                quote.setInquiryId(inquiryId);
+                quote.setSupplierId(supplierId);
+                quote.setSupplierName(supplierName);
+                quote.setStatus(StatusEnum.QuoteStatus.PENDING_QUOTE.getValue());
+                quoteMapper.insert(quote);
+                quoteId = quote.getId();
+
+                // 通知供应商有新询价邀请
+                if (inquiryOrder != null) {
+                    sysNotificationService.notifyInquiryInvite(supplierId, inquiryOrder.getInquiryNo());
+                }
             }
 
             createQuoteItem(quoteId, inquiryItemId, productId, quantity);
@@ -671,11 +693,12 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         // 5. 只为与商品有绑定关系的指定供应商初始化报价单
         initializeQuotesForProductWithSuppliers(inquiryId, inquiryItem.getId(), productId, totalQuantity, filteredSupplierIds);
 
-        // 6. 更新该商品的所有明细状态为已询价
-        for (DemandAggregateItem item : productItems) {
-            item.setInquiryStatus(StatusEnum.DemandAggregateStatus.INQUIRED.getValue());
-            demandAggregateItemMapper.updateById(item);
-        }
+        // 6. ⭐ 批量更新该商品的所有明细状态为已询价（一次SQL替代循环N条）
+        List<Long> productItemIds = productItems.stream().map(DemandAggregateItem::getId).collect(Collectors.toList());
+        demandAggregateItemMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<DemandAggregateItem>()
+                        .set(DemandAggregateItem::getInquiryStatus, StatusEnum.DemandAggregateStatus.INQUIRED.getValue())
+                        .in(DemandAggregateItem::getId, productItemIds));
 
         log.debug("[添加商品到询价单(手动)] 已更新 {} 条明细状态", productItems.size());
     }

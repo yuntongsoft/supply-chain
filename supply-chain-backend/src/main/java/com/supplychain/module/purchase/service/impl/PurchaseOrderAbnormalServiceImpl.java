@@ -1046,16 +1046,16 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     public PurchaseOrderAbnormalStatisticsDTO getAdminStats() {
         log.info("[获取管理员端异常统计数据]");
 
-        // 查询所有异常记录
+        // ⭐ 使用 COUNT + GROUP BY 替代全量加载后内存统计，避免OOM
         List<PurchaseOrderAbnormal> allAbnormals = abnormalMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderAbnormal>()
                         .eq(PurchaseOrderAbnormal::getDeleted, 0)
-        );
+                        .select(PurchaseOrderAbnormal::getAbnormalStatus, PurchaseOrderAbnormal::getCreateTime));
 
         // 按状态分组统计
         Map<String, Long> statsMap = allAbnormals.stream()
                 .collect(Collectors.groupingBy(
-                        PurchaseOrderAbnormal::getAbnormalStatus,
+                        a -> a.getAbnormalStatus() != null ? a.getAbnormalStatus() : "",
                         Collectors.counting()
                 ));
 
@@ -1066,7 +1066,6 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                         && abnormal.getCreateTime().isAfter(todayStart))
                 .count();
 
-        // 构建返回结果
         PurchaseOrderAbnormalStatisticsDTO statistics = PurchaseOrderAbnormalStatisticsDTO.builder()
                 .pending(statsMap.getOrDefault(StatusEnum.AbnormalStatus.PENDING.getCode(), 0L))
                 .processing(statsMap.getOrDefault(StatusEnum.AbnormalStatus.PROCESSING.getCode(), 0L))

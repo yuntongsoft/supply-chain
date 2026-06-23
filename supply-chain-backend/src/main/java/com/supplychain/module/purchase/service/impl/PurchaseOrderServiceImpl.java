@@ -3,6 +3,7 @@ package com.supplychain.module.purchase.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
@@ -325,36 +326,22 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     public PurchaseOrderStatisticsDTO getStatistics() {
         log.info("[采购单统计查询] 开始查询");
 
-        // ⭐ 使用枚举值替代硬编码
-        Long pendingPicking = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .in(PurchaseOrder::getStatus,
-                                StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue(),
-                                StatusEnum.PurchaseOrderStatus.PICKING.getValue()));
+        // ⭐ 一次SQL查询所有状态的数量，替代原来的6次selectCount
+        List<Map<String, Object>> statsList = purchaseOrderMapper.selectStatusStatistics();
+        Map<String, Long> countByStatus = statsList.stream()
+                .collect(Collectors.toMap(
+                        m -> (String) m.get("status"),
+                        m -> ((Number) m.get("cnt")).longValue()));
 
-        Long picking = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.PICKED.getValue()));
-
-        Long shipped = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.SHIPPED.getValue()));
-
-        Long pendingReceive = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .in(PurchaseOrder::getStatus,
-                                StatusEnum.PurchaseOrderStatus.STORE_PENDING_RECEIVE.getValue(),
-                                StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue()
-                        ));
-
-        Long completed = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue()));
-
-        Long abnormal = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .in(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue(),
-                                StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue()));
+        long pendingPicking = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue(), 0L)
+                + countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.PICKING.getValue(), 0L);
+        long picking = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.PICKED.getValue(), 0L);
+        long shipped = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.SHIPPED.getValue(), 0L);
+        long pendingReceive = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.STORE_PENDING_RECEIVE.getValue(), 0L)
+                + countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue(), 0L);
+        long completed = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.RECEIVED.getValue(), 0L);
+        long abnormal = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue(), 0L)
+                + countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue(), 0L);
 
         PurchaseOrderStatisticsDTO statistics = PurchaseOrderStatisticsDTO.builder()
                 .pendingPicking(pendingPicking)
@@ -443,21 +430,62 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * 创建采购单明细
+     * 创建采购单明细（已优化 N+1 问题）
      */
     private void createPurchaseOrderItems(PurchaseOrder purchaseOrder, PurchaseOrderServiceImpl.QuoteData quoteData) {
-        for (QuoteItem selectedItem : quoteData.getSelectedItems()) {
-            InquiryOrderItem inquiryItem = inquiryOrderItemMapper.selectById(selectedItem.getInquiryItemId());
+        List<QuoteItem> selectedItems = quoteData.getSelectedItems();
+        if (selectedItems == null || selectedItems.isEmpty()) {
+            return;
+        }
+
+        // ⭐ 批量查询询价单明细，避免循环内逐条查询
+        List<Long> inquiryItemIds = selectedItems.stream()
+                .map(QuoteItem::getInquiryItemId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        Map<Long, InquiryOrderItem> inquiryItemMap = inquiryOrderItemMapper.selectBatchIds(inquiryItemIds)
+                .stream().collect(Collectors.toMap(InquiryOrderItem::getId, i -> i));
+
+        // ⭐ 批量查询商品对应的要货明细（一次性按所有productId查询）
+        Set<Long> productIds = inquiryItemMap.values().stream()
+                .map(InquiryOrderItem::getProductId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, List<PurchaseRequestItem>> requestItemsByProductId = Collections.emptyMap();
+        if (!productIds.isEmpty()) {
+            requestItemsByProductId = purchaseRequestItemMapper.selectList(
+                    new LambdaQueryWrapper<PurchaseRequestItem>()
+                            .in(PurchaseRequestItem::getProductId, productIds))
+                    .stream().collect(Collectors.groupingBy(PurchaseRequestItem::getProductId));
+        }
+
+        // ⭐ 批量查询要货单主表（一次性查询所有requestId）
+        Set<Long> requestIds = requestItemsByProductId.values().stream()
+                .flatMap(List::stream)
+                .map(PurchaseRequestItem::getRequestId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, PurchaseRequest> purchaseRequestMap = Collections.emptyMap();
+        if (!requestIds.isEmpty()) {
+            purchaseRequestMap = purchaseRequestMapper.selectBatchIds(requestIds)
+                    .stream().collect(Collectors.toMap(PurchaseRequest::getId, pr -> pr));
+        }
+
+        final Map<Long, List<PurchaseRequestItem>> finalRequestItemsByProductId = requestItemsByProductId;
+        final Map<Long, PurchaseRequest> finalPurchaseRequestMap = purchaseRequestMap;
+
+        for (QuoteItem selectedItem : selectedItems) {
+            InquiryOrderItem inquiryItem = inquiryItemMap.get(selectedItem.getInquiryItemId());
             if (inquiryItem == null) {
                 continue;
             }
 
-            List<PurchaseRequestItem> requestItems = purchaseRequestItemMapper.selectList(
-                    new LambdaQueryWrapper<PurchaseRequestItem>()
-                            .eq(PurchaseRequestItem::getProductId, inquiryItem.getProductId()));
+            List<PurchaseRequestItem> requestItems = finalRequestItemsByProductId
+                    .getOrDefault(inquiryItem.getProductId(), Collections.emptyList());
 
             for (PurchaseRequestItem pri : requestItems) {
-                PurchaseRequest pr = purchaseRequestMapper.selectById(pri.getRequestId());
+                PurchaseRequest pr = finalPurchaseRequestMap.get(pri.getRequestId());
 
                 PurchaseOrderItem orderItem = new PurchaseOrderItem();
                 orderItem.setOrderId(purchaseOrder.getId());
@@ -666,7 +694,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * ⭐ 更新所有报价明细的状态（中标/未中标）
+     * ⭐ 更新所有报价明细的状态（中标/未中标）（已优化 N+1 问题）
      */
     private void updateAllQuoteItemStatus(Long inquiryId, Map<Long, List<QuoteItemDTO>> wonItemsBySupplier) {
         // 1. 查询该询价单的所有报价明细
@@ -676,45 +704,40 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
 
         // 2. 收集中标的明细ID
-        Set<Long> wonItemIds = new HashSet<>();
-        for (List<QuoteItemDTO> wonItems : wonItemsBySupplier.values()) {
-            for (QuoteItemDTO item : wonItems) {
-                wonItemIds.add(item.getId());
-            }
+        Set<Long> wonItemIds = wonItemsBySupplier.values().stream()
+                .flatMap(List::stream)
+                .map(QuoteItemDTO::getId)
+                .collect(Collectors.toSet());
+
+        // 3. 收集所有明细ID，分为中标和未中标两组
+        Set<Long> lostItemIds = allQuotes.stream()
+                .filter(q -> q.getItems() != null)
+                .flatMap(q -> q.getItems().stream())
+                .map(QuoteItemDTO::getId)
+                .filter(id -> !wonItemIds.contains(id))
+                .collect(Collectors.toSet());
+
+        // ⭐ 批量更新中标明细状态（一次SQL替代循环N条）
+        if (!wonItemIds.isEmpty()) {
+            quoteItemMapper.update(null,
+                    new LambdaUpdateWrapper<QuoteItem>()
+                            .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.WON.getValue())
+                            .in(QuoteItem::getId, wonItemIds));
         }
 
-        // 3. 批量更新中标明细状态
-        for (Long itemId : wonItemIds) {
-            QuoteItem item = new QuoteItem();
-            item.setId(itemId);
-            item.setStatus(StatusEnum.QuoteStatus.WON.getValue()); // 3-已中标（quote_item.status）
-            quoteItemMapper.updateById(item);
+        // ⭐ 批量更新未中标明细状态（一次SQL替代循环N条）
+        if (!lostItemIds.isEmpty()) {
+            quoteItemMapper.update(null,
+                    new LambdaUpdateWrapper<QuoteItem>()
+                            .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.LOST.getValue())
+                            .in(QuoteItem::getId, lostItemIds));
         }
 
-        // 4. 批量更新未中标明细状态（status 为 null 或 0 的标记为未中标）
-        for (QuoteDTO quote : allQuotes) {
-            if (quote.getItems() == null || quote.getItems().isEmpty()) {
-                continue;
-            }
-
-            for (QuoteItemDTO item : quote.getItems()) {
-                // 如果不在中标列表中，则标记为未中标
-                if (!wonItemIds.contains(item.getId())) {
-                    QuoteItem updateItem = new QuoteItem();
-                    updateItem.setId(item.getId());
-                    updateItem.setStatus(StatusEnum.QuoteStatus.LOST.getValue()); // 4-未中标（quote_item.status）
-                    quoteItemMapper.updateById(updateItem);
-                }
-            }
-        }
-
-        log.info("[更新报价明细状态] 中标: {} 个, 未中标: {} 个",
-                wonItemIds.size(),
-                allQuotes.stream().mapToInt(q -> q.getItems() != null ? q.getItems().size() : 0).sum() - wonItemIds.size());
+        log.info("[更新报价明细状态] 中标: {} 个, 未中标: {} 个", wonItemIds.size(), lostItemIds.size());
     }
 
     /**
-     * ⭐ 更新所有报价单的状态（中标/未中标/部分中标）
+     * ⭐ 更新所有报价单的状态（中标/未中标/部分中标）（已优化 N+1 问题）
      * 
      * 业务规则：
      * - 所有商品都中标 → 报价单状态 = "3-已中标"
@@ -731,46 +754,55 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             return;
         }
 
-        // 2. 遍历每个报价单，根据其明细情况计算状态
+        // ⭐ 批量查询所有报价单的明细，避免循环内逐条查询
+        List<Long> allQuoteIds = allQuotes.stream().map(Quote::getId).collect(Collectors.toList());
+        Map<Long, List<QuoteItem>> itemsByQuoteId = quoteItemMapper.selectList(
+                new LambdaQueryWrapper<QuoteItem>()
+                        .in(QuoteItem::getQuoteId, allQuoteIds))
+                .stream().collect(Collectors.groupingBy(QuoteItem::getQuoteId));
+
+        // ⭐ 按新状态分组，分批次批量更新，减少UPDATE语句数量
+        Map<String, List<Long>> quoteIdsByNewStatus = new HashMap<>();
+        quoteIdsByNewStatus.put(StatusEnum.QuoteStatus.WON.getValue(), new ArrayList<>());
+        quoteIdsByNewStatus.put(StatusEnum.QuoteStatus.LOST.getValue(), new ArrayList<>());
+        quoteIdsByNewStatus.put(StatusEnum.QuoteStatus.PARTIALLY_WON.getValue(), new ArrayList<>());
+
         for (Quote quote : allQuotes) {
-            // 查询该报价单的所有明细
-            List<QuoteItem> items = quoteItemMapper.selectList(
-                    new LambdaQueryWrapper<QuoteItem>()
-                            .eq(QuoteItem::getQuoteId, quote.getId()));
-            
-            if (items == null || items.isEmpty()) {
+            List<QuoteItem> items = itemsByQuoteId.getOrDefault(quote.getId(), Collections.emptyList());
+            if (items.isEmpty()) {
                 continue;
             }
-            
-            // 统计中标和未中标数量
+
             long wonCount = items.stream()
-                    .filter(item -> StatusEnum.QuoteStatus.WON.getValue().equals(item.getStatus())) // 3-已中标
+                    .filter(item -> StatusEnum.QuoteStatus.WON.getValue().equals(item.getStatus()))
                     .count();
             long lostCount = items.stream()
-                    .filter(item -> StatusEnum.QuoteStatus.LOST.getValue().equals(item.getStatus())) // 4-未中标
+                    .filter(item -> StatusEnum.QuoteStatus.LOST.getValue().equals(item.getStatus()))
                     .count();
-            
-            Quote updateQuote = new Quote();
-            updateQuote.setId(quote.getId());
-            
-            // 根据明细状态计算报价单状态
+
             String newStatus;
             if (wonCount == items.size()) {
-                // 所有商品都中标
-                newStatus = StatusEnum.QuoteStatus.WON.getValue(); // 3-已中标
+                newStatus = StatusEnum.QuoteStatus.WON.getValue();
             } else if (lostCount == items.size()) {
-                // 所有商品都未中标
-                newStatus = StatusEnum.QuoteStatus.LOST.getValue(); // 4-未中标
+                newStatus = StatusEnum.QuoteStatus.LOST.getValue();
             } else {
-                // 部分中标、部分未中标
-                newStatus = StatusEnum.QuoteStatus.PARTIALLY_WON.getValue(); // 6-部分中标
+                newStatus = StatusEnum.QuoteStatus.PARTIALLY_WON.getValue();
             }
-            
-            updateQuote.setStatus(newStatus);
-            quoteMapper.updateById(updateQuote);
-            
+
+            quoteIdsByNewStatus.computeIfAbsent(newStatus, k -> new ArrayList<>()).add(quote.getId());
             log.info("[更新报价单状态] quoteId={}, 总明细={}, 中标={}, 未中标={}, 新状态={}",
                     quote.getId(), items.size(), wonCount, lostCount, newStatus);
+        }
+
+        // ⭐ 按状态分组批量更新（最多3次SQL替代N条SQL）
+        for (Map.Entry<String, List<Long>> entry : quoteIdsByNewStatus.entrySet()) {
+            List<Long> ids = entry.getValue();
+            if (!ids.isEmpty()) {
+                quoteMapper.update(null,
+                        new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Quote>()
+                                .set(Quote::getStatus, entry.getKey())
+                                .in(Quote::getId, ids));
+            }
         }
     }
 
@@ -881,8 +913,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * ⭐ 通过报价明细追溯到门店分配信息
-     * ⭐ 优化：支持多供应商供货场景，按中标数量比例分配门店需求
+     * ⭐ 通过报价明细追溯到门店分配信息（已优化 N+1 问题）
      * 追溯链路：QuoteItem → InquiryOrderItem → DemandAggregateItem → Store
      */
     private List<StoreAllocationInfo> getStoreAllocationsForQuoteItem(QuoteItemDTO quoteItem) {
@@ -907,72 +938,72 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             String cleaned = aggregateItemIdsJson.replaceAll("[\\[\\]]", "");
             String[] idArray = cleaned.split(",");
             
-            // 3. 收集所有门店的原始需求
-            List<DemandAggregateItem> allAggregateItems = new ArrayList<>();
-            BigDecimal totalDemand = BigDecimal.ZERO; // 该商品的总需求
-            
+            // ⭐ 收集所有ID，使用批量查询替代循环内逐条查询
+            List<Long> aggregateItemIds = new ArrayList<>();
             for (String idStr : idArray) {
                 try {
-                    Long aggregateItemId = Long.parseLong(idStr.trim());
-                    
-                    LambdaQueryWrapper<DemandAggregateItem> wrapper = new LambdaQueryWrapper<>();
-                    wrapper.eq(DemandAggregateItem::getId, aggregateItemId);
-                    DemandAggregateItem aggregateItem = demandAggregateItemMapper.selectOne(wrapper);
-                    
-                    if (aggregateItem != null) {
-                        allAggregateItems.add(aggregateItem);
-                        totalDemand = totalDemand.add(aggregateItem.getTotalQuantity());
-                    }
+                    aggregateItemIds.add(Long.parseLong(idStr.trim()));
                 } catch (NumberFormatException e) {
                     log.warn("[追溯门店分配] 解析ID失败: {}", idStr);
                 }
             }
+            if (aggregateItemIds.isEmpty()) {
+                return allocations;
+            }
+            // ⭐ 一次性批量查询所有 DemandAggregateItem
+            List<DemandAggregateItem> allAggregateItems = demandAggregateItemMapper.selectBatchIds(aggregateItemIds);
+
+            BigDecimal totalDemand = allAggregateItems.stream()
+                    .map(DemandAggregateItem::getTotalQuantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             
             if (totalDemand.compareTo(BigDecimal.ZERO) == 0) {
                 log.warn("[追溯门店分配] 商品 {} 总需求为0", quoteItem.getProductName());
                 return allocations;
             }
+
+            // ⭐ 批量查询门店地址，避免循环内逐条查询
+            Set<Long> storeIds = allAggregateItems.stream()
+                    .map(DemandAggregateItem::getStoreId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Map<Long, String> storeAddressMap = Collections.emptyMap();
+            if (!storeIds.isEmpty()) {
+                storeAddressMap = storeMapper.selectBatchIds(storeIds).stream()
+                        .collect(Collectors.toMap(Store::getId, s -> s.getAddress() != null ? s.getAddress() : ""));
+            }
             
             // 4. ⭐ 关键优化：按中标数量比例分配门店需求
             BigDecimal wonQuantity = quoteItem.getQuantity(); // 该供应商中标的数量
-            
-            // 计算分配比例：中标数量 / 总需求
             BigDecimal allocationRatio = wonQuantity.divide(totalDemand, 4, BigDecimal.ROUND_HALF_UP);
             
             log.info("[追溯门店分配] 商品: {}, 总需求: {}, 中标数量: {}, 分配比例: {}",
                     quoteItem.getProductName(), totalDemand, wonQuantity, allocationRatio);
             
             // 5. 按比例分配到各门店
-            BigDecimal allocatedTotal = BigDecimal.ZERO; // 已分配的总量
-            
+            BigDecimal allocatedTotal = BigDecimal.ZERO;
+            final Map<Long, String> finalStoreAddressMap = storeAddressMap;
             for (int i = 0; i < allAggregateItems.size(); i++) {
                 DemandAggregateItem aggregateItem = allAggregateItems.get(i);
-                
-                // 查询门店地址
-                Store store = storeMapper.selectById(aggregateItem.getStoreId());
-                String storeAddress = store != null ? store.getAddress() : "";
+                String storeAddress = finalStoreAddressMap.getOrDefault(aggregateItem.getStoreId(), "");
                 
                 // ⭐ 按比例计算该门店的分配数量
                 BigDecimal allocatedQuantity;
                 if (i == allAggregateItems.size() - 1) {
-                    // 最后一个门店：使用剩余数量，避免精度误差
                     allocatedQuantity = wonQuantity.subtract(allocatedTotal);
                 } else {
-                    // 其他门店：按比例计算
                     allocatedQuantity = aggregateItem.getTotalQuantity()
                             .multiply(allocationRatio)
                             .setScale(2, BigDecimal.ROUND_HALF_UP);
                     allocatedTotal = allocatedTotal.add(allocatedQuantity);
                 }
                 
-                // 只添加数量大于0的分配
                 if (allocatedQuantity.compareTo(BigDecimal.ZERO) > 0) {
                     StoreAllocationInfo allocation = new StoreAllocationInfo();
                     allocation.setStoreId(aggregateItem.getStoreId());
                     allocation.setStoreName(aggregateItem.getStoreName());
                     allocation.setStoreAddress(storeAddress);
                     allocation.setQuantity(allocatedQuantity);
-                    
                     allocations.add(allocation);
                     
                     log.debug("[追溯门店分配] 商品: {}, 门店: {}, 原始需求: {}, 分配数量: {}",
@@ -989,29 +1020,35 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
     
     /**
-     * ⭐ 从JSON格式解析门店分配信息
+     * ⭐ 从JSON格式解析门店分配信息（已优化 N+1 问题）
      * JSON格式: [{"storeId":1,"storeName":"门店A","quantity":30}]
      */
     private List<StoreAllocationInfo> parseStoreAllocationsFromJson(String allocationsJson) {
         List<StoreAllocationInfo> allocations = new ArrayList<>();
         
         try {
-            // 使用 Hutool 解析JSON
             cn.hutool.json.JSONArray jsonArray = cn.hutool.json.JSONUtil.parseArray(allocationsJson);
             
+            // ⭐ 先解析所有基本信息，收集所有storeId
             for (Object obj : jsonArray) {
                 cn.hutool.json.JSONObject jsonObj = (cn.hutool.json.JSONObject) obj;
-                
                 StoreAllocationInfo allocation = new StoreAllocationInfo();
                 allocation.setStoreId(jsonObj.getLong("storeId"));
                 allocation.setStoreName(jsonObj.getStr("storeName"));
                 allocation.setQuantity(jsonObj.getBigDecimal("quantity"));
-                
-                // 查询门店地址
-                Store store = storeMapper.selectById(allocation.getStoreId());
-                allocation.setStoreAddress(store != null ? store.getAddress() : "");
-                
+                allocation.setStoreAddress(""); // 先置空，后面批量填充
                 allocations.add(allocation);
+            }
+
+            // ⭐ 批量查询门店地址，避免循环内逐条查询
+            Set<Long> storeIds = allocations.stream()
+                    .map(StoreAllocationInfo::getStoreId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            if (!storeIds.isEmpty()) {
+                Map<Long, String> addressMap = storeMapper.selectBatchIds(storeIds).stream()
+                        .collect(Collectors.toMap(Store::getId, s -> s.getAddress() != null ? s.getAddress() : ""));
+                allocations.forEach(a -> a.setStoreAddress(addressMap.getOrDefault(a.getStoreId(), "")));
             }
             
             log.debug("[解析门店分配] 成功，门店数: {}", allocations.size());
