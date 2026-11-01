@@ -283,9 +283,9 @@ pnpm dev
 |:---:|:---:|
 | ![门店要货](docs/screenshots/门店要货.png) | ![要货采购进度](docs/screenshots/要货采购进度.png) |
 
-| 门店收货 |
+| 门店收货 | |
 |:---:|:---:|
-| ![消息通知](docs/screenshots/门店收货.png) |
+| ![消息通知](docs/screenshots/门店收货.png) | |
 
 ---
 
