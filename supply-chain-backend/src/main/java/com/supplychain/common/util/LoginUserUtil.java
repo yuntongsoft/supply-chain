@@ -91,7 +91,7 @@ public class LoginUserUtil {
     
     /**
      * 获取当前登录用户的用户名/账号
-     * ⭐ 支持多端：管理后台、门店小程序、供应商小程序
+     * 支持多端：管理后台、门店小程序、供应商小程序
      *
      * @return 用户名/账号，未登录返回 null
      */
@@ -105,7 +105,7 @@ public class LoginUserUtil {
                 return user != null ? user.getUsername() : null;
                 
             } else if ("store".equals(source)) {
-                // 门店小程序：从 StoreAccount 获取 account ⭐
+                // 门店小程序：从 StoreAccount 获取 account
                 Object account = StpUtil.getSession().get("account");
                 if (account != null) {
                     java.lang.reflect.Method method = account.getClass().getMethod("getAccount");

@@ -14,7 +14,7 @@ import org.apache.ibatis.annotations.Param;
 public interface DemandAggregateItemMapper extends BaseMapper<DemandAggregateItem> {
 
     /**
-     * ⭐ 按商品维度统计待询价数据（联表查询 + MyBatis-Plus 分页）
+     * 按商品维度统计待询价数据（联表查询 + MyBatis-Plus 分页）
      * 
      * @param page 分页对象
      * @param inquiryStatus 询价状态（0-待询价）

@@ -81,7 +81,7 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         if (supplierIds.isEmpty()) {
             return new ArrayList<>();
         }
-        // ⭐ 批量查询供应商，避免循环内逐条selectById
+        // 批量查询供应商，避免循环内逐条selectById
         List<Supplier> suppliers = supplierMapper.selectBatchIds(supplierIds).stream()
                 .filter(s -> StatusEnum.CommontStatus.ENABLED.getValue().equals(s.getStatus()))
                 .collect(Collectors.toList());
@@ -228,7 +228,7 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
                     .forEach(io -> inquiryNoMap.put(io.getId(), io.getInquiryNo()));
         }
 
-        // ⭐ DB分页查询报价明细（QuoteItem级别）
+        // DB分页查询报价明细（QuoteItem级别）
         Page<QuoteItem> page = new Page<>(param.getPageNum(), param.getPageSize());
         LambdaQueryWrapper<QuoteItem> wrapper = new LambdaQueryWrapper<QuoteItem>()
                 .in(QuoteItem::getQuoteId, quoteIds)
@@ -318,7 +318,7 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
     }
 
     /**
-     * ⭐ 重新计算供应商业务统计指标（批量优化版）
+     * 重新计算供应商业务统计指标
      * 
      * 计算规则：
      * - quote_count: 已提交的报价单数量（status != '0'，即已报价/平台比价中/已完成/已关闭）
@@ -330,7 +330,7 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
     public void recalculateSupplierStats(Long supplierId) {
         log.info("[供应商评分重算] 开始，供应商ID: {}", supplierId);
 
-        // ⭐ 使用单次 SQL 查询获取所有统计数据，避免多次数据库交互
+        // 使用单次 SQL 查询获取所有统计数据，避免多次数据库交互
         // 1. quote_count: 已提交的报价单数量（status != '0' 表示已提交）
         long quoteCount = quoteMapper.selectCount(
                 new LambdaQueryWrapper<Quote>()

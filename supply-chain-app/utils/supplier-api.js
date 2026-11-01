@@ -1,4 +1,4 @@
-import request, { BASE_URL } from './request'
+import request, { getBaseUrl, resolveFilePreviewUrl } from './request'
 
 export function supplierLogin(data) {
   return request({
@@ -82,20 +82,47 @@ export function submitQuote(data) {
   })
 }
 
+/**
+ * 上传结果里的预览/下载地址归一化到当前 App 所连服务器
+ *
+ * 后端拼的是对外访问地址（PC 入口），移动端原样加载多半是空白，原因见 resolveFilePreviewUrl。
+ */
+function normalizeUploadDto(dto) {
+  if (!dto || typeof dto !== 'object') {
+    return dto
+  }
+  if (dto.previewPath) {
+    dto.previewPath = resolveFilePreviewUrl(dto.previewPath)
+  }
+  if (dto.downloadPath) {
+    dto.downloadPath = resolveFilePreviewUrl(dto.downloadPath)
+  }
+  return dto
+}
+
 // 上传报价素材
 export function uploadQuoteMaterial(filePath) {
   return new Promise((resolve, reject) => {
     uni.uploadFile({
-      url: BASE_URL + '/api/supplier/quote/material/upload',
+      url: getBaseUrl() + '/api/supplier/quote/material/upload',
       filePath: filePath,
       name: 'file',
+      // 超时兜底：上传大图时避免永久挂起
+      timeout: 30000,
       header: {
         'Authorization': 'Bearer ' + uni.getStorageSync('token')
       },
       success: (res) => {
-        const data = JSON.parse(res.data)
+        let data
+        try {
+          data = JSON.parse(res.data)
+        } catch (e) {
+          // 网关/代理异常时可能返回 HTML，解析失败必须 reject，否则页面一直卡在「上传中」
+          reject(new Error('上传响应异常，请重试'))
+          return
+        }
         if (data.code === 200) {
-          resolve(data.data)
+          resolve(normalizeUploadDto(data.data))
         } else {
           reject(new Error(data.msg || '上传失败'))
         }
@@ -107,12 +134,17 @@ export function uploadQuoteMaterial(filePath) {
   })
 }
 
-// 获取文件预览地址
+// 获取文件预览地址（已归一化到当前 App 所连服务器，可直接放进 image/video 的 src）
 export function getFilePreviewUrl(id) {
   return request({
     url: '/api/supplier/quote/material/getFilePreviewUrl',
     method: 'GET',
     params: { id }
+  }).then(res => {
+    if (res && res.data) {
+      res.data = resolveFilePreviewUrl(res.data)
+    }
+    return res
   })
 }
 
@@ -121,6 +153,21 @@ export function getSupplierQuoteList(params) {
     url: '/api/supplier/quote/list',
     method: 'GET',
     params
+  })
+}
+
+export function getMyQuoteDetail(inquiryId) {
+  return request({
+    url: '/api/supplier/quote/' + inquiryId + '/my-quote',
+    method: 'GET'
+  })
+}
+
+// 撤回报价（截止前自助修正，撤回后可重新提交）
+export function withdrawSupplierQuote(inquiryId) {
+  return request({
+    url: `/api/supplier/quote/${inquiryId}/withdraw`,
+    method: 'POST'
   })
 }
 

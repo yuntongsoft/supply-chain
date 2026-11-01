@@ -1,149 +1,106 @@
 <template>
-  <view class="inquiry-page">
-    <!-- 顶部统计卡片 -->
-    <view class="stats-header">
-      <view class="header-decoration"></view>
-      <view class="header-content">
-        <text class="page-title">询价中心</text>
-        <text class="page-subtitle">实时掌握询价动态</text>
-      </view>
-      <view class="stats-row">
-        <view class="stat-card stat-pending">
-          <view class="stat-icon">⏰</view>
-          <text class="stat-num">{{ stats.pending }}</text>
-          <text class="stat-label">待报价</text>
+  <view class="page">
+    <!-- ========== 深色 Hero ========== -->
+    <view class="hero">
+      <image class="hero-bg" src="/static/images/hero-supplier.jpg" mode="aspectFill" />
+      <view class="hero-mask"></view>
+      <view class="status-pad"></view>
+
+      <view class="hero-content">
+        <!-- 顶部：供应商名 + 消息 -->
+        <view class="hero-top">
+          <view class="wh-pill">
+            <image class="wh-ic" src="/static/icon/warehouse_white.png" mode="aspectFit" />
+            <text class="wh-name">{{ supplierName }}</text>
+          </view>
+          <view class="hero-actions" :style="heroActionsStyle">
+            <view class="round-btn" @tap="goNotice">
+              <image src="/static/icon/bell_white.png" mode="aspectFit" />
+            </view>
+          </view>
         </view>
-        <view class="stat-card stat-quoted">
-          <view class="stat-icon">📋</view>
-          <text class="stat-num">{{ stats.quoted }}</text>
-          <text class="stat-label">已报价</text>
+
+        <!-- 标题 + 状态 -->
+        <view class="hero-title-row">
+          <text class="hero-title">供应商工作台</text>
         </view>
-        <view class="stat-card stat-won">
-          <view class="stat-icon">🏆</view>
-          <text class="stat-num">{{ stats.won }}</text>
-          <text class="stat-label">已中标</text>
+
+        <text class="hero-greet">{{ greeting }} · {{ dateText }}</text>
+
+        <!-- 统计行 -->
+        <view class="hero-stats">
+          <view class="hs" v-for="s in heroStats" :key="s.label">
+          <text class="hs-label">{{ s.label }}</text>
+            <view class="hs-value">
+              <text class="hs-num">{{ s.value }}</text>
+              <text class="hs-unit">单</text>
+            </view>
+          </view>
         </view>
       </view>
     </view>
 
-    <!-- 询价单列表 -->
-    <scroll-view 
-      class="inquiry-list" 
-      scroll-y 
-      enhanced 
-      show-scrollbar="false"
-      refresher-enabled
-      :refresher-triggered="isRefreshing"
-      @refresherrefresh="onRefresh"
-      @scrolltolower="loadMore"
-      :lower-threshold="100"
-    >
-      <block v-if="list && list.length > 0">
+    <!-- ========== 询价单列表 ========== -->
+    <view class="section">
+      <view class="sec-head">
+        <text class="sec-title">询价单</text>
+      </view>
+
+      <view class="order-list">
         <view
-            v-for="(item, index) in list"
-            :key="index"
-            class="inquiry-card"
-            :class="{ 'card-disabled': !item.canQuote }"
-            @click="item.canQuote && goQuote(item.id)"
+          v-for="(item, index) in list"
+          :key="index"
+          class="card"
+          @tap="onCardTap(item)"
         >
-          <!-- 倒计时（仅可报价时显示） -->
-          <view v-if="item.canQuote && item.countdown" class="countdown-badge">
-            <text class="countdown-icon">⏱️</text>
-            <text class="countdown-text">{{ item.countdown }}</text>
-          </view>
-
-          <!-- 已关闭标记 -->
-          <view v-if="item.quoteStatus === '7'" class="closed-badge">
-            <text class="closed-icon">🔒</text>
-            <text class="closed-text">已关闭</text>
-          </view>
-
-          <!-- 已报价标记 -->
-          <view v-if="item.quoteSubmitTime && item.quoteStatus === '1'" class="quoted-badge">
-            <text class="quoted-icon">✓</text>
-            <text class="quoted-text">已报价</text>
-          </view>
-
-          <!-- 标题区域 -->
-          <view class="card-header-section">
-            <view class="icon-wrapper" :class="getIconClass(item)">
-              <text class="icon-text">{{ getIconText(item) }}</text>
-            </view>
-            <view class="header-info">
+          <!-- 标题 + 状态 -->
+          <view class="card-head">
+            <view class="head-main">
               <text class="card-title">{{ item.title }}</text>
               <text class="order-no">{{ item.orderNo }}</text>
             </view>
+            <text class="tag" :class="'tag-' + getToneClass(item)">{{ item.displayStatus }}</text>
           </view>
 
           <!-- 需求信息 -->
-          <view class="info-section">
-            <view class="info-row">
-              <view class="info-item">
-                <text class="info-icon">📦</text>
-                <view class="info-text">
-                  <text class="info-label">需求商品</text>
-                  <text class="info-value">{{ item.productSummary }}</text>
-                </view>
-              </view>
+          <view class="meta">
+            <view class="meta-item" v-if="item.productSummary">
+              <text class="meta-label">需求商品</text>
+              <text class="meta-value">{{ item.productSummary }}</text>
             </view>
-            <view class="info-row" v-if="item.totalQuantity">
-              <view class="info-item">
-                <text class="info-icon">📊</text>
-                <view class="info-text">
-                  <text class="info-label">需求总量</text>
-                  <text class="info-value highlight">{{ item.totalQuantity }}</text>
-                </view>
-              </view>
+            <view class="meta-item" v-if="item.totalQuantity && item.inquiryMode !== '2'">
+              <text class="meta-label">需求总量</text>
+              <text class="meta-value">{{ item.totalQuantity }}</text>
             </view>
-          </view>
-
-          <!-- 报价信息（已报价时显示） -->
-          <view class="quote-section" v-if="item.quotedPrice">
-            <view class="quote-info">
-              <text class="quote-label">我的报价</text>
-              <text class="quote-price">¥{{ item.quotedPrice }}</text>
+            <view class="meta-item" v-if="item.quotedPrice">
+              <text class="meta-label">我的报价</text>
+              <!-- 历史脏负价标注异常，避免被当成正常报价 -->
+              <text class="meta-value price" :class="{ abnormal: isNegativePrice(item.quotedPrice) }">¥{{ item.quotedPrice }}<text v-if="isNegativePrice(item.quotedPrice)" class="abnormal-tag"> 异常</text></text>
             </view>
           </view>
 
           <!-- 底部操作 -->
-          <view class="card-footer">
-            <view class="deadline-wrapper">
-              <text class="deadline-icon">📅</text>
-              <text class="deadline">{{ item.deadline }}</text>
+          <view class="card-foot">
+            <view class="deadline">
+              <image class="deadline-ic" src="/static/icon/deadline.png" mode="aspectFit"></image>
+              <text>{{ item.deadline }}</text>
+              <text v-if="item.canQuote && item.countdown" class="countdown">{{ item.countdown }}</text>
             </view>
-            <button
-                v-if="item.canQuote"
-                class="btn-primary"
-                @click.stop="goQuote(item.id)"
-            >
-              立即报价
-            </button>
-            <view v-else class="status-info">
-              <view class="status-chip" :class="'chip-' + getChipClass(item.displayStatus)">
-                {{ item.displayStatus }}
-              </view>
-            </view>
+            <view v-if="item.canQuote" class="btn-primary" @tap.stop="goQuote(item.id)">立即报价</view>
+            <view v-else-if="item.quoteSubmitTime" class="btn-line" @tap.stop="goQuoteDetail(item.id)">查看报价</view>
           </view>
         </view>
-      </block>
 
-      <!-- 加载更多提示 -->
-      <view v-if="loadingMore" class="load-more-tip">
-        <text>加载中...</text>
-      </view>
-      <view v-else-if="!hasMore && list.length > 0 && !loading" class="load-more-tip">
-        <text>没有更多询价单了</text>
-      </view>
+        <!-- 加载状态 -->
+        <view v-if="loadingMore" class="load-tip">加载中...</view>
+        <view v-else-if="!hasMore && list.length > 0 && !loading" class="load-tip">没有更多询价单了</view>
 
-      <!-- 空状态 -->
-      <view v-else-if="list.length === 0 && !loading" class="empty-state">
-        <view class="empty-icon-wrapper">
-          <text class="empty-icon">📋</text>
-        </view>
-        <text class="empty-title">暂无询价单</text>
-        <text class="empty-desc">有新的询价单时会在这里显示</text>
+        <!-- 空态 -->
+        <EmptyState v-if="list.length === 0 && !loading" title="暂无询价单" />
       </view>
-    </scroll-view>
+    </view>
+
+    <view class="bottom-space"></view>
 
     <!-- 自定义 TabBar -->
     <CustomTabBar ref="tabBarRef" />
@@ -151,13 +108,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { ref, onMounted, computed } from 'vue'
+import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
-import { getSupplierInquiryList, getSupplierInquiryStats } from '../../../utils/supplier-api'
+import EmptyState from '../../../components/EmptyState.vue'
+import { getSupplierInquiryList, getSupplierInquiryStats, getSupplierInfo } from '../../../utils/supplier-api'
+import { applyStatusBar, getHeaderActionsStyle } from '../../../utils/nav.js'
+
+// hero 顶部主色：状态栏底色与之一致，避免系统色与页面色拼接
+const HERO_TOP_COLOR = '#062832'
 
 const tabBarRef = ref(null)
-const stats = ref({ pending: 0, quoted: 0, won: 0 })
+// 统计与列表口径对齐，四项之和 = 全部询价单
+const stats = ref({ pending: 0, quoted: 0, won: 0, lost: 0, total: 0 })
 const list = ref([])
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -165,27 +128,61 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 const hasMore = ref(true)
 const isRefreshing = ref(false)
+const supplierName = ref('供应商')
+
+// 右上按钮避让小程序原生胶囊（App/H5 返回空串，布局不变）
+const heroActionsStyle = ref(getHeaderActionsStyle())
+
+// 问候语
+const greeting = computed(() => {
+  const h = new Date().getHours()
+  if (h < 6) return '凌晨好'
+  if (h < 12) return '早上好'
+  if (h < 14) return '中午好'
+  if (h < 18) return '下午好'
+  return '晚上好'
+})
+
+const dateText = computed(() => {
+  const d = new Date()
+  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()]
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${week}`
+})
+
+// Hero 统计
+const heroStats = computed(() => [
+  { label: '待报价', value: stats.value.pending },
+  { label: '已报价', value: stats.value.quoted },
+  { label: '已中标', value: stats.value.won },
+  { label: '未中标', value: stats.value.lost }
+])
+
+// 历史脏报价（负价）识别，用于列表异常标注
+function isNegativePrice(val) {
+  const num = parseFloat(String(val).replace(/,/g, ''))
+  return !isNaN(num) && num < 0
+}
 
 // 询价单状态映射
 const INQUIRY_STATUS = {
-  PENDING: '0',    // 待报价
-  QUOTED: '1',     // 已报价
-  EVALUATING: '2', // 评标中
-  COMPLETED: '3',  // 已完成
-  CLOSED: '4',     // 已关闭
-  EXPIRED: '5'     // 已过期
+  PENDING: '0',
+  QUOTED: '1',
+  EVALUATING: '2',
+  COMPLETED: '3',
+  CLOSED: '4',
+  EXPIRED: '5'
 }
 
-// 报价状态映射（供应商维度）
+// 报价状态映射
 const QUOTE_STATUS = {
-  PENDING: '0',      // 待报价
-  QUOTED: '1',       // 已报价
-  BIDDING: '2',      // 平台比价中
-  WON: '3',          // 已中标
-  LOST: '4',         // 未中标
-  EXPIRED: '5',      // 已过期
-  PARTIAL_WON: '6',  // 部分中标
-  CLOSED: '7'        // 已关闭
+  PENDING: '0',
+  QUOTED: '1',
+  BIDDING: '2',
+  WON: '3',
+  LOST: '4',
+  EXPIRED: '5',
+  PARTIAL_WON: '6',
+  CLOSED: '7'
 }
 
 // 判断是否可以报价
@@ -242,42 +239,34 @@ function getDisplayStatus(item) {
   }
 }
 
-// 获取图标样式类
-function getIconClass(item) {
-  if (item.canQuote) return 'icon-pending'
-  if (item.quoteSubmitTime) {
-    if (item.quoteStatus === QUOTE_STATUS.WON || item.quoteStatus === QUOTE_STATUS.PARTIAL_WON) {
-      return 'icon-won'
-    }
-    if (item.quoteStatus === QUOTE_STATUS.LOST) {
-      return 'icon-lost'
-    }
-    return 'icon-submitted'
-  }
-  return 'icon-completed'
-}
-
-// 获取图标文字
-function getIconText(item) {
-  if (item.canQuote) return '🔨'
-  if (item.quoteSubmitTime) {
-    if (item.quoteStatus === QUOTE_STATUS.WON) return '🏆'
-    if (item.quoteStatus === QUOTE_STATUS.PARTIAL_WON) return '⭐'
-    if (item.quoteStatus === QUOTE_STATUS.LOST) return '😔'
-    return '📝'
-  }
-  return '✓'
-}
-
-// 获取状态标签样式
-function getChipClass(status) {
-  if (status.includes('中标')) return 'green'
-  if (status.includes('部分中标')) return 'cyan'
-  if (status.includes('比价')) return 'blue'
-  if (status.includes('未中标')) return 'gray'
-  if (status.includes('关闭') || status.includes('过期')) return 'dark-gray'
-  if (status.includes('待报价')) return 'orange'
+// 状态色调：映射到标签样式
+function getToneClass(item) {
+  if (item.canQuote) return 'blue'
+  const s = item.displayStatus || ''
+  if (s.includes('部分中标')) return 'purple'
+  if (s.includes('中标')) return 'green'
+  if (s.includes('比价')) return 'orange'
   return 'gray'
+}
+
+// 整卡点击：可报价进报价页，已报价进详情页
+function onCardTap(item) {
+  if (item.canQuote) goQuote(item.id)
+  else if (item.quoteSubmitTime) goQuoteDetail(item.id)
+}
+
+/**
+ * 加载供应商信息
+ */
+async function loadSupplierInfo() {
+  try {
+    const res = await getSupplierInfo()
+    if (res.code === 200 && res.data) {
+      supplierName.value = res.data.supplierName || '供应商'
+    }
+  } catch (e) {
+    console.error('加载供应商信息失败', e)
+  }
 }
 
 /**
@@ -290,7 +279,9 @@ async function loadStats() {
       stats.value = {
         pending: statsRes.data.pending || 0,
         quoted: statsRes.data.quoted || 0,
-        won: statsRes.data.won || 0
+        won: statsRes.data.won || 0,
+        lost: statsRes.data.lost || 0,
+        total: statsRes.data.total || 0
       }
     }
   } catch (e) {
@@ -300,7 +291,6 @@ async function loadStats() {
 
 /**
  * 加载询价单列表
- * @param {boolean} isLoadMore - 是否为加载更多
  */
 async function loadList(isLoadMore = false) {
   if (!isLoadMore) {
@@ -356,14 +346,14 @@ async function loadList(isLoadMore = false) {
 
       hasMore.value = list.value.length < total
 
-      // 只有在非加载更多模式下才递增页码（加载更多时已在调用前递增）
       if (hasMore.value && !isLoadMore) {
         pageNum.value++
       }
     }
   } catch (e) {
     console.error('加载询价数据失败', e)
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!e || !e.code) uni.showToast({ title: '加载失败', icon: 'none' })
   } finally {
     if (!isLoadMore) {
       loading.value = false
@@ -388,27 +378,42 @@ function loadMore() {
  */
 async function onRefresh() {
   isRefreshing.value = true
-  await Promise.all([loadList(false), loadStats()])
+  await Promise.all([loadList(false), loadStats(), loadSupplierInfo()])
   isRefreshing.value = false
+  uni.stopPullDownRefresh()
   uni.showToast({ title: '刷新成功', icon: 'success' })
 }
+
+// 页面级下拉刷新 / 触底加载
+onPullDownRefresh(() => {
+  onRefresh()
+})
+
+onReachBottom(() => {
+  loadMore()
+})
 
 /**
  * 加载所有数据
  */
 async function loadData() {
-  await Promise.all([loadList(false), loadStats()])
+  await Promise.all([loadList(false), loadStats(), loadSupplierInfo()])
 }
 
 function goQuote(id) {
   uni.navigateTo({ url: '/pages/supplier/quote/index?id=' + id })
 }
 
+function goQuoteDetail(id) {
+  uni.navigateTo({ url: '/pages/supplier/quote/detail?inquiryId=' + id })
+}
+
 // 页面显示时刷新
 function onPageShow() {
-  // 重置分页
   pageNum.value = 1
   hasMore.value = true
+  // 状态栏底色与 hero 顶部同色，避免两种色调拼接
+  applyStatusBar({ background: HERO_TOP_COLOR, light: true })
   loadData()
   if (tabBarRef.value) {
     tabBarRef.value.onPageShow()
@@ -426,464 +431,392 @@ onShow(onPageShow)
 </script>
 
 <style scoped>
-.inquiry-page {
-  height: 100vh;
-  background: linear-gradient(180deg, #f0f4ff 0%, #f9fafb 100%);
-  padding-bottom: 160rpx;
+.page {
+  min-height: 100vh;
+  background: #f5f6f8;
   box-sizing: border-box;
-  width: 100%;
+  padding-bottom: calc(200rpx + env(safe-area-inset-bottom));
 }
 
-/* 顶部统计区域 */
-.stats-header {
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 50%, #1e40af 100%);
-  padding: 48rpx 24rpx 32rpx;
+/* ========== Hero ========== */
+.hero {
   position: relative;
   overflow: hidden;
-  box-sizing: border-box;
-  width: 100%;
+  background: #062832;
 }
 
-.header-decoration {
+/* 小程序 WXSS 不支持本地路径背景图，改用 image 图层铺底（H5/App 同样生效） */
+.hero-bg {
   position: absolute;
-  top: -100rpx;
-  right: -100rpx;
-  width: 400rpx;
-  height: 400rpx;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
-  border-radius: 50%;
-}
-
-.header-content {
-  position: relative;
-  z-index: 1;
-  margin-bottom: 32rpx;
-}
-
-.page-title {
-  display: block;
-  font-size: 48rpx;
-  font-weight: bold;
-  color: #ffffff;
-  margin-bottom: 8rpx;
-}
-
-.page-subtitle {
-  display: block;
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.stats-row {
-  display: flex;
-  gap: 16rpx;
-  position: relative;
-  z-index: 1;
-}
-
-.stat-card {
-  flex: 1;
-  border-radius: 24rpx;
-  padding: 24rpx 16rpx;
-  text-align: center;
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10rpx);
-  border: 1rpx solid rgba(255, 255, 255, 0.2);
-  transition: all 0.3s ease;
-}
-
-.stat-card:active {
-  transform: scale(0.95);
-  background: rgba(255, 255, 255, 0.25);
-}
-
-.stat-icon {
-  font-size: 40rpx;
-  margin-bottom: 8rpx;
-  display: block;
-}
-
-.stat-num {
-  display: block;
-  font-size: 56rpx;
-  font-weight: bold;
-  color: #ffffff;
-  line-height: 1;
-  margin-bottom: 8rpx;
-}
-
-.stat-label {
-  display: block;
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-/* 列表区域 */
-.inquiry-list {
-  height: calc(100vh - 500rpx);
-  padding: 24rpx;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-.inquiry-card {
-  background-color: #ffffff;
-  border-radius: 32rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06), 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
-  border: 2rpx solid transparent;
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  transition: all 0.3s ease;
-}
-
-.inquiry-card::before {
-  content: '';
-  position: absolute;
+  left: 0;
   top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-mask {
+  position: absolute;
   left: 0;
   right: 0;
-  height: 4rpx;
-  background: linear-gradient(90deg, #3b82f6 0%, #1a365d 100%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.inquiry-card:active::before {
-  opacity: 1;
-}
-
-.card-disabled {
-  opacity: 0.7;
-}
-
-/* 倒计时标记 */
-.countdown-badge {
-  position: absolute;
   top: 0;
-  right: 0;
-  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
-  color: #ffffff;
-  padding: 12rpx 24rpx;
-  border-radius: 0 32rpx 0 24rpx;
-  font-size: 22rpx;
-  font-weight: bold;
+  bottom: 0;
+  background: linear-gradient(104deg, rgba(4, 34, 44, 0.93) 0%, rgba(10, 92, 112, 0.72) 46%, rgba(32, 172, 192, 0.30) 100%);
+}
+
+.status-pad {
+  height: var(--status-bar-height);
+}
+
+/* #ifdef H5 */
+/* H5 没有状态栏，补一点顶部留白，避免标题贴边 */
+.status-pad {
+  height: 16px;
+}
+/* #endif */
+
+.hero-content {
+  position: relative;
+  z-index: 1;
+  padding: 16rpx 32rpx 0;
+}
+
+/* 顶部行 */
+.hero-top {
   display: flex;
   align-items: center;
-  gap: 8rpx;
-  box-shadow: 0 4rpx 12rpx rgba(249, 115, 22, 0.3);
-  z-index: 10;
+  justify-content: space-between;
 }
 
-.countdown-icon {
-  font-size: 28rpx;
-}
-
-/* 已关闭标记 */
-.closed-badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
-  color: #ffffff;
-  padding: 12rpx 24rpx;
-  border-radius: 0 32rpx 0 24rpx;
-  font-size: 22rpx;
-  font-weight: bold;
+.wh-pill {
   display: flex;
   align-items: center;
-  gap: 8rpx;
-  z-index: 10;
+  gap: 12rpx;
+  height: 68rpx;
+  padding: 0 24rpx 0 20rpx;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.14);
+  border-radius: 34rpx;
+  max-width: 62%;
 }
 
-/* 已报价标记 */
-.quoted-badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  color: #ffffff;
-  padding: 12rpx 24rpx;
-  border-radius: 0 32rpx 0 24rpx;
-  font-size: 22rpx;
-  font-weight: bold;
+.wh-pill:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.wh-ic {
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+}
+
+.wh-name {
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #e8edf7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-actions {
   display: flex;
-  align-items: center;
-  gap: 8rpx;
-  z-index: 10;
+  gap: 18rpx;
 }
 
-.card-header-section {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-  margin-bottom: 24rpx;
-}
-
-.icon-wrapper {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 48rpx;
+.round-btn {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 48rpx;
-  flex-shrink: 0;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+  box-sizing: border-box;
 }
 
-.icon-pending {
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+.round-btn:active {
+  background: rgba(255, 255, 255, 0.18);
 }
 
-.icon-submitted {
-  background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+.round-btn image {
+  width: 36rpx;
+  height: 36rpx;
 }
 
-.icon-won {
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+/* 标题 */
+.hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 40rpx;
 }
 
-.icon-lost {
-  background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+.hero-title {
+  font-size: 44rpx;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: 1rpx;
+  line-height: 1.2;
 }
 
-.icon-completed {
-  background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
+.hero-greet {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.55);
 }
 
-.header-info {
+/* Hero 统计 */
+.hero-stats {
+  display: flex;
+  margin-top: 40rpx;
+  padding-bottom: 40rpx;
+}
+
+.hs {
+  flex: 1;
+}
+
+.hs + .hs {
+  border-left: 1rpx solid rgba(255, 255, 255, 0.14);
+  /* 统计由 3 项扩为 4 项，收窄间距避免窄屏换行 */
+  padding-left: 20rpx;
+}
+
+.hs-label {
+  display: block;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.hs-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6rpx;
+  margin-top: 12rpx;
+}
+
+.hs-num {
+  font-size: 44rpx;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-unit {
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ========== 询价单列表 ========== */
+.section {
+  margin-top: 28rpx;
+  padding: 0 24rpx;
+}
+
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4rpx 18rpx;
+}
+
+.sec-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #111827;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 16rpx;
+  padding: 26rpx;
+  margin-bottom: 18rpx;
+  border: 1rpx solid #edeff3;
+}
+
+.card:active {
+  background: #fafbfc;
+}
+
+/* 标题行 */
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.head-main {
   flex: 1;
   min-width: 0;
 }
 
 .card-title {
   display: block;
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #1f2937;
-  margin-bottom: 8rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.4;
 }
 
 .order-no {
   display: block;
+  margin-top: 6rpx;
   font-size: 22rpx;
-  color: #9ca3af;
-  font-family: 'Courier New', monospace;
+  color: #a2a9b6;
 }
 
-.info-section {
-  margin-bottom: 24rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-}
-
-.info-row {
-  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%);
-  border-radius: 20rpx;
-  padding: 20rpx;
-}
-
-.info-item {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.info-icon {
-  font-size: 36rpx;
+/* 状态标签 */
+.tag {
+  padding: 6rpx 16rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  font-weight: 500;
   flex-shrink: 0;
+  line-height: 1.5;
 }
 
-.info-text {
-  flex: 1;
+.tag-blue { background: #eef3ff; color: #3b5bdb; }
+.tag-green { background: #e9f9f1; color: #0e9f6e; }
+.tag-orange { background: #fff4e5; color: #d97706; }
+.tag-purple { background: #f3efff; color: #7c4dff; }
+.tag-gray { background: #f3f4f6; color: #8a94a6; }
+
+/* 需求信息 */
+.meta {
+  padding: 20rpx 0 4rpx;
   display: flex;
-  flex-direction: column;
-  gap: 4rpx;
+  flex-wrap: wrap;
+  gap: 12rpx 40rpx;
+}
+
+.meta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
   min-width: 0;
 }
 
-.info-label {
+.meta-label {
   font-size: 22rpx;
-  color: #9ca3af;
+  color: #98a2b3;
+  flex-shrink: 0;
 }
 
-.info-value {
+.meta-value {
   font-size: 26rpx;
   color: #374151;
-  font-weight: 600;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.info-value.highlight {
-  color: #3b82f6;
+.meta-value.price {
+  color: #0e9f6e;
+  font-weight: 600;
 }
 
-/* 报价信息区域 */
-.quote-section {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-  border-radius: 20rpx;
-  padding: 20rpx;
-  margin-bottom: 24rpx;
+/* 历史脏数据（负价）标注 */
+.meta-value.abnormal {
+  color: #d93025;
 }
 
-.quote-info {
+.abnormal-tag {
+  margin-left: 6rpx;
+  padding: 2rpx 8rpx;
+  font-size: 20rpx;
+  font-weight: normal;
+  color: #d93025;
+  background: #fdecea;
+  border-radius: 6rpx;
+}
+
+/* 底部 */
+.card-foot {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: baseline;
-}
-
-.quote-label {
-  font-size: 24rpx;
-  color: #166534;
-}
-
-.quote-price {
-  font-size: 36rpx;
-  font-weight: bold;
-  color: #16a34a;
-}
-
-.card-footer {
-  border-top: 2rpx solid #f3f4f6;
+  gap: 16rpx;
+  margin-top: 24rpx;
   padding-top: 24rpx;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.deadline-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-  flex: 1;
-}
-
-.deadline-icon {
-  font-size: 28rpx;
+  border-top: 1rpx solid #f2f4f7;
 }
 
 .deadline {
-  font-size: 22rpx;
-  color: #6b7280;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #3b82f6 0%, #1a365d 100%);
-  color: #ffffff;
-  border: none;
-  border-radius: 48rpx;
-  padding: 16rpx 32rpx;
-  font-size: 26rpx;
-  font-weight: 600;
-  box-shadow: 0 8rpx 20rpx rgba(59, 130, 246, 0.3);
   display: flex;
   align-items: center;
   gap: 8rpx;
+  font-size: 22rpx;
+  color: #98a2b3;
+  flex: 1;
+  min-width: 0;
+}
+
+.deadline-ic {
+  width: 26rpx;
+  height: 26rpx;
+  opacity: 0.75;
   flex-shrink: 0;
-  transition: all 0.2s ease;
+}
+
+.countdown {
+  color: #d97706;
+  font-weight: 600;
+  margin-left: 4rpx;
+  flex-shrink: 0;
+}
+
+.btn-primary {
+  height: 60rpx;
+  padding: 0 28rpx;
+  border-radius: 12rpx;
+  background: #3b5bdb;
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .btn-primary:active {
-  transform: scale(0.95);
-  box-shadow: 0 4rpx 12rpx rgba(59, 130, 246, 0.4);
+  opacity: 0.85;
 }
 
-/* 状态信息区域 */
-.status-info {
+.btn-line {
+  height: 60rpx;
+  padding: 0 28rpx;
+  border-radius: 12rpx;
+  border: 1rpx solid #dde1e8;
+  color: #4b5563;
+  font-size: 24rpx;
+  font-weight: 500;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  flex: 1;
+  background: #ffffff;
+  flex-shrink: 0;
 }
 
-.status-chip {
-  font-size: 22rpx;
-  padding: 8rpx 20rpx;
-  border-radius: 24rpx;
-  font-weight: 600;
+.btn-line:active {
+  background: #f7f8fa;
 }
 
-.chip-orange {
-  background-color: #ffedd5;
-  color: #ea580c;
-}
-
-.chip-blue {
-  background-color: #dbeafe;
-  color: #2563eb;
-}
-
-.chip-green {
-  background-color: #dcfce7;
-  color: #16a34a;
-}
-
-.chip-cyan {
-  background-color: #cffafe;
-  color: #0891b2;
-}
-
-.chip-gray {
-  background-color: #f3f4f6;
-  color: #6b7280;
-}
-
-.chip-dark-gray {
-  background-color: #e5e7eb;
-  color: #374151;
-}
-
-/* 加载更多提示 */
-.load-more-tip {
+/* 加载提示 */
+.load-tip {
   text-align: center;
   padding: 24rpx 0;
-  font-size: 24rpx;
-  color: #9ca3af;
+  font-size: 22rpx;
+  color: #a2a9b6;
 }
 
-/* 空状态 */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 200rpx 0;
-}
-
-.empty-icon-wrapper {
-  width: 200rpx;
-  height: 200rpx;
-  border-radius: 100rpx;
-  background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 32rpx;
-  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.08);
-}
-
-.empty-icon {
-  font-size: 160rpx;
-}
-
-.empty-title {
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #374151;
-  margin-bottom: 12rpx;
-}
-
-.empty-desc {
-  font-size: 24rpx;
-  color: #9ca3af;
+/* 底部导航占位 */
+.bottom-space {
+  height: calc(140rpx + env(safe-area-inset-bottom));
 }
 </style>

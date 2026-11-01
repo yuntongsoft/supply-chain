@@ -15,6 +15,11 @@ import lombok.NoArgsConstructor;
 public class PurchaseOrderAbnormalStatisticsDTO {
 
     /**
+     * 异常总数
+     */
+    private Long total;
+
+    /**
      * 待处理数量
      */
     private Long pending;
@@ -28,6 +33,11 @@ public class PurchaseOrderAbnormalStatisticsDTO {
      * 已解决数量
      */
     private Long resolved;
+
+    /**
+     * 已关闭数量
+     */
+    private Long closed;
 
     /**
      * 已升级数量

@@ -89,9 +89,9 @@ public class OperationLogAspect {
             // 创建日志对象
             SysLog sysLog = new SysLog();
             
-            // ⭐ 设置操作人信息（支持多端）
+            // 设置操作人信息（支持多端）
             Long userId = LoginUserUtil.getUserId();
-            String username = LoginUserUtil.getUsername();  // ⭐ 使用新方法，支持多端
+            String username = LoginUserUtil.getUsername();  // 使用新方法，支持多端
             String source = LoginUserUtil.getSource();
             
             sysLog.setOperatorId(userId);

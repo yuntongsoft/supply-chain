@@ -79,7 +79,7 @@ export async function loadAllDict() {
     return dictCache
   }
   
-  // ⭐ 尝试从本地存储恢复缓存
+  // 尝试从本地存储恢复缓存
   if (loadFromStorage()) {
     console.log('[字典] 使用本地存储缓存')
     return dictCache
@@ -104,7 +104,7 @@ export async function loadAllDict() {
         dictCache = res.data
         dictLoaded = true
         
-        // ⭐ 保存到本地存储
+        // 保存到本地存储
         saveToStorage()
         
         console.log('[字典] 加载成功，分类数量:', Object.keys(dictCache).length)
@@ -131,6 +131,11 @@ export async function loadAllDict() {
  * @param {string|number} value - 字典项值
  * @param {string} defaultLabel - 默认标签（找不到时返回）
  * @returns {string} 字典项标签
+ *
+ * 注意：未命中时返回 defaultLabel，默认值是「未知」。
+ * 调用方除非确实要展示「未知」，否则应显式传原值兜底（getDictLabel(code, value, value)）：
+ * 否则同一份没被翻译的值，在别的页面显示原码、在这个页面显示「未知」，
+ * 线上排查时完全看不出到底存了什么。
  */
 export function getDictLabel(categoryCode, value, defaultLabel = '未知') {
   if (!value && value !== 0) {
@@ -171,6 +176,59 @@ export function getDictValue(categoryCode, label) {
 }
 
 /**
+ * 商品单位字典缺项时的内置中文兜底，避免 CAN/CATTY 等英文码直出到界面上
+ */
+const UNIT_FALLBACK = {
+  CAN: '罐',
+  TIN: '罐',
+  BOTTLE: '瓶',
+  BOX: '箱',
+  CASE: '盒',
+  BAG: '袋',
+  BUCKET: '桶',
+  BARREL: '桶',
+  PACK: '包',
+  PIECE: '件',
+  PCS: '件',
+  TRAY: '盘',
+  ROLL: '卷',
+  CATTY: '斤',
+  KG: 'kg',
+  G: 'g',
+  BOWL: '盆',
+  PORTION: '份'
+}
+
+/**
+ * 统一的商品单位展示
+ * 字典命中优先；未命中时用内置中文兜底；仍无法识别才回落原码；
+ * 空值返回空串，不能落到 getDictLabel 默认的「未知」。
+ * @param {string} unitCode - 单位码（如 CAN/BOTTLE）
+ * @param {string} defaultLabel - 保底文案（默认空串）
+ * @returns {string}
+ */
+export function getUnitLabel(unitCode, defaultLabel = '') {
+  if (unitCode === null || unitCode === undefined || unitCode === '') return ''
+  const label = getDictLabel('product_unit', unitCode, '')
+  if (label) return label
+  const key = String(unitCode).trim().toUpperCase()
+  if (UNIT_FALLBACK[key]) return UNIT_FALLBACK[key]
+  return defaultLabel ? defaultLabel : String(unitCode)
+}
+
+/**
+ * 数量展示去尾零（2400.00 → 2400），避免拼出「2400.00件」
+ * @param {number|string} value - 数量
+ * @returns {string}
+ */
+export function formatQty(value) {
+  if (value === null || value === undefined || value === '') return '-'
+  const num = Number(value)
+  if (!isFinite(num)) return String(value)
+  return String(parseFloat(num.toFixed(3)))
+}
+
+/**
  * 清空字典缓存（用于刷新或退出登录时）
  */
 export function clearDictCache() {
@@ -178,7 +236,7 @@ export function clearDictCache() {
   dictLoaded = false
   loadingPromise = null
   
-  // ⭐ 同时清除本地存储
+  // 同时清除本地存储
   clearStorage()
   
   console.log('[字典] 缓存已清空（内存+本地存储）')

@@ -267,7 +267,7 @@ const productPage = reactive({ pageNum: 1, pageSize: 10, total: 0 })
 const accountPage = reactive({ pageNum: 1, pageSize: 10, total: 0 })
 
 const statCards = ref([
-  { label: '报价数', value: 0, color: '#2c5282' },
+  { label: '报价数', value: 0, color: '#3d8ee8' },
   { label: '中标订单数', value: 0, color: '#065f46' },
   { label: '供应商商品数', value: 0, color: '#0891b2' },
   { label: '评分', value: 0, color: '#7c3aed' },
@@ -386,7 +386,7 @@ const accountFormRules: FormRules = {
   ]
 }
 
-// ⭐ 获取供应商基本信息
+// 获取供应商基本信息
 const fetchSupplierInfo = async () => {
   const id = supplierId.value
   try {
@@ -411,13 +411,13 @@ const fetchSupplierInfo = async () => {
   }
 }
 
-// ⭐ 获取统计数据（调用后端接口）
+// 获取统计数据（调用后端接口）
 const fetchStatistics = async () => {
   try {
     const res = await supplierApi.getStatistics(supplierId.value)
     const data = res.data || res
     statCards.value = [
-      { label: '报价数', value: data.totalQuotes ?? 0, color: '#2c5282' },
+      { label: '报价数', value: data.totalQuotes ?? 0, color: '#3d8ee8' },
       { label: '中标订单数', value: data.winCount ?? 0, color: '#065f46' },
       { label: '供应商商品数', value: data.boundProductCount ?? 0, color: '#0891b2' },
       { label: '评分', value: data.score ?? 0, color: '#7c3aed' },
@@ -427,7 +427,7 @@ const fetchStatistics = async () => {
   }
 }
 
-// ⭐ 获取报价记录（分页）
+// 获取报价记录（分页）
 const fetchQuoteData = async () => {
   quoteLoading.value = true
   try {
@@ -441,7 +441,7 @@ const fetchQuoteData = async () => {
   }
 }
 
-// ⭐ 获取订单记录（分页）
+// 获取订单记录（分页）
 const fetchOrderData = async () => {
   orderLoading.value = true
   try {
@@ -455,7 +455,7 @@ const fetchOrderData = async () => {
   }
 }
 
-// ⭐ 获取主供商品（分页）
+// 获取主供商品（分页）
 const fetchProductData = async () => {
   productLoading.value = true
   try {
@@ -469,7 +469,7 @@ const fetchProductData = async () => {
   }
 }
 
-// ⭐ 获取账号列表（分页）
+// 获取账号列表（分页）
 const fetchAccountData = async () => {
   accountLoading.value = true
   try {
@@ -484,7 +484,7 @@ const fetchAccountData = async () => {
   }
 }
 
-// ⭐ Tab切换监听
+// Tab切换监听
 watch(activeTab, (tabName) => {
   console.log('Tab切换:', tabName)
   if (tabName === 'quote') {

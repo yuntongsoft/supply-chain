@@ -29,61 +29,47 @@ router.beforeEach(async (to, _from, next) => {
   
   document.title = to.meta.title ? `${to.meta.title} - 供应链协同采购平台` : '供应链协同采购平台'
   
-  // ⭐ 字典数据加载（从本地存储恢复或从服务器获取）
+  // 字典数据加载（从本地存储恢复或从服务器获取）
   if (userStore.isLoggedIn && !dictStore.loaded) {
     dictStore.loadAllDict().catch(e => {
       console.error('[路由] 字典加载失败:', e)
     })
   }
   
-  // ⭐ 重要：已登录且未添加动态路由，必须最先执行
-  // 这必须在所有其他逻辑之前，包括登录检查，避免通配符路由匹配到 404
+  // 动态路由要先于权限判断注册，否则通配符会先把地址匹配成 404
   if (userStore.isLoggedIn && !hasAddedDynamicRoutes && to.path !== '/login') {
     try {
-      console.log('[路由] 检测到未添加动态路由，开始添加...')
-      console.log('[路由] 当前访问路径:', to.path)
-      
-      // ⭐ 关键修复：如果当前是 /404，从 URL hash 中获取原始路径
+      // 刷新时路由尚未注册，浏览器先落到 /404；从 hash 还原用户原本要访问的地址
       let targetPath = to.path
       if (to.path === '/404' || to.path === '/403') {
-        // 从 window.location.hash 中提取原始路径
         const hash = window.location.hash
         const pathMatch = hash.match(/#\/(.+)$/)
         if (pathMatch && pathMatch[1]) {
           const originalPath = '/' + pathMatch[1]
-          console.log('[路由] 从 URL hash 中恢复原始路径:', originalPath)
           targetPath = originalPath
         }
       }
       
       // 如果还没有菜单数据，先从 localStorage 恢复或获取
       if (!userStore.menus || userStore.menus.length === 0) {
-        console.log('[路由] 菜单数据为空，从后端获取...')
         await userStore.fetchUserMenusAndPermissions()
       }
       
-      console.log('[路由] 菜单数据已就绪，数量:', userStore.menus.length)
       
       // 生成动态路由
       const dynamicRoutes = getDynamicRoutes(userStore.menus)
       
-      console.log('[路由] 开始添加动态路由:', dynamicRoutes.map(r => r.path))
       
-      // ⭐ 重要：将动态路由添加到 layout 的 children 中
-      // 使用 layout 路由的 name 'Layout'
+      // 动态路由挂在 Layout 下，页面才共用侧边栏与顶栏
       dynamicRoutes.forEach(route => {
         router.addRoute('Layout', route)
       })
       
-      console.log('[路由] 动态路由已添加到 layout 的 children')
       
       hasAddedDynamicRoutes = true
       
-      console.log('[路由] 动态路由添加完成，总数:', dynamicRoutes.length)
-      console.log('[路由] 重新导航到目标路径:', targetPath)
       
-      // 重要：使用 replace: true 重新导航到目标路径
-      // 这样可以让 Vue Router 重新匹配刚添加的动态路由
+      // 用 replace 重新导航：让 Router 按新注册的路由重新匹配，且不把 404 留在历史里
       next({ path: targetPath, replace: true })
       return
     } catch (error) {
@@ -105,23 +91,22 @@ router.beforeEach(async (to, _from, next) => {
   }
   
   // 检查是否有权限访问该路由（仅针对动态路由）
-  // 注意：必须在动态路由添加完成后才执行此检查
-  // 排除不需要权限的页面：dashboard、profile、错误页面
-  if (userStore.isLoggedIn && to.path !== '/dashboard' && to.path !== '/profile' && to.path !== '/403' && to.path !== '/404') {
-    // 获取所有可访问的路由路径
+  // 动态路由注册完成后才能做权限判断
+  // 排除不需要权限的页面：固定看板(/dashboard/*)、profile、详情页、错误页面
+  if (userStore.isLoggedIn && !to.path.startsWith('/dashboard') && to.path !== '/profile' && to.path !== '/403' && to.path !== '/404'
+      && !to.path.startsWith('/store/detail') && !to.path.startsWith('/supplier/detail')) {
+    // 获取所有可访问的菜单路径
     const accessiblePaths = getAllAccessiblePaths(userStore.menus)
-    
-    console.log('[权限检查] 当前路径:', to.path)
-    console.log('[权限检查] 可访问路径:', accessiblePaths)
-    
-    // 检查当前路径是否在可访问列表中
-    const hasAccess = accessiblePaths.some(path => {
-      const cleanPath = path.startsWith('/') ? path : `/${path}`
-      const toPath = to.path.startsWith('/') ? to.path : `/${to.path}`
-      return toPath === cleanPath || toPath.startsWith(cleanPath + '/')
-    })
-    
-    console.log('[权限检查] 是否有权限:', hasAccess)
+    const normalize = (p: string) => (p.startsWith('/') ? p : `/${p}`)
+
+    // 检查当前路径是否可访问：
+    // 1) 精确命中已分配给当前用户的菜单路径；
+    // 2) 或确实命中已注册路由（动态路由只注册已分配菜单，静态详情页在上方白名单单独放行）。
+    // 只放行精确命中的菜单路径，或已注册的非通配路由；
+    // 父菜单不自动放行其下未分配给当前用户的页面
+    const inMenus = accessiblePaths.some(path => normalize(path) === normalize(to.path))
+    const isRealRoute = to.matched.some(record => record.path !== '/:pathMatch(.*)*')
+    const hasAccess = inMenus || isRealRoute
     
     if (!hasAccess) {
       console.warn('[路由] 无权限访问:', to.path)

@@ -1,43 +1,52 @@
 <template>
-  <view class="settings-page">
-    <!-- 内容区域 -->
-    <view class="content">
-      <view class="menu-list">
-        <view class="list-item" @tap="goChangePassword">
-          <view class="item-left">
-			<image class="item-icon" src="/static/icon/xiugaimima.png" mode="aspectFit" />
-            <text class="item-label">修改密码</text>
-          </view>
-          <text class="arrow">›</text>
-        </view>
-
-        <view class="list-item" @tap="goMessageSettings">
-          <view class="item-left">
-            <image class="item-icon" src="/static/icon/xiaoxitongzhi_1.png" mode="aspectFit" />
-            <text class="item-label">消息通知</text>
-          </view>
-          <view class="switch-wrap">
-            <switch :checked="messageEnabled" @change="onMessageToggle" color="#3b82f6" />
-          </view>
-        </view>
-
-        <view class="list-item" @tap="goClearCache">
-          <view class="item-left">
-            <image class="item-icon" src="/static/icon/qingchuhuancun.png" mode="aspectFit" />
-            <text class="item-label">清除缓存</text>
-          </view>
-          <text class="arrow">›</text>
-        </view>
-
-        <view class="list-item" @tap="goAbout">
-          <view class="item-left">
-            <image class="item-icon" src="/static/icon/guanyuwomen.png" mode="aspectFit" />
-            <text class="item-label">关于我们</text>
-          </view>
-          <text class="arrow">›</text>
+  <view class="page">
+    <!-- 账号与安全 -->
+    <view class="group">
+      <text class="g-title">账号与安全</text>
+      <view class="card">
+        <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goChangePassword">
+          <image class="cell-icon" src="/static/icon/xiugaimima.png" mode="aspectFit" />
+          <text class="cell-label">修改密码</text>
+          <view class="sc-arrow"></view>
         </view>
       </view>
     </view>
+
+    <!-- 通知与存储 -->
+    <view class="group">
+      <text class="g-title">通知与存储</text>
+      <view class="card">
+        <view class="cell">
+          <image class="cell-icon" src="/static/icon/xiaoxitongzhi_1.png" mode="aspectFit" />
+          <text class="cell-label">消息通知</text>
+          <switch class="cell-switch" :checked="messageEnabled" color="#3b5bdb" @change="onMessageToggle" />
+        </view>
+        <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goClearCache">
+          <image class="cell-icon" src="/static/icon/qingchuhuancun.png" mode="aspectFit" />
+          <text class="cell-label">清除缓存</text>
+          <view class="sc-arrow"></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 关于平台 -->
+    <view class="group">
+      <text class="g-title">关于平台</text>
+      <view class="card">
+        <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goAbout">
+          <image class="cell-icon" src="/static/icon/guanyuwomen.png" mode="aspectFit" />
+          <text class="cell-label">关于我们</text>
+          <view class="sc-arrow"></view>
+        </view>
+        <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goPrivacy">
+          <image class="cell-icon" src="/static/icon/yinsizhengce.png" mode="aspectFit" />
+          <text class="cell-label">隐私政策</text>
+          <view class="sc-arrow"></view>
+        </view>
+      </view>
+    </view>
+
+    <text class="footer">供应链协同采购平台 v1.0.0</text>
   </view>
 </template>
 
@@ -59,14 +68,6 @@ onMounted(async () => {
   }
 })
 
-function goChangePassword() {
-  uni.navigateTo({ url: '/pages/store/mine/change-password' })
-}
-
-function goMessageSettings() {
-  // 点击“消息通知”行时不做任何跳转，由 switch 开关直接控制
-}
-
 async function onMessageToggle(e) {
   const enabled = e.detail.value
   if (toggling.value) return
@@ -77,19 +78,25 @@ async function onMessageToggle(e) {
     uni.showToast({ title: enabled ? '已开启消息通知' : '已关闭消息通知', icon: 'none' })
   } catch (err) {
     console.error('更新通知偏好失败', err)
-    uni.showToast({ title: '设置失败，请重试', icon: 'none' })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!err || !err.code) uni.showToast({ title: '设置失败，请重试', icon: 'none' })
   } finally {
     toggling.value = false
   }
 }
 
+function goChangePassword() {
+  uni.navigateTo({ url: '/pages/store/mine/change-password' })
+}
+
 function goClearCache() {
   uni.showModal({
     title: '清除缓存',
-    content: '确定要清除缓存吗？',
+    content: '确定要清除本地缓存吗？',
     success: (res) => {
       if (res.confirm) {
-        uni.showToast({ title: '缓存清除成功', icon: 'success' })
+        uni.clearStorageSync()
+        uni.showToast({ title: '缓存已清除', icon: 'success' })
       }
     }
   })
@@ -98,72 +105,82 @@ function goClearCache() {
 function goAbout() {
   uni.navigateTo({ url: '/pages/store/mine/about' })
 }
+
+function goPrivacy() {
+  uni.navigateTo({ url: '/pages/store/mine/privacy' })
+}
 </script>
 
 <style scoped>
-.settings-page {
+/* 分组标题只承担层级，不加装饰条；图标直接铺在白卡上，不套色块 */
+.page {
   min-height: 100vh;
-  background-color: #f9fafb;
-  width: 100%;
-}
-
-.content {
-  padding: 24rpx;
+  background: #f5f6f8;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
-  width: 100%;
+  padding: 0 32rpx calc(40rpx + env(safe-area-inset-bottom));
 }
 
-.menu-list {
-  background-color: #ffffff;
+.g-title {
+  display: block;
+  padding: 30rpx 0 12rpx;
+  font-size: 26rpx;
+  color: #8a94a6;
+}
+
+.card {
+  background: #ffffff;
   border-radius: 24rpx;
   overflow: hidden;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
-  box-sizing: border-box;
-  width: 100%;
+  box-shadow: 0 2rpx 12rpx rgba(16, 24, 40, 0.04);
 }
 
-.list-item {
+.cell {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   padding: 28rpx 24rpx;
-  border-bottom: 1rpx solid #f3f4f6;
-  box-sizing: border-box;
-  width: 100%;
+  border-bottom: 1rpx solid #f0f2f6;
 }
 
-.list-item:last-child {
+.cell:last-child {
   border-bottom: none;
 }
 
-.item-left {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
+/* 小程序不支持 :active 伪类，改用 hover-class 才能三端都有按压反馈 */
+.cell-hover {
+  background: #f7f9fc;
+}
+
+.cell-icon {
+  width: 44rpx;
+  height: 44rpx;
+  flex-shrink: 0;
+  /* 用 margin 代替 flex gap：旧版安卓 WebView 不支持 gap */
+  margin-right: 22rpx;
+  /* 线稿原图是近黑色，压一点免得比正文还重 */
+  opacity: 0.8;
+}
+
+.cell-label {
   flex: 1;
-  min-width: 0;
-}
-
-.item-icon {
-	width: 65rpx;
-	height: 65rpx;
-	border-radius: 100%;
-	padding: 10rpx;
-	background-color: #dbeafe;
-}
-
-.item-label {
   font-size: 28rpx;
-  color: #374151;
+  color: #1f2937;
 }
 
-.arrow {
-  font-size: 40rpx;
-  color: #d1d5db;
-  flex-shrink: 0;
+/* 原生 switch 尺寸按 px 固定，会压过 28rpx 的文字行，收一档 */
+.cell-switch {
+  transform: scale(0.85);
+  transform-origin: right center;
 }
 
-.switch-wrap {
-  flex-shrink: 0;
+.footer {
+  /* 内容不足时把版本号压到页面底部，避免悬在半空 */
+  margin-top: auto;
+  padding-top: 40rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #b3bac6;
+  letter-spacing: 0.5rpx;
 }
 </style>

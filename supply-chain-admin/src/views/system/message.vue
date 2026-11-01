@@ -3,7 +3,7 @@
     <PageHeader title="消息通知配置" description="配置业务流程中各类通知的触发规则及推送渠道（短信、系统站内信、邮件）" />
 
     <ContentCard>
-      <div class="filter-bar">
+      <FilterBar>
         <el-select v-model="filter.noticeType" placeholder="通知类型" clearable style="width:140px">
           <el-option label="全部" value="" />
           <el-option
@@ -13,13 +13,13 @@
               :value="item.itemValue"
           />
         </el-select>
-        <el-input v-model="filter.keyword" placeholder="通知名称/编码" clearable style="width:160px" @keyup.enter="fetchData" />
-        <el-button type="primary" @click="fetchData">查询</el-button>
-        <el-button @click="resetFilter">重置</el-button>
-      </div>
-      <div class="toolbar">
-        <el-button type="primary" @click="showDialog()">新增配置</el-button>
-      </div>
+        <el-input v-model="filter.keyword" placeholder="通知名称/编码" clearable style="width:180px" @keyup.enter="handleSearch" />
+        <template #extra>
+          <el-button type="primary" @click="handleSearch">查询</el-button>
+          <el-button @click="resetFilter">重置</el-button>
+          <el-button type="success" @click="showDialog()">新增配置</el-button>
+        </template>
+      </FilterBar>
 
       <el-table :data="tableData" border stripe v-loading="loading" highlight-current-row>
         <el-table-column type="index" label="序号" width="60" align="center" />
@@ -28,7 +28,7 @@
         <el-table-column prop="noticeType" label="通知类型" width="120" align="center">
           <template #default="{ row }">
             <el-tag :type="getTypeTag(row.noticeType)" size="small" effect="plain">
-              {{ getDictLabel('config_notice_type',row.noticeType)}}
+              {{ getDictLabel('config_notice_type', row.noticeType, '未分类') }}
             </el-tag>
           </template>
         </el-table-column>
@@ -85,8 +85,8 @@
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next"
-          @size-change="fetchData"
-          @current-change="fetchData"
+          @size-change="handleSizeChange"
+          @current-change="handlePageChange"
         />
       </div>
     </ContentCard>
@@ -136,13 +136,20 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 消息通知配置页：通知项的新增/编辑/删除，及短信/站内信/邮件渠道的开关切换。
+ * 数据来源：systemApi.getNoticeConfigList / saveNoticeConfig / updateNoticeConfig / deleteNoticeConfig / toggleNoticeChannel。
+ */
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus'
 import { systemApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
 import { useRoute } from 'vue-router'
+
+type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const route = useRoute()
 const { getDictLabel,getDictItems } = useDict()
@@ -166,6 +173,20 @@ interface SysNoticeConfig {
   status: string
   createTime?: string
   updateTime?: string
+}
+
+/** 通知配置查询参数 */
+interface NoticeQuery {
+  pageNum: number
+  pageSize: number
+  noticeType?: string
+  keyword?: string
+}
+
+/** 分页响应 */
+interface PageResult<T> {
+  records?: T[]
+  total?: number
 }
 
 const pageParam = reactive({
@@ -200,39 +221,59 @@ const formRules: FormRules = {
 
 const tableData = ref<SysNoticeConfig[]>([])
 
-
-const getTypeTag = (type?: string) => {
-  const map: Record<string, string> = {
-    business: 'primary',
-    warning: 'danger',
-    system: 'info'
-  }
-  return map[type || ''] || ''
+const TYPE_TAGS: Record<string, TagType> = {
+  business: 'primary',
+  warning: 'danger',
+  system: 'info'
 }
 
+/** 通知类型 → 标签色 */
+const getTypeTag = (type?: string): TagType => TYPE_TAGS[type || ''] || ''
+
+/** 组合筛选与分页条件拉取通知配置列表 */
 const fetchData = async () => {
   loading.value = true
   try {
-    const params: any = { ...pageParam }
+    const params: NoticeQuery = { ...pageParam }
     if (filter.noticeType) params.noticeType = filter.noticeType
     if (filter.keyword) params.keyword = filter.keyword
-    const res:any = await systemApi.getNoticeConfigList(params)
-    tableData.value = res.records || []
-    total.value = res.total || 0
-  } catch (error) {
-    console.error('获取消息通知配置失败:', error)
-    ElMessage.error('获取消息通知配置失败')
+    const res = (await systemApi.getNoticeConfigList(params)) as PageResult<SysNoticeConfig> | null
+    tableData.value = res?.records || []
+    total.value = res?.total || 0
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     loading.value = false
   }
 }
 
+/** 查询按钮统一把页码归到第一页 */
+const handleSearch = () => {
+  pageParam.pageNum = 1
+  fetchData()
+}
+
+/** 翻页：按所选页码重新拉取 */
+const handlePageChange = (page: number) => {
+  pageParam.pageNum = page
+  fetchData()
+}
+
+/** 改变每页条数：回到第一页重新拉取 */
+const handleSizeChange = (size: number) => {
+  pageParam.pageSize = size
+  pageParam.pageNum = 1
+  fetchData()
+}
+
+/** 重置筛选条件并重新查询 */
 const resetFilter = () => {
   Object.assign(filter, { noticeType: '', keyword: '' })
   pageParam.pageNum = 1
   fetchData()
 }
 
+/** 打开新增/编辑弹窗（传 row 为编辑回填） */
 const showDialog = (row?: SysNoticeConfig) => {
   if (row) {
     isEdit.value = true
@@ -255,6 +296,7 @@ const showDialog = (row?: SysNoticeConfig) => {
   dialogVisible.value = true
 }
 
+/** 校验并提交通知配置新增/编辑 */
 const handleSubmit = async () => {
   if (!formRef.value) return
   await formRef.value.validate(async (valid) => {
@@ -290,25 +332,26 @@ const handleSubmit = async () => {
       }
       dialogVisible.value = false
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       submitLoading.value = false
     }
   })
 }
 
+/** 切换通知渠道开关（'0' 开启 / '1' 关闭），失败时刷新还原 */
 const handleToggleChannel = async (row: SysNoticeConfig, channel: string, enabled: string) => {
   try {
     await systemApi.toggleNoticeChannel(row.id!, channel, enabled)
     const channelLabel = channel === 'sms' ? '短信' : channel === 'sys' ? '系统站内信' : '邮件'
-    ElMessage.success(`【${row.noticeName}】的${channelLabel}通知已${enabled ? '开启' : '关闭'}`)
-  } catch (error: any) {
-    ElMessage.error(error.message || '操作失败')
+    ElMessage.success(`【${row.noticeName}】的${channelLabel}通知已${enabled === '0' ? '开启' : '关闭'}`)
+  } catch (error) {
     fetchData()
   }
 }
 
+/** 删除通知配置（确认后调接口） */
 const handleDelete = (row: SysNoticeConfig) => {
   ElMessageBox.confirm(`确认要删除配置【${row.noticeName}】吗？`, '警告', {
     type: 'error'
@@ -317,16 +360,16 @@ const handleDelete = (row: SysNoticeConfig) => {
       await systemApi.deleteNoticeConfig(row.id!)
       ElMessage.success('配置已删除')
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '删除失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
 }
 
 onMounted(async () => {
   await fetchData()
-  
-  // ⭐ 检查是否有editId参数（从消息管理页面跳转过来）
+
+  // 检查是否有editId参数（从消息管理页面跳转过来）
   const editId = route.query.editId
   if (editId) {
     const config = tableData.value.find(item => item.id === Number(editId))
@@ -338,24 +381,4 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-
-  :deep(.el-input) {
-    width: auto;
-  }
-}
-
-.toolbar {
-  margin-bottom: 16px;
-}
-
-.pagination-bar {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
-}
 </style>

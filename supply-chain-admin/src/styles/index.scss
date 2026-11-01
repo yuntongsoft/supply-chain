@@ -1,98 +1,748 @@
 @import './variables.scss';
 
+// ============================================================
+// Base
+// ============================================================
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
-html, body, #app {
+html,
+body,
+#app {
   height: 100%;
   width: 100%;
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 14px;
+  font-family: $font-sans;
+  font-size: 13px;
+  line-height: 1.6;
   color: $text-primary;
   background: $page-bg;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-// ========== Element Plus 主题覆盖 ==========
+// 数字使用等宽字形，保证表格与统计数值对齐
+.num,
+.stat-value,
+.el-table td .num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+a {
+  color: $primary-color;
+  text-decoration: none;
+  transition: color $duration-fast $ease-standard;
+
+  &:hover {
+    color: $primary-hover;
+  }
+}
+
+// ============================================================
+// Design Tokens as CSS Variables（供业务页面直接引用）
+// ============================================================
 :root {
-  --el-color-primary: #1a365d;
-  --el-color-primary-light-3: #2c5282;
-  --el-color-primary-light-5: #3a6da0;
-  --el-color-primary-light-7: #5a8dc0;
-  --el-color-primary-light-8: #8ab0d8;
-  --el-color-primary-light-9: #b8cee8;
-  --el-color-primary-dark-2: #153057;
-  --el-border-radius-base: 6px;
-  --el-table-border-color: #e5e7eb;
-  --el-table-header-bg-color: #f8fafc;
+  --sc-primary: #{$primary-color};
+  --sc-primary-hover: #{$primary-hover};
+  --sc-primary-soft: #{$primary-soft};
+  --sc-success: #{$success-color};
+  --sc-warning: #{$warning-color};
+  --sc-danger: #{$danger-color};
+  --sc-text-primary: #{$text-primary};
+  --sc-text-secondary: #{$text-secondary};
+  --sc-text-tertiary: #{$text-tertiary};
+  --sc-border: #{$border-color};
+  --sc-fill: #{$fill-light};
+  --sc-radius-md: #{$radius-md};
+  --sc-radius-lg: #{$radius-lg};
+  --sc-shadow-sm: #{$shadow-sm};
+  --sc-shadow-md: #{$shadow-md};
+  --sc-shadow-lg: #{$shadow-lg};
+  --sc-font-sans: #{$font-sans};
 }
 
-// ========== 表格统一样式 ==========
+// ============================================================
+// Element Plus Theme Override
+// ============================================================
+:root {
+  --el-color-primary: #{$brand-600};
+  --el-color-primary-light-3: #4d97ee;
+  --el-color-primary-light-5: #80b5f2;
+  --el-color-primary-light-7: #b3d6f7;
+  --el-color-primary-light-8: #cce4fa;
+  --el-color-primary-light-9: #e6f1fc;
+  --el-color-primary-dark-2: #0056b8;
+
+  // 中文界面基础字号 13px：中文在 14px 下字面偏满偏笨，13px 更精致
+  // 按钮/输入框/表格/表单/分页/标签页/下拉等 Element Plus 组件全部跟随此值
+  --el-font-size-base: 13px;
+
+  --el-color-success: #{$success-color};
+  --el-color-success-light-3: #59cd97;
+  --el-color-success-light-5: #89dbb5;
+  --el-color-success-light-7: #b8e9d2;
+  --el-color-success-light-8: #d0f1e1;
+  --el-color-success-light-9: #e7f8f1;
+  --el-color-success-dark-2: #0e9255;
+
+  --el-color-warning: #{$warning-color};
+  --el-color-warning-light-3: #f9b153;
+  --el-color-warning-light-5: #fbc884;
+  --el-color-warning-light-7: #fddeb5;
+  --el-color-warning-light-8: #fde9ce;
+  --el-color-warning-light-9: #fef4e6;
+  --el-color-warning-dark-2: #c67307;
+
+  --el-color-danger: #{$danger-color};
+  --el-color-danger-light-3: #f57c74;
+  --el-color-danger-light-5: #f8a29c;
+  --el-color-danger-light-7: #fac7c3;
+  --el-color-danger-light-8: #fcdad8;
+  --el-color-danger-light-9: #feedec;
+  --el-color-danger-dark-2: #c0362d;
+
+  --el-color-error: #{$danger-color};
+  --el-color-info: #{$info-color};
+  --el-color-info-light-3: #76a8f9;
+  --el-color-info-light-5: #9dc1fb;
+  --el-color-info-light-7: #c4dafc;
+  --el-color-info-light-8: #d8e6fd;
+  --el-color-info-light-9: #ebf0fe;
+  --el-color-info-dark-2: #2f68c5;
+
+  --el-text-color-primary: #{$text-primary};
+  --el-text-color-regular: #{$text-secondary};
+  --el-text-color-secondary: #{$text-tertiary};
+  --el-text-color-placeholder: #{$text-placeholder};
+
+  --el-border-color: #{$border-color};
+  --el-border-color-light: #{$border-light};
+  --el-border-color-lighter: #{$divider-color};
+  --el-border-color-extra-light: #{$divider-color};
+
+  --el-fill-color: #{$fill-light};
+  --el-fill-color-light: #{$fill-light};
+  --el-fill-color-lighter: #{$fill-light};
+  --el-fill-color-blank: #ffffff;
+
+  --el-border-radius-base: #{$radius-md};
+  --el-border-radius-small: #{$radius-sm};
+  --el-border-radius-round: 999px;
+
+  --el-font-family: #{$font-sans};
+
+  --el-box-shadow-light: #{$shadow-md};
+  --el-box-shadow: #{$shadow-md};
+  --el-box-shadow-lighter: #{$shadow-sm};
+
+  --el-table-border-color: #{$divider-color};
+  --el-table-header-bg-color: #{$fill-light};
+  --el-table-row-hover-bg-color: #f4f7fd;
+  --el-table-current-row-bg-color: #{$brand-50};
+
+  --el-dialog-border-radius: #{$radius-lg};
+  --el-drawer-border-radius: #{$radius-lg};
+}
+
+// ============================================================
+// Button
+// ============================================================
+.el-button {
+  --el-button-border-color: #{$border-color};
+  --el-button-hover-border-color: #{$brand-400};
+  --el-button-hover-text-color: #{$brand-600};
+  --el-button-hover-bg-color: #{$brand-25};
+  --el-button-active-border-color: #{$brand-600};
+
+  height: 34px;
+  padding: 0 15px;
+  font-weight: 400;
+  border-radius: $radius-md;
+  transition: all $duration-fast $ease-standard;
+
+  &.is-round {
+    border-radius: 999px;
+  }
+
+  &.is-link,
+  &.is-text {
+    border-radius: $radius-sm;
+    font-weight: 400;
+  }
+}
+
+.el-button--primary {
+  --el-button-bg-color: #{$brand-600};
+  --el-button-border-color: #{$brand-600};
+  --el-button-hover-bg-color: #{$brand-500};
+  --el-button-hover-border-color: #{$brand-500};
+  --el-button-active-bg-color: #{$brand-700};
+  --el-button-active-border-color: #{$brand-700};
+  box-shadow: 0 1px 2px rgba(0, 107, 230, 0.24);
+
+  &:hover {
+    box-shadow: $shadow-brand;
+  }
+
+  &:active {
+    box-shadow: 0 1px 2px rgba(0, 107, 230, 0.2);
+  }
+}
+
+.el-button--small {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  border-radius: $radius-sm;
+}
+
+.el-button--large {
+  height: 42px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+
+.el-button.is-circle {
+  padding: 0;
+  width: 34px;
+}
+
+// ============================================================
+// Input / Select / DatePicker
+// ============================================================
+.el-input__wrapper,
+.el-textarea__inner {
+  border-radius: $radius-md;
+  transition: box-shadow $duration-fast $ease-standard, background-color $duration-fast $ease-standard;
+}
+
+.el-input__wrapper {
+  padding: 0 12px;
+  box-shadow: 0 0 0 1px $border-color inset;
+
+  &:hover {
+    box-shadow: 0 0 0 1px $brand-300 inset;
+  }
+
+  &.is-focus {
+    background: #fff;
+  }
+}
+
+.el-input--large .el-input__wrapper {
+  padding: 0 14px;
+  border-radius: 10px;
+}
+
+.el-input__inner {
+  height: 32px;
+  color: $text-primary;
+
+  &::placeholder {
+    color: $text-placeholder;
+  }
+}
+
+.el-select__wrapper {
+  border-radius: $radius-md;
+  box-shadow: 0 0 0 1px $border-color inset;
+  transition: box-shadow $duration-fast $ease-standard;
+
+  &:hover {
+    box-shadow: 0 0 0 1px $brand-300 inset;
+  }
+
+  &.is-focused {
+    box-shadow: 0 0 0 1px $brand-600 inset;
+  }
+}
+
+.el-select-dropdown__item.is-hovering {
+  background: $fill-hover;
+}
+
+.el-select-dropdown__item.is-selected {
+  color: $brand-600;
+  font-weight: 600;
+}
+
+// 弹层统一投影与圆角
+.el-popper.is-light {
+  border-radius: 10px;
+  border-color: $border-light;
+  box-shadow: $shadow-lg;
+}
+
+.el-select__popper.el-popper,
+.el-dropdown__popper.el-popper {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+// ============================================================
+// Form
+// ============================================================
+.el-form-item__label {
+  color: $text-secondary;
+  font-weight: 400;
+}
+
+.el-form-item {
+  margin-bottom: 20px;
+}
+
+// ============================================================
+// Table
+// ============================================================
 .el-table {
-  border-radius: 6px;
-  
+  --el-table-border-color: #{$divider-color};
+
+  border-radius: $radius-md;
+  color: $text-primary;
+  font-size: 13px;
+  // 数字统一等宽，金额/数量列纵向对齐
+  font-variant-numeric: tabular-nums;
+
   th.el-table__cell {
-    background-color: #f8fafc !important;
-    color: #374151 !important;
+    background-color: $fill-light !important;
+    color: $text-secondary !important;
     font-weight: 600 !important;
     font-size: 13px;
-  }
-  
-  .el-table__cell {
     padding: 10px 0;
+    border-bottom: 1px solid $border-color !important;
   }
-  
+
+  td.el-table__cell {
+    padding: 13px 0;
+    border-bottom: 1px solid $divider-color !important;
+  }
+
   .el-table__inner-wrapper::before,
   .el-table__border-left-patch {
     display: none;
   }
-  
-  &.el-table--striped .el-table__body tr.el-table__row--striped td {
-    background-color: #fafbfc;
+
+  .el-table__body tr:hover > td.el-table__cell {
+    background-color: #f4f7fd !important;
   }
-  
-  .el-table__body tr:hover td {
-    background-color: #f0f4f8 !important;
+
+  &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+    background-color: #f7f8fa;
+  }
+
+  .cell {
+    line-height: 1.5;
+  }
+
+  // 窄列曾被压成「一个字一行」，表头与标签统一不换行，
+  // 列内容过长时交由 min-width + show-overflow-tooltip 或横向滚动承载
+  th.el-table__cell .cell {
+    white-space: nowrap;
+  }
+
+  .el-tag {
+    white-space: nowrap;
+  }
+
+  // 表格内操作按钮更紧凑
+  .el-button.is-link {
+    padding: 0 2px;
+    font-weight: 500;
   }
 }
 
-// ========== 按钮统一样式 ==========
-.el-button--primary {
-  --el-button-bg-color: #1a365d;
-  --el-button-border-color: #1a365d;
-  --el-button-hover-bg-color: #2c5282;
-  --el-button-hover-border-color: #2c5282;
-  --el-button-active-bg-color: #153057;
-  --el-button-active-border-color: #153057;
+.el-table--border {
+  border: 1px solid $border-light;
+
+  .el-table__cell {
+    border-right: none !important;
+  }
 }
 
-// ========== 滚动条美化 ==========
+// ============================================================
+// Pagination
+// ============================================================
+.pagination-bar {
+  margin-top: 18px;
+  padding: 6px 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.el-pagination {
+  --el-pagination-button-bg-color: #fff;
+  --el-pagination-hover-color: #{$brand-600};
+  font-weight: 400;
+
+  .el-pager li {
+    border-radius: $radius-sm;
+    min-width: 30px;
+    height: 30px;
+    line-height: 30px;
+    margin: 0 2px;
+    transition: all $duration-fast $ease-standard;
+
+    &:hover {
+      color: $brand-600;
+      background: $brand-50;
+    }
+
+    &.is-active {
+      background: $brand-600;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(0, 107, 230, 0.3);
+    }
+  }
+
+  .btn-prev,
+  .btn-next {
+    border-radius: $radius-sm;
+    border: 1px solid $border-color;
+    background: #fff;
+    margin: 0 4px;
+  }
+}
+
+// ============================================================
+// Tag / Badge
+// ============================================================
+.el-tag {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: $radius-sm;
+  font-weight: 400;
+  font-size: 12px;
+  border: none;
+
+  &.el-tag--small {
+    height: 21px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+}
+
+.el-tag--primary {
+  background: $brand-50;
+  color: $brand-700;
+}
+.el-tag--success {
+  background: $success-soft;
+  color: #0b7a48;
+}
+.el-tag--warning {
+  background: $warning-soft;
+  color: #b25e00;
+}
+.el-tag--danger {
+  background: $danger-soft;
+  color: #b42318;
+}
+.el-tag--info {
+  background: #f2f4f7;
+  color: #5c6679;
+}
+
+.el-badge__content {
+  border: none;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+// ============================================================
+// Card / Dialog / Drawer
+// ============================================================
+.el-card {
+  border-radius: $radius-lg;
+  border-color: $border-light;
+  box-shadow: $shadow-sm !important;
+
+  .el-card__header {
+    padding: 16px 20px;
+    border-bottom: 1px solid $divider-color;
+    font-weight: 600;
+  }
+
+  .el-card__body {
+    padding: 20px;
+  }
+}
+
+.el-dialog {
+  border-radius: 14px;
+  box-shadow: $shadow-lg;
+  overflow: hidden;
+  // 详情类弹窗内容经常超过 768px 视口，限制高度并让内容区内部滚动，
+  // 保证底部「操作区/补充信息」始终可见可点
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
+
+  .el-dialog__header {
+    padding: 20px 24px 12px;
+    margin-right: 0;
+    border-bottom: 1px solid $divider-color;
+    flex: 0 0 auto;
+  }
+
+  .el-dialog__title {
+    font-size: 16px;
+    font-weight: 600;
+    color: $text-primary;
+  }
+
+  .el-dialog__headerbtn {
+    top: 14px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: $radius-sm;
+    transition: background $duration-fast $ease-standard;
+
+    &:hover {
+      background: $fill-light;
+    }
+  }
+
+  .el-dialog__body {
+    padding: 20px 24px;
+    flex: 1 1 auto;
+    overflow-y: auto;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 24px 20px;
+    border-top: 1px solid $divider-color;
+    flex: 0 0 auto;
+  }
+}
+
+.el-drawer {
+  box-shadow: $shadow-lg;
+
+  .el-drawer__header {
+    padding: 18px 24px;
+    margin-bottom: 0;
+    border-bottom: 1px solid $divider-color;
+    color: $text-primary;
+    font-weight: 600;
+  }
+
+  .el-drawer__body {
+    padding: 20px 24px;
+  }
+}
+
+.el-message-box {
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: $shadow-lg;
+
+  .el-message-box__title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .el-message-box__btns {
+    padding-top: 16px;
+  }
+}
+
+// ============================================================
+// Message / Notification
+// ============================================================
+.el-message {
+  border-radius: 10px;
+  border: 1px solid $border-light;
+  padding: 11px 16px;
+  box-shadow: $shadow-lg;
+  background: #fff;
+}
+
+.el-message--success {
+  border-color: #c6f0dd;
+  background: #fbfffd;
+}
+.el-message--warning {
+  border-color: #fce6c2;
+  background: #fffdfa;
+}
+.el-message--error {
+  border-color: #fbdbd8;
+  background: #fffbfb;
+}
+.el-message--info {
+  border-color: #d3e1fd;
+  background: #f9fbff;
+}
+
+.el-notification {
+  border-radius: 12px;
+  box-shadow: $shadow-lg;
+  border-color: $border-light;
+}
+
+// ============================================================
+// Dropdown
+// ============================================================
+.el-dropdown-menu {
+  padding: 5px;
+
+  .el-dropdown-menu__item {
+    padding: 7px 12px;
+    border-radius: $radius-sm;
+    font-size: 13px;
+    color: $text-secondary;
+    transition: all $duration-fast $ease-standard;
+
+    &:not(.is-disabled):hover {
+      background: $brand-50;
+      color: $brand-700;
+    }
+
+    &.is-danger:not(.is-disabled):hover {
+      background: $danger-soft;
+      color: $danger-color;
+    }
+  }
+
+  .el-dropdown-menu__item--divided {
+    margin-top: 5px;
+    border-top: 1px solid $divider-color;
+  }
+}
+
+// ============================================================
+// Tabs
+// ============================================================
+.el-tabs {
+  .el-tabs__header {
+    margin-bottom: 16px;
+  }
+
+  .el-tabs__nav-wrap::after {
+    height: 1px;
+    background: $border-light;
+  }
+
+  .el-tabs__item {
+    font-size: 13px;
+    color: $text-secondary;
+    font-weight: 400;
+    transition: color $duration-fast $ease-standard;
+
+    &:hover {
+      color: $brand-600;
+    }
+
+    &.is-active {
+      color: $brand-600 !important;
+      font-weight: 600;
+    }
+  }
+
+  .el-tabs__active-bar {
+    background-color: $brand-600 !important;
+    height: 2.5px;
+    border-radius: 2px;
+  }
+}
+
+.el-tabs--border-card {
+  border-radius: $radius-lg;
+  border: 1px solid $border-light;
+  box-shadow: none;
+  overflow: hidden;
+
+  > .el-tabs__header {
+    background: $fill-light;
+    border-bottom: 1px solid $border-light;
+    padding: 4px 8px 0;
+    margin-bottom: 0;
+  }
+
+  > .el-tabs__header .el-tabs__item {
+    border: none !important;
+    border-radius: $radius-sm $radius-sm 0 0;
+    height: 38px;
+    line-height: 38px;
+
+    &.is-active {
+      background: #fff;
+      box-shadow: 0 -1px 2px rgba(16, 24, 40, 0.04);
+    }
+  }
+}
+
+// ============================================================
+// Switch / Checkbox / Radio / Progress
+// ============================================================
+.el-switch.is-checked .el-switch__core {
+  border-color: $brand-600;
+  background-color: $brand-600;
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-checkbox__input.is-indeterminate .el-checkbox__inner {
+  background-color: $brand-600;
+  border-color: $brand-600;
+}
+
+.el-checkbox__inner {
+  border-radius: 4px;
+}
+
+.el-checkbox__label {
+  color: $text-secondary;
+}
+
+.el-radio__input.is-checked .el-radio__inner {
+  border-color: $brand-600;
+  background: $brand-600;
+}
+
+.el-radio__input.is-checked + .el-radio__label {
+  color: $text-primary;
+}
+
+.el-progress-bar__outer {
+  background-color: $fill-light;
+}
+
+// ============================================================
+// Scrollbar
+// ============================================================
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
-  border-radius: 3px;
+  background: #d3d9e4;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+
   &:hover {
-    background: #9ca3af;
+    background: #b6bfd0;
+    background-clip: content-box;
   }
 }
 
-// ========== 过渡动画 ==========
+// ============================================================
+// Transitions
+// ============================================================
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.3s ease;
+  transition: opacity 0.24s $ease-standard;
 }
 .fade-enter-from,
 .fade-leave-to {
@@ -100,58 +750,110 @@ body {
 }
 
 .slide-fade-enter-active {
-  transition: all 0.3s ease;
+  transition: all 0.28s $ease-out;
 }
 .slide-fade-leave-active {
-  transition: all 0.2s ease;
+  transition: all 0.16s $ease-standard;
 }
 .slide-fade-enter-from {
-  transform: translateY(10px);
+  transform: translateY(8px);
   opacity: 0;
 }
 .slide-fade-leave-to {
   opacity: 0;
 }
 
-// ========== 空状态样式 ==========
+// 页面容器入场：轻微上浮，保持克制
+.page-enter {
+  animation: page-enter 0.32s $ease-out both;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// ============================================================
+// Empty State
+// ============================================================
 .empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 60px 20px;
-  color: #9ca3af;
+  padding: 56px 20px;
+  color: $text-tertiary;
+
   .el-icon {
-    font-size: 48px;
+    font-size: 44px;
     margin-bottom: 12px;
-    color: #d1d5db;
+    color: #d5dae4;
   }
+
   p {
-    font-size: 14px;
+    font-size: 13px;
     margin: 0;
   }
 }
 
-// ========== 分页栏 ==========
-.pagination-bar {
-  margin-top: 20px;
+// ============================================================
+// Utilities
+// ============================================================
+.text-muted {
+  color: $text-tertiary;
+}
+.text-secondary {
+  color: $text-secondary;
+}
+.flex-between {
   display: flex;
-  justify-content: flex-end;
-  padding: 8px 0;
+  align-items: center;
+  justify-content: space-between;
+}
+.flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-// ========== 标签页统一样式 ==========
-.el-tabs__item.is-active {
-  color: #1a365d !important;
+// 区块标题（卡片内部使用）
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
   font-weight: 600;
-}
-.el-tabs__active-bar {
-  background-color: #1a365d !important;
+  color: $text-primary;
+  margin-bottom: 16px;
+
+  &::before {
+    content: '';
+    width: 3px;
+    height: 14px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, $brand-400, $brand-600);
+  }
 }
 
-// ========== 输入框统一样式 ==========
-.el-input__wrapper.is-focus,
-.el-select .el-input__wrapper.is-focus,
-.el-date-editor .el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 1px #1a365d inset !important;
+// 金额强调
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: $text-primary;
+
+  &.is-positive {
+    color: $success-color;
+  }
+  &.is-negative {
+    color: $danger-color;
+  }
+  &.is-warning {
+    color: $warning-color;
+  }
 }

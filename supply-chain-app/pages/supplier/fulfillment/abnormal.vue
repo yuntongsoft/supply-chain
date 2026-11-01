@@ -1,17 +1,28 @@
 <template>
   <view class="abnormal-list">
-    <!-- 统计卡片 -->
-    <view class="stats-container">
-      <view class="stat-card stat-pending" @click="filterByStatus(0)">
-        <text class="stat-value">{{ stats.pending }}</text>
+    <!-- 统计卡片：单卡三段，数字为主、色点区分状态，与列表的白色卡片保持同一套视觉 -->
+    <view class="stats-bar">
+      <view class="stat-item" hover-class="stat-hover" :hover-stay-time="60" @tap="filterByStatus(0)">
+        <view class="stat-value-row">
+          <text class="stat-dot dot-pending"></text>
+          <text class="stat-value">{{ stats.pending }}</text>
+        </view>
         <text class="stat-label">待处理</text>
       </view>
-      <view class="stat-card stat-processing" @click="filterByStatus(1)">
-        <text class="stat-value">{{ stats.processing }}</text>
+      <view class="stat-divider"></view>
+      <view class="stat-item" hover-class="stat-hover" :hover-stay-time="60" @tap="filterByStatus(1)">
+        <view class="stat-value-row">
+          <text class="stat-dot dot-processing"></text>
+          <text class="stat-value">{{ stats.processing }}</text>
+        </view>
         <text class="stat-label">处理中</text>
       </view>
-      <view class="stat-card stat-resolved" @click="filterByStatus(2)">
-        <text class="stat-value">{{ stats.resolved }}</text>
+      <view class="stat-divider"></view>
+      <view class="stat-item" hover-class="stat-hover" :hover-stay-time="60" @tap="filterByStatus(2)">
+        <view class="stat-value-row">
+          <text class="stat-dot dot-resolved"></text>
+          <text class="stat-value">{{ stats.resolved }}</text>
+        </view>
         <text class="stat-label">已解决</text>
       </view>
     </view>
@@ -19,7 +30,7 @@
     <!-- 筛选提示条（当有搜索关键词时显示） -->
     <view v-if="keyword" class="filter-tip">
       <text class="tip-text">正在筛选采购单：{{ keyword }}</text>
-      <text class="tip-clear" @click="clearFilter">清除</text>
+      <text class="tip-clear" @tap="clearFilter">清除</text>
     </view>
 
     <!-- 筛选栏 -->
@@ -39,11 +50,13 @@
             @input="handleInput"
             confirm-type="search"
         />
-        <text
+        <image
             v-if="keyword"
             class="clear-icon"
-            @click="clearSearch"
-        >✕</text>
+            src="/static/icon/close.png"
+            mode="aspectFit"
+            @tap="clearSearch"
+        />
       </view>
     </view>
 
@@ -57,7 +70,7 @@
           v-for="item in abnormalList"
           :key="item.id"
           class="abnormal-item"
-          @click="goToDetail(item.id)"
+          @tap="goToDetail(item.id)"
       >
         <view class="item-header">
           <text class="order-no">{{ item.orderNo }}</text>
@@ -211,7 +224,8 @@ async function loadData(isLoadMore = false) {
     }
   } catch (error) {
     console.error('加载异常列表失败:', error)
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!error || !error.code) uni.showToast({ title: '加载失败', icon: 'none' })
   } finally {
     if (!isLoadMore) {
       loading.value = false
@@ -354,58 +368,82 @@ function formatTime(time) {
 <style scoped>
 .abnormal-list {
   min-height: 100vh;
-  background-color: #f9fafb;
+  background-color: #f5f6f8;
 }
 
-.stats-container {
+/* 统计卡片 */
+.stats-bar {
   display: flex;
-  padding: 24rpx;
-  background: white;
-  gap: 20rpx;
-}
-
-.stat-card {
-  flex: 1;
-  text-align: center;
-  padding: 32rpx 20rpx;
+  align-items: center;
+  margin: 24rpx 24rpx 0;
+  padding: 26rpx 8rpx;
+  background-color: #ffffff;
   border-radius: 24rpx;
-  color: white;
+  box-shadow: 0 4rpx 20rpx rgba(16, 24, 40, 0.05);
 }
 
-/* 统一使用主题色 */
-.stat-pending {
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
+.stat-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rpx 0;
 }
 
-.stat-processing {
-  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+/* 小程序不支持 :active 伪类，改用 hover-class 才能三端都有按压反馈 */
+.stat-hover {
+  opacity: 0.6;
 }
 
-.stat-resolved {
-  background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+.stat-divider {
+  width: 1rpx;
+  height: 56rpx;
+  background-color: #eef1f6;
+}
+
+.stat-value-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8rpx;
 }
 
 .stat-value {
-  display: block;
-  font-size: 48rpx;
-  font-weight: bold;
-  margin-bottom: 10rpx;
+  font-size: 44rpx;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #1b2233;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
-  display: block;
-  font-size: 24rpx;
-  opacity: 0.9;
+  font-size: 22rpx;
+  color: #8a94a6;
 }
+
+/* 色点：待处理橙 / 处理中蓝 / 已解决绿，只保留状态语义，不再用渐变底块 */
+.stat-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  /* 用 margin 代替 flex gap：旧版安卓 WebView 不支持 gap */
+  margin-right: 10rpx;
+}
+
+.dot-pending { background-color: #e6a23c; }
+.dot-processing { background-color: #3b5bdb; }
+.dot-resolved { background-color: #12b981; }
 
 /* 筛选提示条 */
 .filter-tip {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16rpx;
+  margin: 16rpx 24rpx 0;
   padding: 16rpx 24rpx;
-  background: #eff6ff;
-  border-bottom: 1rpx solid #dbeafe;
+  background: #e8edff;
+  border-radius: 16rpx;
   animation: slideDown 0.3s ease;
 }
 
@@ -421,52 +459,51 @@ function formatTime(time) {
 }
 
 .tip-text {
-  font-size: 26rpx;
-  color: #1a365d;
+  font-size: 24rpx;
+  color: #3b5bdb;
   flex: 1;
   word-break: break-all;
 }
 
 .tip-clear {
-  font-size: 26rpx;
-  color: #2563eb;
-  padding: 8rpx 16rpx;
-  background: white;
-  border-radius: 8rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  color: #3b5bdb;
+  padding: 6rpx 22rpx;
+  background: #ffffff;
+  border-radius: 999rpx;
   transition: all 0.2s ease;
+  flex-shrink: 0;
 }
 
 .tip-clear:active {
-  background: #f0f0f0;
   transform: scale(0.95);
 }
 
 /* 筛选栏 */
 .filter-bar {
   display: flex;
-  padding: 20rpx 24rpx;
-  background: white;
-  margin-top: 2rpx;
-  gap: 20rpx;
+  padding: 16rpx 24rpx 8rpx;
+  gap: 16rpx;
   align-items: center;
 }
 
 .picker {
   flex: 1;
-  padding: 16rpx 24rpx;
-  background: #f3f4f6;
-  border-radius: 12rpx;
-  font-size: 28rpx;
-  color: #1f2937;
+  padding: 18rpx 20rpx;
+  background: #f2f4f8;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  color: #4b5563;
+  font-weight: 500;
   transition: all 0.3s ease;
   text-align: center;
   line-height: 1.4;
 }
 
 .picker.has-value {
-  background: #dbeafe;
-  color: #1a365d;
-  font-weight: 500;
+  background: #e8edff;
+  color: #3b5bdb;
 }
 
 /* 搜索框容器 */
@@ -475,28 +512,28 @@ function formatTime(time) {
   position: relative;
   display: flex;
   align-items: center;
-  height: 76rpx;
+  height: 72rpx;
 }
 
 .search-icon {
   position: absolute;
-  left: 20rpx;
+  left: 22rpx;
   pointer-events: none;
   z-index: 1;
-  width: 35rpx;
-  height: 35rpx;
+  width: 32rpx;
+  height: 32rpx;
 }
 
 .search-input {
   flex: 1;
-  height: 76rpx;
-  padding: 0 60rpx 0 60rpx;
-  background: #f3f4f6;
-  border-radius: 12rpx;
-  font-size: 28rpx;
+  height: 72rpx;
+  padding: 0 60rpx 0 62rpx;
+  background: #f2f4f8;
+  border-radius: 999rpx;
+  font-size: 25rpx;
   color: #1f2937;
   transition: all 0.3s ease;
-  line-height: 76rpx;
+  line-height: 72rpx;
   text-align: left;
   vertical-align: middle;
   box-sizing: border-box;
@@ -504,7 +541,7 @@ function formatTime(time) {
 
 .search-input:focus {
   background: #ffffff;
-  box-shadow: 0 0 0 2rpx #1a365d20;
+  box-shadow: 0 0 0 2rpx rgba(59, 91, 219, 0.2);
   outline: none;
 }
 
@@ -512,111 +549,110 @@ function formatTime(time) {
 .clear-icon {
   position: absolute;
   right: 16rpx;
-  font-size: 24rpx;
-  color: #9ca3af;
-  background: #e5e7eb;
+  background: #e2e6ee;
   border-radius: 50%;
-  width: 40rpx;
-  height: 40rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
+  width: 36rpx;
+  height: 36rpx;
+  padding: 8rpx;
+  box-sizing: border-box;
   cursor: pointer;
   transition: all 0.2s ease;
-  text-align: center;
 }
 
 .clear-icon:active {
-  background: #d1d5db;
+  background: #d5dbe6;
   transform: scale(0.95);
 }
 
 .list-scroll {
-  height: calc(100vh - 340rpx);
-  padding: 24rpx;
+  height: calc(100vh - 290rpx);
+  padding: 16rpx 24rpx 24rpx;
   box-sizing: border-box;
 }
 
 .loading, .empty {
   text-align: center;
-  padding: 100rpx 0;
-  color: #6b7280;
-  font-size: 28rpx;
+  padding: 120rpx 0;
+  color: #9aa3b2;
+  font-size: 26rpx;
 }
 
 .abnormal-item {
-  background: white;
+  background: #ffffff;
   border-radius: 24rpx;
-  padding: 32rpx;
+  padding: 28rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.04);
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
 .item-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20rpx;
-  padding-bottom: 20rpx;
-  border-bottom: 1rpx solid #f3f4f6;
+  margin-bottom: 18rpx;
+  padding-bottom: 18rpx;
+  border-bottom: 1rpx solid #f3f5f9;
 }
 
 .order-no {
-  font-size: 32rpx;
-  font-weight: bold;
+  font-size: 27rpx;
+  font-weight: 600;
   color: #1f2937;
+  letter-spacing: 0.5rpx;
 }
 
 .status-tag {
-  padding: 8rpx 20rpx;
-  border-radius: 20rpx;
-  font-size: 24rpx;
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 500;
 }
 
 .status-0 {
-  background: #fff3e0;
-  color: #ff9800;
+  background: #fff4e5;
+  color: #b45309;
 }
 
 .status-1 {
-  background: #dbeafe;
-  color: #1a365d;
+  background: #e8edff;
+  color: #3b5bdb;
 }
 
 .status-2 {
-  background: #d1fae5;
-  color: #065f46;
+  background: #e9f9f1;
+  color: #0e9f6e;
 }
 
 .status-3 {
   background: #f3f4f6;
-  color: #6b7280;
+  color: #8a94a6;
 }
 
 .status-4 {
-  background: #fce4ec;
-  color: #e91e63;
+  background: #fdeceb;
+  color: #e5484d;
 }
 
 .item-body {
-  margin-bottom: 20rpx;
+  margin-bottom: 18rpx;
 }
 
 .info-row {
   display: flex;
-  margin-bottom: 16rpx;
-  font-size: 28rpx;
+  margin-bottom: 14rpx;
+  font-size: 25rpx;
+  line-height: 1.5;
 }
 
 .label {
-  color: #6b7280;
-  min-width: 160rpx;
+  color: #8a94a6;
+  min-width: 150rpx;
 }
 
 .value {
   color: #1f2937;
   flex: 1;
+  word-break: break-all;
 }
 
 .item-footer {
@@ -624,15 +660,20 @@ function formatTime(time) {
 }
 
 .action-hint {
-  color: #1a365d;
-  font-size: 26rpx;
+  display: inline-block;
+  padding: 8rpx 26rpx;
+  background: #e8edff;
+  color: #3b5bdb;
+  font-size: 24rpx;
+  font-weight: 500;
+  border-radius: 999rpx;
 }
 
 /* 加载更多提示 */
 .load-more-tip {
   text-align: center;
   padding: 30rpx 0;
-  color: #6b7280;
-  font-size: 26rpx;
+  color: #9aa3b2;
+  font-size: 24rpx;
 }
 </style>

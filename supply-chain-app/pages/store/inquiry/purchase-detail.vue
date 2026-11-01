@@ -3,7 +3,7 @@
 		<!-- 加载状态 -->
 		<view v-if="loading" class="loading-state">
 			<view class="loading-content">
-				<text class="loading-icon">⏳</text>
+				<view class="loading-spinner" />
 				<text class="loading-text">加载中...</text>
 			</view>
 		</view>
@@ -15,6 +15,10 @@
 					<view class="header-left">
 						<text class="order-no">{{ detailData.orderNo || '-' }}</text>
 						<text class="order-summary">{{ detailData.productSummary || '查看详情' }}</text>
+						<!-- 配送模式标签 -->
+						<view v-if="detailData.deliveryMode !== undefined" class="delivery-mode-tag" :class="detailData.deliveryMode === 1 ? 'collection' : 'direct'">
+							<text class="mode-text">{{ detailData.deliveryMode === 1 ? '集采集配' : '直配' }}</text>
+						</view>
 					</view>
 					<view class="status-tag" :style="getStatusTagStyle(detailData.status)">
 						{{ getStatusLabel(detailData.status) }}
@@ -39,7 +43,6 @@
 			<!-- 物流信息卡片（如果有） -->
 			<view class="logistics-card" v-if="detailData.logisticsNo">
 				<view class="logistics-header">
-					<text class="logistics-icon">🚚</text>
 					<text class="logistics-title">物流信息</text>
 				</view>
 				<view class="logistics-content">
@@ -67,10 +70,15 @@
 							<view class="item-spec-row">
 								<text class="item-spec">规格: {{ item.specification || '-' }}</text>
 							</view>
+							<!-- 明细补单价，订单金额可自证 -->
+							<text class="item-price">单价 ¥{{ formatPrice(item.unitPrice) }}/{{ getUnitLabel(item.unit) || '件' }}</text>
 						</view>
-						<view class="item-qty">
-							<text class="qty-value">{{ item.quantity || 0 }}</text>
-							<text class="qty-unit">{{ getUnitLabel(item.unit) || '件' }}</text>
+						<view class="item-amount">
+							<view class="item-qty">
+								<text class="qty-value">{{ item.quantity || 0 }}</text>
+								<text class="qty-unit">{{ getUnitLabel(item.unit) || '件' }}</text>
+							</view>
+							<text class="item-subtotal">小计 ¥{{ formatPrice(item.subtotal != null ? item.subtotal : (item.unitPrice || 0) * (item.quantity || 0)) }}</text>
 						</view>
 					</view>
 				</view>
@@ -117,7 +125,7 @@
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getPurchaseOrderDetail } from '../../../utils/store-api'
-import { getDictLabel, getDictItems } from '../../../utils/dict'
+import { getDictLabel, getDictItems, getUnitLabel } from '../../../utils/dict'
 
 const loading = ref(false)
 const detailData = ref({})
@@ -125,10 +133,7 @@ const itemsData = ref([])
 const timelineData = ref([])
 const orderId = ref(null)
 
-// 获取单位标签
-function getUnitLabel(unitCode) {
-	return getDictLabel('product_unit', unitCode, unitCode)
-}
+// 单位标签统一用 utils/dict 的 getUnitLabel，字典缺项时用内置中文兜底
 
 // 获取状态标签
 function getStatusLabel(status) {
@@ -178,7 +183,8 @@ async function fetchDetail(id) {
 		}
 	} catch (e) {
 		console.error('获取采购单详情失败:', e)
-		uni.showToast({ title: '网络错误', icon: 'none' })
+		// request 层已弹后端 msg，这里只兜本地异常
+		if (!e || !e.code) uni.showToast({ title: '网络错误', icon: 'none' })
 	} finally {
 		loading.value = false
 	}
@@ -190,6 +196,10 @@ function buildTimeline(data) {
 	const status = String(data.status)
 	const createTime = data.createTime
 	const updateTime = data.updateTime
+	// 时间轴使用后端回传的履约与收货节点时间
+	const pickTime = data.pickTime
+	const shipTime = data.shipTime
+	const receiveTime = data.receiveTime
 
 	// 采购单创建
 	timeline.push({
@@ -210,7 +220,7 @@ function buildTimeline(data) {
 	} else if (status === '1') {
 		timeline.push({
 			title: '配货中',
-			time: formatDateTime(updateTime),
+			time: formatDateTime(pickTime || updateTime),
 			detail: '供应商正在配货中',
 			active: true
 		})
@@ -223,7 +233,7 @@ function buildTimeline(data) {
 	} else if (status === '2') {
 		timeline.push({
 			title: '配货完成',
-			time: formatDateTime(updateTime),
+			time: formatDateTime(pickTime || updateTime),
 			detail: '供应商已完成配货',
 			active: true
 		})
@@ -236,13 +246,13 @@ function buildTimeline(data) {
 	} else if (status === '3') {
 		timeline.push({
 			title: '配货完成',
-			time: '',
+			time: formatDateTime(pickTime),
 			detail: '供应商已完成配货',
 			active: true
 		})
 		timeline.push({
 			title: '已发货',
-			time: formatDateTime(updateTime),
+			time: formatDateTime(shipTime || updateTime),
 			detail: '商品已发出，运输中',
 			active: true
 		})
@@ -255,13 +265,13 @@ function buildTimeline(data) {
 	} else if (status === '4') {
 		timeline.push({
 			title: '配货完成',
-			time: '',
+			time: formatDateTime(pickTime),
 			detail: '供应商已完成配货',
 			active: true
 		})
 		timeline.push({
 			title: '已发货',
-			time: '',
+			time: formatDateTime(shipTime),
 			detail: '商品已发出',
 			active: true
 		})
@@ -271,32 +281,32 @@ function buildTimeline(data) {
 			detail: '商品已到达，等待门店签收',
 			active: true
 		})
-	} else if (status === '5') {
+	} else if (status === '5' || status === '7') {
 		timeline.push({
 			title: '配货完成',
-			time: '',
+			time: formatDateTime(pickTime),
 			detail: '供应商已完成配货',
 			active: true
 		})
 		timeline.push({
 			title: '已发货',
-			time: '',
+			time: formatDateTime(shipTime),
 			detail: '商品已发出',
 			active: true
 		})
 		timeline.push({
-			title: '已收货',
-			time: formatDateTime(updateTime),
-			detail: '门店已签收',
+			title: status === '7' ? '部分收货' : '已收货',
+			time: formatDateTime(receiveTime || updateTime),
+			detail: status === '7' ? '门店已签收部分商品' : '门店已签收',
 			active: true
 		})
 		timeline.push({
-			title: '采购完成',
-			time: formatDateTime(updateTime),
+			title: status === '7' ? '部分收货完成' : '采购完成',
+			time: formatDateTime(receiveTime || updateTime),
 			detail: '采购流程已完结',
 			active: true
 		})
-	} else if (status === '6') {
+	} else if (status === '6' || status === '8') {
 		timeline.push({
 			title: '异常处理',
 			time: formatDateTime(updateTime),
@@ -311,15 +321,15 @@ function buildTimeline(data) {
 // 获取状态样式
 function getStatusTagStyle(status) {
 	const styleMap = {
-		'0': 'background-color: #dbeafe; color: #1e40af;',
-		'1': 'background-color: #fef3c7; color: #d97706;',
-		'2': 'background-color: #d1fae5; color: #065f46;',
-		'3': 'background-color: #ffedd5; color: #9a3412;',
-		'4': 'background-color: #e0e7ff; color: #3730a3;',
-		'5': 'background-color: #dcfce7; color: #16a34a;',
-		'6': 'background-color: #fee2e2; color: #dc2626;'
+		'0': 'background-color: #fff4e5; color: #b45309;',
+		'1': 'background-color: #e8edff; color: #3b5bdb;',
+		'2': 'background-color: #e8edff; color: #3b5bdb;',
+		'3': 'background-color: #e8edff; color: #3b5bdb;',
+		'4': 'background-color: #fff4e5; color: #b45309;',
+		'5': 'background-color: #e9f9f1; color: #0e9f6e;',
+		'6': 'background-color: #fdeceb; color: #e5484d;'
 	}
-	return styleMap[String(status)] || 'background-color: #f3f4f6; color: #6b7280;'
+	return styleMap[String(status)] || 'background-color: #f3f4f6; color: #8a94a6;'
 }
 
 onLoad((options) => {
@@ -355,14 +365,22 @@ onLoad((options) => {
 	gap: 20rpx;
 }
 
-.loading-icon {
-	font-size: 60rpx;
-	animation: pulse 1s ease-in-out infinite;
+.loading-spinner {
+	width: 56rpx;
+	height: 56rpx;
+	border: 6rpx solid #e5e8ef;
+	border-top-color: #3b5bdb;
+	border-radius: 50%;
+	animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+	to { transform: rotate(360deg); }
 }
 
 .loading-text {
-	font-size: 28rpx;
-	color: #9ca3af;
+	font-size: 27rpx;
+	color: #9aa3b2;
 }
 
 @keyframes pulse {
@@ -372,11 +390,11 @@ onLoad((options) => {
 
 /* 基本信息卡片 */
 .info-card {
-	margin: 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
-	border-radius: 28rpx;
-	padding: 32rpx;
-	box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
+	border-radius: 24rpx;
+	padding: 30rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
@@ -384,7 +402,7 @@ onLoad((options) => {
 	display: flex;
 	justify-content: space-between;
 	align-items: flex-start;
-	margin-bottom: 28rpx;
+	margin-bottom: 24rpx;
 }
 
 .header-left {
@@ -396,14 +414,15 @@ onLoad((options) => {
 }
 
 .order-no {
-	font-size: 30rpx;
-	font-weight: bold;
+	font-size: 27rpx;
+	font-weight: 600;
 	color: #1f2937;
+	letter-spacing: 0.5rpx;
 }
 
 .order-summary {
 	font-size: 24rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -412,7 +431,7 @@ onLoad((options) => {
 .status-tag {
 	font-size: 22rpx;
 	padding: 8rpx 20rpx;
-	border-radius: 24rpx;
+	border-radius: 999rpx;
 	font-weight: 500;
 	flex-shrink: 0;
 	margin-left: 20rpx;
@@ -423,8 +442,8 @@ onLoad((options) => {
 	justify-content: space-around;
 	align-items: center;
 	text-align: center;
-	border-top: 1rpx solid #f0f0f0;
-	padding-top: 28rpx;
+	border-top: 1rpx solid #f3f5f9;
+	padding-top: 24rpx;
 }
 
 .stat-item {
@@ -435,23 +454,55 @@ onLoad((options) => {
 }
 
 .stat-value {
-	font-size: 28rpx;
-	font-weight: bold;
+	font-size: 29rpx;
+	font-weight: 700;
 	color: #1f2937;
+	font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #8a94a6;
+}
+
+/* 配送模式标签 */
+.delivery-mode-tag {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: 6rpx;
+	padding: 6rpx 18rpx;
+	border-radius: 999rpx;
+	font-size: 20rpx;
+	font-weight: 500;
+	margin-top: 2rpx;
+}
+
+.delivery-mode-tag.collection {
+	background: #e8edff;
+	color: #3b5bdb;
+}
+
+.delivery-mode-tag.direct {
+	background: #fff4e5;
+	color: #b45309;
+}
+
+.mode-icon {
+	font-size: 22rpx;
+}
+
+.mode-text {
+	font-size: 20rpx;
 }
 
 /* 物流信息卡片 */
 .logistics-card {
-	margin: 0 24rpx 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
-	border-radius: 28rpx;
-	padding: 28rpx;
-	box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
+	border-radius: 24rpx;
+	padding: 28rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
@@ -461,7 +512,7 @@ onLoad((options) => {
 	gap: 12rpx;
 	margin-bottom: 20rpx;
 	padding-bottom: 16rpx;
-	border-bottom: 1rpx solid #f0f0f0;
+	border-bottom: 1rpx solid #f3f5f9;
 }
 
 .logistics-icon {
@@ -470,7 +521,7 @@ onLoad((options) => {
 
 .logistics-title {
 	font-size: 28rpx;
-	font-weight: bold;
+	font-weight: 600;
 	color: #1f2937;
 }
 
@@ -488,13 +539,14 @@ onLoad((options) => {
 
 .logistics-label {
 	font-size: 24rpx;
-	color: #9ca3af;
+	color: #8a94a6;
 	width: 140rpx;
 }
 
 .logistics-value {
-	font-size: 26rpx;
-	color: #374151;
+	font-size: 25rpx;
+	color: #1f2937;
+	font-weight: 500;
 	flex: 1;
 }
 
@@ -507,23 +559,23 @@ onLoad((options) => {
 }
 
 .section-title {
-	font-size: 30rpx;
-	font-weight: bold;
+	font-size: 28rpx;
+	font-weight: 600;
 	color: #1f2937;
 }
 
 .section-count {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 }
 
 /* 商品明细 */
 .items-section {
-	margin: 0 24rpx 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
-	border-radius: 28rpx;
-	padding: 28rpx;
-	box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
+	border-radius: 24rpx;
+	padding: 28rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
@@ -537,9 +589,9 @@ onLoad((options) => {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	padding: 20rpx;
-	background-color: #f9fafb;
-	border-radius: 20rpx;
+	padding: 22rpx 24rpx;
+	background-color: #f5f7fb;
+	border-radius: 18rpx;
 }
 
 .item-info {
@@ -551,8 +603,8 @@ onLoad((options) => {
 }
 
 .item-name {
-	font-size: 28rpx;
-	font-weight: 500;
+	font-size: 27rpx;
+	font-weight: 600;
 	color: #1f2937;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -561,7 +613,29 @@ onLoad((options) => {
 
 .item-spec {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
+}
+
+/* 单价与行小计 */
+.item-price {
+	font-size: 22rpx;
+	color: #8a94a6;
+	font-variant-numeric: tabular-nums;
+}
+
+.item-amount {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 6rpx;
+	flex-shrink: 0;
+	margin-left: 20rpx;
+}
+
+.item-subtotal {
+	font-size: 22rpx;
+	color: #8a94a6;
+	font-variant-numeric: tabular-nums;
 }
 
 .item-qty {
@@ -572,50 +646,55 @@ onLoad((options) => {
 	margin-left: 20rpx;
 }
 
+.item-amount .item-qty {
+	margin-left: 0;
+}
+
 .qty-value {
-	font-size: 30rpx;
-	font-weight: bold;
-	color: #1a365d;
+	font-size: 32rpx;
+	font-weight: 800;
+	color: #3b5bdb;
+	font-variant-numeric: tabular-nums;
 }
 
 .qty-unit {
 	font-size: 22rpx;
-	color: #6b7280;
+	color: #8a94a6;
 }
 
 .empty-items {
 	text-align: center;
-	padding: 60rpx 0;
-	color: #9ca3af;
-	font-size: 26rpx;
+	padding: 56rpx 0;
+	color: #9aa3b2;
+	font-size: 25rpx;
 }
 
 /* 备注区域 */
 .remark-section {
-	margin: 0 24rpx 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
-	border-radius: 28rpx;
-	padding: 28rpx;
-	box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
+	border-radius: 24rpx;
+	padding: 28rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
 .remark-content {
-	font-size: 26rpx;
-	color: #6b7280;
-	line-height: 1.6;
-	background-color: #f9fafb;
+	font-size: 25rpx;
+	color: #4b5563;
+	line-height: 1.7;
+	background-color: #f5f7fb;
 	padding: 24rpx;
-	border-radius: 16rpx;
+	border-radius: 18rpx;
 }
 
 /* 时间轴 */
 .timeline-container {
-	margin: 0 24rpx 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
-	border-radius: 28rpx;
-	padding: 28rpx;
-	box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
+	border-radius: 24rpx;
+	padding: 28rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
@@ -643,7 +722,7 @@ onLoad((options) => {
 	width: 16rpx;
 	height: 16rpx;
 	border-radius: 50%;
-	background-color: #d1d5db;
+	background-color: #d5dae3;
 	z-index: 2;
 }
 
@@ -654,12 +733,12 @@ onLoad((options) => {
 	top: 20rpx;
 	width: 2rpx;
 	height: calc(100% + 20rpx);
-	background-color: #e5e7eb;
+	background-color: #eceff4;
 }
 
 .timeline-item.active .timeline-dot {
-	background-color: #3b82f6;
-	box-shadow: 0 0 0 6rpx rgba(59, 130, 246, 0.15);
+	background-color: #3b5bdb;
+	box-shadow: 0 0 0 6rpx rgba(59, 91, 219, 0.15);
 }
 
 .timeline-content {
@@ -667,29 +746,30 @@ onLoad((options) => {
 }
 
 .timeline-title {
-	font-size: 28rpx;
-	font-weight: 500;
+	font-size: 27rpx;
+	font-weight: 600;
 	color: #1f2937;
 	display: block;
 	margin-bottom: 8rpx;
 }
 
 .timeline-item:not(.active) .timeline-title {
-	color: #9ca3af;
+	color: #9aa3b2;
+	font-weight: 500;
 }
 
 .timeline-time {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 	display: block;
 	margin-bottom: 6rpx;
 }
 
 .timeline-detail {
 	font-size: 24rpx;
-	color: #6b7280;
+	color: #4b5563;
 	display: block;
-	line-height: 1.5;
+	line-height: 1.6;
 }
 
 /* 底部占位 */

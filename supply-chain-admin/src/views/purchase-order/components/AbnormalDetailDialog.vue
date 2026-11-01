@@ -1,7 +1,7 @@
 <template>
   <BaseDialog
-    :visible="visible"
-    @update:visible="$emit('update:visible', $event)"
+    :model-value="visible"
+    @update:model-value="$emit('update:visible', $event)"
     title="异常详情"
     width="900px"
   >
@@ -98,6 +98,10 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 履约异常详情弹窗：展示异常基本信息、证据图片、供应商回复与管理员处理记录。
+ * 数据来源：abnormalApi.getById / fileApi.getFilePreviewUrl。
+ */
 import { ref, watch } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { abnormalApi, fileApi } from '@/api'
@@ -105,6 +109,31 @@ import { ElMessage } from 'element-plus'
 import { useDict } from '@/utils/dict'
 
 const { getDictLabel } = useDict()
+
+type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
+
+/** 履约异常记录（详情接口返回） */
+interface AbnormalRecord {
+  id?: number
+  orderNo?: string
+  supplierName?: string
+  abnormalType?: string
+  abnormalStatus?: string
+  operatorName?: string
+  createTime?: string
+  description?: string
+  /** JSON 字符串：证据图片文件 ID 数组 */
+  evidenceImages?: string
+  supplierResponse?: string
+  supplierResponseTime?: string
+  adminRemark?: string
+  adminHandleTime?: string
+  refundAmount?: number
+  compensationAmount?: number
+  escalationCount?: number
+  lastEscalationTime?: string
+}
+
 const props = defineProps<{
   visible: boolean
   abnormalId: number
@@ -112,91 +141,88 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
-  'respond': [abnormal: any]
-  'process': [abnormal: any]
+  'respond': [abnormal: AbnormalRecord]
+  'process': [abnormal: AbnormalRecord]
 }>()
 
-const abnormal = ref<any>(null)
-const evidenceImageUrls = ref<string[]>([]) // ⭐ 存储处理后的图片URL
+const abnormal = ref<AbnormalRecord | null>(null)
+const evidenceImageUrls = ref<string[]>([])
 
-// 获取异常详情
+/** 拉取异常详情并解析证据图片预览地址 */
 const fetchDetail = async () => {
   if (!props.abnormalId) return
-  
+
   try {
-    const res = await abnormalApi.getById(props.abnormalId)
+    const res = (await abnormalApi.getById(props.abnormalId)) as AbnormalRecord | null
     // 响应拦截器已解包，res 直接是数据对象
     if (res) {
       abnormal.value = res
-      // ⭐ 解析证据图片并获取预览地址
       await parseEvidenceImages()
     }
-  } catch (error) {
-    console.error('获取异常详情失败:', error)
-    ElMessage.error('获取异常详情失败')
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   }
 }
 
-// ⭐ 解析证据图片并获取预览地址
+/** 解析 evidenceImages 中的文件 ID 列表，批量换取图片预览地址 */
 const parseEvidenceImages = async () => {
   evidenceImageUrls.value = []
   if (!abnormal.value?.evidenceImages) return
-  
+
   try {
-    const imageIds = JSON.parse(abnormal.value.evidenceImages)
+    const imageIds: unknown = JSON.parse(abnormal.value.evidenceImages)
     if (!Array.isArray(imageIds)) return
-    
-    // 批量获取图片预览地址
+
+    // 批量获取图片预览地址，单张失败返回空串
     const urls = await Promise.all(
-      imageIds.map(async (id: number) => {
+      (imageIds as number[]).map(async (id) => {
         try {
+          // 响应拦截器已解包 AjaxJson，这里拿到的就是签名后的 URL 字符串
           const res = await fileApi.getFilePreviewUrl(id)
-          return res.data || ''
-        } catch (err) {
-          console.error('获取图片预览地址失败:', err)
+          return (res as unknown as string) || ''
+        } catch {
           return ''
         }
       })
     )
-    evidenceImageUrls.value = urls.filter(url => url) // 过滤掉失败的
-  } catch (err) {
-    console.error('解析图片失败:', err)
+    evidenceImageUrls.value = urls.filter((url) => url)
+  } catch {
+    // JSON 解析失败视为无证据图片
   }
 }
 
-// 获取异常类型标签颜色
-const getAbnormalTypeTag = (type: string) => {
-  const map: Record<string, string> = {
-    'QUALITY_ISSUE': 'danger',
-    'QUANTITY_SHORTAGE': 'warning',
-    'WRONG_PRODUCT': 'warning',
-    'DELAY_DELIVERY': 'info',
-    'OVERDUE_PICKING': 'danger',
-    'OVERDUE_SHIPPING': 'danger',
-    'PRICE_DISPUTE': 'warning',
-    'OTHER': 'info'
-  }
-  return map[type] || 'info'
+/** 异常类型 → 标签色 */
+const ABNORMAL_TYPE_TAGS: Record<string, TagType> = {
+  'QUALITY_ISSUE': 'danger',
+  'QUANTITY_SHORTAGE': 'warning',
+  'WRONG_PRODUCT': 'warning',
+  'DELAY_DELIVERY': 'info',
+  'OVERDUE_PICKING': 'danger',
+  'OVERDUE_SHIPPING': 'danger',
+  'PRICE_DISPUTE': 'warning',
+  'OTHER': 'info'
 }
 
-// 获取状态标签颜色
-const getStatusTag = (status: number) => {
-  const map: Record<number, string> = {
-    0: 'warning',
-    1: 'info',
-    2: 'success',
-    3: '',
-    4: 'danger'
-  }
-  return map[status] || 'info'
+const getAbnormalTypeTag = (type?: string): TagType => ABNORMAL_TYPE_TAGS[type || ''] || 'info'
+
+/** 处理状态 → 标签色：0 待处理 / 1 处理中 / 2 已处理 / 3 已关闭 / 4 已升级 */
+const ABNORMAL_STATUS_TAGS: Record<string, TagType> = {
+  '0': 'warning',
+  '1': 'info',
+  '2': 'success',
+  '3': 'info',
+  '4': 'danger'
 }
+
+const getStatusTag = (status?: string | number): TagType =>
+  status !== undefined ? ABNORMAL_STATUS_TAGS[String(status)] || 'info' : 'info'
 
 watch(() => props.visible, (newVal) => {
   if (newVal) {
     fetchDetail()
   } else {
     abnormal.value = null
-    evidenceImageUrls.value = [] // ⭐ 清空图片URL
+    evidenceImageUrls.value = []
   }
 })
 </script>
@@ -210,7 +236,7 @@ watch(() => props.visible, (newVal) => {
 .description-box,
 .response-box {
   padding: 12px;
-  background-color: #f5f7fa;
+  background-color: #f4f5f7;
   border-radius: 4px;
   line-height: 1.6;
 }
@@ -222,7 +248,7 @@ watch(() => props.visible, (newVal) => {
   
   .response-time {
     font-size: 12px;
-    color: #909399;
+    color: #8a94a6;
   }
 }
 

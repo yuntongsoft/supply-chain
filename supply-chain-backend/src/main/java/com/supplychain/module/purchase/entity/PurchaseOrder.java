@@ -81,6 +81,18 @@ public class PurchaseOrder extends BaseEntity {
     private String remark;
 
     /**
+     * 配送模式：0-直配 1-集采集配
+     */
+    @TableField("delivery_mode")
+    private Integer deliveryMode;
+
+    /**
+     * 是否越库分拣：0-否 1-是
+     */
+    @TableField("cross_dock")
+    private Integer crossDock;
+
+    /**
      * 采购单明细列表（非数据库字段）
      */
     @TableField(exist = false)

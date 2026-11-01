@@ -4,7 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.constant.Constants;
-import com.supplychain.common.exception.BusinessException; // ⭐ 添加BusinessException导入
+import com.supplychain.common.exception.BusinessException; // 添加BusinessException导入
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
@@ -65,7 +65,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     public PageResult<StorePendingReceivingDTO> getPendingList(PageParam param, String status) {
         Long storeId = getCurrentStoreId();
 
-        // ⭐ 使用XML联表查询，一次性完成过滤和分页
+        // 使用XML联表查询，一次性完成过滤和分页
         Page<StorePendingReceivingDTO> page = new Page<>(param.getPageNum(), param.getPageSize());
         Page<StorePendingReceivingDTO> result = purchaseOrderMapper.selectStorePendingReceivingPage(page, storeId, status);
 
@@ -90,7 +90,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         // 转换为 DTO 并加载收货明细
         List<Long> recordIds = result.getRecords().stream()
                 .map(ReceivingRecord::getId).collect(Collectors.toList());
-        // ⭐ 批量查询所有收货记录的明细，避免N+1
+        // 批量查询所有收货记录的明细，避免N+1
         Map<Long, List<ReceivingItem>> itemsByRecordId = new HashMap<>();
         if (!recordIds.isEmpty()) {
             receivingItemMapper.selectList(
@@ -115,19 +115,23 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 门店确认收货：回写各明细实收数量与配货状态，
+     * 采购单终态由所有门店的收货结果共同决定
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void confirm(Long id, StoreReceivingConfirmVO vo) {
         Long storeId = getCurrentStoreId();
         StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
 
-        // ⭐ 使用乐观锁校验采购单，防止并发重复收货
+        // 先取采购单确认存在，重复收货由下面的收货记录校验拦截
         PurchaseOrder order = purchaseOrderMapper.selectById(id);
         if (order == null) {
             throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
         }
         
-        // ⭐ 业务逻辑修复：防止重复收货（检查是否已有收货记录）
+        // 同一门店对同一采购单只能收货一次，重复提交直接拦截
         Long existingRecordCount = receivingRecordMapper.selectCount(
                 new LambdaQueryWrapper<ReceivingRecord>()
                         .eq(ReceivingRecord::getOrderId, id)
@@ -136,7 +140,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             throw new BusinessException("DUPLICATE_RECEIVING", "该采购单已收货，请勿重复操作");
         }
         
-        // ⭐ 校验采购单状态（只允许已发货或门店待收货状态）
+        // 只有供应商已发货之后的状态才允许收货
         if (!StatusEnum.PurchaseOrderStatus.SHIPPED.getValue().equals(order.getStatus()) && 
             !StatusEnum.PurchaseOrderStatus.STORE_PENDING_RECEIVE.getValue().equals(order.getStatus())
         && !StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue().equals(order.getStatus())
@@ -157,7 +161,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         record.setStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
         receivingRecordMapper.insert(record);
 
-        // ⭐ 批量预查询所有收货明细对应的采购单明细，避免循环内逐条selectById
+        // 批量预查询所有收货明细对应的采购单明细，避免循环内逐条selectById
         Map<Long, PurchaseOrderItem> orderItemMap = new HashMap<>();
         if (vo.getItems() != null && !vo.getItems().isEmpty()) {
             List<Long> orderItemIds = vo.getItems().stream()
@@ -171,13 +175,13 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         boolean hasAbnormal = false;
         if (vo.getItems() != null) {
             for (StoreReceivingConfirmVO.ItemQuantityVO itemVO : vo.getItems()) {
-                // ⭐ 从预加载Map取，不再逐条查询
+                // 明细使用上面批量预查询的结果
                 PurchaseOrderItem orderItem = orderItemMap.get(itemVO.getOrderItemId());
                 if (orderItem == null) {
                     throw new RuntimeException("采购单明细不存在，ID: " + itemVO.getOrderItemId());
                 }
                 
-                // ⭐ 业务逻辑修复：校验实际收货数量不能超过采购数量
+                // 实收数量不得超过采购数量，超收需通过异常上报处理
                 if (itemVO.getReceivedQuantity() != null && orderItem.getQuantity() != null) {
                     if (itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity()) > 0) {
                         throw new BusinessException("RECEIVED_QUANTITY_EXCEEDS_ORDERED",
@@ -192,7 +196,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                 item.setReceivingId(record.getId());
                 item.setOrderItemId(itemVO.getOrderItemId());
                 
-                // ⭐ 设置商品信息（必填字段）
+                // 收货明细冗余商品快照，商品资料后续变更不影响历史记录
                 item.setProductId(orderItem.getProductId());
                 item.setProductName(orderItem.getProductName());
                 item.setProductCode(orderItem.getProductCode());
@@ -211,19 +215,19 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                     hasAbnormal = true;
                 }
                 
-                // ⭐ 业务逻辑修复：更新采购单明细的配货状态和已配货数量
+                // 收货结果回写到采购明细，采购单的履约进度以这里的数据为准
                 PurchaseOrderItem updateItem = new PurchaseOrderItem();
                 updateItem.setId(itemVO.getOrderItemId());
                 updateItem.setPickedQuantity(itemVO.getReceivedQuantity()); // 已配货数量 = 实际收货数量
                 
-                // 根据收货情况更新配货状态（pickingStatus是Integer类型）
+                // 实收数量决定该明细是全部收货还是部分收货
                 if (itemVO.getReceivedQuantity() != null && orderItem.getQuantity() != null) {
                     int compare = itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity());
                     if (compare == 0) {
                         // 全部收货完成
                         updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
                     } else if (compare > 0) {
-                        // 超量收货（理论上已被上面的校验阻止）
+                        // 超量收货同样视为该明细收货完成
                         updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
                     } else {
                         // 部分收货
@@ -236,7 +240,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             }
         }
 
-        // 更新收货记录状态
+        // 只要有一件不合格，本次收货整体标记为异常
         if (hasAbnormal) {
             ReceivingRecord updateRecord = new ReceivingRecord();
             updateRecord.setId(record.getId());
@@ -244,13 +248,13 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             receivingRecordMapper.updateById(updateRecord);
         }
 
-        // ⭐ 综合所有门店情况更新采购单状态
+        // 综合所有门店情况更新采购单状态
         updateOrderStatusByReceiving(id);
 
-        // ⭐ 重新计算供应商统计指标（履约评分等）
+        // 重新计算供应商统计指标（履约评分等）
         if (order.getSupplierId() != null) {
             supplierManagementService.recalculateSupplierStats(order.getSupplierId());
-            // ⭐ 发送通知
+            // 收货结果通知供应商：有不合格商品时走异常提醒
             Store store = storeMapper.selectById(storeId);
             String storeName = store != null ? store.getStoreName() : "门店";
             if (hasAbnormal) {
@@ -263,6 +267,9 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         log.info("门店确认收货完成, orderId: {}, storeId: {}, abnormal: {}", id, storeId, hasAbnormal);
     }
 
+    /**
+     * 门店上报收货异常：本店明细置为异常并生成异常工单，由总部跟进处理
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void reportAbnormal(Long id, StoreReceivingAbnormalVO vo) {
@@ -274,7 +281,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             throw new RuntimeException("采购单不存在");
         }
 
-        // ⭐ 1. 先将该门店的采购明细置为异常状态
+        // 先将该门店在本单下的明细置为异常，避免异常未处理时又被正常收货
         PurchaseOrderItem updateItem = new PurchaseOrderItem();
         updateItem.setPickingStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
         purchaseOrderItemMapper.update(updateItem,
@@ -283,7 +290,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                         .eq(PurchaseOrderItem::getStoreId, storeId));
         log.info("[上报异常] 订单ID: {}, 门店ID: {}, 状态更新为异常", id, storeId);
 
-        // ⭐ 2. 创建异常收货记录
+        // 异常收货记录用于门店侧留痕，采购单异常工单由总部跟进
         ReceivingRecord record = new ReceivingRecord();
         record.setOrderId(id);
         record.setStoreId(storeId);
@@ -295,7 +302,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         record.setStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
         receivingRecordMapper.insert(record);
 
-        // ⭐ 3. 创建采购单异常记录
+        // 写入异常工单，供总部跟踪处理
         PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
         abnormal.setOrderId(id);
         abnormal.setAbnormalType(vo.getAbnormalType());
@@ -304,13 +311,12 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         abnormal.setOperatorName(account.getContactName());
         abnormalMapper.insert(abnormal);
 
-        // ⭐ 4. 综合所有门店情况更新采购单状态
+        // 采购单状态需综合所有门店的收货与异常结果
         updateOrderStatusByReceiving(id);
 
-        // ⭐ 5. 重新计算供应商统计指标（履约评分等）
+        // 异常会拉低供应商履约评分，同时推送履约异常通知
         if (order.getSupplierId() != null) {
             supplierManagementService.recalculateSupplierStats(order.getSupplierId());
-            // ⭐ 发送履约异常通知
             sysNotificationService.notifyAbnormal(order.getSupplierId(), order.getOrderNo());
         }
 
@@ -318,7 +324,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     }
 
     /**
-     * ⭐ 根据收货情况更新采购单状态
+     * 根据收货情况更新采购单状态
      * 综合所有门店的收货/异常情况，计算正确的采购单状态
      */
     private void updateOrderStatusByReceiving(Long orderId) {
@@ -439,5 +445,51 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         dto.setResult(item.getResult());
         dto.setRemark(item.getRemark());
         return dto;
+    }
+
+    @Override
+    public List<ReceivingRecordDTO> listByOrder(Long orderId) {
+        if (orderId == null) {
+            return Collections.emptyList();
+        }
+        List<ReceivingRecord> records = receivingRecordMapper.selectList(
+                new LambdaQueryWrapper<ReceivingRecord>()
+                        .eq(ReceivingRecord::getOrderId, orderId)
+                        .orderByDesc(ReceivingRecord::getReceivingTime));
+        if (records.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Long> recordIds = records.stream().map(ReceivingRecord::getId).collect(Collectors.toList());
+        Map<Long, List<ReceivingItem>> itemsByRecordId = new HashMap<>();
+        receivingItemMapper.selectList(
+                        new LambdaQueryWrapper<ReceivingItem>()
+                                .in(ReceivingItem::getReceivingId, recordIds))
+                .forEach(item -> itemsByRecordId
+                        .computeIfAbsent(item.getReceivingId(), k -> new ArrayList<>())
+                        .add(item));
+
+        Map<Long, PurchaseOrderItem> orderItemMap = purchaseOrderItemMapper.selectList(
+                        new LambdaQueryWrapper<PurchaseOrderItem>()
+                                .eq(PurchaseOrderItem::getOrderId, orderId))
+                .stream()
+                .collect(Collectors.toMap(PurchaseOrderItem::getId, item -> item, (a, b) -> a));
+
+        return records.stream().map(record -> {
+            ReceivingRecordDTO dto = convertToReceivingRecordDTO(record);
+            List<ReceivingItemDTO> itemDTOs = itemsByRecordId.getOrDefault(record.getId(), Collections.emptyList())
+                    .stream()
+                    .map(item -> {
+                        ReceivingItemDTO itemDTO = convertToReceivingItemDTO(item);
+                        PurchaseOrderItem orderItem = orderItemMap.get(item.getOrderItemId());
+                        if (orderItem != null) {
+                            itemDTO.setShippedQuantity(orderItem.getActualShippedQuantity());
+                        }
+                        return itemDTO;
+                    })
+                    .collect(Collectors.toList());
+            dto.setItems(itemDTOs);
+            return dto;
+        }).collect(Collectors.toList());
     }
 }

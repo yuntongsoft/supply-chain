@@ -4,7 +4,6 @@
       <!-- 询价单信息卡片 -->
       <view class="info-card">
         <view class="info-header">
-          <view class="inquiry-icon">🔨</view>
           <view class="inquiry-info">
             <text class="inquiry-title">{{ inquiryData.title }}</text>
             <text class="inquiry-no">单号: {{ inquiryData.orderNo }}</text>
@@ -25,7 +24,6 @@
       <!-- 报价信息（报价单级别） -->
       <view class="info-card">
         <view class="info-header">
-          <view class="inquiry-icon">📋</view>
           <view class="inquiry-info">
             <text class="inquiry-title">报价信息</text>
           </view>
@@ -40,7 +38,7 @@
                   @change="onSupplyChange">
             <view class="picker-display" :class="{ 'placeholder': !supplyCycle }">
               <text>{{ supplyCycleLabel || '请选择供货周期' }}</text>
-              <text class="picker-arrow">▼</text>
+              <view class="picker-arrow" />
             </view>
           </picker>
         </view>
@@ -54,7 +52,7 @@
                   @change="onDeliveryChange">
             <view class="picker-display" :class="{ 'placeholder': !deliveryMode }">
               <text>{{ deliveryModeLabel || '请选择配送方式' }}</text>
-              <text class="picker-arrow">▼</text>
+              <view class="picker-arrow" />
             </view>
           </picker>
         </view>
@@ -65,22 +63,26 @@
             class="product-card">
         <view class="product-header">
           <view class="package-icon-wrapper">
-            <text class="package-icon">📦</text>
+            <image class="package-icon-img" src="/static/icon/goods.png" mode="aspectFit" />
           </view>
           <text class="product-title">商品{{ index + 1 }}: {{ product.name }}</text>
         </view>
 
         <view class="form-content">
           <!-- 价格和数量 -->
-          <view class="form-row-inline">
+          <view class="form-row-inline" :class="{ 'single-col': isDirectInquiry }">
             <view class="form-group">
               <text class="form-label">报价单价 (元/{{ getDictLabelStr('product_unit', product.unit) }})</text>
+              <!-- 不用 v-model，输入时清洗并做字段级报错（负号/超 8 位整数/超 2 位小数） -->
               <input class="form-input price-input"
-                     v-model="product.unitPrice"
+                     :value="product.unitPrice"
                      placeholder="请输入单价"
-                     type="digit" />
+                     type="digit"
+                     @input="onPriceInput(product, $event)" />
+              <text v-if="product._priceError" class="field-error">{{ product._priceError }}</text>
             </view>
-            <view class="form-group">
+            <!-- 直接询价模式无需求量，不显示 -->
+            <view class="form-group" v-if="!isDirectInquiry">
               <text class="form-label">需求量 ({{ getDictLabelStr('product_unit', product.unit) }})</text>
               <input class="form-input readonly-input"
                      :value="product.quantity"
@@ -91,10 +93,21 @@
           <!-- 最大供货量 -->
           <view class="form-group">
             <text class="form-label">最大供货量 ({{ getDictLabelStr('product_unit', product.unit)}})</text>
+            <!-- 输入清洗 + 字段级报错 -->
             <input class="form-input"
-                   v-model="product.maxSupplyQuantity"
-                   placeholder="请输入最大供货量，不填则默认为需求量"
-                   type="digit" />
+                   :value="product.maxSupplyQuantity"
+                   :placeholder="isDirectInquiry ? '请输入最大供货量' : '请输入最大供货量，不填则默认为需求量'"
+                   type="digit"
+                   @input="onMaxQtyInput(product, $event)" />
+            <text v-if="product._qtyError" class="field-error">{{ product._qtyError }}</text>
+          </view>
+
+          <!-- 商品备注 -->
+          <view class="form-group" v-if="product.remark">
+            <text class="form-label">备注</text>
+            <view class="remark-display">
+              <text>{{ product.remark }}</text>
+            </view>
           </view>
 
           <!-- 质保方案 -->
@@ -106,7 +119,7 @@
                     @change="onWarrantyChange($event, index)">
               <view class="picker-display" :class="{ 'placeholder': !product.warranty }">
                 <text>{{ product.warrantyLabel || '请选择质保方案' }}</text>
-                <text class="picker-arrow">▼</text>
+                <view class="picker-arrow" />
               </view>
             </picker>
           </view>
@@ -115,21 +128,32 @@
           <view class="form-group">
             <text class="form-label">商品素材 (图片/视频)</text>
             <view class="upload-section">
-              <view class="upload-btn" @click="uploadMaterial(index)">
-                <text class="upload-icon">📷</text>
+              <view class="upload-btn" @tap="uploadMaterial(index)">
+                <text class="upload-icon">+</text>
                 <text class="upload-text">上传实拍</text>
               </view>
               <view v-for="(img, imgIndex) in product.images"
                     :key="imgIndex"
                     class="image-preview">
-                <image :src="img" mode="aspectFill" class="preview-img" />
-                <view class="delete-overlay" @click.stop="deleteImage(index, imgIndex)">
-                  <text class="delete-icon">🗑️</text>
+                <video v-if="product.materialTypes[imgIndex] === 'video'"
+                       :src="img"
+                       class="preview-img"
+                       object-fit="cover"
+                       :controls="false"
+                       @error="onMaterialError(index, imgIndex)" />
+                <image v-else :src="img" mode="aspectFill" class="preview-img" @error="onMaterialError(index, imgIndex)" />
+                <view class="delete-overlay" @tap.stop="deleteImage(index, imgIndex)">
+                  <text class="delete-icon">×</text>
                 </view>
               </view>
             </view>
           </view>
         </view>
+      </view>
+
+      <!-- 商品按绑定关系分派，全部转派给其它供应商时给出说明，避免只剩表单无法提交 -->
+      <view v-if="!productList.length" class="empty-quote">
+        <text class="empty-quote-text">本询价单没有分派给您的商品</text>
       </view>
 
       <!-- 其它说明 -->
@@ -148,15 +172,15 @@
 
     <!-- 底部操作按钮 -->
     <view class="bottom-actions">
-      <button class="btn-submit" @click="submitQuoteData">提交报价</button>
+      <button class="btn-submit" @tap="submitQuoteData">提交报价</button>
     </view>
   </view>
 </template>
-
 <script setup>
-import { ref, onMounted } from 'vue'
-import { getSupplierInquiryDetail, submitQuote, uploadQuoteMaterial } from '../../../utils/supplier-api'
-import {getDictLabel} from "../../../utils/dict";
+import { ref, computed } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { getSupplierInquiryDetail, submitQuote, uploadQuoteMaterial, getFilePreviewUrl } from '../../../utils/supplier-api'
+import { getDictLabel, getDictItems, getUnitLabel, loadAllDict } from '../../../utils/dict'
 
 const inquiryId = ref('')
 const remark = ref('')
@@ -165,20 +189,40 @@ const supplyCycleLabel = ref('')
 const deliveryMode = ref('')
 const deliveryModeLabel = ref('')
 
-const supplyOptions = ref([
+// 供货周期与配送方式的可选项以字典为准：不同业态的周期档位与配送方式并不相同，
+// 在这里写死会让新增业态的报价项落进字典里不存在的码值，详情页就翻译不出来。
+// 下面两份只作为字典未加载时（离线/接口异常）的兜底，值必须与初始化脚本保持一致。
+const FALLBACK_SUPPLY_OPTIONS = [
   { label: 'T+1 (次日达)', value: 'T+1' },
   { label: 'T+2 (隔日达)', value: 'T+2' },
   { label: 'T+3 (3天内)', value: 'T+3' },
   { label: 'T+7 (一周内)', value: 'T+7' },
   { label: 'T+15 (半月内)', value: 'T+15' }
-])
+]
 
-const deliveryOptions = ref([
+const FALLBACK_DELIVERY_OPTIONS = [
   { label: '快递配送', value: 'EXPRESS' },
   { label: '物流配送', value: 'LOGISTICS' },
   { label: '自提', value: 'SELF_PICKUP' },
   { label: '送货上门', value: 'DOOR_TO_DOOR' }
-])
+]
+
+const supplyOptions = ref(FALLBACK_SUPPLY_OPTIONS.map(o => ({ ...o })))
+const deliveryOptions = ref(FALLBACK_DELIVERY_OPTIONS.map(o => ({ ...o })))
+
+/**
+ * 用字典项覆盖内置兜底；字典为空时保留兜底，避免弱网下下拉直接变空、无法报价
+ */
+function applyDictOptions() {
+  const supplyItems = getDictItems('supply_cycle')
+  if (supplyItems.length > 0) {
+    supplyOptions.value = supplyItems.map(i => ({ label: i.itemLabel, value: i.itemValue || i.itemCode }))
+  }
+  const deliveryItems = getDictItems('delivery_mode')
+  if (deliveryItems.length > 0) {
+    deliveryOptions.value = deliveryItems.map(i => ({ label: i.itemLabel, value: i.itemValue || i.itemCode }))
+  }
+}
 
 const warrantyOptions = ref([
   { label: '无质保', value: 'NONE' },
@@ -194,19 +238,124 @@ const inquiryData = ref({
   title: '',
   orderNo: '',
   deadline: '',
-  countdown: ''
+  countdown: '',
+  inquiryMode: ''
 })
+const isDirectInquiry = computed(() => inquiryData.value.inquiryMode === '2')
 const productList = ref([])
+
 function getDictLabelStr(categoryCode, value){
+  // 单位统一通过字典展示，缺项时用内置中文兜底
+  if (categoryCode === 'product_unit') return getUnitLabel(value)
   return getDictLabel(categoryCode, value, value)
 }
+
+// 与后端 @Digits(integer=8, fraction=2) / @DecimalMin 对齐的输入清洗
+const PRICE_MAX_INT = 8
+const PRICE_MIN = 0.01
+// 合法格式：1~8 位整数 + 可选 1~2 位小数
+const DECIMAL_PATTERN = /^\d{1,8}(\.\d{1,2})?$/
+
+/**
+ * 清洗金额/数量文本：去掉负号与非数字字符、只保留一个小数点、截断超长整数/小数
+ * @returns {{ value: string, truncated: boolean }}
+ */
+function sanitizeDecimal(raw) {
+  let s = String(raw == null ? '' : raw)
+  // 负号/空格/字母等全部剔除（部分平台数字键盘/粘贴仍可带入）
+  s = s.replace(/[^\d.]/g, '')
+  // 只保留第一个小数点
+  const firstDot = s.indexOf('.')
+  if (firstDot !== -1) {
+    s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, '')
+  }
+  let [intPart, fracPart] = s.split('.')
+  let truncated = false
+  if (intPart && intPart.length > PRICE_MAX_INT) {
+    intPart = intPart.slice(0, PRICE_MAX_INT)
+    truncated = true
+  }
+  if (fracPart != null && fracPart.length > 2) {
+    fracPart = fracPart.slice(0, 2)
+    truncated = true
+  }
+  return { value: fracPart != null ? intPart + '.' + fracPart : intPart, truncated }
+}
+
+/**
+ * 部分 H5 容器会把 input 值经 float32 中转，1.2 会变成 1.2000000476837158，
+ * 直接展示/提交会被后端 @Digits(8,2) 拒绝。小数超过 2 位且按 2 位取整后尾差极小，
+ * 判定为精度噪声，直接还原成 2 位小数；用户真输入 1.234 仍走截断提示。
+ */
+function normalizeFloatNoise(raw) {
+  const s = String(raw == null ? '' : raw).trim()
+  if (!/^\d+(?:\.\d+)?$/.test(s)) return s
+  const dot = s.indexOf('.')
+  if (dot === -1) return s
+  if (s.length - dot - 1 <= 2) return s
+  const rounded = (Math.round(parseFloat(s) * 100) / 100).toFixed(2)
+  if (Math.abs(parseFloat(s) - parseFloat(rounded)) < 0.005) {
+    return rounded
+  }
+  return s
+}
+
+/** 提交前统一按 2 位小数取整，避免 float 噪声进后端 */
+function round2(value) {
+  const num = Number(value)
+  if (!isFinite(num)) return 0
+  return Math.round(num * 100) / 100
+}
+
+function onPriceInput(product, e) {
+  const raw = e && e.detail ? String(e.detail.value || '') : ''
+  const negative = raw.trim().startsWith('-')
+  // 部分 H5 容器会把输入值经 float32 中转（1.2 → 1.2000000476837158），先还原再清洗
+  const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw))
+  product.unitPrice = value
+  // 负号不能只看红字，必须留下硬失败标记，否则 validateForm 会把截断后的正数当合法值提交
+  product._priceNegative = negative
+  if (negative) {
+    product._priceError = '单价不能为负数，请重新输入'
+  } else if (value && parseFloat(value) < PRICE_MIN) {
+    product._priceError = '单价不能低于 ' + PRICE_MIN + ' 元'
+  } else if (truncated) {
+    product._priceError = '单价最多 8 位整数、2 位小数，已自动截断'
+  } else {
+    product._priceError = ''
+  }
+}
+
+function onMaxQtyInput(product, e) {
+  const raw = e && e.detail ? String(e.detail.value || '') : ''
+  const negative = raw.trim().startsWith('-')
+  const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw))
+  product.maxSupplyQuantity = value
+  product._qtyNegative = negative
+  if (negative) {
+    product._qtyError = '最大供货量不能为负数，请重新输入'
+  } else if (value !== '' && parseFloat(value) <= 0) {
+    // 填 0 时即时提示
+    product._qtyError = '最大供货量需大于 0'
+  } else if (truncated) {
+    product._qtyError = '最大供货量最多 8 位整数、2 位小数，已自动截断'
+  } else {
+    product._qtyError = ''
+  }
+}
+
 async function loadData() {
   try {
-    const pages = getCurrentPages()
-    const currentPage = pages[pages.length - 1]
-	 const options = currentPage.$page?.options || currentPage.options
-    if (options && options.id) {
-      inquiryId.value = options.id
+    // 下拉档位由字典决定，先确保字典可用再渲染，避免用兜底值与库里已存的报价对不上
+    try {
+      await loadAllDict()
+    } catch (e) {
+      console.error('字典加载失败，供货周期/配送方式使用内置兜底', e)
+    }
+    applyDictOptions()
+
+    // 参数在 onLoad 中读取（H5 下 getCurrentPages() 实例无 options 属性）
+    if (inquiryId.value) {
       
       const res = await getSupplierInquiryDetail(inquiryId.value)
       if (res.code === 200) {
@@ -215,8 +364,8 @@ async function loadData() {
         inquiryData.value.orderNo = data.orderNo
         inquiryData.value.deadline = data.deadlineText
         inquiryData.value.countdown = data.countdown
+        inquiryData.value.inquiryMode = data.inquiryMode || ''
         
-        // 初始化商品列表
         if (data.items && data.items.length > 0) {
           productList.value = data.items.map(item => ({
             id: item.id,
@@ -227,13 +376,24 @@ async function loadData() {
             specification: item.specification,
             quantity: item.quantity,
             unit: item.unit,
+            remark: item.remark || '',
             unitPrice: '',
             maxSupplyQuantity: '',
+            // 字段级错误提示
+            _priceError: '',
+            _qtyError: '',
+            // 负号输入留下硬失败标记，validateForm 必须拦下
+            _priceNegative: false,
+            _qtyNegative: false,
             warranty: '',
             warrantyLabel: '',
             images: [],
-            materialIds: [],   // 图片素材ID列表
-            videoIds: []       // 视频素材ID列表
+            // 与 images 一一对应，记下本机临时文件：远端地址加载失败时回退到这里
+            materialLocals: [],
+            // 与 images 一一对应，记录素材类型（image/video），删除时按类型回删素材 ID
+            materialTypes: [],
+            materialIds: [],
+            videoIds: []
           }))
         }
         
@@ -265,6 +425,110 @@ function onWarrantyChange(e, index) {
   productList.value[index].warrantyLabel = selected.label
 }
 
+/**
+ * 素材在「离开本页后仍能看到」的场景下用的远端地址
+ *
+ * 上传响应里的 url 是 x-file-storage 的原始地址（/api/admin/file/download/xxx），
+ * 打开它需要登录态，<image>/<video> 的请求不带 Token，必然 401 → 预览空白。
+ * 能免登录访问的只有签名地址：优先用上传响应里已签好的 previewPath，缺失时
+ * 再调一次 getFilePreviewUrl 补签；两者都拿不到时返回空串，由调用方继续用本地文件。
+ *
+ * 这两个地址的域名来自后端「对外访问地址」，供应商端可能连的是另一台入口，
+ * 接口层（supplier-api）会把域名改写到当前服务器，页面不自行拼接域名。
+ * 只适用于图片：免登录预览接口只放行图片类，视频地址必然 403，视频一直用本地文件。
+ */
+async function resolveMaterialPreviewUrl(uploadResult, fileId) {
+  if (uploadResult && uploadResult.previewPath) {
+    return uploadResult.previewPath
+  }
+  if (fileId) {
+    try {
+      const res = await getFilePreviewUrl(fileId)
+      if (res && res.code === 200 && res.data) {
+        return res.data
+      }
+    } catch (e) {
+      console.error('获取素材预览地址失败', e)
+    }
+  }
+  return ''
+}
+
+/**
+ * 远端素材加载失败时回退到本机临时文件
+ *
+ * 签名过期、域名被网关拦下、H5 判成混合内容都会走到这里。文件是刚拍的，
+ * 本地路径一定读得到，至少保证提交前能确认自己传的是哪一张。
+ */
+function onMaterialError(productIndex, imgIndex) {
+  const product = productList.value[productIndex]
+  const localPath = product.materialLocals && product.materialLocals[imgIndex]
+  if (localPath && product.images[imgIndex] !== localPath) {
+    product.images[imgIndex] = localPath
+  }
+}
+
+/**
+ * 上传单个素材（图片/视频）：上传→记 ID→上屏本地临时文件→后台补签名预览地址
+ */
+async function handleMaterialFile(index, file) {
+  // 检查图片数量限制
+  if (productList.value[index].images.length >= 3) {
+    return
+  }
+
+  uni.showLoading({ title: '上传中...', mask: true })
+
+  try {
+    // 调用后端接口上传素材
+    const uploadResult = (await uploadQuoteMaterial(file.tempFilePath)) || {}
+
+    // 上传成功后，获取返回的文件ID
+    const fileId = uploadResult.fileId || uploadResult.id
+    const isVideo = file.fileType === 'video'
+    const localPath = file.tempFilePath
+    const product = productList.value[index]
+
+    // 素材ID按类型分开记，提交报价时后端只认ID
+    if (isVideo) {
+      product.videoIds.push(fileId)
+    } else {
+      product.materialIds.push(fileId)
+    }
+
+    // 先把本机临时文件上屏：它不依赖网络、域名和签名，必定可见。
+    // 远端签名地址以前直接当 src 用，域名不对/签名过期就是一片空白，
+    // 用户只看到「上传成功」却看不到素材。
+    product.images.push(localPath)
+    product.materialLocals.push(localPath)
+    product.materialTypes.push(isVideo ? 'video' : 'image')
+    const slot = product.images.length - 1
+
+    uni.hideLoading()
+    uni.showToast({ title: '上传成功', icon: 'success' })
+
+    // 远端地址在后台补上，拿到且该位置没被删/换过才替换；
+    // 失败就继续用本地文件，不影响本页预览与提交。
+    // 视频不换：后端免登录预览只放行图片类（preview 对 video 一律 403），
+    // 换了反而把能播的本地文件换成打不开的地址
+    if (!isVideo) {
+      resolveMaterialPreviewUrl(uploadResult, fileId).then((remoteUrl) => {
+        if (remoteUrl && product.images[slot] === localPath) {
+          product.images[slot] = remoteUrl
+        }
+      })
+    }
+  } catch (err) {
+    uni.hideLoading()
+    console.error('上传失败', err)
+    uni.showToast({ title: err.message || '上传失败', icon: 'none' })
+  }
+}
+
+/**
+ * 上传素材 - 默认直接打开相机
+ * 用户如需从相册选择，可在相机界面切换
+ */
 function uploadMaterial(index) {
   // 判断已上传数量（图片最多3张）
   const uploadedImageCount = productList.value[index].images.length
@@ -272,61 +536,55 @@ function uploadMaterial(index) {
     uni.showToast({ title: '最多上传3张图片', icon: 'none' })
     return
   }
+  const remain = 3 - uploadedImageCount
 
-  // 选择图片或视频
-  uni.chooseMedia({
-    count: 3 - uploadedImageCount,
-    mediaType: ['image', 'video'],
-    sourceType: ['album', 'camera'],
-    maxDuration: 30,
-    camera: 'back',
+  // uni.chooseMedia 仅小程序/App 支持，H5 调用会静默失败（无任何回调），
+  // 因此 H5 下改用 chooseImage，保证供应商能上传实拍
+  // #ifdef H5
+  uni.chooseImage({
+    count: remain,
+    sizeType: ['compressed'],
+    sourceType: ['camera', 'album'],
     success: async (res) => {
-      const tempFiles = res.tempFiles
-
-      for (const file of tempFiles) {
-        // 检查图片数量限制
-        if (productList.value[index].images.length >= 3) {
-          break
-        }
-
-        // 显示上传中提示
-        uni.showLoading({ title: '上传中...', mask: true })
-
-        try {
-          // 调用后端接口上传素材
-          const uploadResult = await uploadQuoteMaterial(file.tempFilePath)
-
-          // 上传成功后，获取返回的文件ID
-          const fileId = uploadResult.fileId || uploadResult.id
-          const fileUrl = uploadResult.url || uploadResult
-
-          // 根据文件类型区分处理
-          if (file.fileType === 'video') {
-            // 视频素材
-            productList.value[index].videoIds.push(fileId)
-            productList.value[index].images.push(fileUrl) // 视频封面用URL显示
-          } else {
-            // 图片素材
-            productList.value[index].materialIds.push(fileId)
-            productList.value[index].images.push(fileUrl)
-          }
-
-          uni.hideLoading()
-          uni.showToast({ title: '上传成功', icon: 'success' })
-        } catch (err) {
-          uni.hideLoading()
-          console.error('上传失败', err)
-          uni.showToast({ title: err.message || '上传失败', icon: 'none' })
-        }
+      const paths = res.tempFilePaths || []
+      for (const path of paths) {
+        await handleMaterialFile(index, { tempFilePath: path, fileType: 'image' })
       }
     },
     fail: (err) => {
-      console.error('选择文件失败', err)
-      if (err.errMsg !== 'chooseMedia:fail cancel') {
-        uni.showToast({ title: '选择文件失败', icon: 'none' })
+      console.error('选择素材失败', err)
+      if (err.errMsg !== 'chooseImage:fail cancel') {
+        uni.showToast({ title: '选择图片失败', icon: 'none' })
       }
     }
   })
+  return
+  // #endif
+
+  // #ifndef H5
+  // 【方案一】强制默认打开相机
+  // sourceType: ['camera'] 只保留相机，跳过选择菜单直接打开相机
+  uni.chooseMedia({
+    count: remain,
+    mediaType: ['image', 'video'],
+    sourceType: ['camera'],  // 只保留 camera
+    maxDuration: 30,
+    camera: 'back',
+    success: async (res) => {
+      const tempFiles = res.tempFiles || []
+      for (const file of tempFiles) {
+        await handleMaterialFile(index, file)
+      }
+    },
+    fail: (err) => {
+      console.error('打开相机失败', err)
+      // 用户取消不提示错误
+      if (err.errMsg !== 'chooseMedia:fail cancel') {
+        uni.showToast({ title: '打开相机失败', icon: 'none' })
+      }
+    }
+  })
+  // #endif
 }
 
 function deleteImage(productIndex, imgIndex) {
@@ -336,21 +594,23 @@ function deleteImage(productIndex, imgIndex) {
     success: (res) => {
       if (res.confirm) {
         const product = productList.value[productIndex]
-        // 移除图片/视频URL
+        // images 里图片与视频混放，必须按 materialTypes 判断类型，
+        // 用计数推断会错位删掉别人的素材 ID
+        const isVideo = product.materialTypes[imgIndex] === 'video'
+        const idIndex = isVideo
+          ? product.materialTypes.slice(0, imgIndex).filter(t => t === 'video').length
+          : product.materialTypes.slice(0, imgIndex).filter(t => t !== 'video').length
+
         product.images.splice(imgIndex, 1)
-
-        // 根据索引位置判断是图片还是视频素材
-        // 假设 materialIds 在前，videoIds 在后
-        const imageCount = product.materialIds.length
-        const videoCount = product.videoIds.length
-        const totalCount = imageCount + videoCount
-
-        if (imgIndex < imageCount) {
-          // 删除的是图片
-          product.materialIds.splice(imgIndex, 1)
-        } else if (imgIndex < totalCount) {
-          // 删除的是视频
-          product.videoIds.splice(imgIndex - imageCount, 1)
+        product.materialTypes.splice(imgIndex, 1)
+        // 本机临时文件列表与 images 一一对应，不跟着删会让后续下标整体错位
+        if (product.materialLocals) {
+          product.materialLocals.splice(imgIndex, 1)
+        }
+        if (isVideo) {
+          product.videoIds.splice(idIndex, 1)
+        } else {
+          product.materialIds.splice(idIndex, 1)
         }
       }
     }
@@ -358,7 +618,15 @@ function deleteImage(productIndex, imgIndex) {
 }
 
 function validateForm() {
-  // 验证报价单级别字段
+  // 商品按商品-供应商绑定分派，本单商品可能已全部转派给其它供应商
+  if (!productList.value.length) {
+    uni.showToast({
+      title: '本询价单没有分派给您的商品',
+      icon: 'none'
+    })
+    return false
+  }
+
   if (!supplyCycle.value) {
     uni.showToast({
       title: '请选择供货周期',
@@ -369,13 +637,68 @@ function validateForm() {
   
   for (let i = 0; i < productList.value.length; i++) {
     const product = productList.value[i]
-    if (!product.unitPrice || parseFloat(product.unitPrice) <= 0) {
+    // 负数已被清洗成正数，靠硬失败标记拦住
+    if (product._priceNegative) {
+      product._priceError = '单价不能为负数，请重新输入'
+      uni.showToast({
+        title: `商品${i + 1}的单价不能为负数`,
+        icon: 'none'
+      })
+      return false
+    }
+    if (product._qtyNegative) {
+      product._qtyError = '最大供货量不能为负数，请重新输入'
+      uni.showToast({
+        title: `商品${i + 1}的最大供货量不能为负数`,
+        icon: 'none'
+      })
+      return false
+    }
+    // 单价格式/最低价校验（与后端 @DecimalMin("0.01")、@Digits(8,2) 对齐）
+    const priceStr = String(product.unitPrice == null ? '' : product.unitPrice).trim()
+    if (!priceStr) {
+      product._priceError = '请输入报价单价'
       uni.showToast({
         title: `请输入商品${i + 1}的报价单价`,
         icon: 'none'
       })
       return false
     }
+    if (!DECIMAL_PATTERN.test(priceStr) || parseFloat(priceStr) < PRICE_MIN) {
+      product._priceError = '单价需大于 0，最多 8 位整数、2 位小数'
+      uni.showToast({
+        title: `商品${i + 1}单价格式不正确：需大于 0，最多 8 位整数、2 位小数`,
+        icon: 'none'
+      })
+      return false
+    }
+    // 最大供货量非负校验；直接询价无需求量时必填
+    const qtyStr = String(product.maxSupplyQuantity == null ? '' : product.maxSupplyQuantity).trim()
+    if (qtyStr) {
+      if (!DECIMAL_PATTERN.test(qtyStr) || parseFloat(qtyStr) <= 0) {
+        product._qtyError = '最大供货量需大于 0，最多 8 位整数、2 位小数'
+        uni.showToast({
+          title: `商品${i + 1}最大供货量需大于 0，最多 8 位整数、2 位小数`,
+          icon: 'none'
+        })
+        return false
+      }
+    } else if (isDirectInquiry.value) {
+      product._qtyError = '请填写最大供货量'
+      uni.showToast({
+        title: `请填写商品${i + 1}的最大供货量`,
+        icon: 'none'
+      })
+      return false
+    }
+	if (!product.images || product.images.length === 0) {
+	  uni.showToast({
+		title: `请为"${product.name}"上传商品素材（图片或视频）`,
+		icon: 'none',
+		duration: 3000
+	  })
+	  return false
+	}
   }
   return true
 }
@@ -388,13 +711,12 @@ async function submitQuoteData() {
   uni.showModal({
     title: '确认提交',
     content: '报价提交后将无法修改，是否继续？',
-    confirmColor: '#1a365d',
+    confirmColor: '#3b5bdb',
     success: async (res) => {
       if (res.confirm) {
         try {
           uni.showLoading({ title: '提交中...' })
           
-          // 构建请求数据
           const quoteData = {
             inquiryId: parseInt(inquiryId.value),
             supplyCycle: supplyCycle.value,
@@ -407,18 +729,16 @@ async function submitQuoteData() {
               productCode: item.productCode,
               specification: item.specification,
               unit: item.unit,
-              unitPrice: parseFloat(item.unitPrice),
+              unitPrice: round2(item.unitPrice),
               quantity: parseFloat(item.quantity),
-              maxSupplyQuantity: parseFloat(item.maxSupplyQuantity) || parseFloat(item.quantity),
+              // 统一按 2 位小数取整后再提交，避免 float 噪声被后端 @Digits(8,2) 退回
+              maxSupplyQuantity: round2(item.maxSupplyQuantity) || (isDirectInquiry.value ? 0 : parseFloat(item.quantity)),
               warranty: item.warranty,
-              // 图片素材ID列表
               productImage: item.materialIds || [],
-              // 视频素材ID列表
               productVideo: item.videoIds || []
             }))
           }
           
-          // 调用提交报价API
           const res = await submitQuote(quoteData)
           
           uni.hideLoading()
@@ -430,8 +750,9 @@ async function submitQuoteData() {
               duration: 2000
             })
             setTimeout(() => {
-              uni.navigateBack()
-            }, 2000)
+              // 用 redirectTo 替换当前页，避免返回后重复提交
+              uni.redirectTo({ url: '/pages/supplier/quote/detail?inquiryId=' + inquiryId.value })
+            }, 1500)
           } else {
             uni.showToast({
               title: res.msg || '提交失败',
@@ -441,17 +762,25 @@ async function submitQuoteData() {
         } catch (e) {
           uni.hideLoading()
           console.error('提交报价失败', e)
-          uni.showToast({
-            title: '提交失败',
-            icon: 'none'
-          })
+          // request 层已弹后端 msg，这里只兜本地异常
+          if (!e || !e.code) {
+            uni.showToast({
+              title: e.msg || '提交失败',
+              icon: 'none'
+            })
+          }
         }
       }
     }
   })
 }
 
-onMounted(() => {
+onLoad((options) => {
+  inquiryId.value = options?.id || ''
+  if (!inquiryId.value) {
+    uni.showToast({ title: '缺少询价单参数', icon: 'none' })
+    return
+  }
   loadData()
 })
 </script>
@@ -459,33 +788,10 @@ onMounted(() => {
 <style scoped>
 .quote-detail-page {
   min-height: 100vh;
-  background: linear-gradient(180deg, #f0f4ff 0%, #f9fafb 100%);
-  padding-bottom: 120rpx;
+  background: #f5f6f8;
+  padding-bottom: 160rpx;
   box-sizing: border-box;
   width: 100%;
-}
-
-.page-header {
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 50%, #1e40af 100%);
-  padding: 24rpx;
-  display: flex;
-  align-items: center;
-  gap: 24rpx;
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-.page-header::before {
-  content: '';
-  position: absolute;
-  top: -100rpx;
-  right: -100rpx;
-  width: 300rpx;
-  height: 300rpx;
-  background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
-  border-radius: 50%;
 }
 
 .content-area {
@@ -495,46 +801,38 @@ onMounted(() => {
   width: 100%;
 }
 
-.info-card {
-  background-color: #ffffff;
-  border-radius: 32rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.08), 0 4rpx 12rpx rgba(0, 0, 0, 0.04);
-  border: 2rpx solid transparent;
-  position: relative;
-  overflow: hidden;
+.info-card,
+.product-card,
+.remark-card {
+  background: #ffffff;
+  border-radius: 20rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.04);
   box-sizing: border-box;
 }
 
-.info-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 6rpx;
-  background: linear-gradient(90deg, #3b82f6 0%, #1a365d 50%, #3b82f6 100%);
+/* 无商品可报时的提示，尺寸与商品卡保持同族，不额外加装饰 */
+.empty-quote {
+  background: #ffffff;
+  border-radius: 20rpx;
+  padding: 60rpx 32rpx;
+  margin-bottom: 20rpx;
+  text-align: center;
+  box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.04);
+  box-sizing: border-box;
+
+  .empty-quote-text {
+    font-size: 26rpx;
+    color: #8a94a6;
+  }
 }
 
 .info-header {
   display: flex;
   align-items: center;
   gap: 20rpx;
-  margin-bottom: 24rpx;
-}
-
-.inquiry-icon {
-  width: 96rpx;
-  height: 96rpx;
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-  border-radius: 48rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 48rpx;
-  flex-shrink: 0;
-  box-shadow: 0 4rpx 12rpx rgba(59, 130, 246, 0.2);
+  margin-bottom: 20rpx;
 }
 
 .inquiry-info {
@@ -544,9 +842,9 @@ onMounted(() => {
 
 .inquiry-title {
   display: block;
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #1f2937;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #111827;
   margin-bottom: 8rpx;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -555,9 +853,8 @@ onMounted(() => {
 }
 
 .inquiry-no {
-  display: block;
   font-size: 22rpx;
-  color: #9ca3af;
+  color: #8a94a6;
   font-family: 'Courier New', monospace;
   background: #f3f4f6;
   padding: 4rpx 12rpx;
@@ -567,9 +864,9 @@ onMounted(() => {
 
 .info-meta {
   display: flex;
-  gap: 24rpx;
-  padding-top: 24rpx;
-  border-top: 2rpx solid #f3f4f6;
+  gap: 16rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #f2f4f7;
 }
 
 .meta-item {
@@ -577,24 +874,14 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%);
+  background: #f8f9fb;
   padding: 20rpx;
-  border-radius: 20rpx;
+  border-radius: 16rpx;
 }
 
 .meta-label {
   font-size: 22rpx;
-  color: #9ca3af;
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-}
-
-.meta-label::before {
-  content: '•';
-  color: #3b82f6;
-  font-size: 32rpx;
-  line-height: 1;
+  color: #8a94a6;
 }
 
 .meta-value {
@@ -603,78 +890,61 @@ onMounted(() => {
 }
 
 .deadline {
-  color: #6b7280;
+  color: #374151;
 }
 
 .countdown {
-  color: #f97316;
-  font-weight: bold;
-}
-
-.product-card {
-  background-color: #ffffff;
-  border-radius: 32rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.08), 0 4rpx 12rpx rgba(0, 0, 0, 0.04);
-  border: 2rpx solid transparent;
-  position: relative;
-  box-sizing: border-box;
-}
-
-.product-card::after {
-  content: '';
-  position: absolute;
-  top: 24rpx;
-  right: 24rpx;
-  width: 60rpx;
-  height: 60rpx;
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.1) 0%, transparent 70%);
-  border-radius: 50%;
+  color: #d97706;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .product-header {
   display: flex;
   align-items: center;
   gap: 16rpx;
-  margin-bottom: 28rpx;
-  padding-bottom: 24rpx;
-  border-bottom: 2rpx solid #f3f4f6;
+  margin-bottom: 24rpx;
+  padding-bottom: 20rpx;
+  border-bottom: 1rpx solid #f2f4f7;
 }
 
 .package-icon-wrapper {
-  width: 72rpx;
-  height: 72rpx;
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-  border-radius: 18rpx;
+  width: 64rpx;
+  height: 64rpx;
+  background: #f4f6fb;
+  border-radius: 16rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 4rpx 12rpx rgba(59, 130, 246, 0.15);
 }
 
-.package-icon {
-  font-size: 40rpx;
+.package-icon-img {
+  width: 32rpx;
+  height: 32rpx;
 }
 
 .product-title {
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #1f2937;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #111827;
   flex: 1;
 }
 
 .form-content {
   display: flex;
   flex-direction: column;
-  gap: 28rpx;
+  gap: 24rpx;
 }
 
 .form-row-inline {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 20rpx;
+  gap: 16rpx;
+}
+
+.form-row-inline.single-col {
+  grid-template-columns: 1fr;
 }
 
 .form-group {
@@ -685,78 +955,88 @@ onMounted(() => {
 
 .form-label {
   font-size: 24rpx;
-  color: #374151;
+  color: #4b5563;
   font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-}
-
-.form-label::before {
-  content: '';
-  width: 6rpx;
-  height: 24rpx;
-  background: linear-gradient(180deg, #3b82f6 0%, #1a365d 100%);
-  border-radius: 3rpx;
 }
 
 .form-input {
   width: 100%;
-  height: 88rpx;
-  border-radius: 20rpx;
+  height: 84rpx;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   font-size: 30rpx;
   font-weight: 600;
-  background-color: #f9fafb;
-  border: 2rpx solid #e5e7eb;
+  color: #111827;
+  background: #f8f9fb;
+  border: 2rpx solid transparent;
   box-sizing: border-box;
-  transition: all 0.3s ease;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .form-input:focus {
-  border-color: #3b82f6;
-  background-color: #ffffff;
-  box-shadow: 0 0 0 4rpx rgba(59, 130, 246, 0.1);
+  border-color: #3b5bdb;
+  background: #ffffff;
 }
 
 .price-input {
-  color: #3b82f6;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  border-color: #bfdbfe;
+  color: #3b5bdb;
+  background: #eef3ff;
+}
+
+/* 字段级错误提示 */
+.field-error {
+  font-size: 22rpx;
+  color: #d93025;
+  line-height: 1.4;
 }
 
 .readonly-input {
-  color: #9ca3af;
-  background-color: #f3f4f6;
+  color: #8a94a6;
+  background: #f3f4f6;
 }
 
 .picker-display {
-  height: 88rpx;
-  background-color: #f9fafb;
-  border-radius: 20rpx;
+  height: 84rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 28rpx;
-  color: #374151;
-  border: 2rpx solid #e5e7eb;
+  color: #111827;
+  border: 2rpx solid transparent;
   box-sizing: border-box;
-  transition: all 0.3s ease;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .picker-display:active {
-  border-color: #3b82f6;
-  background-color: #ffffff;
+  border-color: #3b5bdb;
+  background: #ffffff;
 }
 
 .picker-display.placeholder {
-  color: #9ca3af;
+  color: #98a2b3;
 }
 
 .picker-arrow {
-  font-size: 20rpx;
-  color: #9ca3af;
+  width: 0;
+  height: 0;
+  border-left: 9rpx solid transparent;
+  border-right: 9rpx solid transparent;
+  border-top: 10rpx solid #c0c7d2;
+}
+
+.remark-display {
+  min-height: 84rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  font-size: 28rpx;
+  color: #6b7280;
+  box-sizing: border-box;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .upload-section {
@@ -766,41 +1046,42 @@ onMounted(() => {
 }
 
 .upload-btn {
-  width: 180rpx;
-  height: 180rpx;
-  border-radius: 20rpx;
-  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%);
-  border: 3rpx dashed #d1d5db;
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 16rpx;
+  background: #f8f9fb;
+  border: 2rpx dashed #d8dde5;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12rpx;
-  transition: all 0.3s ease;
+  gap: 10rpx;
+  box-sizing: border-box;
 }
 
 .upload-btn:active {
-  border-color: #3b82f6;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  transform: scale(0.95);
+  border-color: #3b5bdb;
+  background: #eef3ff;
 }
 
 .upload-icon {
-  font-size: 56rpx;
+  font-size: 44rpx;
+  font-weight: 300;
+  color: #8a94a6;
+  line-height: 1;
 }
 
 .upload-text {
-  font-size: 24rpx;
-  color: #6b7280;
+  font-size: 22rpx;
+  color: #8a94a6;
 }
 
 .image-preview {
-  width: 180rpx;
-  height: 180rpx;
-  border-radius: 20rpx;
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 16rpx;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
 }
 
 .preview-img {
@@ -811,12 +1092,12 @@ onMounted(() => {
 .delete-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.7) 100%);
+  background: rgba(17, 24, 39, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.2s;
 }
 
 .image-preview:active .delete-overlay {
@@ -824,60 +1105,43 @@ onMounted(() => {
 }
 
 .delete-icon {
-  font-size: 48rpx;
+  font-size: 40rpx;
   color: #ffffff;
-}
-
-.remark-card {
-  background-color: #ffffff;
-  border-radius: 32rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.08), 0 4rpx 12rpx rgba(0, 0, 0, 0.04);
-  border: 2rpx solid transparent;
-  box-sizing: border-box;
+  font-weight: 300;
 }
 
 .remark-title {
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #1f2937;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #111827;
   display: block;
-  margin-bottom: 24rpx;
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-}
-
-.remark-title::before {
-  content: '💬';
-  font-size: 40rpx;
+  margin-bottom: 20rpx;
 }
 
 .form-textarea {
   width: 100%;
-  min-height: 240rpx;
-  background-color: #f9fafb;
-  border-radius: 20rpx;
+  min-height: 220rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
   padding: 24rpx;
   font-size: 28rpx;
-  line-height: 1.8;
-  border: 2rpx solid #e5e7eb;
+  color: #111827;
+  line-height: 1.7;
+  border: 2rpx solid transparent;
   box-sizing: border-box;
-  transition: all 0.3s ease;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .form-textarea:focus {
-  border-color: #3b82f6;
-  background-color: #ffffff;
-  box-shadow: 0 0 0 4rpx rgba(59, 130, 246, 0.1);
+  border-color: #3b5bdb;
+  background: #ffffff;
 }
 
 .char-count {
   display: block;
   text-align: right;
   font-size: 22rpx;
-  color: #9ca3af;
+  color: #98a2b3;
   margin-top: 12rpx;
 }
 
@@ -890,52 +1154,34 @@ onMounted(() => {
   bottom: 0;
   left: 0;
   right: 0;
-  background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, #ffffff 100%);
-  border-top: 2rpx solid #f3f4f6;
+  background: #ffffff;
+  border-top: 1rpx solid #eef0f4;
   padding: 20rpx 24rpx;
   padding-bottom: calc(constant(safe-area-inset-bottom) + 20rpx);
   padding-bottom: calc(env(safe-area-inset-bottom) + 20rpx);
-  box-shadow: 0 -8rpx 24rpx rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(10rpx);
+  box-shadow: 0 -4rpx 16rpx rgba(17, 24, 39, 0.05);
   box-sizing: border-box;
   z-index: 100;
   display: flex;
   gap: 16rpx;
 }
 
-.btn-draft,
 .btn-submit {
   flex: 1;
-  height: 88rpx;
-  line-height: 88rpx;
+  height: 92rpx;
+  line-height: 92rpx;
   text-align: center;
-  border-radius: 44rpx;
+  border-radius: 18rpx;
   font-size: 30rpx;
   font-weight: 600;
   border: none;
   padding: 0;
   margin: 0;
-  transition: all 0.3s ease;
-}
-
-.btn-draft {
-  background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
-  color: #6b7280;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.08);
-}
-
-.btn-draft:active {
-  transform: scale(0.95);
-}
-
-.btn-submit {
-  background: linear-gradient(135deg, #3b82f6 0%, #1a365d 100%);
+  background: #3b5bdb;
   color: #ffffff;
-  box-shadow: 0 8rpx 24rpx rgba(59, 130, 246, 0.3);
 }
 
 .btn-submit:active {
-  transform: scale(0.95);
-  box-shadow: 0 4rpx 16rpx rgba(59, 130, 246, 0.4);
+  opacity: 0.88;
 }
 </style>

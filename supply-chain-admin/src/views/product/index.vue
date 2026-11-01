@@ -1,6 +1,6 @@
 <template>
   <div class="product">
-    <PageHeader title="商品主数据" />
+    <PageHeader title="商品主数据" description="维护商品档案、分类归属与供应商供货关系" />
 
     <div class="product-layout">
       <ContentCard class="category-tree">
@@ -19,7 +19,7 @@
       </ContentCard>
 
       <ContentCard class="product-table">
-        <ActionBar>
+        <FilterBar>
           <el-input v-model="search" placeholder="搜索商品名称/编码" clearable style="width:240px" @keyup.enter="fetchData()" />
           <el-select v-model="statusFilter" placeholder="状态" clearable style="width:120px">
             <el-option label="全部" value="" />
@@ -35,7 +35,7 @@
           <template #extra>
             <el-button type="primary" @click="handleCreate">新增商品</el-button>
           </template>
-        </ActionBar>
+        </FilterBar>
 
         <el-table 
           :data="tableData" 
@@ -106,7 +106,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { ElTree } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
-import ActionBar from '@/components/ActionBar.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import ProductFormDialog from './components/ProductFormDialog.vue'
 import { productApi } from '@/api'

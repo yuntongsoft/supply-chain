@@ -61,7 +61,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         
         Page<PurchaseOrder> result = purchaseOrderMapper.selectPage(page, wrapper);
 
-        // ⭐ 批量查询本页所有订单的明细，避免convertToFulfillmentDTO中的N+1
+        // 批量查询本页所有订单的明细，避免convertToFulfillmentDTO中的N+1
         List<Long> orderIds = result.getRecords().stream().map(PurchaseOrder::getId).collect(Collectors.toList());
         Map<Long, List<PurchaseOrderItem>> itemsByOrderId = new HashMap<>();
         if (!orderIds.isEmpty()) {
@@ -216,7 +216,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             throw new RuntimeException("请至少为一家门店登记发货信息");
         }
 
-        // ⭐ 批量查询所有门店的采购单明细，避免循环内N+1查询
+        // 批量查询所有门店的采购单明细，避免循环内N+1查询
         List<Long> storeIds = shipDetails.stream().map(SupplierShippingVO.ShipDetail::getStoreId).collect(Collectors.toList());
         Map<Long, List<PurchaseOrderItem>> itemsByStoreId = new HashMap<>();
         purchaseOrderItemMapper.selectList(
@@ -235,7 +235,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             fulfillment.setStoreId(detail.getStoreId());
             fulfillment.setTrackingNo(detail.getTrackingNo());
             fulfillment.setCourierCompany(detail.getLogisticsCompany());
-            fulfillment.setDeliveryType(detail.getDeliveryType()); // ⭐ 直接使用字符串类型
+            fulfillment.setDeliveryType(detail.getDeliveryType()); // 直接使用字符串类型
             fulfillment.setDeliveryTime(LocalDateTime.now());
             fulfillment.setDeliveryProof(detail.getRemark() != null ? detail.getRemark() : "");
             fulfillment.setPackingVideo("");
@@ -246,7 +246,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             log.info("供应商发货登记, orderId: {}, storeId: {}, trackingNo: {}", 
                     id, detail.getStoreId(), detail.getTrackingNo());
             
-            // ⭐ 使用预加载明细，批量更新该门店采购单明细的配货状态
+            // 使用预加载明细，批量更新该门店采购单明细的配货状态
             List<PurchaseOrderItem> storeItems = itemsByStoreId.getOrDefault(detail.getStoreId(), new ArrayList<>());
             if (!storeItems.isEmpty()) {
                 List<Long> itemIds = storeItems.stream().map(PurchaseOrderItem::getId).collect(Collectors.toList());
@@ -264,7 +264,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.SHIPPED.getValue());
         purchaseOrderMapper.updateById(orderUpdate);
 
-        // ⭐ 通知各门店供应商已发货
+        // 通知各门店供应商已发货
         for (SupplierShippingVO.ShipDetail detail : shipDetails) {
             sysNotificationService.notifyShipped(detail.getStoreId(), order.getOrderNo(), order.getSupplierName());
         }

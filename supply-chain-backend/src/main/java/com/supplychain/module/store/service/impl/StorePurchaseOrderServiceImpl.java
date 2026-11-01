@@ -39,17 +39,17 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         log.info("[门店采购单列表] 查询门店ID: {}, 页码: {}, 每页数量: {}, 状态: {}, 关键词: {}", 
                 storeId, param.getPageNum(), param.getPageSize(), status, keyword);
         
-        // ⭐ 先查询总数（去重后）
+        // 先查询总数（去重后）
         long total = purchaseOrderMapper.selectStoreOrderCount(storeId, status, keyword);
         
         if (total == 0) {
             return PageResult.of(new ArrayList<>(), 0L, param.getPageNum(), param.getPageSize());
         }
         
-        // ⭐ 计算偏移量（手动分页）
+        // 计算偏移量（手动分页）
         long offset = (param.getPageNum() - 1) * param.getPageSize();
         
-        // ⭐ 使用XML Mapper联表查询，一次性获取采购单和明细（不使用Page对象，避免MyBatis-Plus分页插件干扰）
+        // 使用XML Mapper联表查询，一次性获取采购单和明细（不使用Page对象，避免MyBatis-Plus分页插件干扰）
         List<StorePurchaseOrderDTO> records = purchaseOrderMapper.selectStoreOrderPage(
                 storeId, offset, param.getPageSize(), status, keyword);
         
@@ -57,7 +57,7 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
             return PageResult.of(new ArrayList<>(), total, param.getPageNum(), param.getPageSize());
         }
         
-        // ⭐ 处理商品摘要和状态转换（使用公共方法）
+        // 处理商品摘要和状态转换（使用公共方法）
         List<StorePurchaseOrderDTO> dtoList = records.stream()
             .peek(this::processOrderDTO)
             .collect(Collectors.toList());
@@ -93,7 +93,7 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         dto.setSupplierId(order.getSupplierId());
         dto.setSupplierName(order.getSupplierName());
         dto.setTotalAmount(order.getTotalAmount());
-        dto.setStatus(order.getStatus()); // ⭐ 只返回status编码值
+        dto.setStatus(order.getStatus()); // 只返回status编码值
         dto.setCreateTime(order.getCreateTime() != null ? 
                 order.getCreateTime().format(formatter) : "");
         
@@ -113,7 +113,7 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         }).collect(Collectors.toList());
         dto.setItems(itemDTOList);
         
-        // ⭐ 使用公共方法处理
+        // 使用公共方法处理
         processOrderDTO(dto);
         
         return dto;
@@ -128,7 +128,7 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
             return createEmptyStatistics();
         }
 
-        // ⭐ 使用XML SQL一次性统计，避免N+1查询
+        // 使用XML SQL一次性统计，避免N+1查询
         List<Map<String, Object>> statsList = purchaseOrderMapper.selectStoreOrderStatistics(storeId);
         Map<String, Object> stats = statsList.isEmpty() ? Map.of() : statsList.get(0);
         
@@ -177,7 +177,7 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         }
         dto.setProductSummary(productSummary);
         
-        // ⭐ 状态转换：当采购单状态是"部分收货"或"部分异常"时，根据门店明细状态转换
+        // 状态转换：当采购单状态是"部分收货"或"部分异常"时，根据门店明细状态转换
         convertOrderStatus(dto);
     }
 

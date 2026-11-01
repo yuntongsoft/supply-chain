@@ -72,7 +72,7 @@ public class QuoteItemDTO {
     private BigDecimal quantity;
 
     /**
-     * ⭐ 最大供货数量（供应商填写的最大可供应数量）
+     * 最大供货数量（供应商填写的最大可供应数量）
      */
     private BigDecimal maxSupplyQuantity;
 
@@ -80,6 +80,16 @@ public class QuoteItemDTO {
      * 实际采购数量
      */
     private BigDecimal purchaseQuantity;
+
+    /**
+     * 采购单价（中标后总部核定的采购单价）
+     */
+    private BigDecimal purchasePrice;
+
+    /**
+     * 实际供货数量
+     */
+    private BigDecimal actualSupplyQuantity;
 
     /**
      * 报价小计
@@ -104,12 +114,12 @@ public class QuoteItemDTO {
     private String remark;
 
     /**
-     * ⭐ 报价状态（商品级别）：0-待评标 1-已中标 2-未中标
+     * 报价状态（商品级别）：0-待评标 1-已中标 2-未中标
      */
     private String status;
 
     /**
-     * ⭐ 门店分配信息（JSON格式）
+     * 门店分配信息（JSON格式）
      * 存储评标时确定的该供应商对各门店的供应数量
      * 示例: [{"storeId":1,"storeName":"门店A","quantity":30},{"storeId":2,"storeName":"门店B","quantity":50}]
      */

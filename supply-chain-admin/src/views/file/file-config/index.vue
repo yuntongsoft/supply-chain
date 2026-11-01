@@ -3,19 +3,19 @@
     <PageHeader title="文件存储配置" description="管理文件存储平台配置，支持本地存储、云存储等多种存储方式" />
 
     <ContentCard>
-      <div class="filter-bar">
-        <el-input v-model="filter.keyword" placeholder="配置名称" clearable style="width:160px" @keyup.enter="fetchData" />
+      <FilterBar>
+        <el-input v-model="filter.keyword" placeholder="配置名称" clearable style="width:180px" @keyup.enter="fetchData" />
         <el-select v-model="filter.storage" placeholder="存储类型" clearable style="width:140px">
-         <el-option v-for="item in getDictItems('file_storage_type')" :key="item.itemCode"
-                           :label="item.itemLabel"
-                           :value="item.itemValue"/>
+          <el-option v-for="item in getDictItems('file_storage_type')" :key="item.itemCode"
+                     :label="item.itemLabel"
+                     :value="item.itemValue" />
         </el-select>
-        <el-button type="primary" @click="fetchData">查询</el-button>
-        <el-button @click="resetFilter">重置</el-button>
-      </div>
-      <div class="toolbar">
-        <el-button type="primary" @click="showDialog()">新增配置</el-button>
-      </div>
+        <template #extra>
+          <el-button type="primary" @click="fetchData">查询</el-button>
+          <el-button @click="resetFilter">重置</el-button>
+          <el-button type="success" @click="showDialog()">新增配置</el-button>
+        </template>
+      </FilterBar>
 
       <el-table :data="tableData" border stripe v-loading="loading" highlight-current-row>
         <el-table-column type="index" label="序号" width="60" align="center" />
@@ -103,6 +103,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import { fileApi } from '@/api'
 import { useDict } from '@/utils/dict'
 
@@ -208,7 +209,6 @@ const fetchData = async () => {
     total.value = res.total || 0
   } catch (error) {
     console.error('获取文件配置列表失败:', error)
-    ElMessage.error('获取文件配置列表失败')
   } finally {
     loading.value = false
   }
@@ -280,7 +280,7 @@ const handleSubmit = async () => {
       dialogVisible.value = false
       fetchData()
     } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       submitLoading.value = false
     }
@@ -293,7 +293,7 @@ const setMaster = async (row: FileConfig) => {
     ElMessage.success('已设为主配置')
     fetchData()
   } catch (error: any) {
-    ElMessage.error(error.message || '操作失败')
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   }
 }
 
@@ -306,7 +306,7 @@ const handleDelete = (row: FileConfig) => {
       ElMessage.success('配置已删除')
       fetchData()
     } catch (error: any) {
-      ElMessage.error(error.message || '删除失败')
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
 }
@@ -317,24 +317,4 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-
-  :deep(.el-input) {
-    width: auto;
-  }
-}
-
-.toolbar {
-  margin-bottom: 16px;
-}
-
-.pagination-bar {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
-}
 </style>

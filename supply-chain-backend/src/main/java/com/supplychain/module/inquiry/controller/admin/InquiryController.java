@@ -7,14 +7,21 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.inquiry.dto.InquiryOrderDetailDTO;
 import com.supplychain.module.inquiry.dto.InquiryStatisticsDTO;
+import com.supplychain.module.inquiry.dto.ProductPriceHistoryDTO;
+import com.supplychain.module.inquiry.dto.QuoteComparisonReportDTO;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.entity.Quote;
 import com.supplychain.module.inquiry.service.InquiryOrderService;
+import com.supplychain.module.inquiry.vo.DirectInquiryCreateVO;
 import com.supplychain.module.inquiry.vo.InquiryAutoCreateVO;
 import com.supplychain.module.inquiry.vo.InquiryManualCreateVO;
 import com.supplychain.module.inquiry.vo.InquirySupplierAdjustVO;
+import com.supplychain.module.inquiry.vo.ManualQuoteItemPriceVO;
+import com.supplychain.module.inquiry.vo.QuoteItemPriceUpdateVO;
 import com.supplychain.module.inquiry.vo.QuoteItemStoreAllocationVO;
+import com.supplychain.module.inquiry.vo.QuoteItemSupplyUpdateVO;
 import com.supplychain.module.inquiry.vo.QuoteSelectVO;
+import com.supplychain.module.purchase.entity.DemandAggregateItem;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -128,7 +135,7 @@ public class InquiryController {
     }
 
     @PostMapping("/quote-item/update-store-allocation")
-    @Operation(summary = "⭐ 更新报价明细的门店分配（评标时使用）")
+    @Operation(summary = "更新报价明细的门店分配（评标时使用）")
     public Result<Void> updateQuoteItemStoreAllocation(@Valid @RequestBody QuoteItemStoreAllocationVO vo) {
         inquiryOrderService.updateQuoteItemStoreAllocation(vo);
         log.info("[评标] 更新报价明细 {} 的门店分配", vo.getQuoteItemId());
@@ -136,11 +143,71 @@ public class InquiryController {
     }
 
     @PostMapping("/quote-item/auto-allocate-stores")
-    @Operation(summary = "⭐ 自动分配门店需求（按中标数量比例）")
+    @Operation(summary = "自动分配门店需求（按中标数量比例）")
     public Result<List<QuoteItemStoreAllocationVO.StoreAllocation>> autoAllocateStores(
             @RequestParam Long quoteItemId) {
         List<QuoteItemStoreAllocationVO.StoreAllocation> allocations = 
                 inquiryOrderService.autoAllocateStores(quoteItemId);
         return Result.success(allocations);
+    }
+
+    @PostMapping("/direct-create")
+    @Operation(summary = "直接发起供应商询价（不依赖门店要货汇总）")
+    @OperationLog(module = "询价管理", operationType = "新增", description = "直接发起供应商询价")
+    public Result<Void> directCreate(@Valid @RequestBody DirectInquiryCreateVO vo) {
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        LocalDateTime deadline = LocalDateTime.parse(vo.getDeadline(), formatter);
+        inquiryOrderService.directCreate(vo.getProductIds(), vo.getSupplierIds(), deadline,
+                vo.getValidDays(), vo.getSupplyRequirement());
+        return Result.success();
+    }
+
+    @GetMapping("/demand-items")
+    @Operation(summary = "查询商品要货汇总明细（评标按门店分配）")
+    public Result<List<DemandAggregateItem>> demandItems(@RequestParam Long quoteItemId,
+                                                         @RequestParam(required = false) String startDate,
+                                                         @RequestParam(required = false) String endDate) {
+        return Result.success(inquiryOrderService.getDemandItemsForAllocation(quoteItemId, startDate, endDate));
+    }
+
+    @PostMapping("/update-purchase-price")
+    @Operation(summary = "批量更新报价明细采购价")
+    public Result<Void> updatePurchasePrice(@Valid @RequestBody QuoteItemPriceUpdateVO vo) {
+        for (QuoteItemPriceUpdateVO.Item item : vo.getItems()) {
+            inquiryOrderService.updateQuoteItemPurchasePrice(item.getQuoteItemId(), item.getPurchasePrice());
+        }
+        return Result.success();
+    }
+
+    @PostMapping("/update-actual-supply-quantity")
+    @Operation(summary = "批量更新报价明细实际供货量")
+    public Result<Void> updateActualSupplyQuantity(@Valid @RequestBody QuoteItemSupplyUpdateVO vo) {
+        for (QuoteItemSupplyUpdateVO.Item item : vo.getItems()) {
+            inquiryOrderService.updateQuoteItemActualSupplyQuantity(
+                    item.getQuoteItemId(), item.getActualSupplyQuantity());
+        }
+        return Result.success();
+    }
+
+    @PostMapping("/manual-set-quote-item-price")
+    @Operation(summary = "采购员设定采购价和实际供货量")
+    public Result<Void> manualSetQuoteItemPrice(@Valid @RequestBody ManualQuoteItemPriceVO vo) {
+        inquiryOrderService.manualSetQuoteItemPrice(vo.getInquiryId(), vo.getSupplierId(), vo.getProductId(),
+                vo.getUnitPrice(), vo.getActualSupplyQuantity());
+        return Result.success();
+    }
+
+    @GetMapping("/{id}/comparison-report")
+    @Operation(summary = "多维比价报告")
+    public Result<QuoteComparisonReportDTO> comparisonReport(@PathVariable Long id) {
+        return Result.success(inquiryOrderService.getQuoteComparisonReport(id));
+    }
+
+    @GetMapping("/product-price-history")
+    @Operation(summary = "商品历史价格参考")
+    public Result<ProductPriceHistoryDTO> productPriceHistory(@RequestParam Long productId,
+                                                              @RequestParam(defaultValue = "1") int page,
+                                                              @RequestParam(defaultValue = "10") int size) {
+        return Result.success(inquiryOrderService.getProductPriceHistory(productId, page, size));
     }
 }

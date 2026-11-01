@@ -4,7 +4,7 @@ import { useUserStore } from '@/store/user'
 /**
  * 按钮权限指令
  * 用法: v-permission="'system:user:add'"
- *      v-permission="['system:user:add', 'system:user:edit']" (任意一个权限即可)
+ * v-permission="['system:user:add', 'system:user:edit']" (任意一个权限即可)
  */
 const permissionDirective: Directive = {
   mounted(el, binding) {

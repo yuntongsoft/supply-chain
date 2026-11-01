@@ -29,9 +29,11 @@
               :key="type.value"
               class="type-item"
               :class="{ active: form.abnormalType === type.value }"
-              @click="form.abnormalType = type.value"
+              @tap="form.abnormalType = type.value"
           >
-            <text class="type-icon">{{ type.icon }}</text>
+            <view class="type-icon-wrap">
+              <image class="type-icon-img" :src="type.icon" mode="aspectFit" />
+            </view>
             <text class="type-label">{{ type.label }}</text>
           </view>
         </view>
@@ -46,7 +48,7 @@
             v-model="form.description"
             maxlength="500"
         />
-        <view class="char-count">{{ form.description.length }}/500</view>
+        <view class="char-count">{{ (form.description || '').length }}/500</view>
       </view>
 
       <!-- 证据图片 -->
@@ -59,10 +61,10 @@
               class="image-item"
           >
             <image :src="img" mode="aspectFill" class="uploaded-img" />
-            <view class="delete-btn" @click="deleteImage(index)">×</view>
+            <view class="delete-btn" @tap="deleteImage(index)">×</view>
           </view>
 
-          <view v-if="imageList.length < 9" class="upload-btn" @click="chooseImage">
+          <view v-if="imageList.length < 9" class="upload-btn" @tap="chooseImage">
             <text class="plus-icon">+</text>
             <text class="upload-text">上传图片</text>
           </view>
@@ -73,7 +75,7 @@
 
     <!-- 底部提交按钮 -->
     <view class="footer-actions">
-      <button class="btn-submit" @click="handleSubmit" :disabled="!canSubmit">
+      <button class="btn-submit" @tap="handleSubmit" :disabled="!canSubmit">
         提交异常
       </button>
     </view>
@@ -95,12 +97,12 @@ const imageList = ref([])
 const uploadedFileIds = ref([])
 
 const abnormalTypes = [
-  { value: 'QUALITY_ISSUE', label: '质量问题', icon: '⚠️' },
-  { value: 'QUANTITY_SHORTAGE', label: '数量短缺', icon: '📦' },
-  { value: 'WRONG_PRODUCT', label: '错发商品', icon: '❌' },
-  { value: 'DELAY_DELIVERY', label: '延迟配送', icon: '⏰' },
-  { value: 'PRICE_DISPUTE', label: '价格争议', icon: '💰' },
-  { value: 'OTHER', label: '其他异常', icon: '📝' }
+  { value: 'QUALITY_ISSUE', label: '质量问题', icon: '/static/icon/caigouyichang.png' },
+  { value: 'QUANTITY_SHORTAGE', label: '数量短缺', icon: '/static/icon/quantity.png' },
+  { value: 'WRONG_PRODUCT', label: '错发商品', icon: '/static/icon/goods.png' },
+  { value: 'DELAY_DELIVERY', label: '延迟配送', icon: '/static/icon/countdown.png' },
+  { value: 'PRICE_DISPUTE', label: '价格争议', icon: '/static/icon/yibaojia.png' },
+  { value: 'OTHER', label: '其他异常', icon: '/static/icon/yichangguanli.png' }
 ]
 
 const canSubmit = computed(() => {
@@ -110,10 +112,11 @@ const canSubmit = computed(() => {
 const loadOrderInfo = async () => {
   try {
     const res = await getPurchaseOrderDetail(orderId.value)
-    orderInfo.value = res.data
+    orderInfo.value = res.data || {}
   } catch (error) {
     console.error('加载订单信息失败:', error)
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    // 业务错误已由 request.js 统一 toast，这里只兜网络异常
+    if (!error || !error.code) uni.showToast({ title: '加载失败', icon: 'none' })
   }
 }
 
@@ -181,6 +184,11 @@ const handleSubmit = () => {
 }
 
 const submit = async () => {
+  // 无订单号时禁止提交到 undefined 订单
+  if (!orderId.value) {
+    uni.showToast({ title: '缺少采购单信息，请从采购单详情发起', icon: 'none' })
+    return
+  }
   try {
     uni.showLoading({ title: '提交中...', mask: true })
 
@@ -204,11 +212,19 @@ const submit = async () => {
   } catch (error) {
     uni.hideLoading()
     console.error('提交失败:', error)
-    uni.showToast({ title: error.message || '提交失败', icon: 'none' })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!error || !error.code) uni.showToast({ title: error.message || '提交失败', icon: 'none' })
   }
 }
 
 onLoad((options) => {
+  // 首页入口未携带 orderId，直接请求 /purchase-order/undefined 必然失败
+  if (!options || !options.orderId) {
+    orderId.value = null
+    orderInfo.value = {}
+    uni.showToast({ title: '请从采购单详情发起异常上报', icon: 'none' })
+    return
+  }
   orderId.value = options.orderId
   loadOrderInfo()
 })
@@ -217,44 +233,57 @@ onLoad((options) => {
 <style scoped>
 .submit-abnormal {
   min-height: 100vh;
-  background-color: #f5f5f5;
+  background-color: #f5f6f8;
 }
 
 .form-scroll {
   height: calc(100vh - 140rpx);
-  padding: 20rpx;
+  padding: 12rpx 24rpx 24rpx;
+  box-sizing: border-box;
 }
 
 .section {
-  margin-bottom: 30rpx;
+  margin-bottom: 32rpx;
 }
 
 .section-title {
-  font-size: 32rpx;
-  font-weight: bold;
+  position: relative;
+  font-size: 28rpx;
+  font-weight: 600;
   color: #1f2937;
-  margin-bottom: 20rpx;
-  padding-left: 10rpx;
-  border-left: 6rpx solid #1a365d;
+  margin-bottom: 16rpx;
+  padding-left: 22rpx;
+}
+
+.section-title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6rpx;
+  height: 26rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(180deg, #4f6ef7, #3b5bdb);
 }
 
 .section-title.required::before {
   content: '*';
-  color: #f5576c;
-  margin-right: 8rpx;
+  color: #e5484d;
+  margin-right: 6rpx;
 }
 
 .info-card {
-  background: white;
-  border-radius: 16rpx;
-  padding: 30rpx;
-  box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.05);
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
 .info-row {
   display: flex;
-  margin-bottom: 20rpx;
-  font-size: 28rpx;
+  margin-bottom: 18rpx;
+  font-size: 25rpx;
 }
 
 .info-row:last-child {
@@ -262,74 +291,97 @@ onLoad((options) => {
 }
 
 .label {
-  color: #999;
-  min-width: 160rpx;
+  color: #8a94a6;
+  min-width: 150rpx;
 }
 
 .value {
-  color: #333;
+  color: #1f2937;
   flex: 1;
 }
 
 .amount {
-  color: #f5576c;
-  font-weight: bold;
+  color: #e5484d;
+  font-weight: 600;
 }
 
 .type-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .type-item {
-  background: white;
-  border-radius: 16rpx;
-  padding: 30rpx 20rpx;
+  background: #ffffff;
+  border-radius: 20rpx;
+  padding: 24rpx 16rpx;
   text-align: center;
-  border: 2rpx solid #e0e0e0;
-  transition: all 0.3s;
+  border: 2rpx solid transparent;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
+  transition: all 0.2s;
 }
 
 .type-item.active {
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-  border-color: #1a365d;
-  color: white;
+  background: #e8edff;
+  border-color: #3b5bdb;
+  box-shadow: 0 6rpx 18rpx rgba(59, 91, 219, 0.16);
 }
 
-.type-icon {
-  display: block;
-  font-size: 48rpx;
-  margin-bottom: 10rpx;
+.type-icon-wrap {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 18rpx;
+  background: #f4f6fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12rpx;
+}
+
+.type-item.active .type-icon-wrap {
+  background: #ffffff;
+}
+
+.type-icon-img {
+  width: 36rpx;
+  height: 36rpx;
 }
 
 .type-label {
   display: block;
-  font-size: 26rpx;
+  font-size: 24rpx;
+  color: #4b5563;
+}
+
+.type-item.active .type-label {
+  color: #3b5bdb;
+  font-weight: 600;
 }
 
 .desc-textarea {
   width: 100%;
   min-height: 300rpx;
-  background: white;
-  border-radius: 16rpx;
-  padding: 30rpx;
-  font-size: 28rpx;
-  line-height: 1.8;
-  box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.05);
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 28rpx;
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: #1f2937;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
+  box-sizing: border-box;
 }
 
 .char-count {
   text-align: right;
-  color: #999;
-  font-size: 24rpx;
+  color: #9aa3b2;
+  font-size: 22rpx;
   margin-top: 10rpx;
 }
 
 .upload-area {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .image-item {
@@ -341,7 +393,7 @@ onLoad((options) => {
 .uploaded-img {
   width: 100%;
   height: 100%;
-  border-radius: 12rpx;
+  border-radius: 18rpx;
 }
 
 .delete-btn {
@@ -350,8 +402,8 @@ onLoad((options) => {
   right: -10rpx;
   width: 40rpx;
   height: 40rpx;
-  background: #f5576c;
-  color: white;
+  background: #e5484d;
+  color: #ffffff;
   border-radius: 50%;
   text-align: center;
   line-height: 40rpx;
@@ -361,30 +413,32 @@ onLoad((options) => {
 .upload-btn {
   width: 100%;
   height: 200rpx;
-  background: white;
-  border-radius: 12rpx;
-  border: 2rpx dashed #d0d0d0;
+  background: #f7f9fc;
+  border-radius: 18rpx;
+  border: 2rpx dashed #d5dbe6;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
 }
 
 .plus-icon {
-  font-size: 60rpx;
-  color: #999;
-  margin-bottom: 10rpx;
+  font-size: 56rpx;
+  color: #b6bfce;
+  margin-bottom: 8rpx;
+  line-height: 1;
 }
 
 .upload-text {
-  font-size: 24rpx;
-  color: #999;
+  font-size: 22rpx;
+  color: #9aa3b2;
 }
 
 .upload-tip {
-  color: #999;
-  font-size: 24rpx;
-  margin-top: 10rpx;
+  color: #9aa3b2;
+  font-size: 22rpx;
+  margin-top: 12rpx;
 }
 
 .footer-actions {
@@ -392,24 +446,26 @@ onLoad((options) => {
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 20rpx;
-  background: white;
-  box-shadow: 0 -2rpx 8rpx rgba(0,0,0,0.05);
+  padding: 20rpx 24rpx;
+  background: #ffffff;
+  box-shadow: 0 -4rpx 16rpx rgba(17, 24, 39, 0.04);
 }
 
 .btn-submit {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-  color: white;
+  background: linear-gradient(135deg, #4f6ef7, #3b5bdb);
+  color: #ffffff;
   border: none;
-  border-radius: 44rpx;
-  font-size: 32rpx;
-  font-weight: bold;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(59, 91, 219, 0.28);
 }
 
 .btn-submit[disabled] {
   opacity: 0.5;
+  box-shadow: none;
 }
 </style>

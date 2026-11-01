@@ -9,14 +9,14 @@
       <view class="section">
         <text class="section-title">一、服务条款的确认和接受</text>
         <text class="paragraph">
-          感谢您使用供应链协同采购平台。您在使用本平台服务之前，请务必仔细阅读本协议条款。您通过登录、注册或使用本平台，即表示您已阅读、理解并同意接受本协议的全部约定内容。
+          感谢您使用供应链协同采购平台。本平台为连锁门店及供应商提供采购协同、询价比价、履约收货等一站式服务。您在使用本平台服务之前，请务必仔细阅读本协议条款。您通过登录、注册或使用本平台，即表示您已阅读、理解并同意接受本协议的全部约定内容。
         </text>
       </view>
 
       <view class="section">
         <text class="section-title">二、服务内容</text>
         <text class="paragraph">
-          本平台致力于为供应商和门店提供高效的供应链协同服务，包括但不限于：询价管理、采购订单处理、供应商管理、门店要货等功能。
+          本平台致力于为供应商和门店提供高效的供应链协同服务，包括但不限于：采购管理、仓储管理、供应商管理、门店要货、数据报表等功能模块。
         </text>
         <text class="paragraph">
           本平台保留随时变更、修改、中断或终止部分或全部服务的权利，并尽可能提前通知用户。
@@ -117,14 +117,11 @@
         <text class="paragraph">
           如果您对本协议有任何疑问或建议，请通过以下方式联系我们：
         </text>
-        <text class="paragraph">
-          客服电话：400-888-8888
+        <text class="paragraph" style="font-size:26rpx;color:#6b7280;">
+          客服电话：18252040633
         </text>
-        <text class="paragraph">
-          邮箱：support@supplychain.com
-        </text>
-        <text class="paragraph">
-          地址：北京市朝阳区供应链大厦
+        <text class="paragraph" style="font-size:26rpx;color:#6b7280;">
+          技术支持邮箱：yuntongsoft@qq.com
         </text>
       </view>
     </view>
@@ -132,16 +129,15 @@
 </template>
 
 <script setup>
-function goBack() {
-  uni.navigateBack()
-}
+// 无额外逻辑
 </script>
 
 <style scoped>
 .agreement-page {
   min-height: 100vh;
-  background-color: #f9fafb;
+  background-color: #f5f6f8;
   padding: 32rpx;
+  box-sizing: border-box;
 }
 
 .header {
@@ -149,26 +145,28 @@ function goBack() {
   padding: 32rpx 0;
   margin-bottom: 24rpx;
   background-color: #ffffff;
-  border-radius: 16rpx;
+  border-radius: 24rpx;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
 .title {
   display: block;
   font-size: 40rpx;
-  font-weight: bold;
-  color: #1a365d;
+  font-weight: 700;
+  color: #3b5bdb;
   margin-bottom: 16rpx;
 }
 
 .date {
   font-size: 24rpx;
-  color: #9ca3af;
+  color: #9aa3b2;
 }
 
 .content {
   background-color: #ffffff;
-  border-radius: 16rpx;
+  border-radius: 24rpx;
   padding: 32rpx;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
 .section {
@@ -181,7 +179,7 @@ function goBack() {
 
 .section-title {
   display: block;
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 600;
   color: #1f2937;
   margin-bottom: 16rpx;
@@ -189,7 +187,7 @@ function goBack() {
 
 .paragraph {
   display: block;
-  font-size: 28rpx;
+  font-size: 27rpx;
   color: #4b5563;
   line-height: 1.8;
   text-align: justify;

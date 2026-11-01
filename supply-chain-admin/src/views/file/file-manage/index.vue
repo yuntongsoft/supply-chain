@@ -3,15 +3,15 @@
     <PageHeader title="文件管理" description="管理系统中的文件资源，支持上传、下载、预览和删除操作" />
 
     <ContentCard>
-      <div class="filter-bar">
-        <el-input v-model="filter.originalFilename" placeholder="文件名/原文件名" clearable style="width:200px" @keyup.enter="fetchData" />
-        <el-button type="primary" @click="fetchData">查询</el-button>
-        <el-button @click="resetFilter">重置</el-button>
-      </div>
-      <div class="toolbar">
-        <el-button type="primary" @click="showUploadDialog()">上传文件</el-button>
-        <el-button @click="handleBatchDelete" :disabled="selectedIds.length === 0">批量删除</el-button>
-      </div>
+      <FilterBar>
+        <el-input v-model="filter.originalFilename" placeholder="文件名/原文件名" clearable style="width:220px" @keyup.enter="fetchData" />
+        <template #extra>
+          <el-button type="primary" @click="fetchData">查询</el-button>
+          <el-button @click="resetFilter">重置</el-button>
+          <el-button type="success" @click="showUploadDialog()">上传文件</el-button>
+          <el-button @click="handleBatchDelete" :disabled="selectedIds.length === 0">批量删除</el-button>
+        </template>
+      </FilterBar>
 
       <el-table 
         :data="tableData" 
@@ -108,6 +108,7 @@ import { ElMessage, ElMessageBox, FormInstance } from 'element-plus'
 import { Document } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import { fileApi } from '@/api'
 import { useDict } from '@/utils/dict'
 
@@ -118,6 +119,7 @@ const uploadDialogVisible = ref(false)
 const previewDialogVisible = ref(false)
 const previewUrl = ref('')
 const previewFileName = ref('')
+const currentFile = ref<FileInfo | null>(null)
 const uploadFormRef = ref<FormInstance>()
 const uploadFileList = ref<any[]>([])
 const selectedIds = ref<number[]>([])
@@ -133,6 +135,9 @@ interface FileInfo {
   objectType: string
   objectId: string
   url: string
+  // 后端返回的签名预览地址与下载地址，优先使用
+  previewPath?: string
+  downloadPath?: string
   createTime: string
 }
 
@@ -177,7 +182,6 @@ const fetchData = async () => {
     total.value = res.total || 0
   } catch (error) {
     console.error('获取文件列表失败:', error)
-    ElMessage.error('获取文件列表失败')
   } finally {
     loading.value = false
   }
@@ -212,7 +216,7 @@ const handleUpload = async () => {
     uploadDialogVisible.value = false
     fetchData()
   } catch (error: any) {
-    ElMessage.error(error.message || '上传失败')
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     uploading.value = false
   }
@@ -232,7 +236,7 @@ const handleBatchDelete = () => {
       selectedIds.value = []
       fetchData()
     } catch (error: any) {
-      ElMessage.error(error.message || '删除失败')
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
 }
@@ -246,15 +250,16 @@ const handleDelete = (row: FileInfo) => {
       ElMessage.success('文件已删除')
       fetchData()
     } catch (error: any) {
-      ElMessage.error(error.message || '删除失败')
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
 }
 
 const previewFile = async (row: FileInfo) => {
   try {
-   
-    previewUrl.value = row.url
+    // 优先使用后端签名预览地址（免登录 <img> 可读），存储直链仅作兜底
+    previewUrl.value = row.previewPath || row.url
+    currentFile.value = row
     previewFileName.value = row.originalFilename
     previewDialogVisible.value = true
   } catch (error) {
@@ -263,12 +268,31 @@ const previewFile = async (row: FileInfo) => {
   }
 }
 
-const downloadFile = (row: FileInfo) => {
-  window.open(row.url, '_blank')
+const saveBlob = (blob: Blob, filename: string) => {
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename || 'download'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.URL.revokeObjectURL(url)
+}
+
+const downloadFile = async (row: FileInfo) => {
+  try {
+    // 下载走带 Authorization 的 blob 请求，避免直链绕过鉴权
+    const blob = await fileApi.downloadFile(row.id)
+    saveBlob(blob as unknown as Blob, row.originalFilename || row.filename)
+  } catch (error: any) {
+    ElMessage.error(error.message || '下载失败')
+  }
 }
 
 const downloadPreview = () => {
-  window.open(previewUrl.value, '_blank')
+  if (currentFile.value) {
+    downloadFile(currentFile.value)
+  }
 }
 
 onMounted(() => {
@@ -277,27 +301,6 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-
-  :deep(.el-input) {
-    width: auto;
-  }
-}
-
-.toolbar {
-  margin-bottom: 16px;
-}
-
-.pagination-bar {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
-}
-
 .preview-container {
   padding: 20px;
   text-align: center;
@@ -319,13 +322,13 @@ onMounted(() => {
 
 .file-icon {
   font-size: 80px;
-  color: #909399;
+  color: #8a94a6;
   margin-bottom: 16px;
 }
 
 .file-name {
   font-size: 16px;
-  color: #606266;
+  color: #5c6679;
   margin-bottom: 20px;
 }
 </style>

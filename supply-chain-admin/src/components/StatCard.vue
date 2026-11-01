@@ -1,88 +1,165 @@
 <template>
   <div class="stat-card" @click="$emit('click')">
-    <div class="stat-card-header">
+    <div class="stat-top">
       <span class="stat-label">{{ label }}</span>
-      <el-icon :size="24" :color="color">
-        <component :is="icon" />
-      </el-icon>
+      <span v-if="icon" class="stat-icon" :style="{ color: accent, background: iconBackground }">
+        <el-icon :size="20"><component :is="icon" /></el-icon>
+      </span>
     </div>
-    <div class="stat-value" :style="{ color }">{{ value }}</div>
-    <div class="stat-trend" v-if="trend">
-      <el-icon :size="12" :color="trend.startsWith('+') ? '#065f46' : '#991b1b'">
-        <Top v-if="trend.startsWith('+')" />
-        <Bottom v-else />
-      </el-icon>
-      <span :style="{ color: trend.startsWith('+') ? '#065f46' : '#991b1b' }">{{ trend }}</span>
+
+    <div class="stat-value">{{ value }}</div>
+
+    <div class="stat-foot">
+      <span v-if="trend" class="stat-trend" :class="trendClass">
+        <el-icon :size="12">
+          <Top v-if="trendUp" />
+          <Bottom v-else />
+        </el-icon>
+        {{ trend }}
+      </span>
+      <span v-else-if="footer" class="stat-footer">{{ footer }}</span>
     </div>
-    <div class="stat-footer" v-else-if="footer">{{ footer }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Top, Bottom } from '@element-plus/icons-vue'
 
-defineProps<{
-  label: string
-  value: string | number
-  color?: string
-  icon?: any
-  trend?: string
-  footer?: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    label: string
+    value: string | number
+    color?: string
+    icon?: any
+    trend?: string
+    footer?: string
+  }>(),
+  {
+    // value 缺省时首帧会渲染出 undefined，补 0 兜底
+    value: 0,
+    color: '#006be6'
+  }
+)
 
 defineEmits<{ click: [] }>()
+
+/**
+ * 全站语义色板：主色=进行中/汇总，绿=已完成，红=异常，橙=待处理，靛=分类区分，灰=停用/归档。
+ * 各页历史调用散落着 Element 默认色、Tailwind 色和自定深蓝三套色板，
+ * 同一个「已完成」在不同页面显示成三种绿，这里统一归一到上面这一套。
+ */
+const LEGACY_COLOR_MAP: Record<string, string> = {
+  '#1a365d': '#006be6',
+  '#2c5282': '#6172f3',
+  '#2b6cb0': '#006be6',
+  '#3a6da0': '#6172f3',
+  '#2563eb': '#006be6',
+  '#409eff': '#006be6',
+  '#088ab2': '#006be6',
+  '#059669': '#12b76a',
+  '#065f46': '#12b76a',
+  '#67c23a': '#12b76a',
+  '#16a34a': '#12b76a',
+  '#f56c6c': '#f04438',
+  '#dc2626': '#f04438',
+  '#e6a23c': '#f79009',
+  '#f59e0b': '#f79009'
+}
+
+const accent = computed(() => {
+  const raw = (props.color || '').trim().toLowerCase()
+  return LEGACY_COLOR_MAP[raw] || props.color || '#006be6'
+})
+const trendUp = computed(() => !!props.trend && props.trend.startsWith('+'))
+const trendClass = computed(() => (trendUp.value ? 'is-up' : 'is-down'))
+
+// 图标底色：主色 14% 透明度，非标准色回退到品牌色
+const iconBackground = computed(() =>
+  /^#[0-9a-fA-F]{6}$/.test(accent.value) ? `${accent.value}24` : 'rgba(0, 107, 230, 0.14)'
+)
 </script>
 
 <style scoped>
 .stat-card {
-  background: #fff;
-  border-radius: 8px;
-  padding: 20px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: default;
   position: relative;
+  background: #fff;
+  border: 1px solid #e4e7ee;
+  border-radius: 12px;
+  padding: 16px 18px;
+  cursor: default;
   overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
-.stat-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 3px;
-  background: linear-gradient(90deg, v-bind(color || '#1a365d'), transparent);
-  opacity: 0.3;
-}
+
 .stat-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+  transform: translateY(-2px);
+  border-color: #cce4fa;
+  box-shadow: 0 12px 24px -8px rgba(16, 24, 40, 0.1), 0 4px 8px -4px rgba(16, 24, 40, 0.04);
 }
-.stat-card-header {
+
+.stat-top {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.stat-label {
-  font-size: 14px;
-  color: #6b7280;
-  font-weight: 500;
-}
-.stat-value {
-  font-size: 28px;
-  font-weight: 700;
+  gap: 12px;
   margin-bottom: 8px;
-  line-height: 1.2;
 }
-.stat-trend {
+
+.stat-label {
+  font-size: 12px;
+  font-weight: 400;
+  color: #5c6679;
+  line-height: 1.4;
+}
+
+.stat-icon {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 500;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex-shrink: 0;
 }
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #1b2233;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+.stat-foot {
+  margin-top: 8px;
+  min-height: 18px;
+}
+
+.stat-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.stat-trend.is-up {
+  color: #0b7a48;
+  background: #e7f8f1;
+}
+
+.stat-trend.is-down {
+  color: #b42318;
+  background: #feedec;
+}
+
 .stat-footer {
-  font-size: 13px;
-  color: #9ca3af;
+  font-size: 12px;
+  color: #8a94a6;
 }
 </style>

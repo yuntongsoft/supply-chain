@@ -1,7 +1,7 @@
 <template>
   <BaseDialog 
-    :visible="visible" 
-    @update:visible="$emit('update:visible', $event)" 
+    :model-value="visible" 
+    @update:model-value="$emit('update:visible', $event)" 
     :title="isEdit ? '编辑商品信息' : '新增商品主数据'" 
     width="700px"
   >

@@ -6,7 +6,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.purchase.dto.AggregateProductDTO;
+import com.supplychain.module.purchase.vo.ImportAggregateResultVO;
 import com.supplychain.module.purchase.vo.PurchaseRequestQueryVO;
+import com.supplychain.module.store.entity.Store;
+import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.product.entity.ProductSupplierBinding;
 import com.supplychain.module.product.mapper.ProductMapper;
@@ -18,8 +21,15 @@ import com.supplychain.module.purchase.service.PurchaseRequestService;
 import com.supplychain.common.util.LoginUserUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,6 +61,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     private final DemandAggregateItemMapper demandAggregateItemMapper;
     private final ProductSupplierBindingMapper productSupplierBindingMapper;
     private final ProductMapper productMapper;
+    private final StoreMapper storeMapper;
     private final SysNotificationService sysNotificationService;
 
     // ==================== 分页查询 ====================
@@ -89,6 +100,9 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
 
     // ==================== 审核功能 ====================
 
+    /**
+     * 审核门店要货单：通过后自动进入需求汇总，驳回必须填写原因
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void review(Long id, String result, String rejectReason) {
@@ -100,7 +114,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             throw new BusinessException("PURCHASE_REQUEST_NOT_FOUND", "要货单不存在");
         }
 
-        // 2. 校验状态（使用枚举）
+        // 仅待审核状态可处理，已通过或已驳回的要货单不允许重复审核
         if (!StatusEnum.AuditStatus.PENDING_AUDIT.getValue().equals(request.getStatus())) {
             throw new BusinessException("INVALID_STATUS",
                     "要货单当前状态[" + StatusEnum.AuditStatus.getLabel(request.getStatus()) + "]不允许审核");
@@ -114,6 +128,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             newStatus = StatusEnum.AuditStatus.APPROVED.getValue();
             reviewResult = 0;
         } else if ("reject".equals(result)) {
+            // 驳回必须说明原因，门店据此修改后重新提交
             if (rejectReason == null || rejectReason.trim().isEmpty()) {
                 throw new BusinessException("REJECT_REASON_REQUIRED", "驳回原因不能为空");
             }
@@ -132,13 +147,11 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         // 5. 记录审核日志
         saveReviewLog(id, reviewResult, rejectReason);
 
-        // 6. ⭐ 如果审核通过，自动触发需求汇总（⭐ 移除@Transactional避免嵌套事务）
+        // 通过后立即进入需求汇总，总部基于汇总结果展开询价；驳回则通知门店
         if ("pass".equals(result)) {
             getAggregate();
-            // ⭐ 通知门店审核通过
             sysNotificationService.notifyRequestApproved(request.getStoreId(), request.getRequestNo());
         } else {
-            // ⭐ 通知门店审核驳回
             sysNotificationService.notifyRequestRejected(request.getStoreId(), request.getRequestNo(), rejectReason);
         }
 
@@ -158,7 +171,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         reviewLog.setReviewResult(reviewResult);
         reviewLog.setRejectReason(reviewResult == 1 ? rejectReason : null);
         reviewLog.setRemark("");
-        // ⭐ MyBatis-Plus 全局逻辑删除配置会自动填充 deleted=0，无需手动设置
+        // MyBatis-Plus 全局逻辑删除配置会自动填充 deleted=0，无需手动设置
         reviewLogMapper.insert(reviewLog);
     }
 
@@ -179,25 +192,25 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         log.info("[批量审核] 完成，成功数量: {}", ids.size());
     }
 
-    // ==================== 需求汇总（⭐ 重点优化）====================
+    // ==================== 需求汇总 ====================
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<DemandAggregateItem> getAggregate() {
         log.info("[智能需求汇总] 开始");
 
-        // 1. ⭐ 批量查询所有**未汇总**的审核通过要货单
+        // 1. 批量查询所有**未汇总**的审核通过要货单
         List<PurchaseRequest> requests = purchaseRequestMapper.selectList(
                 new LambdaQueryWrapper<PurchaseRequest>()
                         .eq(PurchaseRequest::getStatus, StatusEnum.AuditStatus.APPROVED.getValue())
-                        .eq(PurchaseRequest::getAggregated, StatusEnum.AggregatedStatus.NOT_AGGREGATED.getValue())); // ⭐ 使用枚举：0-未汇总
+                        .eq(PurchaseRequest::getAggregated, StatusEnum.AggregatedStatus.NOT_AGGREGATED.getValue())); // 使用枚举：0-未汇总
 
         if (requests.isEmpty()) {
             log.info("[智能需求汇总] 无可汇总的审核通过要货单");
             return Collections.emptyList();
         }
 
-        // 2. ⭐ 批量查询所有要货单明细
+        // 2. 批量查询所有要货单明细
         List<Long> requestIds = requests.stream()
                 .map(PurchaseRequest::getId)
                 .collect(Collectors.toList());
@@ -211,7 +224,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             return Collections.emptyList();
         }
 
-        // 3. ⭐ 预查询所有要货单信息，建立映射
+        // 3. 预查询所有要货单信息，建立映射
         Map<Long, PurchaseRequest> requestMap = new HashMap<>();
         for (PurchaseRequestItem item : allItems) {
             if (!requestMap.containsKey(item.getRequestId())) {
@@ -234,11 +247,11 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         // 6. 批量创建需求汇总明细（传入requestMap建立关联）
         List<DemandAggregateItem> aggregateItems = createAggregateItemsBatch(aggregate.getId(), grouped, requestMap);
 
-        // 6. ⭐ 将参与本次汇总的要货单标记为已汇总（⭐ 使用批量更新）
+        // 6. 将参与本次汇总的要货单标记为已汇总（使用批量更新）
         for (PurchaseRequest request : requests) {
             PurchaseRequest update = new PurchaseRequest();
             update.setId(request.getId());
-            update.setAggregated(StatusEnum.AggregatedStatus.AGGREGATED.getValue()); // ⭐ 使用枚举：1-已汇总
+            update.setAggregated(StatusEnum.AggregatedStatus.AGGREGATED.getValue()); // 使用枚举：1-已汇总
             purchaseRequestMapper.updateById(update);
         }
         log.info("[智能需求汇总] 已标记{}个要货单为已汇总", requests.size());
@@ -266,7 +279,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     }
 
     /**
-     * ⭐ 批量创建需求汇总明细（性能优化）
+     * 批量创建需求汇总明细
      */
     private List<DemandAggregateItem> createAggregateItemsBatch(Long aggregateId,
                                                                 Map<Long, List<PurchaseRequestItem>> grouped,
@@ -314,7 +327,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                         ? product.getCategoryName() : "未分类");
 
                 aggregateItem.setInquiryStatus(StatusEnum.DemandAggregateStatus.PENDING.getValue());
-                // ⭐ MyBatis-Plus 全局逻辑删除配置会自动填充 deleted=0，无需手动设置
+                // MyBatis-Plus 全局逻辑删除配置会自动填充 deleted=0，无需手动设置
 
                 demandAggregateItemMapper.insert(aggregateItem);
                 aggregateItems.add(aggregateItem);
@@ -358,5 +371,231 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         
         log.info("[审核日志查询] 查询完成，日志数: {}", logs.size());
         return logs;
+    }
+
+    // ==================== 要货明细 Excel 导入 ====================
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ImportAggregateResultVO importDemandAggregate(MultipartFile file) {
+        ImportAggregateResultVO result = new ImportAggregateResultVO();
+        List<ImportAggregateResultVO.ImportError> errors = new ArrayList<>();
+
+        if (file == null || file.isEmpty()) {
+            errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "文件不能为空"));
+            result.setSuccess(false);
+            result.setErrors(errors);
+            return result;
+        }
+        String filename = file.getOriginalFilename();
+        if (filename == null || (!filename.toLowerCase().endsWith(".xls") && !filename.toLowerCase().endsWith(".xlsx"))) {
+            errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "文件格式不正确，仅支持 .xls 或 .xlsx 格式"));
+            result.setSuccess(false);
+            result.setErrors(errors);
+            return result;
+        }
+        if (file.getSize() > 10L * 1024 * 1024) {
+            errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "文件大小不能超过10MB"));
+            result.setSuccess(false);
+            result.setErrors(errors);
+            return result;
+        }
+
+        Map<String, Store> storeCodeMap = new HashMap<>();
+        List<Store> allStores = storeMapper.selectList(new LambdaQueryWrapper<Store>()
+                .eq(Store::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
+        for (Store store : allStores) {
+            storeCodeMap.put(store.getStoreCode(), store);
+        }
+
+        List<ImportRow> parsedRows = new ArrayList<>();
+        try (Workbook workbook = createWorkbook(file)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "Excel文件无有效工作表"));
+                result.setSuccess(false);
+                result.setErrors(errors);
+                return result;
+            }
+            int lastRowNum = sheet.getLastRowNum();
+            for (int i = 1; i <= lastRowNum; i++) {
+                Row row = sheet.getRow(i);
+                if (row == null) continue;
+
+                String storeCode = getCellStringValue(row.getCell(0));
+                String storeName = getCellStringValue(row.getCell(1));
+                String productCode = getCellStringValue(row.getCell(2));
+                String productName = getCellStringValue(row.getCell(3));
+                String quantityStr = getCellStringValue(row.getCell(4));
+
+                if (storeCode.contains("合计") || storeName.contains("合计") || productName.contains("合计")) {
+                    continue;
+                }
+                if (storeCode.isEmpty() && productCode.isEmpty() && quantityStr.isEmpty()) {
+                    continue;
+                }
+                parsedRows.add(new ImportRow(i + 1, storeCode, storeName, productCode, productName, quantityStr));
+            }
+        } catch (Exception e) {
+            log.error("[要货导入] Excel文件解析失败", e);
+            errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "Excel文件解析失败：" + e.getMessage()));
+            result.setSuccess(false);
+            result.setErrors(errors);
+            return result;
+        }
+
+        result.setTotalRows(parsedRows.size());
+        if (parsedRows.isEmpty()) {
+            errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "Excel中无有效数据行"));
+            result.setSuccess(false);
+            result.setErrors(errors);
+            return result;
+        }
+
+        Map<String, Product> productCodeMap = new HashMap<>();
+        Set<String> productCodes = parsedRows.stream()
+                .map(row -> row.productCode)
+                .filter(code -> !code.isEmpty())
+                .collect(Collectors.toSet());
+        if (!productCodes.isEmpty()) {
+            List<Product> matchedProducts = productMapper.selectList(
+                    new LambdaQueryWrapper<Product>().in(Product::getProductCode, productCodes));
+            for (Product product : matchedProducts) {
+                productCodeMap.put(product.getProductCode(), product);
+            }
+        }
+
+        Map<String, MergedImportItem> mergedMap = new LinkedHashMap<>();
+        for (ImportRow row : parsedRows) {
+            boolean rowValid = true;
+
+            if (row.storeCode.isEmpty()) {
+                errors.add(new ImportAggregateResultVO.ImportError(row.rowNum, row.storeCode, row.productCode, "门店编码不能为空"));
+                rowValid = false;
+            }
+            Store store = storeCodeMap.get(row.storeCode);
+            if (store == null) {
+                errors.add(new ImportAggregateResultVO.ImportError(row.rowNum, row.storeCode, row.productCode,
+                        String.format("门店编码 [%s] 在系统中不存在", row.storeCode)));
+                rowValid = false;
+            }
+
+            if (row.productCode.isEmpty()) {
+                errors.add(new ImportAggregateResultVO.ImportError(row.rowNum, row.storeCode, row.productCode, "商品编码不能为空"));
+                rowValid = false;
+            }
+            Product product = productCodeMap.get(row.productCode);
+            if (product == null) {
+                errors.add(new ImportAggregateResultVO.ImportError(row.rowNum, row.storeCode, row.productCode,
+                        String.format("商品编码 [%s] 在系统中不存在", row.productCode)));
+                rowValid = false;
+            }
+
+            java.math.BigDecimal quantity = null;
+            try {
+                if (row.quantityStr.isEmpty()) {
+                    errors.add(new ImportAggregateResultVO.ImportError(row.rowNum, row.storeCode, row.productCode, "数量不能为空"));
+                    rowValid = false;
+                } else {
+                    quantity = new java.math.BigDecimal(row.quantityStr);
+                    if (quantity.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                        errors.add(new ImportAggregateResultVO.ImportError(row.rowNum, row.storeCode, row.productCode, "数量必须大于0"));
+                        rowValid = false;
+                    }
+                }
+            } catch (NumberFormatException e) {
+                errors.add(new ImportAggregateResultVO.ImportError(row.rowNum, row.storeCode, row.productCode,
+                        String.format("数量格式不正确: %s", row.quantityStr)));
+                rowValid = false;
+            }
+
+            if (!rowValid) continue;
+
+            String key = store.getId() + "_" + product.getId();
+            MergedImportItem merged = mergedMap.get(key);
+            if (merged == null) {
+                merged = new MergedImportItem();
+                merged.store = store;
+                merged.product = product;
+                merged.quantity = quantity;
+                mergedMap.put(key, merged);
+            } else {
+                merged.quantity = merged.quantity.add(quantity);
+            }
+        }
+
+        if (!errors.isEmpty()) {
+            result.setSuccess(false);
+            result.setErrors(errors);
+            result.setImportedRows(0);
+            return result;
+        }
+
+        DemandAggregate aggregate = createDemandAggregate();
+        result.setAggregateNo(aggregate.getAggregateNo());
+
+        int importedCount = 0;
+        for (MergedImportItem merged : mergedMap.values()) {
+            DemandAggregateItem item = new DemandAggregateItem();
+            item.setAggregateId(aggregate.getId());
+            item.setStoreId(merged.store.getId());
+            item.setStoreName(merged.store.getStoreName());
+            item.setProductId(merged.product.getId());
+            item.setProductName(merged.product.getProductName());
+            item.setProductCode(merged.product.getProductCode());
+            item.setSpecification(merged.product.getSpecification());
+            item.setUnit(merged.product.getUnit());
+            item.setTotalQuantity(merged.quantity);
+            item.setStoreCount(1);
+            item.setCategoryName(merged.product.getCategoryName() != null ? merged.product.getCategoryName() : "未分类");
+            item.setInquiryStatus(StatusEnum.DemandAggregateStatus.PENDING.getValue());
+            demandAggregateItemMapper.insert(item);
+            importedCount++;
+        }
+
+        result.setSuccess(true);
+        result.setImportedRows(importedCount);
+        result.setErrors(errors);
+        log.info("[要货导入] 导入完成，汇总编号: {}，导入明细数: {}", aggregate.getAggregateNo(), importedCount);
+        return result;
+    }
+
+    private Workbook createWorkbook(MultipartFile file) throws Exception {
+        String filename = file.getOriginalFilename();
+        if (filename != null && filename.toLowerCase().endsWith(".xlsx")) {
+            return new XSSFWorkbook(file.getInputStream());
+        }
+        return new HSSFWorkbook(file.getInputStream());
+    }
+
+    private String getCellStringValue(Cell cell) {
+        if (cell == null) return "";
+        return switch (cell.getCellType()) {
+            case STRING -> cell.getStringCellValue().trim();
+            case NUMERIC -> {
+                double val = cell.getNumericCellValue();
+                if (val == Math.floor(val) && !Double.isInfinite(val)) {
+                    yield String.valueOf((long) val);
+                }
+                yield String.valueOf(val);
+            }
+            case BOOLEAN -> String.valueOf(cell.getBooleanCellValue());
+            case FORMULA -> {
+                try {
+                    yield String.valueOf(cell.getNumericCellValue());
+                } catch (Exception e) {
+                    yield cell.getStringCellValue().trim();
+                }
+            }
+            default -> "";
+        };
+    }
+
+    private record ImportRow(int rowNum, String storeCode, String storeName, String productCode, String productName, String quantityStr) {}
+
+    private static class MergedImportItem {
+        Store store;
+        Product product;
+        java.math.BigDecimal quantity;
     }
 }

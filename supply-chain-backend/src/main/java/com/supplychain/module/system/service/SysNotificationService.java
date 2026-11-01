@@ -34,7 +34,12 @@ public interface SysNotificationService {
      */
     void markAllRead(Long receiverId, Integer receiverType);
 
-    // ==================== ⭐ 业务通知便捷方法 ====================
+    /**
+     * 管理后台按筛选条件全部标记已读
+     */
+    void markAllReadByFilter(Integer receiverType, String notifyType, String keyword);
+
+    // ==================== 业务通知便捷方法 ====================
 
     /** 要货申请提交 → 通知管理员 */
     void notifyRequestSubmitted(Long storeId, String storeName, String requestNo, int itemCount);
@@ -75,7 +80,7 @@ public interface SysNotificationService {
     /** 采购单终止 → 通知门店重新发起要货申请 */
     void notifyStoreReorderRequest(Long storeId, String orderNo, String reason);
 
-    // ==================== ⭐ 管理后台便捷方法 ====================
+    // ==================== 管理后台便捷方法 ====================
 
     /**
      * 发送通知（管理后台简化接口）

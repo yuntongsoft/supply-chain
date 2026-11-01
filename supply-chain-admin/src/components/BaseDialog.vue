@@ -1,53 +1,70 @@
 <template>
   <el-dialog
-    :model-value="visible"
-    @update:model-value="$emit('update:visible', $event)"
+    :model-value="modelValue"
+    @update:model-value="handleClose"
+    :title="title"
     :width="width"
     :close-on-click-modal="false"
     :destroy-on-close="true"
     class="base-dialog"
   >
-    <template #header>
-      <div class="dialog-header">
-        <span class="dialog-title">{{ title }}</span>
-      </div>
-    </template>
     <slot />
-    <template #footer v-if="$slots.footer">
-      <slot name="footer" />
+    <template v-if="showFooter" #footer>
+      <slot name="footer">
+        <div v-if="showConfirm" class="dialog-footer">
+          <el-button @click="handleClose">取 消</el-button>
+          <el-button type="primary" :loading="confirmLoading" @click="$emit('confirm')">
+            {{ confirmText || '确 定' }}
+          </el-button>
+        </div>
+        <div v-else class="dialog-footer">
+          <el-button @click="handleClose">关 闭</el-button>
+        </div>
+      </slot>
     </template>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
-defineProps<{
-  visible: boolean
+withDefaults(defineProps<{
+  modelValue: boolean
   title: string
   width?: string
+  showFooter?: boolean
+  showConfirm?: boolean
+  confirmText?: string
+  confirmLoading?: boolean
+}>(), {
+  showFooter: true,
+  showConfirm: true,
+  confirmLoading: false
+})
+
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  'confirm': []
 }>()
 
-defineEmits<{ 'update:visible': [value: boolean] }>()
+const handleClose = () => {
+  emit('update:modelValue', false)
+}
 </script>
 
 <style scoped>
-.dialog-header {
-  padding: 16px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  margin: -20px -20px 0;
+:deep(.el-dialog__header) {
   border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 16px;
 }
-.dialog-title {
-  color: #1f2937;
-  font-size: 16px;
-  font-weight: 600;
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 :deep(.el-dialog__headerbtn) {
   top: 16px;
   right: 16px;
 }
 :deep(.el-dialog__close) {
-  font-size: 18px;
+  font-size: 16px;
 }
 </style>

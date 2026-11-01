@@ -1,5 +1,5 @@
 <template>
-  <BaseDialog :visible="visible" @update:visible="$emit('update:visible', $event)" title="创建询价单" width="1000px">
+  <BaseDialog :model-value="visible" @update:model-value="$emit('update:visible', $event)" title="创建询价单" width="1000px">
     <el-steps :active="currentStep" align-center style="margin: 10px 0 30px">
       <el-step title="配置参数" />
       <el-step title="选择需求" />
@@ -12,13 +12,13 @@
           <el-radio-group v-model="config.mode">
             <el-radio v-for="item in getDictItems('inquiry_mode')" :key="item.itemCode" :value="item.itemCode">{{item.itemLabel}}</el-radio>
           </el-radio-group>
-          <div style="margin-top: 8px; color: #666; font-size: 13px;">
+          <div style="margin-top: 8px; color: #5c6679; font-size: 13px;">
             <span v-if="config.mode === '0'">自动询价：系统根据商品与供应商的绑定关系自动匹配供应商</span>
             <span v-else>手动询价：人工选择特定供应商进行询价</span>
           </div>
         </el-form-item>
         <el-form-item label="截止日期" prop="deadline">
-          <el-date-picker v-model="config.deadline" type="datetime" placeholder="选择报价截止日期" style="width:100%" />
+          <el-date-picker v-model="config.deadline" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" :disabled-date="disabledDeadlineDate" placeholder="选择报价截止日期" style="width:100%" />
         </el-form-item>
         <el-form-item label="有效期（天）" prop="validDays">
           <el-input-number v-model="config.validDays" :min="1" :max="30" />
@@ -38,7 +38,7 @@
           @keyup.enter="fetchDemandList"
         />
         <el-button type="primary" @click="fetchDemandList" :loading="demandLoading">查询</el-button>
-        <span style="margin-left: auto; color: #666;">已选{{ selectedDemands.length }}项</span>
+        <span style="margin-left: auto; color: #5c6679;">已选{{ selectedDemands.length }}项</span>
       </div>
       <el-table ref="demandTableRef" :data="demandList" border stripe @selection-change="handleDemandSelect" highlight-current-row v-loading="demandLoading" row-key="productId">
         <el-table-column type="selection" width="50" align="center" :reserve-selection="true" />
@@ -170,7 +170,7 @@ const selectedSuppliers = ref<any[]>([])
 const config = reactive({
   mode: '0',
   deadline: '',
-  validDays: 7,
+  validDays: 1,
   supplyRequirement: ''
 })
 
@@ -203,6 +203,26 @@ const formatDateTime = (date: any) => {
   return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
 }
 
+/** 选择器回传 'YYYY-MM-DD HH:mm:ss' 字符串，手工解析避免各浏览器 new Date 行为差异 */
+const parseDeadline = (value: string) => {
+  if (!value) return null
+  const d = new Date(String(value).replace(/-/g, '/'))
+  return isNaN(d.getTime()) ? null : d
+}
+
+/** 历史日期不可选，当天可继续选（只要时间晚于当前） */
+const disabledDeadlineDate = (date: Date) => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return date.getTime() < today.getTime()
+}
+
+/** 截止时间必须晚于当前时间，与后端校验保持一致 */
+const deadlineExpired = () => {
+  const d = parseDeadline(config.deadline)
+  return !!d && d.getTime() <= Date.now()
+}
+
 const fetchDemandList = async () => {
   demandLoading.value = true
   try {
@@ -225,7 +245,6 @@ const fetchDemandList = async () => {
       })
     }
   } catch (error) {
-    ElMessage.error('获取需求汇总商品失败')
     demandList.value = []
     demandPage.total = 0
   } finally {
@@ -239,7 +258,6 @@ const fetchSupplierList = async () => {
     const res:any = await supplierApi.getList({ pageNum: 1, pageSize: 100 })
     supplierList.value = res.records || []
   } catch (error) {
-    ElMessage.error('获取供应商列表失败')
     supplierList.value = []
   } finally {
     supplierLoading.value = false
@@ -304,7 +322,6 @@ const fetchSuppliersByProducts = async () => {
       }
     })
   } catch (error) {
-    ElMessage.error('获取供应商列表失败')
     supplierList.value = []
   } finally {
     supplierLoading.value = false
@@ -316,6 +333,10 @@ const handleNext = () => {
     // 第一步：配置参数，检查截止日期和有效天数
     if (!config.deadline) {
       ElMessage.warning('请选择截止日期')
+      return
+    }
+    if (deadlineExpired()) {
+      ElMessage.warning('截止时间必须晚于当前时间')
       return
     }
     if (!config.validDays) {
@@ -350,6 +371,10 @@ const handleSubmit = async () => {
     ElMessage.warning('请选择截止日期')
     return
   }
+  if (deadlineExpired()) {
+    ElMessage.warning('截止时间必须晚于当前时间')
+    return
+  }
   submitLoading.value = true
   try {
     const deadline = formatDateTime(config.deadline)
@@ -370,7 +395,7 @@ const handleSubmit = async () => {
     emit('update:visible', false)
     emit('success')
   } catch (error: any) {
-    ElMessage.error(error?.message || '创建询价单失败')
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     submitLoading.value = false
   }
@@ -384,8 +409,8 @@ const handleSubmit = async () => {
 }
 .step-tip {
   margin-bottom: 12px;
-  color: #909399;
-  font-size: 14px;
+  color: #8a94a6;
+  font-size: 13px;
 }
 .dialog-footer {
   display: flex;

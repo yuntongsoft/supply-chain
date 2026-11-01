@@ -1,20 +1,103 @@
-// 主题色
-$primary-color: #1a365d;
-$secondary-color: #2c5282;
-$hover-color: #2b6cb0;
-$page-bg: #f0f2f5;
+// ============================================================
+// Design Tokens — 供应链协同采购平台
+// 品牌亮蓝（对齐 Vben 主色 #006BE6）+ 中性灰阶 + 克制的阴影与圆角体系
+// ============================================================
+
+// ---------- 品牌色阶 ----------
+$brand-25: #f7f9ff;
+$brand-50: #e8f2fd;
+$brand-100: #cce4fa;
+$brand-200: #99c9f5;
+$brand-300: #66aef0;
+$brand-400: #4d97ee;
+$brand-500: #1a7fe8;
+$brand-600: #006be6; // 品牌主色
+$brand-700: #0056b8;
+$brand-800: #00428a;
+$brand-900: #00305f;
+
+// ---------- 语义色 ----------
+$primary-color: $brand-600;
+$primary-hover: $brand-500;
+$primary-active: $brand-700;
+$primary-soft: $brand-50;
+$secondary-color: #3cc4b1;
+
+$success-color: #12b76a;
+$success-soft: #e7f8f1;
+$warning-color: #f79009;
+$warning-soft: #fef4e6;
+$danger-color: #f04438;
+$danger-soft: #feedec;
+$info-color: #6172f3;
+$info-soft: #ebf0fe;
+
+// ---------- 中性色阶 ----------
+$white: #ffffff;
+$page-bg: #f1f3f6;
 $card-bg: #ffffff;
-$text-primary: #1f2937;
-$text-secondary: #6b7280;
-$border-color: #e5e7eb;
+$fill-light: #fafafa;
+$fill-hover: #f4f5f7;
 
-// 侧边栏
-$sidebar-width: 220px;
-$sidebar-collapsed-width: 64px;
-$sidebar-bg: #1a365d;
-$sidebar-hover: #2c5282;
-$sidebar-active: #2b6cb0;
+$text-primary: #1b2233;
+$text-secondary: #5c6679;
+$text-tertiary: #8a94a6;
+$text-placeholder: #8a94a6;
 
-// 头部
+$border-color: #e4e7ee;
+$border-light: #e9ebf1;
+$divider-color: #eef0f5;
+
+// ---------- 侧边栏（浅色，对齐 Vben） ----------
+$sidebar-width: 248px;
+$sidebar-collapsed-width: 72px;
+$sidebar-bg: #ffffff;
+$sidebar-bg-end: #ffffff;
+$sidebar-rail-bg: #f7f8fa;
+$sidebar-hover: #f2f4f8;
+$sidebar-active: rgba(0, 107, 230, 0.1);
+$sidebar-accent: $brand-600;
+
+// ---------- 布局尺寸 ----------
 $header-height: 60px;
-$tags-view-height: 40px;
+$tags-view-height: 38px;
+
+// ---------- 圆角 ----------
+$radius-xs: 4px;
+$radius-sm: 6px;
+$radius-md: 8px;
+$radius-lg: 12px;
+$radius-xl: 16px;
+
+// ---------- 阴影（多层柔和） ----------
+$shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+$shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
+$shadow-md: 0 6px 16px -4px rgba(16, 24, 40, 0.08), 0 2px 6px -2px rgba(16, 24, 40, 0.04);
+$shadow-lg: 0 16px 32px -8px rgba(16, 24, 40, 0.12), 0 4px 12px -4px rgba(16, 24, 40, 0.06);
+$shadow-brand: 0 6px 16px -4px rgba(0, 107, 230, 0.28);
+
+// ---------- 字体 ----------
+// 中文 UI 字体栈：Windows 优先「微软雅黑 UI」，Mac 由 system-ui 回落苹方。
+// 不声明未打包的 Web 字体（如 Inter），避免个别机器中英文基线错位、字面大小不一
+$font-sans: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei',
+  'PingFang SC', 'Hiragino Sans GB', sans-serif;
+$font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+// ---------- 字号阶梯（全站仅此五档，中文界面精排） ----------
+// $fs-xs   辅助信息：说明文字、标签补充、时间戳、表头补充
+// $fs-base 正文：表格、表单、菜单、按钮、标签页、列表（中文 14px 偏满，取 13px）
+// $fs-md   卡片标题、小节标题、弹窗标题
+// $fs-lg   页面标题
+// $fs-xl   看板 KPI 数字
+// 禁止再引入 11/14/15/17/18/22 等中间值；≥32px 仅限登录页/品牌装饰性大数字
+$fs-xs: 12px;
+$fs-base: 13px;
+$fs-md: 16px;
+$fs-lg: 20px;
+$fs-xl: 24px;
+
+// ---------- 动效 ----------
+$ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+$ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+$duration-fast: 0.15s;
+$duration-base: 0.22s;

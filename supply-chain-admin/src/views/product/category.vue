@@ -1,15 +1,15 @@
 <template>
   <div class="category">
-    <PageHeader title="商品分类" />
+    <PageHeader title="商品分类" description="维护商品分类树，作为商品归属与报表统计维度" />
 
     <ContentCard>
-      <ActionBar>
+      <FilterBar>
         <el-input v-model="search" placeholder="搜索分类名称或编码" clearable style="width:240px" />
         <el-button type="primary" :loading="loading" @click="fetchData()">查询</el-button>
         <template #extra>
           <el-button type="primary" @click="handleCreate">新增分类</el-button>
         </template>
-      </ActionBar>
+      </FilterBar>
 
       <el-table :data="tableData" border stripe highlight-current-row v-loading="loading">
         <el-table-column type="index" label="序号" width="60" align="center" />
@@ -41,7 +41,7 @@
       </div>
     </ContentCard>
 
-    <BaseDialog v-model:visible="showDialog" :title="isEdit ? '编辑分类' : '新增分类'" width="500px">
+    <BaseDialog v-model="showDialog" :title="isEdit ? '编辑分类' : '新增分类'" width="500px">
       <el-form :model="form" label-width="100px" style="margin-top: 10px">
         <el-form-item label="分类名称" required>
           <el-input v-model="form.categoryName" placeholder="请输入分类名称" />
@@ -79,7 +79,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
-import ActionBar from '@/components/ActionBar.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { productApi } from '@/api'

@@ -17,7 +17,8 @@ public class StatusEnum {
     public enum AuditStatus {
         PENDING_AUDIT("0", "待审核"),
         APPROVED("1", "审核通过"),
-        REJECTED("2", "审核驳回");
+        REJECTED("2", "审核驳回"),
+        WITHDRAWN("3", "已撤回");
 
         private final String value;
         private final String label;

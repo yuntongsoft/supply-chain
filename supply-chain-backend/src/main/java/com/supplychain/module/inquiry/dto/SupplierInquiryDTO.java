@@ -24,7 +24,7 @@ public class SupplierInquiryDTO {
     private List<InquiryOrderItem> items;
     private String supplyRequirement;
     /**
-     * ⭐ 报价提交时间（供应商完成报价并提交的时间）
+     * 报价提交时间（供应商完成报价并提交的时间）
      * 区别于 createTime（记录创建时间），此字段记录实际提交报价的时刻
      */
     private LocalDateTime quoteSubmitTime;

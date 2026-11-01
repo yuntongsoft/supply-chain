@@ -39,6 +39,9 @@ public class ReceivingItemDTO {
     @Schema(description = "应收数量")
     private BigDecimal orderedQuantity;
 
+    @Schema(description = "供应商实发数量")
+    private BigDecimal shippedQuantity;
+
     @Schema(description = "实收数量")
     private BigDecimal actualQuantity;
 

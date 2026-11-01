@@ -1,6 +1,6 @@
 package com.supplychain.module.supplier.service.impl;
 
-import cn.hutool.crypto.digest.DigestUtil;
+import com.supplychain.common.util.PasswordUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
@@ -39,7 +39,7 @@ public class SupplierAccountServiceImpl implements SupplierAccountService {
 
     @Override
     public void save(SupplierAccount account) {
-        account.setPassword(DigestUtil.md5Hex(account.getPassword()));
+        account.setPassword(PasswordUtil.encode(account.getPassword()));
         supplierAccountMapper.insert(account);
     }
 
@@ -61,7 +61,7 @@ public class SupplierAccountServiceImpl implements SupplierAccountService {
     public void resetPassword(Long id) {
         SupplierAccount account = new SupplierAccount();
         account.setId(id);
-        account.setPassword(DigestUtil.md5Hex("123456"));
+        account.setPassword(PasswordUtil.encode("123456"));
         supplierAccountMapper.updateById(account);
     }
 }

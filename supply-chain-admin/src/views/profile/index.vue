@@ -15,7 +15,7 @@
             <el-skeleton v-if="infoLoading" :rows="6" animated />
             <template v-else>
             <div class="avatar-wrapper">
-              <el-avatar :size="100" icon="UserFilled" style="background: #1a365d" />
+              <el-avatar :size="100" icon="UserFilled" style="background: #006be6" />
               <h3 class="username">{{ userStore.username || '管理员' }}</h3>
               <el-tag :type="getRoleType(userStore.userInfo?.role)" size="small">
                 {{ getRoleName(userStore.userInfo?.role) }}
@@ -125,7 +125,6 @@ import type { FormInstance, FormRules } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { useUserStore } from '@/store/user'
 import { authApi } from '@/api'
-import { md5 } from '@/utils/crypto'
 
 const userStore = useUserStore()
 const passwordFormRef = ref<FormInstance>()
@@ -139,7 +138,7 @@ onMounted(async () => {
     const userInfo: any = await authApi.getUserInfo()
     userStore.setUserInfo(userInfo)
   } catch (error: any) {
-    ElMessage.error('获取用户信息失败: ' + (error.message || ''))
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     infoLoading.value = false
   }
@@ -177,24 +176,14 @@ const passwordRules: FormRules = {
   ]
 }
 
-// 获取角色类型
-const getRoleType = (role?: string) => {
-  const map: Record<string, string> = {
-    'ADMIN': 'danger',
-    'SUPPLIER': 'warning',
-    'STORE': 'success'
-  }
-  return map[role || ''] || 'info'
+// 获取角色标签颜色（统一使用 primary 样式）
+const getRoleType = () => {
+  return 'primary'
 }
 
-// 获取角色名称
+// 获取角色显示名称（后端已返回中文名称，直接返回）
 const getRoleName = (role?: string) => {
-  const map: Record<string, string> = {
-    'ADMIN': '管理员',
-    'SUPPLIER': '供应商',
-    'STORE': '门店用户'
-  }
-  return map[role || ''] || '未知角色'
+  return role || '未分配角色'
 }
 
 // 修改密码
@@ -205,10 +194,10 @@ const handleChangePassword = async () => {
     if (valid) {
       loading.value = true
       try {
-        // 对密码进行MD5加密后传输
+        // 明文密码依赖 HTTPS 传输，由后端使用 BCrypt 加盐校验与存储
         await authApi.changePassword({
-          oldPassword: md5(passwordForm.oldPassword),
-          newPassword: md5(passwordForm.newPassword)
+          oldPassword: passwordForm.oldPassword,
+          newPassword: passwordForm.newPassword
         })
         ElMessage.success('密码修改成功，请重新登录')
         // 清空表单
@@ -218,7 +207,7 @@ const handleChangePassword = async () => {
           userStore.logout()
         }, 1500)
       } catch (error: any) {
-        ElMessage.error(error.message || '密码修改失败')
+        // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
       } finally {
         loading.value = false
       }
@@ -257,8 +246,8 @@ const resetPasswordForm = () => {
     
     .username {
       margin: 15px 0 10px;
-      font-size: 18px;
-      color: #1f2937;
+      font-size: 16px;
+      color: #1b2233;
     }
   }
   
@@ -274,14 +263,14 @@ const resetPasswordForm = () => {
       
       .label {
         width: 60px;
-        color: #6b7280;
-        font-size: 14px;
+        color: #8a94a6;
+        font-size: 13px;
       }
       
       .value {
         flex: 1;
-        color: #1f2937;
-        font-size: 14px;
+        color: #1b2233;
+        font-size: 13px;
       }
     }
   }
@@ -297,7 +286,7 @@ const resetPasswordForm = () => {
     line-height: 1.8;
 
     li {
-      color: #4b5563;
+      color: #5c6679;
       font-size: 13px;
       margin-bottom: 4px;
     }

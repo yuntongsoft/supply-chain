@@ -60,8 +60,8 @@ public class SupplierQuoteController {
      * <p>业务逻辑：
      * 1. 校验询价单是否存在且未截止
      * 2. 检查是否已有报价记录
-     *    - 无记录：创建新报价（理论上不应该出现，因为询价单创建时会初始化）
-     *    - 有记录：更新现有报价
+     * - 无记录：创建新报价（理论上不应该出现，因为询价单创建时会初始化）
+     * - 有记录：更新现有报价
      * 3. 删除旧明细和素材
      * 4. 插入新明细和素材
      * 5. 更新报价单总金额和状态
@@ -76,6 +76,17 @@ public class SupplierQuoteController {
     public Result<Void> submit(@Valid @RequestBody SupplierQuoteSubmitVO vo) {
         Long supplierId = getCurrentSupplierId();
         supplierQuoteService.submit(vo, supplierId);
+        return Result.success();
+    }
+
+    /**
+     * 撤回报价（截止前自助修正，撤回后可重新提交）
+     */
+    @PostMapping("/{inquiryId}/withdraw")
+    @Operation(summary = "撤回报价")
+    @OperationLog(module = "供应商报价", operationType = "撤回报价", description = "供应商撤回报价，询价单ID: #{#inquiryId}")
+    public Result<Void> withdraw(@PathVariable Long inquiryId) {
+        supplierQuoteService.withdraw(inquiryId, getCurrentSupplierId());
         return Result.success();
     }
 

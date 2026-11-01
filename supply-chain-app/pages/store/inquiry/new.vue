@@ -3,7 +3,7 @@
 		<!-- 期望到货时间 -->
 		<view class="form-item">
 			<view class="form-label">期望到货时间</view>
-			<picker mode="date" :value="formData.expectedArrivalTime" @change="onDateChange">
+			<picker mode="date" :value="formData.expectedArrivalTime" :start="minDate" @change="onDateChange">
 				<view class="form-input">
 					<text :class="{ placeholder: !formData.expectedArrivalTime }">
 						{{ formData.expectedArrivalTime || '请选择日期' }}
@@ -47,10 +47,15 @@
 				<text class="empty-text">暂无可选商品</text>
 			</view>
 			<view v-for="goods in filteredGoods" :key="goods.id" class="goods-card">
-				<image class="goods-img" :src="goods.image || '/static/icon/goods.png'" mode="aspectFill"></image>
+				<image class="goods-img" :src="goods.imageUrl || '/static/icon/goods.png'" mode="aspectFill"></image>
 				<view class="goods-info">
 					<text class="goods-name">{{ goods.productName }}</text>
 					<text class="goods-spec">规格: {{ goods.specification || '-' }}</text>
+					<view class="goods-price-row" v-if="goods.supplyPrice !== null && goods.supplyPrice !== undefined">
+						<text class="goods-price">¥{{ formatSupplyPrice(goods.supplyPrice) }}</text>
+						<text class="goods-price-unit">/{{ getUnitLabel(goods.unit) || '件' }}</text>
+						<text class="goods-min-qty" v-if="Number(goods.supplyMinQty) > 1">起订{{ formatSupplyPrice(goods.supplyMinQty) }}{{ getUnitLabel(goods.unit) || '件' }}</text>
+					</view>
 					<view class="goods-bottom">
 						<text class="goods-unit">单位: {{ getUnitLabel(goods.unit) || '-' }}</text>
 						<view class="qty-control">
@@ -97,8 +102,8 @@
 		createPurchaseRequest
 	} from '../../../utils/store-api'
 	import {
-		getDictLabel,
-		getDictItems
+		getDictItems,
+		getUnitLabel
 	} from '../../../utils/dict'
 
 	const loading = ref(false)
@@ -120,6 +125,12 @@
 
 	const urgentIndex = ref(0)
 
+	// 后端 @Future 只接受晚于当前时刻，日期选择器限制不能选过去的日期
+	const minDate = (() => {
+		const d = new Date()
+		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+	})()
+
 	const formData = ref({
 		expectedArrivalTime: '',
 		remark: ''
@@ -127,6 +138,8 @@
 
 	const allGoods = ref([])
 	const cart = ref({})
+	// 单件商品数量上限，避免误输 99999 直接进入要货单
+	const MAX_ITEM_QTY = 9999
 
 	// 计算属性
 	const filteredGoods = computed(() => {
@@ -142,9 +155,12 @@
 		return Object.values(cart.value).reduce((sum, qty) => sum + qty, 0)
 	})
 
-	// 获取单位标签
-	function getUnitLabel(unitCode) {
-		return getDictLabel('product_unit', unitCode, unitCode)
+	// 单位标签统一用 utils/dict 的 getUnitLabel，字典缺项时用内置中文兜底
+
+	// 供货价金额展示：统一两位小数，避免 5.2 / 5.20 两种形态混排
+	function formatSupplyPrice(price) {
+		const num = Number(price)
+		return isNaN(num) ? '0.00' : num.toFixed(2)
 	}
 
 	// 获取分类列表
@@ -199,22 +215,26 @@
 					allGoods.value = [...allGoods.value, ...records]
 				}
 
-				// 判断是否还有更多数据
-				hasMore.value = allGoods.value.length < total
+				// 页码推进到下一次要请求的位置：刷新时从第 1 页拉完后立即推到 2，
+				// 加载更多时接续往后。原写法只在「加载更多」分支递增，首次刷新完仍停在 1，
+				// 第一次触底会把第 1 页重拉一遍，列表里前 20 条出现两份。
+				currentPage.value++
 
-				if (hasMore.value && !isRefresh) {
-					currentPage.value++
-				}
+				// 后端返回空页时直接收尾，避免 total 偏大时反复拉同一页
+				hasMore.value = records.length > 0 && allGoods.value.length < total
 			} else {
 				hasMore.value = false
 			}
 		} catch (e) {
 			console.error('获取商品失败', e)
 			hasMore.value = false
-			uni.showToast({
-				title: '加载失败',
-				icon: 'none'
-			})
+			// request 层已弹后端 msg，这里只兜本地异常
+			if (!e || !e.code) {
+				uni.showToast({
+					title: '加载失败',
+					icon: 'none'
+				})
+			}
 		} finally {
 			if (isRefresh) {
 				loading.value = false
@@ -260,8 +280,15 @@
 
 	// 增加数量
 	function increaseQty(goods) {
-		if (!cart.value[goods.id]) cart.value[goods.id] = 0
-		cart.value[goods.id]++
+		const next = (cart.value[goods.id] || 0) + 1
+		if (next > MAX_ITEM_QTY) {
+			uni.showToast({
+				title: `单件商品最多 ${MAX_ITEM_QTY}`,
+				icon: 'none'
+			})
+			return
+		}
+		cart.value[goods.id] = next
 	}
 
 	// 减少数量
@@ -274,14 +301,30 @@
 		}
 	}
 
-	// 输入数量
+	// 非正数量给出明确提示，而不是静默从购物车移除
 	function onQtyInput(event, goods) {
-		let val = parseInt(event.detail.value)
+		const raw = String(event.detail.value === undefined || event.detail.value === null ? '' : event.detail.value).trim()
+		if (raw === '') {
+			// 清空输入框时保留原数量，避免边输入边删除导致误删行
+			return
+		}
+		let val = parseInt(raw, 10)
 		if (isNaN(val) || val <= 0) {
 			delete cart.value[goods.id]
-		} else {
-			cart.value[goods.id] = val
+			uni.showToast({
+				title: '数量需大于 0，已从清单移除',
+				icon: 'none'
+			})
+			return
 		}
+		if (val > MAX_ITEM_QTY) {
+			val = MAX_ITEM_QTY
+			uni.showToast({
+				title: `单件商品最多 ${MAX_ITEM_QTY}`,
+				icon: 'none'
+			})
+		}
+		cart.value[goods.id] = val
 	}
 
 	// 清空购物车
@@ -290,7 +333,7 @@
 		uni.showModal({
 			title: '确认清空',
 			content: '确定要清空所有已选商品吗？',
-			confirmColor: '#dc2626',
+			confirmColor: '#e5484d',
 			success: (res) => {
 				if (res.confirm) {
 					cart.value = {}
@@ -325,11 +368,12 @@
 		uni.showModal({
 			title: '确认提交',
 			content: `共 ${items.length} 种商品，${cartTotalQty.value} 件，确认提交审核？`,
-			confirmColor: '#1a365d',
+			confirmColor: '#3b5bdb',
 			success: async (res) => {
 				if (res.confirm) {
 					const submitData = {
-						expectedArrivalTime: formData.value.expectedArrivalTime + ' 00:00:00',
+						// 选「今天」时拼 00:00:00 会被后端 @Future 判定为过去时间，统一按当日 23:59:59 提交
+						expectedArrivalTime: formData.value.expectedArrivalTime + ' 23:59:59',
 						urgentLevel: urgentLevels[urgentIndex.value].value,
 						remark: formData.value.remark,
 						items: items.map(([goodsId, quantity]) => ({
@@ -344,6 +388,7 @@
 							mask: true
 						})
 						const res = await createPurchaseRequest(submitData)
+						uni.hideLoading()
 						if (res.code === 200) {
 							uni.showToast({
 								title: '提交成功',
@@ -359,13 +404,15 @@
 							})
 						}
 					} catch (e) {
-						console.error('提交失败', e)
-						uni.showToast({
-							title: '网络错误',
-							icon: 'none'
-						})
-					} finally {
 						uni.hideLoading()
+						console.error('提交失败', e)
+						// request 层已弹后端 msg，这里只兜本地异常；保留后端 msg 优先
+						if (!e || !e.code) {
+							uni.showToast({
+								title: (e && e.msg) || '网络请求失败，请稍后重试',
+								icon: 'none'
+							})
+						}
 					}
 				}
 			}
@@ -382,22 +429,34 @@
 	.new-order-page {
 		height: 100vh;
 		overflow: hidden;
-		background-color: #f9fafb;
+		background-color: #f5f6f8;
 		padding-bottom: 180rpx;
 		box-sizing: border-box;
 		width: 100%;
 	}
 
-	/* 表单项 */
+	/* 表单项（白卡分组） */
 	.form-item {
 		background-color: #ffffff;
-		padding: 24rpx;
-		border-bottom: 1rpx solid #f3f4f6;
+		padding: 26rpx 28rpx;
+		margin: 0 24rpx;
+		border-bottom: 1rpx solid #f3f5f9;
+	}
+
+	.form-item:first-child {
+		margin-top: 20rpx;
+		border-radius: 24rpx 24rpx 0 0;
+	}
+
+	.form-item:nth-child(3) {
+		border-radius: 0 0 24rpx 24rpx;
+		border-bottom: none;
+		box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	}
 
 	.form-label {
-		font-size: 26rpx;
-		color: #6b7280;
+		font-size: 24rpx;
+		color: #8a94a6;
 		margin-bottom: 12rpx;
 	}
 
@@ -405,38 +464,39 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		font-size: 28rpx;
+		font-size: 27rpx;
+		font-weight: 500;
 		color: #1f2937;
 	}
 
 	.form-input .placeholder {
-		color: #9ca3af;
+		color: #9aa3b2;
+		font-weight: 400;
 	}
 
 	.arrow {
 		font-size: 32rpx;
-		color: #9ca3af;
+		color: #c3cad6;
 	}
 
 	.input-placeholder {
-		color: #9ca3af;
+		color: #9aa3b2;
 	}
 
 	.form-textarea {
 		width: 100%;
 		min-height: 120rpx;
-		font-size: 28rpx;
+		font-size: 26rpx;
 		color: #1f2937;
-		line-height: 1.5;
+		line-height: 1.6;
 		box-sizing: border-box;
 	}
 
-	/* 分类筛选 */
+	/* 分类筛选（胶囊 pill） */
 	.category-scroll {
-		background-color: #ffffff;
-		padding: 20rpx 24rpx;
+		background-color: #f5f6f8;
+		padding: 20rpx 24rpx 4rpx;
 		white-space: nowrap;
-		border-bottom: 1rpx solid #f3f4f6;
 		box-sizing: border-box;
 		width: 100%;
 	}
@@ -444,23 +504,25 @@
 	.category-tag {
 		display: inline-flex;
 		padding: 12rpx 28rpx;
-		margin-right: 16rpx;
-		background-color: #f3f4f6;
-		border-radius: 32rpx;
-		font-size: 26rpx;
+		margin-right: 14rpx;
+		background-color: #eceff4;
+		border-radius: 999rpx;
+		font-size: 24rpx;
 		color: #6b7280;
 		flex-shrink: 0;
 	}
 
 	.category-tag.active {
-		background-color: #1a365d;
-		color: #ffffff;
+		background-color: #ffffff;
+		color: #3b5bdb;
+		font-weight: 600;
+		box-shadow: 0 2rpx 10rpx rgba(17, 24, 39, 0.08);
 	}
 
 	/* 商品列表 */
 	.goods-list {
 		height: calc(100vh - 730rpx);
-		padding: 20rpx 24rpx;
+		padding: 12rpx 24rpx 20rpx;
 		box-sizing: border-box;
 		width: 100%;
 	}
@@ -477,39 +539,39 @@
 		width: 150rpx;
 		height: 150rpx;
 		margin-bottom: 20rpx;
+		opacity: 0.45;
 	}
 
 	.empty-text {
-		font-size: 28rpx;
-		color: #9ca3af;
+		font-size: 27rpx;
+		color: #8a94a6;
 	}
 
 	.load-more-tip {
 		text-align: center;
 		padding: 24rpx 0;
 		font-size: 24rpx;
-		color: #9ca3af;
+		color: #9aa3b2;
 	}
 
 	/* 商品卡片 */
 	.goods-card {
 		background-color: #ffffff;
-		border-radius: 20rpx;
+		border-radius: 24rpx;
 		padding: 24rpx;
 		margin-bottom: 20rpx;
 		display: flex;
 		gap: 20rpx;
 		box-sizing: border-box;
-		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.02);
+		box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	}
 
 	.goods-img {
 		width: 160rpx;
 		height: 160rpx;
-		border-radius: 16rpx;
-		background-color: #f3f4f6;
+		border-radius: 18rpx;
+		background-color: #f2f4f8;
 		flex-shrink: 0;
-		padding: 20rpx;
 	}
 
 	.goods-info {
@@ -521,8 +583,8 @@
 	}
 
 	.goods-name {
-		font-size: 28rpx;
-		font-weight: bold;
+		font-size: 27rpx;
+		font-weight: 600;
 		color: #1f2937;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -530,9 +592,36 @@
 	}
 
 	.goods-spec {
-		font-size: 24rpx;
-		color: #6b7280;
+		font-size: 23rpx;
+		color: #8a94a6;
 		margin-top: 8rpx;
+	}
+
+	/* 供货价：取自总部供货价格本，门店选品时就能看到拿货价与起订量 */
+	.goods-price-row {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 4rpx;
+		margin-top: 6rpx;
+	}
+
+	.goods-price {
+		font-size: 28rpx;
+		font-weight: 700;
+		color: #d9480f;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.goods-price-unit {
+		font-size: 20rpx;
+		color: #9aa3b2;
+	}
+
+	.goods-min-qty {
+		margin-left: 8rpx;
+		font-size: 20rpx;
+		color: #9aa3b2;
 	}
 
 	.goods-bottom {
@@ -543,8 +632,8 @@
 	}
 
 	.goods-unit {
-		font-size: 24rpx;
-		color: #9ca3af;
+		font-size: 23rpx;
+		color: #9aa3b2;
 		margin-top: 0;
 	}
 
@@ -558,10 +647,10 @@
 	.qty-btn {
 		width: 56rpx;
 		height: 56rpx;
-		border-radius: 28rpx;
-		background-color: #f3f4f6;
-		color: #374151;
-		font-size: 32rpx;
+		border-radius: 50%;
+		background-color: #f2f4f8;
+		color: #6b7280;
+		font-size: 30rpx;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -571,21 +660,23 @@
 	}
 
 	.qty-btn.plus {
-		background-color: #1a365d;
+		background: linear-gradient(135deg, #4f6ef7, #3b5bdb);
 		color: #ffffff;
+		box-shadow: 0 4rpx 10rpx rgba(59, 91, 219, 0.22);
 	}
 
 	.qty-btn[disabled] {
-		opacity: 0.5;
+		opacity: 0.45;
 	}
 
 	.qty-input {
 		width: 80rpx;
 		height: 56rpx;
 		text-align: center;
-		font-size: 28rpx;
-		background-color: #f3f4f6;
-		border-radius: 8rpx;
+		font-size: 27rpx;
+		font-weight: 600;
+		background-color: #f2f4f8;
+		border-radius: 14rpx;
 		color: #1f2937;
 	}
 
@@ -598,7 +689,7 @@
 		background-color: #ffffff;
 		padding: 20rpx 24rpx;
 		padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
-		box-shadow: 0 -4rpx 12rpx rgba(0, 0, 0, 0.05);
+		box-shadow: 0 -4rpx 16rpx rgba(17, 24, 39, 0.06);
 		box-sizing: border-box;
 	}
 
@@ -616,43 +707,47 @@
 	}
 
 	.summary-text {
-		font-size: 26rpx;
-		color: #374151;
+		font-size: 25rpx;
+		color: #4b5563;
 	}
 
 	.cart-count {
-		color: #1a365d;
-		font-weight: 600;
-		font-size: 32rpx;
+		color: #3b5bdb;
+		font-weight: 700;
+		font-size: 30rpx;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.cart-total-qty {
-		font-size: 24rpx;
-		color: #9ca3af;
+		font-size: 23rpx;
+		color: #9aa3b2;
 	}
 
 	.clear-btn {
 		font-size: 24rpx;
-		color: #9ca3af;
+		color: #8a94a6;
 		padding: 8rpx 16rpx;
 	}
 
 	.btn-submit {
 		width: 100%;
-		height: 80rpx;
-		border-radius: 40rpx;
+		height: 84rpx;
+		border-radius: 999rpx;
 		font-size: 28rpx;
+		font-weight: 600;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		padding: 0;
 		border: none;
-		background-color: #1a365d;
+		background: linear-gradient(135deg, #4f6ef7, #3b5bdb);
 		color: #ffffff;
+		box-shadow: 0 8rpx 20rpx rgba(59, 91, 219, 0.26);
 	}
 
 	.btn-submit[disabled] {
-		background-color: #cbd5e1;
+		background: #c9d0dc;
 		color: #ffffff;
+		box-shadow: none;
 	}
 </style>

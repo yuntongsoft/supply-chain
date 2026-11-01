@@ -11,14 +11,23 @@ interface DictItem {
 
 const STORAGE_KEY = 'scm_dict_data'
 
-// 从 localStorage 读取字典数据
+// 本地缓存 10 分钟，与后端 Redis TTL 对齐，避免字典修改后长期使用脏数据
+const DICT_STORAGE_TTL = 10 * 60 * 1000
+
+// 从 localStorage 读取字典数据（带 TTL，过期视为无缓存）
 const loadFromStorage = (): Record<string, DictItem[]> => {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
-      const data = JSON.parse(stored)
+      const parsed = JSON.parse(stored)
+      // 兼容旧版本直接存 dictMap 的结构
+      const data = parsed && parsed.data ? parsed.data : parsed
+      const savedAt = parsed && typeof parsed.savedAt === 'number' ? parsed.savedAt : 0
       if (data && Object.keys(data).length > 0) {
-        console.log('[字典] 从本地存储恢复数据，分类数量:', Object.keys(data).length)
+        if (savedAt > 0 && Date.now() - savedAt > DICT_STORAGE_TTL) {
+          clearStorage()
+          return {}
+        }
         return data
       }
     }
@@ -31,8 +40,7 @@ const loadFromStorage = (): Record<string, DictItem[]> => {
 // 保存字典数据到 localStorage
 const saveToStorage = (dictMap: Record<string, DictItem[]>) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(dictMap))
-    console.log('[字典] 已保存到本地存储')
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ data: dictMap, savedAt: Date.now() }))
   } catch (e) {
     console.error('[字典] 保存本地存储失败:', e)
   }
@@ -42,17 +50,24 @@ const saveToStorage = (dictMap: Record<string, DictItem[]>) => {
 const clearStorage = () => {
   try {
     localStorage.removeItem(STORAGE_KEY)
-    console.log('[字典] 已清除本地存储')
   } catch (e) {
     console.error('[字典] 清除本地存储失败:', e)
   }
 }
+
+/**
+ * 并发共享请求：多个调用方同时触发 loadAllDict 时复用同一个 Promise，
+ * 后来的调用方等待首个请求完成，避免首屏拿到空字典而回退显示裸码。
+ */
+let inflightLoad: Promise<void> | null = null
 
 export const useDictStore = defineStore('dict', {
   state: () => ({
     dictMap: loadFromStorage(),
     loaded: false,
     loading: false,
+    // 内存字典的加载时间：用于 TTL 失效，避免 loaded 一旦置 true 就永不过期
+    loadedAt: 0,
   }),
   getters: {
     getDictItems: (state) => (categoryCode: string): DictItem[] => {
@@ -60,7 +75,11 @@ export const useDictStore = defineStore('dict', {
     },
     getItemLabel: (state) => (categoryCode: string, itemValue: string): string => {
       const items = state.dictMap[categoryCode] || []
-      const item = items.find(i => i.itemCode === itemValue || i.itemValue === itemValue)
+      // itemValue 存在重复（product_unit 的 PIECE 有 4 项），
+      // 必须先按唯一的 itemCode 精确匹配，未命中再回落 itemValue，
+      // 否则「PIECE」会被第一条同值项翻译成「瓶」
+      const byCode = items.find(i => i.itemCode === itemValue)
+      const item = byCode || items.find(i => i.itemValue === itemValue)
       return item?.itemLabel || itemValue || ''
     },
     getItemValue: (state) => (categoryCode: string, label: string): string => {
@@ -71,47 +90,47 @@ export const useDictStore = defineStore('dict', {
   },
   actions: {
     async loadAllDict() {
-      // 如果已经加载过且有数据，直接返回
-      if (this.loaded && Object.keys(this.dictMap).length > 0) {
-        console.log('[字典] 使用缓存数据')
+      // 已加载且未超过 TTL：直接复用内存字典
+      if (this.loaded && Object.keys(this.dictMap).length > 0
+          && this.loadedAt > 0 && Date.now() - this.loadedAt < DICT_STORAGE_TTL) {
         return
       }
-      
-      // 如果本地存储有数据，先使用本地数据
-      const localData = loadFromStorage()
-      if (Object.keys(localData).length > 0) {
-        this.dictMap = localData
-        this.loaded = true
-        console.log('[字典] 使用本地存储数据')
+      // 并发调用复用同一个请求，避免第二个调用方在 loading 期间直接返回、首屏拿空字典
+      if (inflightLoad) {
+        return inflightLoad
       }
-      
-      // 如果正在加载中，等待完成
-      if (this.loading) {
-        console.log('[字典] 等待加载完成')
-        return
-      }
-      
-      this.loading = true
-      console.log('[字典] 开始从服务器加载...')
-      
-      try {
-        const res = await dictApi.getAllDict()
-        this.dictMap = res || {}
-        this.loaded = true
-        // 保存到本地存储
-        saveToStorage(this.dictMap)
-        console.log('[字典] 加载成功，分类数量:', Object.keys(this.dictMap).length)
-        console.log('[字典] 分类列表:', Object.keys(this.dictMap))
-      } catch (error) {
-        console.error('[字典] 加载失败:', error)
-        // 加载失败时，如果本地有数据则继续使用
-        if (Object.keys(this.dictMap).length === 0) {
-          this.dictMap = {}
-          this.loaded = false
+
+      inflightLoad = (async () => {
+        // 本地存储仍有效时先用缓存渲染，再用接口结果覆盖
+        const localData = loadFromStorage()
+        if (Object.keys(localData).length > 0) {
+          this.dictMap = localData
+          this.loaded = true
+          this.loadedAt = Date.now()
         }
-      } finally {
-        this.loading = false
-      }
+
+        this.loading = true
+        try {
+          const res = await dictApi.getAllDict()
+          // request 封装未声明响应体泛型，这里显式收敛为字典映射
+          this.dictMap = (res as unknown as Record<string, DictItem[]>) || {}
+          this.loaded = true
+          this.loadedAt = Date.now()
+          saveToStorage(this.dictMap)
+        } catch (error) {
+          console.error('[字典] 加载失败:', error)
+          // 加载失败时，如果本地有数据则继续使用
+          if (Object.keys(this.dictMap).length === 0) {
+            this.dictMap = {}
+            this.loaded = false
+            this.loadedAt = 0
+          }
+        } finally {
+          this.loading = false
+          inflightLoad = null
+        }
+      })()
+      return inflightLoad
     },
     
     /**
@@ -121,8 +140,9 @@ export const useDictStore = defineStore('dict', {
       this.dictMap = {}
       this.loaded = false
       this.loading = false
+      this.loadedAt = 0
+      inflightLoad = null
       clearStorage()
-      console.log('[字典] 缓存已清空')
     },
     
     getItems(categoryCode: string) {

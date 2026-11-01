@@ -30,7 +30,7 @@ public class StoreController {
 
     private final StoreService storeService;
     private final StorePurchaseRequestService storePurchaseRequestService;
-    private final StoreReceiveService storeReceiveService; // ⭐ 注入Service而非Mapper
+    private final StoreReceiveService storeReceiveService; // 注入Service而非Mapper
 
     @GetMapping("/list")
     @Operation(summary = "门店分页列表")
@@ -84,7 +84,7 @@ public class StoreController {
     public Result<PageResult<PurchaseRequestDetailDTO>> requestList(@PathVariable Long storeId,
                                                                      @Valid PageParam param) {
         log.info("[门店要货记录] 查询门店ID: {}, 页码: {}, 每页数量: {}", storeId, param.getPageNum(), param.getPageSize());
-        // ⭐ 使用StorePurchaseRequestService的getListForAdmin方法
+        // 使用StorePurchaseRequestService的getListForAdmin方法
         PageResult<PurchaseRequestDetailDTO> result = storePurchaseRequestService.getListForAdmin(storeId, param);
         return Result.success(result);
     }
@@ -100,7 +100,7 @@ public class StoreController {
     @Operation(summary = "门店收货记录列表")
     public Result<PageResult<StorePurchaseOrderDTO>> receiveList(@PathVariable Long storeId,
                                                                   @Valid PageParam param) {
-        // ⭐ 调用Service层，避免在Controller中直接操作Mapper
+        // 调用Service层，避免在Controller中直接操作Mapper
         return Result.success(storeReceiveService.getReceiveList(storeId, param));
     }
 

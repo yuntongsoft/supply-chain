@@ -84,4 +84,12 @@ public class StorePurchaseRequestController {
         }
         return Result.success(store);
     }
+
+    @PostMapping("/{id}/withdraw")
+    @Operation(summary = "撤回要货单")
+    @OperationLog(module = "门店要货", operationType = "撤回", description = "门店撤回要货单，ID: #{#id}")
+    public Result<Void> withdraw(@PathVariable Long id) {
+        storePurchaseRequestService.withdraw(id);
+        return Result.success();
+    }
 }

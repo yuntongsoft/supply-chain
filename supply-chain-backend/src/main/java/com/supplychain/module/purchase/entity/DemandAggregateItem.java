@@ -104,4 +104,10 @@ public class DemandAggregateItem extends BaseEntity {
     @TableField(exist = false)
     private Integer storeCount;
 
+    /**
+     * 合并前的需求明细ID列表（非数据库字段，按门店合并时使用）
+     */
+    @TableField(exist = false)
+    private java.util.List<Long> demandItemIds;
+
 }

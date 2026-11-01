@@ -1,7 +1,7 @@
 package com.supplychain.common.constant;
 
 /**
- *  通用常量
+ * 通用常量
  */
 public interface Constants {
 

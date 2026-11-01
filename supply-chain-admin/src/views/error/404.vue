@@ -2,7 +2,7 @@
   <div class="error-page">
     <div class="error-content">
       <div class="error-icon">
-        <el-icon :size="120" color="#409eff"><QuestionFilled /></el-icon>
+        <el-icon :size="120" color="#006be6"><QuestionFilled /></el-icon>
       </div>
       <h1 class="error-code">404</h1>
       <p class="error-message">抱歉，您访问的页面不存在</p>
@@ -84,21 +84,21 @@ const goBack = () => {
 .error-code {
   font-size: 72px;
   font-weight: bold;
-  color: #409eff;
+  color: #006be6;
   margin: 20px 0;
   line-height: 1;
 }
 
 .error-message {
   font-size: 24px;
-  color: #303133;
+  color: #1b2233;
   margin: 20px 0;
   font-weight: 500;
 }
 
 .error-description {
-  font-size: 14px;
-  color: #909399;
+  font-size: 13px;
+  color: #8a94a6;
   margin: 20px 0 40px;
   line-height: 1.6;
 }

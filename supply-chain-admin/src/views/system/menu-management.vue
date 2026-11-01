@@ -29,8 +29,8 @@
         <el-table-column prop="permission" label="权限标识" min-width="150" />
         <el-table-column label="类型" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.menuType === 'directory' ? 'warning' : row.menuType === 'menu' ? '' : 'info'" size="small" effect="plain">
-              {{ row.menuType === 'directory' ? '目录' : row.menuType === 'menu' ? '菜单' : '按钮' }}
+            <el-tag :type="menuTypeTag(row.menuType)" size="small" effect="plain">
+              {{ menuTypeLabel(row.menuType) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -147,6 +147,10 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 菜单管理页：菜单树维护（目录/菜单/按钮），配置路由、组件、权限标识与显隐状态。
+ * 数据来源：systemApi.getMenuTree / saveMenu / updateMenu / deleteMenu。
+ */
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus'
 import { systemApi } from '@/api'
@@ -154,6 +158,8 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import { Monitor, Setting, User, Menu, Operation, Document, ShoppingCart, Search, List } from '@element-plus/icons-vue'
 import { useDict } from '@/utils/dict'
+
+type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const { getDictLabel,getDictItems } = useDict()
 const loading = ref(false)
@@ -178,6 +184,32 @@ interface SysMenu {
   remark: string
   children?: SysMenu[]
 }
+
+/** 上级菜单下拉选项节点 */
+interface MenuOption {
+  id?: number
+  value?: number
+  label: string
+  children: MenuOption[]
+}
+
+const MENU_TYPE_LABELS: Record<string, string> = {
+  directory: '目录',
+  menu: '菜单',
+  button: '按钮'
+}
+
+/** 菜单类型 → 中文文案 */
+const menuTypeLabel = (menuType?: string) => MENU_TYPE_LABELS[menuType || ''] || '按钮'
+
+const MENU_TYPE_TAGS: Record<string, TagType> = {
+  directory: 'warning',
+  menu: '',
+  button: 'info'
+}
+
+/** 菜单类型 → 标签色 */
+const menuTypeTag = (menuType?: string): TagType => MENU_TYPE_TAGS[menuType || ''] || 'info'
 
 const initFormData = (): SysMenu => ({
   parentId: 0,
@@ -205,12 +237,13 @@ const formRules: FormRules = {
 const tableData = ref<SysMenu[]>([])
 const iconOptions = ['Monitor', 'Setting', 'User', 'Menu', 'Operation', 'Document', 'ShoppingCart', 'Search', 'List']
 
-const menuOptions = computed(() => {
-  const options: any[] = [{ id: 0, value: 0, label: '顶级目录', children: [] }]
-  const buildOptions = (menus: SysMenu[], parent: any) => {
+/** 上级菜单下拉树：过滤按钮类型节点后拼装（顶级虚拟节点 id=0） */
+const menuOptions = computed<MenuOption[]>(() => {
+  const options: MenuOption[] = [{ id: 0, value: 0, label: '顶级目录', children: [] }]
+  const buildOptions = (menus: SysMenu[], parent: MenuOption) => {
     menus.forEach(menu => {
       if (menu.menuType !== 'button') {
-        const node = { id: menu.id, value: menu.id, label: menu.menuName, children: [] }
+        const node: MenuOption = { id: menu.id, value: menu.id, label: menu.menuName, children: [] }
         parent.children.push(node)
         if (menu.children && menu.children.length > 0) {
           buildOptions(menu.children, node)
@@ -222,19 +255,20 @@ const menuOptions = computed(() => {
   return options
 })
 
+/** 拉取完整菜单树 */
 const fetchData = async () => {
   loading.value = true
   try {
-    const res:any = await systemApi.getMenuTree()
+    const res = (await systemApi.getMenuTree()) as SysMenu[] | null
     tableData.value = res || []
-  } catch (error) {
-    console.error('获取菜单树失败:', error)
-    ElMessage.error('获取菜单树失败')
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     loading.value = false
   }
 }
 
+/** 打开新增/编辑弹窗（row 为编辑，parent 为新增下级） */
 const showDialog = (row?: SysMenu | null, parent?: SysMenu | null) => {
   if (row) {
     isEdit.value = true
@@ -249,8 +283,8 @@ const showDialog = (row?: SysMenu | null, parent?: SysMenu | null) => {
       component: row.component || '',
       permission: row.permission || '',
       sortOrder: row.sortOrder || 0,
-      visible: row.visible ?? 0,
-      status: row.status ?? 0,
+      visible: row.visible ?? '0',
+      status: row.status ?? '0',
       remark: row.remark || ''
     })
   } else {
@@ -264,6 +298,7 @@ const showDialog = (row?: SysMenu | null, parent?: SysMenu | null) => {
   dialogVisible.value = true
 }
 
+/** 校验并提交菜单新增/编辑 */
 const handleSubmit = async () => {
   if (!formRef.value) return
   await formRef.value.validate(async (valid) => {
@@ -305,14 +340,15 @@ const handleSubmit = async () => {
       }
       dialogVisible.value = false
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       submitLoading.value = false
     }
   })
 }
 
+/** 删除菜单（含子菜单，确认后调接口） */
 const handleDelete = (row: SysMenu) => {
   ElMessageBox.confirm(`确认要删除菜单【${row.menuName}】吗？如果包含子菜单将一并删除。`, '警告', {
     type: 'error'
@@ -321,8 +357,8 @@ const handleDelete = (row: SysMenu) => {
       await systemApi.deleteMenu(row.id!)
       ElMessage.success('菜单已删除')
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '删除失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
 }
@@ -334,6 +370,8 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .toolbar {
+  display: flex;
+  justify-content: flex-end;
   margin-bottom: 16px;
 }
 </style>

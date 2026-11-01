@@ -44,7 +44,7 @@
           :key="index"
           :src="img" 
           mode="aspectFill"
-          @click="previewImage(index)"
+          @tap="previewImage(index)"
           class="evidence-img"
         />
       </view>
@@ -88,7 +88,7 @@
 
     <!-- 底部操作按钮 -->
     <view v-if="detail.abnormalStatus === '0'" class="footer-actions">
-      <button class="btn-respond" @click="showRespondDialog">立即响应</button>
+      <button class="btn-respond" @tap="showRespondDialog">立即响应</button>
     </view>
   </view>
 </template>
@@ -117,7 +117,7 @@ async function loadDetail() {
     const res = await getAbnormalDetail(abnormalId.value)
     detail.value = res.data
     
-    // ⭐ 解析证据图片并获取预览地址
+    // 解析证据图片并获取预览地址
     if (detail.value.evidenceImages) {
       try {
         const imageIds = JSON.parse(detail.value.evidenceImages)
@@ -145,7 +145,8 @@ async function loadDetail() {
     }
   } catch (error) {
     console.error('加载异常详情失败:', error)
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!error || !error.code) uni.showToast({ title: '加载失败', icon: 'none' })
   }
 }
 
@@ -175,7 +176,8 @@ async function submitResponse(response) {
   } catch (error) {
     uni.hideLoading()
     console.error('响应失败:', error)
-    uni.showToast({ title: error.message || '响应失败', icon: 'none' })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!error || !error.code) uni.showToast({ title: error.message || '响应失败', icon: 'none' })
   }
 }
 
@@ -195,34 +197,49 @@ function formatTime(time) {
 <style scoped>
 .abnormal-detail {
   min-height: 100vh;
-  background-color: #f9fafb;
-  padding-bottom: 140rpx;
+  background-color: #f5f6f8;
+  padding: 12rpx 0 160rpx;
+  box-sizing: border-box;
 }
 
 .section {
-  margin: 24rpx;
+  margin: 0 24rpx 24rpx;
 }
 
 .section-title {
-  font-size: 32rpx;
-  font-weight: bold;
+  position: relative;
+  font-size: 28rpx;
+  font-weight: 600;
   color: #1f2937;
-  margin-bottom: 20rpx;
-  padding-left: 10rpx;
-  border-left: 6rpx solid #1a365d;
+  margin-bottom: 16rpx;
+  padding-left: 22rpx;
+}
+
+.section-title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6rpx;
+  height: 26rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(180deg, #4f6ef7, #3b5bdb);
 }
 
 .info-card, .desc-card, .response-card, .handle-card {
-  background: white;
+  background: #ffffff;
   border-radius: 24rpx;
-  padding: 32rpx;
-  box-shadow: 0 2rpx 8rpx rgba(0,0,0,0.04);
+  padding: 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
 .info-row {
   display: flex;
-  margin-bottom: 20rpx;
-  font-size: 28rpx;
+  align-items: flex-start;
+  margin-bottom: 18rpx;
+  font-size: 25rpx;
+  line-height: 1.6;
 }
 
 .info-row:last-child {
@@ -230,79 +247,87 @@ function formatTime(time) {
 }
 
 .label {
-  color: #6b7280;
-  min-width: 160rpx;
+  color: #8a94a6;
+  min-width: 150rpx;
 }
 
 .value {
   color: #1f2937;
   flex: 1;
+  word-break: break-all;
 }
 
 .value.status {
-  padding: 4rpx 16rpx;
-  border-radius: 8rpx;
-  font-size: 24rpx;
+  flex: none;
+  display: inline-block;
+  align-self: flex-start;
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .status-0 {
-  background: #fff3e0;
-  color: #ff9800;
+  background: #fff4e5;
+  color: #b45309;
 }
 
 .status-1 {
-  background: #dbeafe;
-  color: #1a365d;
+  background: #e8edff;
+  color: #3b5bdb;
 }
 
 .status-2 {
-  background: #d1fae5;
-  color: #065f46;
+  background: #e9f9f1;
+  color: #0e9f6e;
+}
+
+.status-3 {
+  background: #f3f4f6;
+  color: #8a94a6;
+}
+
+.status-4 {
+  background: #fdeceb;
+  color: #e5484d;
 }
 
 .amount {
-  color: #f5576c;
-  font-weight: bold;
+  color: #e5484d;
+  font-weight: 600;
 }
 
 .desc-card {
-  line-height: 1.8;
-  color: #6b7280;
-  font-size: 28rpx;
+  line-height: 1.7;
+  color: #4b5563;
+  font-size: 27rpx;
 }
 
 .image-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .evidence-img {
   width: 100%;
   height: 200rpx;
-  border-radius: 12rpx;
-  background: #f3f4f6;
-}
-
-.response-card {
-  background: #eff6ff;
+  border-radius: 18rpx;
+  background: #f2f4f8;
 }
 
 .response-content {
   color: #1f2937;
-  font-size: 28rpx;
-  line-height: 1.8;
-  margin-bottom: 20rpx;
+  font-size: 26rpx;
+  line-height: 1.7;
+  margin-bottom: 16rpx;
 }
 
 .response-time {
-  color: #6b7280;
-  font-size: 24rpx;
+  color: #9aa3b2;
+  font-size: 22rpx;
   text-align: right;
-}
-
-.handle-card {
-  background: #ecfdf5;
 }
 
 .footer-actions {
@@ -311,19 +336,20 @@ function formatTime(time) {
   left: 0;
   right: 0;
   padding: 20rpx 24rpx;
-  background: white;
-  box-shadow: 0 -2rpx 8rpx rgba(0,0,0,0.08);
+  background: #ffffff;
+  box-shadow: 0 -4rpx 16rpx rgba(17, 24, 39, 0.04);
 }
 
 .btn-respond {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-  color: white;
+  background: linear-gradient(135deg, #4f6ef7, #3b5bdb);
+  color: #ffffff;
   border: none;
-  border-radius: 44rpx;
-  font-size: 32rpx;
-  font-weight: bold;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(59, 91, 219, 0.28);
 }
 </style>

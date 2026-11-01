@@ -6,7 +6,9 @@ import com.supplychain.module.purchase.dto.AggregateProductDTO;
 import com.supplychain.module.purchase.entity.DemandAggregateItem;
 import com.supplychain.module.purchase.entity.PurchaseRequest;
 import com.supplychain.module.purchase.entity.PurchaseRequestReviewLog;
+import com.supplychain.module.purchase.vo.ImportAggregateResultVO;
 import com.supplychain.module.purchase.vo.PurchaseRequestQueryVO;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -51,4 +53,9 @@ public interface PurchaseRequestService {
      * 查询审核日志
      */
     List<PurchaseRequestReviewLog> getReviewLogs(Long requestId);
+
+    /**
+     * 从 Excel 导入要货明细并生成需求汇总
+     */
+    ImportAggregateResultVO importDemandAggregate(MultipartFile file);
 }

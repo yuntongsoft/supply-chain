@@ -8,6 +8,7 @@ import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalDTO;
 import com.supplychain.module.purchase.service.PurchaseOrderAbnormalService;
 import com.supplychain.module.purchase.vo.AdminAbnormalHandleVO;
 import com.supplychain.module.purchase.vo.StoreAbnormalSubmitVO;
+import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -71,5 +72,14 @@ public class AdminPurchaseOrderAbnormalController {
     @Operation(summary = "获取异常统计数据")
     public Result<Object> statistics() {
         return Result.success(abnormalService.getAdminStats());
+    }
+
+    @PostMapping("/supplier/respond/{abnormalId}")
+    @Operation(summary = "代供应商响应异常")
+    @OperationLog(module = "异常管理", operationType = "响应", description = "代供应商响应异常，异常ID: #{#abnormalId}")
+    public Result<Void> supplierRespond(@PathVariable Long abnormalId,
+                                        @Valid @RequestBody SupplierAbnormalResponseVO vo) {
+        abnormalService.supplierRespond(abnormalId, vo);
+        return Result.success();
     }
 }

@@ -4,10 +4,14 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.inquiry.dto.InquiryOrderDetailDTO;
 import com.supplychain.module.inquiry.dto.InquiryStatisticsDTO;
+import com.supplychain.module.inquiry.dto.ProductPriceHistoryDTO;
+import com.supplychain.module.inquiry.dto.QuoteComparisonReportDTO;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.entity.Quote;
 import com.supplychain.module.inquiry.vo.QuoteItemStoreAllocationVO;
+import com.supplychain.module.purchase.entity.DemandAggregateItem;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -82,12 +86,49 @@ public interface InquiryOrderService {
     void cancelQuoteSelection(Long quoteId, Long productId);
 
     /**
-     * ⭐ 更新报价明细的门店分配（评标时使用）
+     * 更新报价明细的门店分配（评标时使用）
      */
     void updateQuoteItemStoreAllocation(QuoteItemStoreAllocationVO vo);
 
     /**
-     * ⭐ 自动分配门店需求（按中标数量比例）
+     * 自动分配门店需求（按中标数量比例）
      */
     List<QuoteItemStoreAllocationVO.StoreAllocation> autoAllocateStores(Long quoteItemId);
+
+    /**
+     * 直接发起供应商询价（不依赖门店要货汇总）
+     */
+    void directCreate(List<Long> productIds, List<Long> supplierIds, LocalDateTime deadline,
+                      Integer validDays, String supplyRequirement);
+
+    /**
+     * 查询商品要货汇总明细（用于评标时按门店分配数量）
+     */
+    List<DemandAggregateItem> getDemandItemsForAllocation(Long quoteItemId, String startDate, String endDate);
+
+    /**
+     * 更新报价明细的采购单价
+     */
+    void updateQuoteItemPurchasePrice(Long quoteItemId, BigDecimal purchasePrice);
+
+    /**
+     * 更新报价明细的实际供货数量
+     */
+    void updateQuoteItemActualSupplyQuantity(Long quoteItemId, BigDecimal actualSupplyQuantity);
+
+    /**
+     * 采购员设定采购价和实际供货量（供应商未报价时也可直接设定）
+     */
+    void manualSetQuoteItemPrice(Long inquiryId, Long supplierId, Long productId,
+                                 BigDecimal unitPrice, BigDecimal actualSupplyQuantity);
+
+    /**
+     * 多维比价报告
+     */
+    QuoteComparisonReportDTO getQuoteComparisonReport(Long inquiryId);
+
+    /**
+     * 商品历史价格参考
+     */
+    ProductPriceHistoryDTO getProductPriceHistory(Long productId, int page, int size);
 }

@@ -1,7 +1,7 @@
 <template>
   <BaseDialog
-    :visible="visible"
-    @update:visible="$emit('update:visible', $event)"
+    :model-value="visible"
+    @update:model-value="$emit('update:visible', $event)"
     title="采购单异常处理"
     width="700px"
   >
@@ -21,18 +21,18 @@
       </div>
 
       <!-- 异常表单 -->
-      <el-form :model="exceptionForm" label-width="100px" style="margin-top: 20px">
-        <el-form-item label="异常类型" required>
+      <el-form ref="formRef" :model="exceptionForm" :rules="rules" :disabled="submitLoading" label-width="100px" style="margin-top: 20px">
+        <el-form-item label="异常类型" prop="abnormalType">
           <el-select v-model="exceptionForm.abnormalType" placeholder="请选择异常类型" style="width:100%">
             <el-option
-                v-for="item in getDictItems('abnormal_type')"
-                :key="item.itemCode"
+                v-for="item in abnormalOptions"
+                :key="item.itemValue"
                 :label="item.itemLabel"
                 :value="item.itemValue"
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="异常描述" required>
+        <el-form-item label="异常描述" prop="description">
           <el-input 
             v-model="exceptionForm.description" 
             type="textarea" 
@@ -73,13 +73,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue'
+/**
+ * 采购单异常上报弹窗：管理员标记订单异常并通知门店与供应商。
+ * 数据来源：abnormalApi.adminMark。
+ */
+import { computed, ref, reactive, watch } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import { abnormalApi } from '@/api'
 import { useDict } from '@/utils/dict'
 
-const { getDictLabel,getDictItems } = useDict()
+const { getDictLabel, getBuiltinDictItems } = useDict()
+
+// 异常类型为后端封闭枚举，旧字典缺项时仍提供完整合法选项。
+const abnormalOptions = computed(() => getBuiltinDictItems('abnormal_type').map(item => ({
+  ...item,
+  itemLabel: getDictLabel('abnormal_type', item.itemValue)
+})))
+
+type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
+
 interface OrderItem {
   id: number
   orderNo: string
@@ -92,63 +106,63 @@ const props = defineProps<{ visible: boolean; order: OrderItem | null }>()
 const emit = defineEmits<{ 'update:visible': [value: boolean]; 'success': [] }>()
 
 const submitLoading = ref(false)
+const formRef = ref<FormInstance>()
+const rules: FormRules = {
+  abnormalType: [{ required: true, message: '请选择异常类型', trigger: 'change' }],
+  description: [
+    { required: true, whitespace: true, message: '请填写异常描述', trigger: 'blur' },
+    { max: 500, message: '异常描述不能超过500个字符', trigger: 'blur' }
+  ]
+}
 
 const exceptionForm = reactive({
   abnormalType: '',
   description: ''
 })
 
-
-const getStatusTag = (status?: string) => {
-  const map: Record<string, string> = {
-    '0': 'primary',
-    '1': 'warning',
-    '2': 'info',
-    '3': 'info',
-    '4': 'warning',
-    '5': 'success',
-    '6': 'danger'
-  }
-  return map[status || ''] || 'info'
+/** 履约状态 → 标签色 */
+const STATUS_TAGS: Record<string, TagType> = {
+  '0': 'primary',
+  '1': 'warning',
+  '2': 'info',
+  '3': 'info',
+  '4': 'warning',
+  '5': 'success',
+  '6': 'danger'
 }
 
-// 提交异常
-const handleSubmit = async () => {
-  if (!props.order?.id) {
-    return
-  }
-  
-  if (!exceptionForm.abnormalType) {
-    return ElMessage.warning('请选择异常类型')
-  }
-  
-  if (!exceptionForm.description) {
-    return ElMessage.warning('请填写异常描述')
-  }
+const getStatusTag = (status?: string): TagType => STATUS_TAGS[status || ''] || 'info'
 
+/** 提交异常标记，成功后通知父组件刷新 */
+const handleSubmit = async () => {
+  if (!props.order?.id || !formRef.value || submitLoading.value) return
+  const orderId = props.order.id
   submitLoading.value = true
   try {
+    exceptionForm.description = exceptionForm.description.trim()
+    if (!await formRef.value.validate().catch(() => false)) return
     // 管理员标记异常，通知门店和供应商
-    await abnormalApi.adminMark(props.order.id, {
+    await abnormalApi.adminMark(orderId, {
       abnormalType: exceptionForm.abnormalType,
       description: exceptionForm.description
     })
-    
+
     ElMessage.success('异常标记成功，已通知门店和供应商')
     emit('update:visible', false)
     emit('success')
     resetForm()
-  } catch (error) {
-    console.error('标记异常失败:', error)
+  } catch {
     // 错误信息已在拦截器中显示
   } finally {
     submitLoading.value = false
   }
 }
 
+/** 清空异常表单 */
 const resetForm = () => {
   exceptionForm.abnormalType = ''
   exceptionForm.description = ''
+  formRef.value?.clearValidate()
 }
 
 watch(() => props.visible, (newVal) => {

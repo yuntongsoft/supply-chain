@@ -128,7 +128,7 @@ public class StoreServiceImpl implements StoreService {
                 new LambdaQueryWrapper<PurchaseRequest>()
                         .eq(PurchaseRequest::getStoreId, storeId));
 
-        // 2. ⭐ 收货次数 & 累计采购金额：按门店明细级别统计
+        // 2. 收货次数 & 累计采购金额：按门店明细级别统计
     List<PurchaseOrderItem> receivedItems = purchaseOrderItemMapper.selectList(
             new LambdaQueryWrapper<PurchaseOrderItem>()
                     .eq(PurchaseOrderItem::getStoreId, storeId)

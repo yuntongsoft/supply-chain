@@ -173,7 +173,7 @@
             poi.quantity,
             poi.unit_price,
             poi.subtotal,
-            -- ⭐ 状态转换：根据门店明细状态确定显示的状态
+            -- 状态转换：根据门店明细状态确定显示的状态
             CASE 
                 WHEN po.status IN ('7', '8') THEN
                     CASE 
@@ -193,7 +193,7 @@
                     END
                 ELSE po.status
             END AS status,
-            -- ⭐ 商品摘要
+            -- 商品摘要
             (
                 SELECT CONCAT(
                     (SELECT poi2.product_name FROM purchase_order_item poi2 
@@ -211,7 +211,7 @@
         WHERE po.deleted = 0
           AND poi.deleted = 0
           AND poi.store_id = #{storeId}
-          -- ⭐ 排除转换后为履约异常('6')的订单（履约异常在异常列表中查看）
+          -- 排除转换后为履约异常('6')的订单（履约异常在异常列表中查看）
           AND NOT (
               po.status IN ('7', '8') 
               AND EXISTS (
@@ -221,7 +221,7 @@
                   AND poi2.picking_status = '3'
               )
           )
-          -- ⭐ 根据status参数过滤
+          -- 根据status参数过滤
           <if test="status == null">
             -- status=null：查询全部状态
             AND po.status IN ('3', '4', '7', '8', '5')
@@ -233,7 +233,7 @@
           <if test="status != null and status != '' and status != '5'">
             -- status为待收货相关：查询已发货、门店待收货、部分收货、部分异常
             AND po.status IN ('3', '4', '7', '8')
-            -- ⭐ 过滤出仍有待收货的订单
+            -- 过滤出仍有待收货的订单
             AND EXISTS (
                 SELECT 1 FROM purchase_order_item poi2 
                 WHERE poi2.order_id = po.id 
@@ -244,7 +244,7 @@
         ORDER BY po.create_time DESC
     </select>
 
-    <!-- ⭐ 一次查询采购单各状态统计数量 -->
+    <!-- 一次查询采购单各状态统计数量 -->
     <select id="selectStatusStatistics" resultType="java.util.Map">
         SELECT
             status,

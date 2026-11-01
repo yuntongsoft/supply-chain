@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
@@ -46,12 +47,10 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 门店要货单 Service 实现 - 优化版
+ * 门店要货单 Service 实现。
  *
- * 优化内容：
- * 1. 修复 buildTimeline() 中错误使用 PurchaseRequest.status 与 PurchaseOrderStatus 比较的问题
- * 2. 修复 traceFlowChain() 中 JSON 包含匹配的安全问题
- * 3. 优化 buildTimeline() 的 N+1 查询问题，使用批量预查询
+ * 时间轴按要货单状态和采购单状态两套枚举分别比较；流程链路里的 JSON 关联
+ * 按明细 ID 精确匹配，避免字符串包含造成的误匹配。
  */
 @Slf4j
 @Service
@@ -95,7 +94,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         purchaseRequestMapper.insert(request);
 
         if (vo.getItems() != null && !vo.getItems().isEmpty()) {
-            // ⭐ 批量查询商品信息，避免循环内逐条查询
+            // 批量查询商品信息，避免循环内逐条查询
             List<Long> productIds = vo.getItems().stream()
                     .map(StorePurchaseRequestCreateVO.ItemVO::getProductId)
                     .filter(Objects::nonNull)
@@ -150,13 +149,13 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             return PageResult.of(Collections.emptyList(), result.getTotal(), param.getPageNum(), param.getPageSize());
         }
 
-        // ⭐ 批量查询所有要货单的明细，避免N+1查询
+        // 批量查询所有要货单的明细，避免N+1查询
         List<Long> requestIds = result.getRecords().stream().map(PurchaseRequest::getId).collect(Collectors.toList());
         Map<Long, List<PurchaseRequestItem>> itemsByRequestId = purchaseRequestItemMapper.selectList(
                 new LambdaQueryWrapper<PurchaseRequestItem>().in(PurchaseRequestItem::getRequestId, requestIds))
                 .stream().collect(Collectors.groupingBy(PurchaseRequestItem::getRequestId));
 
-        // ⭐ 批量查询门店信息，避免convertToDetailDTO中逐条查询
+        // 批量查询门店信息，避免convertToDetailDTO中逐条查询
         Set<Long> storeIds = result.getRecords().stream().map(PurchaseRequest::getStoreId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, String> storeNameMap = storeIds.isEmpty() ? Collections.emptyMap() :
                 storeMapper.selectBatchIds(storeIds).stream().collect(Collectors.toMap(Store::getId, Store::getStoreName));
@@ -200,7 +199,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 .collect(Collectors.toList());
         dto.setItems(itemDTOs);
 
-        // ⭐ 批量查询商品价格，避免循环内逐条查询
+        // 批量查询商品价格，避免循环内逐条查询
         List<Long> productIds = items.stream()
                 .map(PurchaseRequestItem::getProductId)
                 .filter(Objects::nonNull)
@@ -224,7 +223,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
 
         fillSupplierInfoForDTO(dto, items);
 
-        // ⭐ 优化：构建流程时间轴（批量查询版本）
+        // 构建流程时间轴（批量查询）
         List<PurchaseRequestTimelineDTO> timeline = buildTimelineOptimized(request, items);
         dto.setTimeline(timeline);
 
@@ -236,7 +235,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         dto.setId(request.getId());
         dto.setRequestNo(request.getRequestNo());
         dto.setStoreId(request.getStoreId());
-        // ⭐ 直接使用已存储的 storeName，避免重复查询
+        // 直接使用已存储的 storeName，避免重复查询
         dto.setStoreName(request.getStoreName() != null ? request.getStoreName() : "");
         dto.setExpectedArrivalTime(request.getExpectedArrivalTime());
         dto.setUrgentLevel(request.getUrgentLevel());
@@ -247,7 +246,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     }
 
     /**
-     * ⭐ 使用缓存Map转换DTO，避免逐条查询门店
+     * 使用缓存Map转换DTO，避免逐条查询门店
      */
     private PurchaseRequestDetailDTO convertToDetailDTOWithCache(PurchaseRequest request, Map<Long, String> storeNameMap) {
         PurchaseRequestDetailDTO dto = new PurchaseRequestDetailDTO();
@@ -340,8 +339,36 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     }
 
     /**
-     * ⭐ 优化版：构建要货单流程时间轴
-     * 使用批量查询解决 N+1 问题，并修复状态比较错误
+     * 门店撤回待审核的要货单，总部已审核的单据不允许撤回
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void withdraw(Long id) {
+        Long storeId = getCurrentStoreId();
+        PurchaseRequest request = purchaseRequestMapper.selectById(id);
+        if (request == null) {
+            throw new BusinessException("RESOURCE_NOT_FOUND", "要货单不存在");
+        }
+        if (!storeId.equals(request.getStoreId())) {
+            throw new BusinessException("FORBIDDEN", "无权操作其他门店的要货单");
+        }
+        if (!StatusEnum.AuditStatus.PENDING_AUDIT.getValue().equals(request.getStatus())) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "仅待审核状态的要货单可以撤回");
+        }
+        // 条件更新防并发：总部刚好审核通过时撤回不得生效
+        int affected = purchaseRequestMapper.update(null, new LambdaUpdateWrapper<PurchaseRequest>()
+                .eq(PurchaseRequest::getId, id)
+                .eq(PurchaseRequest::getStatus, StatusEnum.AuditStatus.PENDING_AUDIT.getValue())
+                .set(PurchaseRequest::getStatus, StatusEnum.AuditStatus.WITHDRAWN.getValue()));
+        if (affected != 1) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "要货单状态已变更，请刷新后重试");
+        }
+        log.info("[门店要货] 撤回要货单成功, id: {}, requestNo: {}, storeId: {}", id, request.getRequestNo(), storeId);
+    }
+
+    /**
+     * 构建要货单流程时间轴
+     * 批量查询流程数据；状态统一按枚举 code 比较
      */
     private List<PurchaseRequestTimelineDTO> buildTimelineOptimized(PurchaseRequest request, List<PurchaseRequestItem> items) {
         List<PurchaseRequestTimelineDTO> timeline = new ArrayList<>();
@@ -382,7 +409,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                     .build());
         }
 
-        // 3. ⭐ 批量查询流程数据（解决 N+1 问题）
+        // 3. 批量查询流程数据
         FlowData flowData = batchQueryFlowData(items);
 
         // 4. 添加询价节点
@@ -430,7 +457,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                     .build());
         }
 
-        // 7. ⭐ 正确获取关联的采购单状态（而非使用 PurchaseRequest 的状态）
+        // 7. 正确获取关联的采购单状态（而非使用 PurchaseRequest 的状态）
         if (!flowData.purchaseOrders.isEmpty()) {
             // 获取最新的采购单状态作为流程状态
             PurchaseOrder latestOrder = flowData.purchaseOrders.stream()
@@ -503,7 +530,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     }
 
     /**
-     * ⭐ 批量查询流程数据（已优化：避免全量查询InquiryOrderItem）
+     * 批量查询流程数据（不加载 InquiryOrderItem 全量数据）
      */
     private FlowData batchQueryFlowData(List<PurchaseRequestItem> items) {
         FlowData flowData = new FlowData();
@@ -526,7 +553,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             return flowData;
         }
 
-        // ⭐ 3. 通过 aggregateId 批量查询询价单（替代全量查询InquiryOrderItem）
+        // 3. 通过 aggregateId 批量查询询价单
         Set<Long> aggregateIds = aggregateItems.stream()
                 .map(DemandAggregateItem::getAggregateId)
                 .filter(Objects::nonNull)
@@ -536,7 +563,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             return flowData;
         }
 
-        // ⭐ 按 aggregateId 查询询价单（只查询相关询价单，不全量查询）
+        // 按 aggregateId 查询询价单（只查询相关询价单，不全量查询）
         List<InquiryOrder> relatedInquiries = inquiryOrderMapper.selectList(
                 new LambdaQueryWrapper<InquiryOrder>()
                         .in(InquiryOrder::getAggregateId, aggregateIds));
@@ -547,7 +574,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
 
         flowData.inquiries = relatedInquiries;
 
-        // ⭐ 4. 通过 inquiryId 批量查询询价明细（替代全量无条件查询）
+        // 4. 通过 inquiryId 批量查询询价明细
         Set<Long> inquiryIds = relatedInquiries.stream()
                 .map(InquiryOrder::getId)
                 .collect(Collectors.toSet());
@@ -687,7 +714,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             return PageResult.of(Collections.emptyList(), result.getTotal(), param.getPageNum(), param.getPageSize());
         }
 
-        // ⭐ 批量查询所有要货单的明细，避免N+1查询
+        // 批量查询所有要货单的明细，避免N+1查询
         List<Long> requestIds = result.getRecords().stream().map(PurchaseRequest::getId).collect(Collectors.toList());
         Map<Long, List<PurchaseRequestItem>> itemsByRequestId = purchaseRequestItemMapper.selectList(
                 new LambdaQueryWrapper<PurchaseRequestItem>().in(PurchaseRequestItem::getRequestId, requestIds))
@@ -754,7 +781,6 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
 
         fillSupplierInfoForDTO(dto, items);
 
-        // 使用优化版时间轴
         List<PurchaseRequestTimelineDTO> timeline = buildTimelineOptimized(request, items);
         dto.setTimeline(timeline);
 

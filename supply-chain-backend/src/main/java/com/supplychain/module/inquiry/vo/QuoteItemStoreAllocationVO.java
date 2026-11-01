@@ -38,7 +38,7 @@ public class QuoteItemStoreAllocationVO {
         @Schema(description = "门店名称")
         private String storeName;
 
-        @Schema(description = "⭐ 门店要货数量（原始需求）")
+        @Schema(description = "门店要货数量（原始需求）")
         private BigDecimal demandQuantity;
 
         @NotNull(message = "供应数量不能为空")

@@ -2,13 +2,16 @@ package com.supplychain.module.purchase.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.IdUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.InquiryModeEnum;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.util.DistributedLock;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.dto.QuoteItemDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
@@ -32,6 +35,7 @@ import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.purchase.service.PurchaseOrderService;
 import com.supplychain.module.supplier.service.SupplierManagementService;
 import com.supplychain.common.util.LoginUserUtil;
+import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,7 +50,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 采购单 Service 实现 - 优化版
+ * 采购单 Service 实现。
  *
  * @author supply-chain
  * @since 2026-06-02
@@ -70,19 +74,20 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final DemandAggregateItemMapper demandAggregateItemMapper;
     private final SupplierManagementService supplierManagementService;
     private final SysNotificationService sysNotificationService;
+    private final DistributedLock distributedLock;
 
-    // ==================== 分页查询（已优化 N+1 问题）====================
+    // ==================== 分页查询 ====================
 
     @Override
-    public PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String keyword, Boolean includeCompleted, String createTimeStart, String createTimeEnd) {
-        log.info("[采购单分页查询] 开始查询，参数: pageNum={}, pageSize={}, status={}, keyword={}",
-                param.getPageNum(), param.getPageSize(), status, keyword);
+    public PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, Boolean includeCompleted, String createTimeStart, String createTimeEnd) {
+        log.info("[采购单分页查询] 开始查询，参数: pageNum={}, pageSize={}, status={}, statuses={}, keyword={}",
+                param.getPageNum(), param.getPageSize(), status, statuses, keyword);
 
         Page<PurchaseOrder> page = new Page<>(param.getPageNum(), param.getPageSize());
-        LambdaQueryWrapper<PurchaseOrder> wrapper = buildPurchaseOrderWrapper(status, keyword, includeCompleted, createTimeStart, createTimeEnd);
+        LambdaQueryWrapper<PurchaseOrder> wrapper = buildPurchaseOrderWrapper(status, statuses, keyword, includeCompleted, createTimeStart, createTimeEnd);
         Page<PurchaseOrder> result = purchaseOrderMapper.selectPage(page, wrapper);
 
-        // ⭐ 批量加载所有采购单的明细，解决N+1问题
+        // 批量加载所有采购单的明细
         List<PurchaseOrderAdminDTO> dtoList = Collections.emptyList();
         if (!result.getRecords().isEmpty()) {
             List<Long> orderIds = result.getRecords().stream()
@@ -125,7 +130,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return dto;
     }
 
-    // ==================== 择优下单（已优化）====================
+    // ==================== 择优下单 ====================
 
     @Override
     @Transactional(rollbackFor = Exception.class, timeout = 30)
@@ -162,7 +167,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
     }
 
-    // ==================== 多供应商采购下单（⭐ 重点优化）====================
+    // ==================== 多供应商采购下单 ====================
 
 
     /**
@@ -188,7 +193,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BusinessException("PURCHASE_ORDER_NOT_FOUND", "采购单不存在");
         }
 
-        // ⭐ 使用枚举判断状态
+        // 使用枚举判断状态
         if (StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(order.getStatus())) {
             throw new BusinessException("INVALID_STATUS", "采购单已完结，无法标记异常");
         }
@@ -223,15 +228,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         log.warn("[标记异常] 采购单{}标记异常完成，类型: {}, 处理方式: {}", id, type, action);
 
-        // ⭐ 重新计算供应商统计指标（履约评分等）
+        // 重新计算供应商统计指标（履约评分等）
         if (order.getSupplierId() != null) {
             supplierManagementService.recalculateSupplierStats(order.getSupplierId());
-            // ⭐ 发送履约异常通知（供应商 + 管理员）
+            // 发送履约异常通知（供应商 + 管理员）
             sysNotificationService.notifyAbnormal(order.getSupplierId(), order.getOrderNo());
         }
     }
 
-    // ==================== 履约进度（⭐ 性能优化）====================
+    // ==================== 履约进度 ====================
 
     @Override
     public List<PurchaseOrderFulfillmentDTO> getFulfillmentProgress(Long id) {
@@ -249,7 +254,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             return Collections.emptyList();
         }
 
-        // ⭐ 批量查询门店信息，解决 N+1 问题
+        // 批量查询门店信息
         Set<Long> storeIds = fulfillments.stream()
                 .map(PurchaseOrderFulfillmentDTO::getStoreId)
                 .filter(Objects::nonNull)
@@ -279,7 +284,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     public List<PurchaseOrderAdminDTO> getFulfillmentDashboard() {
         log.info("[履约看板查询] 开始查询履约中的订单");
 
-        // ⭐ 使用枚举值替代硬编码中文
+        // 使用枚举值，避免硬编码中文
         List<String> dashboardStatuses = Arrays.asList(
                 StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue(),
                 StatusEnum.PurchaseOrderStatus.PICKING.getValue(),
@@ -298,7 +303,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             return Collections.emptyList();
         }
 
-        // ⭐ 批量加载所有采购单的明细，解决N+1问题
+        // 批量加载所有采购单的明细
         List<Long> orderIds = orders.stream()
                 .map(PurchaseOrder::getId)
                 .collect(Collectors.toList());
@@ -326,7 +331,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     public PurchaseOrderStatisticsDTO getStatistics() {
         log.info("[采购单统计查询] 开始查询");
 
-        // ⭐ 一次SQL查询所有状态的数量，替代原来的6次selectCount
+        // 一条聚合 SQL 统计各状态数量，避免逐状态查询
         List<Map<String, Object>> statsList = purchaseOrderMapper.selectStatusStatistics();
         Map<String, Long> countByStatus = statsList.stream()
                 .collect(Collectors.toMap(
@@ -361,11 +366,18 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     /**
      * 构建采购单查询条件
      */
-    private LambdaQueryWrapper<PurchaseOrder> buildPurchaseOrderWrapper(String status, String keyword,
+    private LambdaQueryWrapper<PurchaseOrder> buildPurchaseOrderWrapper(String status, String statuses, String keyword,
                                                                         Boolean includeCompleted,
                                                                         String createTimeStart, String createTimeEnd) {
+        List<String> statusList = statuses == null || statuses.isBlank()
+                ? Collections.emptyList()
+                : Arrays.stream(statuses.split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .collect(Collectors.toList());
         return new LambdaQueryWrapper<PurchaseOrder>()
                 .eq(status != null && !status.isEmpty(), PurchaseOrder::getStatus, status)
+                .in(!statusList.isEmpty(), PurchaseOrder::getStatus, statusList)
                 .like(keyword != null && !keyword.isEmpty(), PurchaseOrder::getOrderNo, keyword)
                 .ge(createTimeStart != null && !createTimeStart.isEmpty(), PurchaseOrder::getCreateTime, createTimeStart)
                 .le(createTimeEnd != null && !createTimeEnd.isEmpty(), PurchaseOrder::getCreateTime, createTimeEnd + " 23:59:59")
@@ -430,7 +442,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * 创建采购单明细（已优化 N+1 问题）
+     * 创建采购单明细
      */
     private void createPurchaseOrderItems(PurchaseOrder purchaseOrder, PurchaseOrderServiceImpl.QuoteData quoteData) {
         List<QuoteItem> selectedItems = quoteData.getSelectedItems();
@@ -438,7 +450,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             return;
         }
 
-        // ⭐ 批量查询询价单明细，避免循环内逐条查询
+        // 批量查询询价单明细，避免循环内逐条查询
         List<Long> inquiryItemIds = selectedItems.stream()
                 .map(QuoteItem::getInquiryItemId)
                 .filter(Objects::nonNull)
@@ -447,7 +459,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         Map<Long, InquiryOrderItem> inquiryItemMap = inquiryOrderItemMapper.selectBatchIds(inquiryItemIds)
                 .stream().collect(Collectors.toMap(InquiryOrderItem::getId, i -> i));
 
-        // ⭐ 批量查询商品对应的要货明细（一次性按所有productId查询）
+        // 批量查询商品对应的要货明细（一次性按所有productId查询）
         Set<Long> productIds = inquiryItemMap.values().stream()
                 .map(InquiryOrderItem::getProductId)
                 .filter(Objects::nonNull)
@@ -460,7 +472,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                     .stream().collect(Collectors.groupingBy(PurchaseRequestItem::getProductId));
         }
 
-        // ⭐ 批量查询要货单主表（一次性查询所有requestId）
+        // 批量查询要货单主表（一次性查询所有requestId）
         Set<Long> requestIds = requestItemsByProductId.values().stream()
                 .flatMap(List::stream)
                 .map(PurchaseRequestItem::getRequestId)
@@ -489,7 +501,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
                 PurchaseOrderItem orderItem = new PurchaseOrderItem();
                 orderItem.setOrderId(purchaseOrder.getId());
-                orderItem.setQuoteItemId(selectedItem.getId()); // ⭐ 填充上游明细ID
+                orderItem.setQuoteItemId(selectedItem.getId()); // 填充上游明细ID
                 orderItem.setStoreId(pr != null ? pr.getStoreId() : null);
                 orderItem.setStoreName(pr != null ? pr.getStoreName() : "");
                 orderItem.setProductId(inquiryItem.getProductId());
@@ -553,8 +565,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .supplierName(order.getSupplierName())
                 .totalAmount(order.getTotalAmount())
                 .status(order.getStatus())
-                .createTime(order.getCreateTime() != null ? order.getCreateTime() : LocalDateTime.now()) // ⭐ NPE保护
-                .updateTime(order.getUpdateTime() != null ? order.getUpdateTime() : LocalDateTime.now()) // ⭐ NPE保护
+                .createTime(order.getCreateTime() != null ? order.getCreateTime() : LocalDateTime.now()) // NPE保护
+                .updateTime(order.getUpdateTime() != null ? order.getUpdateTime() : LocalDateTime.now()) // NPE保护
                 .remark(order.getRemark())
                 .items(itemDTOs)
                 .build();
@@ -598,7 +610,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * ⭐ 自动择优下单（只传询价单ID，根据中标状态自动生成采购单）
+     * 自动择优下单（只传询价单ID，根据中标状态自动生成采购单）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -616,7 +628,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         // 3. 筛选出中标的报价明细，按供应商分组
         Map<Long, List<QuoteItemDTO>> wonItemsBySupplier = new HashMap<>();
-        Map<Long, QuoteDTO> quoteBySupplier = new HashMap<>(); // ⭐ 记录每个供应商的报价单
+        Map<Long, QuoteDTO> quoteBySupplier = new HashMap<>(); // 记录每个供应商的报价单
         
         for (QuoteDTO quote : quotes) {
             if (quote.getItems() == null || quote.getItems().isEmpty()) {
@@ -630,7 +642,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
             if (!wonItems.isEmpty()) {
                 wonItemsBySupplier.put(quote.getSupplierId(), wonItems);
-                quoteBySupplier.put(quote.getSupplierId(), quote); // ⭐ 保存报价单引用
+                quoteBySupplier.put(quote.getSupplierId(), quote); // 保存报价单引用
             }
         }
 
@@ -641,11 +653,11 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         log.info("[自动择优下单] 找到 {} 个供应商的中标商品", wonItemsBySupplier.size());
 
         // 4. 为每个有中标商品的供应商创建采购单
-        Map<Long, String> createdOrderNos = new HashMap<>(); // ⭐ 记录创建的采购单号
+        Map<Long, String> createdOrderNos = new HashMap<>(); // 记录创建的采购单号
         for (Map.Entry<Long, List<QuoteItemDTO>> entry : wonItemsBySupplier.entrySet()) {
             Long supplierId = entry.getKey();
             List<QuoteItemDTO> wonItems = entry.getValue();
-            QuoteDTO quote = quoteBySupplier.get(supplierId); // ⭐ 直接使用已查询的报价单
+            QuoteDTO quote = quoteBySupplier.get(supplierId); // 直接使用已查询的报价单
 
             if (quote == null) {
                 log.warn("[自动择优下单] 未找到供应商 {} 的报价单，跳过", supplierId);
@@ -657,10 +669,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             createdOrderNos.put(supplierId, orderNo);
         }
 
-        // 5. ⭐ 更新所有报价明细的状态（中标/未中标）
+        // 5. 更新所有报价明细的状态（中标/未中标）
         updateAllQuoteItemStatus(inquiryId, wonItemsBySupplier);
 
-        // 6. ⭐ 更新所有报价单的状态（中标/未中标）
+        // 6. 更新所有报价单的状态（中标/未中标）
         updateAllQuoteStatus(inquiryId, wonItemsBySupplier.keySet());
 
         // 7. 更新询价单状态为"已完成"
@@ -668,7 +680,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         inquiryOrderMapper.updateById(inquiry);
         log.info("[自动择优下单] 询价单 {} 状态已更新为\"已完成\"", inquiry.getInquiryNo());
 
-        // ⭐ 重新计算所有涉及供应商的统计指标（中标次数、中标率等）
+        // 重新计算所有涉及供应商的统计指标（中标次数、中标率等）
         for (Long supplierId : wonItemsBySupplier.keySet()) {
             supplierManagementService.recalculateSupplierStats(supplierId);
         }
@@ -679,7 +691,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             }
         }
 
-        // ⭐ 发送通知：中标 + 采购单下达 / 未中标
+        // 发送通知：中标 + 采购单下达 / 未中标
         for (Map.Entry<Long, String> entry : createdOrderNos.entrySet()) {
             sysNotificationService.notifyBidWon(entry.getKey(), inquiry.getInquiryNo());
             sysNotificationService.notifyPoCreated(entry.getKey(), entry.getValue());
@@ -694,7 +706,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * ⭐ 更新所有报价明细的状态（中标/未中标）（已优化 N+1 问题）
+     * 更新所有报价明细的状态（中标/未中标）
      */
     private void updateAllQuoteItemStatus(Long inquiryId, Map<Long, List<QuoteItemDTO>> wonItemsBySupplier) {
         // 1. 查询该询价单的所有报价明细
@@ -717,7 +729,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .filter(id -> !wonItemIds.contains(id))
                 .collect(Collectors.toSet());
 
-        // ⭐ 批量更新中标明细状态（一次SQL替代循环N条）
+        // 批量更新中标明细状态
         if (!wonItemIds.isEmpty()) {
             quoteItemMapper.update(null,
                     new LambdaUpdateWrapper<QuoteItem>()
@@ -725,7 +737,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                             .in(QuoteItem::getId, wonItemIds));
         }
 
-        // ⭐ 批量更新未中标明细状态（一次SQL替代循环N条）
+        // 批量更新未中标明细状态
         if (!lostItemIds.isEmpty()) {
             quoteItemMapper.update(null,
                     new LambdaUpdateWrapper<QuoteItem>()
@@ -737,7 +749,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * ⭐ 更新所有报价单的状态（中标/未中标/部分中标）（已优化 N+1 问题）
+     * 更新所有报价单的状态（中标/未中标/部分中标）
      * 
      * 业务规则：
      * - 所有商品都中标 → 报价单状态 = "3-已中标"
@@ -754,14 +766,14 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             return;
         }
 
-        // ⭐ 批量查询所有报价单的明细，避免循环内逐条查询
+        // 批量查询所有报价单的明细，避免循环内逐条查询
         List<Long> allQuoteIds = allQuotes.stream().map(Quote::getId).collect(Collectors.toList());
         Map<Long, List<QuoteItem>> itemsByQuoteId = quoteItemMapper.selectList(
                 new LambdaQueryWrapper<QuoteItem>()
                         .in(QuoteItem::getQuoteId, allQuoteIds))
                 .stream().collect(Collectors.groupingBy(QuoteItem::getQuoteId));
 
-        // ⭐ 按新状态分组，分批次批量更新，减少UPDATE语句数量
+        // 按新状态分组，分批次批量更新，减少UPDATE语句数量
         Map<String, List<Long>> quoteIdsByNewStatus = new HashMap<>();
         quoteIdsByNewStatus.put(StatusEnum.QuoteStatus.WON.getValue(), new ArrayList<>());
         quoteIdsByNewStatus.put(StatusEnum.QuoteStatus.LOST.getValue(), new ArrayList<>());
@@ -794,7 +806,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                     quote.getId(), items.size(), wonCount, lostCount, newStatus);
         }
 
-        // ⭐ 按状态分组批量更新（最多3次SQL替代N条SQL）
+        // 按状态分组批量更新
         for (Map.Entry<String, List<Long>> entry : quoteIdsByNewStatus.entrySet()) {
             List<Long> ids = entry.getValue();
             if (!ids.isEmpty()) {
@@ -808,7 +820,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     /**
      * 从中标商品创建采购单
-     * ⭐ 优化：使用评标时保存的门店分配信息
+     * 优先使用评标时保存的门店分配信息
      */
     private String createPurchaseOrderFromWonItems(InquiryOrder inquiry, QuoteDTO quote, List<QuoteItemDTO> wonItems) {
         log.info("[创建采购单] 供应商: {}, 中标商品数: {}", quote.getSupplierName(), wonItems.size());
@@ -823,10 +835,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         purchaseOrder.setStatus(StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue());
         purchaseOrderMapper.insert(purchaseOrder);
 
-        // 2. ⭐ 使用评标时保存的门店分配信息创建采购单明细
+        // 2. 使用评标时保存的门店分配信息创建采购单明细
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (QuoteItemDTO quoteItem : wonItems) {
-            // ⭐ 优先使用评标时保存的门店分配信息
+            // 优先使用评标时保存的门店分配信息
             List<StoreAllocationInfo> storeAllocations;
             
             if (quoteItem.getStoreAllocations() != null && !quoteItem.getStoreAllocations().isEmpty()) {
@@ -844,33 +856,25 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 continue;
             }
             
-            // ⭐ 关键修复：按门店ID汇总同门店同商品的数量
+            // 同一门店可能出现在多条分配记录里，先合并数量，保证一个门店只有一条采购明细
             Map<Long, StoreAllocationInfo> mergedAllocations = new LinkedHashMap<>();
             for (StoreAllocationInfo allocation : storeAllocations) {
                 Long storeId = allocation.getStoreId();
-                if (mergedAllocations.containsKey(storeId)) {
-                    // 已存在该门店，累加数量
-                    StoreAllocationInfo existing = mergedAllocations.get(storeId);
+                StoreAllocationInfo existing = mergedAllocations.get(storeId);
+                if (existing != null) {
                     existing.setQuantity(existing.getQuantity().add(allocation.getQuantity()));
                 } else {
-                    // 新建门店记录
                     mergedAllocations.put(storeId, allocation);
                 }
-            }
-            
-            // ⭐ 业务逻辑修复：如果没有门店分配信息，跳过该商品并记录警告
-            if (mergedAllocations.isEmpty()) {
-                log.warn("[创建采购单] 商品 {} 未找到任何门店分配信息，跳过该商品", quoteItem.getProductName());
-                continue;
             }
             
             // 为每个合并后的门店创建一条采购单明细
             for (StoreAllocationInfo allocation : mergedAllocations.values()) {
                 PurchaseOrderItem orderItem = new PurchaseOrderItem();
                 orderItem.setOrderId(purchaseOrder.getId());
-                orderItem.setQuoteItemId(quoteItem.getId()); // ⭐ 填充上游明细ID
+                orderItem.setQuoteItemId(quoteItem.getId()); // 填充上游明细ID
                 
-                // ⭐ 填充门店信息
+                // 填充门店信息
                 orderItem.setStoreId(allocation.getStoreId());
                 orderItem.setStoreName(allocation.getStoreName());
                 orderItem.setStoreAddress(allocation.getStoreAddress());
@@ -882,7 +886,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 orderItem.setSpecification(quoteItem.getSpecification());
                 orderItem.setUnit(quoteItem.getUnit());
                 
-                // ⭐ 使用汇总后的门店要货数量
+                // 使用汇总后的门店要货数量
                 orderItem.setQuantity(allocation.getQuantity());
                 orderItem.setUnitPrice(quoteItem.getUnitPrice());
                 orderItem.setSubtotal(quoteItem.getUnitPrice().multiply(allocation.getQuantity()));
@@ -913,7 +917,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * ⭐ 通过报价明细追溯到门店分配信息（已优化 N+1 问题）
+     * 通过报价明细追溯到门店分配信息
      * 追溯链路：QuoteItem → InquiryOrderItem → DemandAggregateItem → Store
      */
     private List<StoreAllocationInfo> getStoreAllocationsForQuoteItem(QuoteItemDTO quoteItem) {
@@ -938,7 +942,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             String cleaned = aggregateItemIdsJson.replaceAll("[\\[\\]]", "");
             String[] idArray = cleaned.split(",");
             
-            // ⭐ 收集所有ID，使用批量查询替代循环内逐条查询
+            // 收集所有ID，批量查询
             List<Long> aggregateItemIds = new ArrayList<>();
             for (String idStr : idArray) {
                 try {
@@ -950,7 +954,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             if (aggregateItemIds.isEmpty()) {
                 return allocations;
             }
-            // ⭐ 一次性批量查询所有 DemandAggregateItem
+            // 一次性批量查询所有 DemandAggregateItem
             List<DemandAggregateItem> allAggregateItems = demandAggregateItemMapper.selectBatchIds(aggregateItemIds);
 
             BigDecimal totalDemand = allAggregateItems.stream()
@@ -962,7 +966,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 return allocations;
             }
 
-            // ⭐ 批量查询门店地址，避免循环内逐条查询
+            // 批量查询门店地址，避免循环内逐条查询
             Set<Long> storeIds = allAggregateItems.stream()
                     .map(DemandAggregateItem::getStoreId)
                     .filter(Objects::nonNull)
@@ -973,7 +977,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                         .collect(Collectors.toMap(Store::getId, s -> s.getAddress() != null ? s.getAddress() : ""));
             }
             
-            // 4. ⭐ 关键优化：按中标数量比例分配门店需求
+            // 4. 没有保存分配信息时，按中标数量比例分配门店需求
             BigDecimal wonQuantity = quoteItem.getQuantity(); // 该供应商中标的数量
             BigDecimal allocationRatio = wonQuantity.divide(totalDemand, 4, BigDecimal.ROUND_HALF_UP);
             
@@ -987,7 +991,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 DemandAggregateItem aggregateItem = allAggregateItems.get(i);
                 String storeAddress = finalStoreAddressMap.getOrDefault(aggregateItem.getStoreId(), "");
                 
-                // ⭐ 按比例计算该门店的分配数量
+                // 按比例计算该门店的分配数量
                 BigDecimal allocatedQuantity;
                 if (i == allAggregateItems.size() - 1) {
                     allocatedQuantity = wonQuantity.subtract(allocatedTotal);
@@ -1020,7 +1024,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
     
     /**
-     * ⭐ 从JSON格式解析门店分配信息（已优化 N+1 问题）
+     * 从 JSON 格式解析门店分配信息
      * JSON格式: [{"storeId":1,"storeName":"门店A","quantity":30}]
      */
     private List<StoreAllocationInfo> parseStoreAllocationsFromJson(String allocationsJson) {
@@ -1029,7 +1033,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         try {
             cn.hutool.json.JSONArray jsonArray = cn.hutool.json.JSONUtil.parseArray(allocationsJson);
             
-            // ⭐ 先解析所有基本信息，收集所有storeId
+            // 先解析所有基本信息，收集所有storeId
             for (Object obj : jsonArray) {
                 cn.hutool.json.JSONObject jsonObj = (cn.hutool.json.JSONObject) obj;
                 StoreAllocationInfo allocation = new StoreAllocationInfo();
@@ -1040,7 +1044,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 allocations.add(allocation);
             }
 
-            // ⭐ 批量查询门店地址，避免循环内逐条查询
+            // 批量查询门店地址，避免循环内逐条查询
             Set<Long> storeIds = allocations.stream()
                     .map(StoreAllocationInfo::getStoreId)
                     .filter(Objects::nonNull)
@@ -1097,7 +1101,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         boolean hasUpdate = false;
         if (vo.getExpectedDate() != null && !vo.getExpectedDate().trim().isEmpty()) {
             try {
-                // ⭐ 将 ISO 8601 格式字符串转换为 LocalDateTime
+                // 将 ISO 8601 格式字符串转换为 LocalDateTime
                 // 前端发送格式: "2026-06-29T16:00:00.000Z" (UTC时间)
                 String dateString = vo.getExpectedDate();
                 
@@ -1159,5 +1163,337 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
 
         log.info("[采购单预编辑] 更新完成，订单ID: {}", vo.getOrderId());
+    }
+
+    // ==================== 直接询价下单 ====================
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void createFromDirectInquiry(DirectPurchaseOrderCreateVO vo) {
+        log.info("[直接询价下单] 开始，询价单ID: {}, 配送模式: {}, 是否越库: {}, 门店数量明细数: {}",
+                vo.getInquiryId(), vo.getDeliveryMode(), vo.getCrossDock(),
+                vo.getStoreQuantities() != null ? vo.getStoreQuantities().size() : 0);
+
+        String lockKey = "purchase_order:direct_create:" + vo.getInquiryId();
+        if (!distributedLock.tryLock(lockKey, 60)) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "该询价单正在生成采购单，请稍后重试");
+        }
+        try {
+            doCreateFromDirectInquiry(vo);
+        } finally {
+            distributedLock.unlock(lockKey);
+        }
+    }
+
+    private void doCreateFromDirectInquiry(DirectPurchaseOrderCreateVO vo) {
+        InquiryOrder inquiry = validateInquiryExists(vo.getInquiryId());
+        if (!InquiryModeEnum.DIRECT.getCode().equals(inquiry.getInquiryMode())) {
+            throw new BusinessException("PARAM_INVALID", "该询价单不是直接询价模式，请使用择优下单");
+        }
+        if (vo.getStoreQuantities() == null || vo.getStoreQuantities().isEmpty()) {
+            throw new BusinessException("PARAM_MISSING", "请至少填写一个门店的要货数量");
+        }
+        Long createdCount = purchaseOrderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getInquiryId, vo.getInquiryId()));
+        if (createdCount != null && createdCount > 0) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED",
+                    "该询价单已生成采购单，请勿重复下单；如需调整请先作废原采购单");
+        }
+
+        List<QuoteDTO> quotes = quoteMapper.selectByInquiryId(vo.getInquiryId());
+        if (quotes == null || quotes.isEmpty()) {
+            throw new BusinessException("RESOURCE_NOT_FOUND", "该询价单还没有供应商报价");
+        }
+
+        Map<Long, List<QuoteItemDTO>> wonItemsBySupplier = new HashMap<>();
+        Map<Long, QuoteDTO> quoteBySupplier = new HashMap<>();
+        for (QuoteDTO quote : quotes) {
+            if (quote.getItems() == null || quote.getItems().isEmpty()) {
+                continue;
+            }
+            List<QuoteItemDTO> wonItems = quote.getItems().stream()
+                    .filter(item -> StatusEnum.QuoteStatus.WON.getValue().equals(item.getStatus()))
+                    .collect(Collectors.toList());
+            if (!wonItems.isEmpty()) {
+                wonItemsBySupplier.put(quote.getSupplierId(), wonItems);
+                quoteBySupplier.put(quote.getSupplierId(), quote);
+            }
+        }
+        if (wonItemsBySupplier.isEmpty()) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "没有找到中标的商品，请先进行评标");
+        }
+
+        Map<Long, List<DirectPurchaseOrderCreateVO.StoreQuantityItem>> storeQtyByQuoteItemId = new HashMap<>();
+        for (DirectPurchaseOrderCreateVO.StoreQuantityItem sqi : vo.getStoreQuantities()) {
+            storeQtyByQuoteItemId
+                    .computeIfAbsent(sqi.getQuoteItemId(), k -> new ArrayList<>())
+                    .add(sqi);
+        }
+
+        Set<Long> allStoreIds = vo.getStoreQuantities().stream()
+                .map(DirectPurchaseOrderCreateVO.StoreQuantityItem::getStoreId)
+                .collect(Collectors.toSet());
+        Map<Long, Store> storeMap = new HashMap<>();
+        if (!allStoreIds.isEmpty()) {
+            for (Store s : storeMapper.selectBatchIds(allStoreIds)) {
+                storeMap.put(s.getId(), s);
+            }
+        }
+
+        Map<Long, QuoteItemDTO> wonQuoteItemMap = new HashMap<>();
+        for (List<QuoteItemDTO> items : wonItemsBySupplier.values()) {
+            for (QuoteItemDTO item : items) {
+                wonQuoteItemMap.put(item.getId(), item);
+            }
+        }
+        for (DirectPurchaseOrderCreateVO.StoreQuantityItem sqi : vo.getStoreQuantities()) {
+            if (!storeMap.containsKey(sqi.getStoreId())) {
+                throw new BusinessException("RESOURCE_NOT_FOUND", "门店不存在：" + sqi.getStoreId());
+            }
+            QuoteItemDTO wonItem = wonQuoteItemMap.get(sqi.getQuoteItemId());
+            if (wonItem == null) {
+                throw new BusinessException("RESOURCE_NOT_FOUND", "报价明细不存在或未中标：" + sqi.getQuoteItemId());
+            }
+            BigDecimal qty = sqi.getQuantity();
+            if (qty == null || qty.signum() <= 0) {
+                throw new BusinessException("PARAM_INVALID", "要货数量必须大于 0");
+            }
+            if (wonItem.getMaxSupplyQuantity() != null && wonItem.getMaxSupplyQuantity().signum() > 0
+                    && qty.compareTo(wonItem.getMaxSupplyQuantity()) > 0) {
+                throw new BusinessException("PARAM_INVALID",
+                        "商品「" + wonItem.getProductName() + "」要货数量 " + qty.toPlainString()
+                                + " 超过供应商可供量 " + wonItem.getMaxSupplyQuantity().toPlainString());
+            }
+            if (sqi.getPurchasePrice() != null && sqi.getPurchasePrice().signum() <= 0) {
+                throw new BusinessException("PARAM_INVALID",
+                        "商品「" + wonItem.getProductName() + "」协商单价必须大于 0");
+            }
+        }
+
+        Map<Long, String> createdOrderNos = new HashMap<>();
+        for (Map.Entry<Long, List<QuoteItemDTO>> entry : wonItemsBySupplier.entrySet()) {
+            Long supplierId = entry.getKey();
+            List<QuoteItemDTO> wonItems = entry.getValue();
+            QuoteDTO quote = quoteBySupplier.get(supplierId);
+            if (quote == null) {
+                continue;
+            }
+            boolean hasStoreQty = wonItems.stream().anyMatch(w -> {
+                List<DirectPurchaseOrderCreateVO.StoreQuantityItem> q = storeQtyByQuoteItemId.get(w.getId());
+                return q != null && !q.isEmpty();
+            });
+            if (!hasStoreQty) {
+                log.warn("[直接询价下单] 供应商 {} 的中标商品没有门店要货数量，跳过建单", supplierId);
+                continue;
+            }
+
+            String orderNo = createPurchaseOrderFromDirectInquiryItems(
+                    inquiry, quote, wonItems, storeQtyByQuoteItemId, storeMap,
+                    vo.getDeliveryMode() != null ? vo.getDeliveryMode() : 1,
+                    vo.getCrossDock() != null ? vo.getCrossDock() : 0);
+            createdOrderNos.put(supplierId, orderNo);
+        }
+        if (createdOrderNos.isEmpty()) {
+            throw new BusinessException("PARAM_INVALID", "没有匹配到可下单的中标明细，未生成采购单");
+        }
+
+        updateAllQuoteItemStatus(vo.getInquiryId(), wonItemsBySupplier);
+        updateAllQuoteStatus(vo.getInquiryId(), wonItemsBySupplier.keySet());
+
+        inquiry.setStatus(StatusEnum.InquiryStatus.COMPLETED.getValue());
+        inquiryOrderMapper.updateById(inquiry);
+        log.info("[直接询价下单] 询价单 {} 状态已更新为\"已完成\"", inquiry.getInquiryNo());
+
+        Map<Long, BigDecimal> inquiryItemQtyMap = new HashMap<>();
+        for (List<QuoteItemDTO> items : wonItemsBySupplier.values()) {
+            for (QuoteItemDTO wonItem : items) {
+                Long inquiryItemId = wonItem.getInquiryItemId();
+                if (inquiryItemId == null) continue;
+                List<DirectPurchaseOrderCreateVO.StoreQuantityItem> storeQties =
+                        storeQtyByQuoteItemId.get(wonItem.getId());
+                if (storeQties == null || storeQties.isEmpty()) continue;
+                BigDecimal itemTotal = storeQties.stream()
+                        .map(DirectPurchaseOrderCreateVO.StoreQuantityItem::getQuantity)
+                        .filter(q -> q != null && q.compareTo(BigDecimal.ZERO) > 0)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                inquiryItemQtyMap.merge(inquiryItemId, itemTotal, BigDecimal::add);
+            }
+        }
+        if (!inquiryItemQtyMap.isEmpty()) {
+            for (Map.Entry<Long, BigDecimal> entry : inquiryItemQtyMap.entrySet()) {
+                InquiryOrderItem qtyUpdate = new InquiryOrderItem();
+                qtyUpdate.setId(entry.getKey());
+                qtyUpdate.setQuantity(entry.getValue());
+                inquiryOrderItemMapper.updateById(qtyUpdate);
+            }
+            log.info("[直接询价下单] 已回写 {} 条询价明细数量", inquiryItemQtyMap.size());
+        }
+
+        for (QuoteDTO quote : quotes) {
+            if (quote.getSupplierId() != null) {
+                supplierManagementService.recalculateSupplierStats(quote.getSupplierId());
+            }
+        }
+        String inquiryNo = inquiry.getInquiryNo();
+        for (Map.Entry<Long, String> entry : createdOrderNos.entrySet()) {
+            sysNotificationService.notifyBidWon(entry.getKey(), inquiryNo);
+            sysNotificationService.notifyPoCreated(entry.getKey(), entry.getValue());
+        }
+        for (QuoteDTO quote : quotes) {
+            if (quote.getSupplierId() != null && !wonItemsBySupplier.containsKey(quote.getSupplierId())) {
+                sysNotificationService.notifyBidLost(quote.getSupplierId(), inquiryNo);
+            }
+        }
+
+        log.info("[直接询价下单] 完成，询价单ID: {}, 生成采购单数: {}", vo.getInquiryId(), createdOrderNos.size());
+    }
+
+    private String createPurchaseOrderFromDirectInquiryItems(
+            InquiryOrder inquiry, QuoteDTO quote, List<QuoteItemDTO> wonItems,
+            Map<Long, List<DirectPurchaseOrderCreateVO.StoreQuantityItem>> storeQtyByQuoteItemId,
+            Map<Long, Store> storeMap, Integer deliveryMode, Integer crossDock) {
+        log.info("[创建采购单(直接询价)] 供应商: {}, 中标商品数: {}, 配送模式: {}, 是否越库: {}",
+                quote.getSupplierName(), wonItems.size(), deliveryMode, crossDock);
+
+        Set<Long> inquiryItemIds = wonItems.stream()
+                .map(QuoteItemDTO::getInquiryItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, InquiryOrderItem> inquiryItemMap = Collections.emptyMap();
+        if (!inquiryItemIds.isEmpty()) {
+            inquiryItemMap = inquiryOrderItemMapper.selectBatchIds(inquiryItemIds).stream()
+                    .collect(Collectors.toMap(InquiryOrderItem::getId, i -> i));
+        }
+
+        List<PurchaseOrderItem> orderItems = new ArrayList<>();
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        for (QuoteItemDTO quoteItem : wonItems) {
+            List<DirectPurchaseOrderCreateVO.StoreQuantityItem> storeQties =
+                    storeQtyByQuoteItemId.get(quoteItem.getId());
+            if (storeQties == null || storeQties.isEmpty()) {
+                continue;
+            }
+
+            InquiryOrderItem inquiryItem = quoteItem.getInquiryItemId() != null
+                    ? inquiryItemMap.get(quoteItem.getInquiryItemId()) : null;
+            String productName = preferText(quoteItem.getProductName(),
+                    inquiryItem != null ? inquiryItem.getProductName() : null);
+            String productCode = preferText(quoteItem.getProductCode(),
+                    inquiryItem != null ? inquiryItem.getProductCode() : null);
+            String specification = preferText(quoteItem.getSpecification(),
+                    inquiryItem != null ? inquiryItem.getSpecification() : null);
+            String unit = preferText(quoteItem.getUnit(),
+                    inquiryItem != null ? inquiryItem.getUnit() : null);
+
+            BigDecimal itemTotalQty = BigDecimal.ZERO;
+            BigDecimal itemTotalAmount = BigDecimal.ZERO;
+
+            for (DirectPurchaseOrderCreateVO.StoreQuantityItem sqi : storeQties) {
+                Store store = storeMap.get(sqi.getStoreId());
+                if (store == null) {
+                    continue;
+                }
+                if (sqi.getQuantity() == null || sqi.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                    continue;
+                }
+
+                PurchaseOrderItem orderItem = new PurchaseOrderItem();
+                orderItem.setQuoteItemId(quoteItem.getId());
+                orderItem.setStoreId(sqi.getStoreId());
+                orderItem.setStoreName(store.getStoreName());
+                orderItem.setStoreAddress(store.getAddress());
+                orderItem.setProductId(quoteItem.getProductId());
+                orderItem.setProductName(productName);
+                orderItem.setProductCode(productCode);
+                orderItem.setSpecification(specification);
+                orderItem.setUnit(unit);
+                orderItem.setQuantity(sqi.getQuantity());
+
+                if (sqi.getPurchasePrice() != null && sqi.getPurchasePrice().signum() <= 0) {
+                    throw new BusinessException("PARAM_INVALID",
+                            "商品「" + quoteItem.getProductName() + "」协商单价必须大于 0");
+                }
+                BigDecimal effectivePrice = sqi.getPurchasePrice() != null
+                        ? sqi.getPurchasePrice() : quoteItem.getUnitPrice();
+                if (effectivePrice == null || effectivePrice.signum() <= 0) {
+                    throw new BusinessException("PARAM_INVALID",
+                            "商品「" + quoteItem.getProductName() + "」报价单价异常，无法生成采购单，请核实报价数据");
+                }
+                orderItem.setUnitPrice(effectivePrice);
+                orderItem.setSubtotal(effectivePrice.multiply(sqi.getQuantity())
+                        .setScale(2, java.math.RoundingMode.HALF_UP));
+                orderItem.setPickingStatus(StatusEnum.PickingStatus.UNPICKED.getValue());
+                orderItem.setPickedQuantity(BigDecimal.ZERO);
+
+                orderItems.add(orderItem);
+                totalAmount = totalAmount.add(orderItem.getSubtotal());
+                itemTotalQty = itemTotalQty.add(sqi.getQuantity());
+                itemTotalAmount = itemTotalAmount.add(orderItem.getSubtotal());
+            }
+
+            if (itemTotalQty.compareTo(BigDecimal.ZERO) > 0) {
+                List<Map<String, Object>> storeAllocations = storeQties.stream()
+                        .filter(sqi -> sqi.getQuantity() != null && sqi.getQuantity().compareTo(BigDecimal.ZERO) > 0)
+                        .map(sqi -> {
+                            Map<String, Object> map = new HashMap<>();
+                            map.put("storeId", sqi.getStoreId());
+                            Store s = storeMap.get(sqi.getStoreId());
+                            map.put("storeName", s != null ? s.getStoreName() : null);
+                            map.put("quantity", sqi.getQuantity());
+                            return map;
+                        })
+                        .collect(Collectors.toList());
+
+                QuoteItem updateItem = new QuoteItem();
+                updateItem.setId(quoteItem.getId());
+                updateItem.setPurchaseQuantity(itemTotalQty);
+                updateItem.setStoreAllocations(JSONUtil.toJsonStr(storeAllocations));
+                updateItem.setSubtotal(itemTotalAmount);
+                if (quoteItemMapper.updateById(updateItem) == 0) {
+                    throw new BusinessException("RESOURCE_NOT_FOUND", "报价明细不存在或已被删除");
+                }
+            }
+        }
+
+        if (orderItems.isEmpty()) {
+            throw new BusinessException("PARAM_INVALID",
+                    "供应商[" + quote.getSupplierName() + "]没有有效的门店要货数量，无法生成采购单");
+        }
+
+        PurchaseOrder purchaseOrder = new PurchaseOrder();
+        purchaseOrder.setOrderNo("PO" + IdUtil.fastSimpleUUID().substring(0, 16).toUpperCase());
+        purchaseOrder.setInquiryId(inquiry.getId());
+        purchaseOrder.setQuoteId(quote.getId());
+        purchaseOrder.setSupplierId(quote.getSupplierId());
+        purchaseOrder.setSupplierName(quote.getSupplierName());
+        purchaseOrder.setStatus(StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue());
+        purchaseOrder.setDeliveryMode(deliveryMode);
+        purchaseOrder.setCrossDock(crossDock != null ? crossDock : 0);
+        purchaseOrder.setTotalAmount(totalAmount);
+        purchaseOrderMapper.insert(purchaseOrder);
+
+        for (PurchaseOrderItem orderItem : orderItems) {
+            orderItem.setOrderId(purchaseOrder.getId());
+            purchaseOrderItemMapper.insert(orderItem);
+        }
+
+        createFulfillmentRecord(purchaseOrder.getId());
+
+        quote.setStatus(StatusEnum.QuoteStatus.WON.getValue());
+        quoteMapper.updateById(BeanUtil.copyProperties(quote, Quote.class));
+
+        log.info("[创建采购单(直接询价)] 订单号: {}, 供应商: {}, 明细数: {}, 总金额: {}",
+                purchaseOrder.getOrderNo(), purchaseOrder.getSupplierName(), orderItems.size(), totalAmount);
+        return purchaseOrder.getOrderNo();
+    }
+
+    private static String preferText(String primary, String fallback) {
+        if (primary != null && !primary.isBlank()) {
+            return primary;
+        }
+        if (fallback != null && !fallback.isBlank()) {
+            return fallback;
+        }
+        return "";
     }
 }

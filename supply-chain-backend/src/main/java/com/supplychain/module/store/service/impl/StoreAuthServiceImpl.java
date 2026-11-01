@@ -2,10 +2,10 @@ package com.supplychain.module.store.service.impl;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
-import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.util.PasswordUtil;
 import com.supplychain.module.store.dto.StoreLoginDTO;
 import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.entity.StoreAccount;
@@ -41,9 +41,17 @@ public class StoreAuthServiceImpl implements StoreAuthService {
         if (account.getStatus() != null &&  StatusEnum.CommontStatus.DISABLED.getValue().equals(account.getStatus())) {
             throw new BusinessException("ACCOUNT_DISABLED", "账号已被禁用，请联系管理员");
         }
-        // 前端已对密码进行MD5加密传输，直接比对即可
-        if (!vo.getPassword().equals(account.getPassword())) {
+        // 兼容新版 BCrypt 与旧版无盐 MD5 存量数据
+        if (!PasswordUtil.matches(vo.getPassword(), account.getPassword())) {
             throw new BusinessException("LOGIN_FAILED", "账号或密码错误");
+        }
+        // 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
+        if (PasswordUtil.shouldUpgrade(vo.getPassword(), account.getPassword())) {
+            StoreAccount upgrade = new StoreAccount();
+            upgrade.setId(account.getId());
+            upgrade.setPassword(PasswordUtil.encode(vo.getPassword()));
+            storeAccountMapper.updateById(upgrade);
+            log.info("[门店登录] 旧版密码哈希已升级为BCrypt, accountId: {}", account.getId());
         }
         // 获取门店信息
         Store store = storeMapper.selectById(account.getStoreId());
@@ -61,7 +69,7 @@ public class StoreAuthServiceImpl implements StoreAuthService {
 
         // 将用户信息放入会话
         StpUtil.getSession().set("account", account);
-        StpUtil.getSession().set("source", "store");  // ⭐ 设置
+        StpUtil.getSession().set("source", "store");  // 设置
         StpUtil.getSession().set("store", store);
 
         return StoreLoginDTO.builder()
@@ -88,8 +96,8 @@ public class StoreAuthServiceImpl implements StoreAuthService {
             throw new BusinessException("ACCOUNT_NOT_FOUND", "账号不存在");
         }
         
-        // ⭐ 前端已对密码进行MD5加密，直接比对即可
-        if (!vo.getOldPassword().equals(account.getPassword())) {
+        // 校验旧密码（兼容旧版 MD5 存量数据）
+        if (!PasswordUtil.matches(vo.getOldPassword(), account.getPassword())) {
             throw new BusinessException("OLD_PASSWORD_ERROR", "旧密码错误");
         }
         
@@ -98,10 +106,10 @@ public class StoreAuthServiceImpl implements StoreAuthService {
             throw new BusinessException("PASSWORD_MISMATCH", "新密码与确认密码不一致");
         }
         
-        // ⭐ 前端已对新密码进行MD5加密，直接存储即可
+        // 新密码统一使用 BCrypt 加盐存储
         StoreAccount updateAccount = new StoreAccount();
         updateAccount.setId(accountId);
-        updateAccount.setPassword(vo.getNewPassword());
+        updateAccount.setPassword(PasswordUtil.encode(vo.getNewPassword()));
         storeAccountMapper.updateById(updateAccount);
         
         log.info("门店账号修改密码成功, accountId: {}", accountId);

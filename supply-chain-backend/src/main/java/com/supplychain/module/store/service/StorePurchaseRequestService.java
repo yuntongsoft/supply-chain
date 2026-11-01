@@ -41,4 +41,11 @@ public interface StorePurchaseRequestService {
      * @return 要货单详情
      */
     PurchaseRequestDetailDTO getDetailForAdmin(Long id);
+
+    /**
+     * 撤回待审核要货单
+     *
+     * @param id 要货单ID
+     */
+    void withdraw(Long id);
 }

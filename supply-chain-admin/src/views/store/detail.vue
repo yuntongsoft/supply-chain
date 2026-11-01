@@ -288,9 +288,9 @@ const accountFormRef = ref<FormInstance>()
 const storeId = ref(Number(route.params.id))
 
 const statCards = ref([
-  { label: '累计要货次数', value: 0, color: '#2c5282' },
+  { label: '累计要货次数', value: 0, color: '#3d8ee8' },
   { label: '累计收货次数', value: 0, color: '#065f46' },
-  { label: '累计采购金额', value: '¥0', color: '#1a365d' },
+  { label: '累计采购金额', value: '¥0', color: '#006be6' },
   { label: '账号数量', value: 0, color: '#6b7280' },
 ])
 
@@ -373,7 +373,7 @@ const requestPage = ref({ pageNum: 1, pageSize: 10, total: 0 })
 const receivePage = ref({ pageNum: 1, pageSize: 10, total: 0 })
 const accountPage = ref({ pageNum: 1, pageSize: 10, total: 0 })
 
-// ⭐ 要货单详情弹窗
+// 要货单详情弹窗
 const requestDetailVisible = ref(false)
 const requestDetailLoading = ref(false)
 const currentRequestDetail = ref<any>({})
@@ -431,7 +431,7 @@ const getReceiveStatusType = (status: string) => {
   return typeMap[String(status)] || 'info'
 }
 
-// ⭐ Tab页加载状态标记
+// Tab页加载状态标记
 const requestLoaded = ref(false)
 const receiveLoaded = ref(false)
 const accountLoaded = ref(false)
@@ -477,7 +477,7 @@ const fetchStatistics = async () => {
 }
 
 const fetchAccountData = async () => {
-  // ⭐ 标记已加载
+  // 标记已加载
   accountLoaded.value = true
   accountLoading.value = true
   try {
@@ -497,7 +497,7 @@ const fetchAccountData = async () => {
 }
 
 const fetchRequestData = async () => {
-  // ⭐ 标记已加载
+  // 标记已加载
   requestLoaded.value = true
   requestLoading.value = true
   try {
@@ -517,7 +517,7 @@ const fetchRequestData = async () => {
 }
 
 const fetchReceiveData = async () => {
-  // ⭐ 标记已加载
+  // 标记已加载
   receiveLoaded.value = true
   receiveLoading.value = true
   try {
@@ -669,7 +669,7 @@ const handleResetPassword = async (row: StoreAccountItem) => {
     }
   }
 }
-// ⭐ 监听Tab切换，触发数据加载
+// 监听Tab切换，触发数据加载
 watch(activeTab, (tabName) => {
   console.log('Tab切换:', tabName)
   if (tabName === 'request') {
@@ -682,7 +682,7 @@ watch(activeTab, (tabName) => {
 })
 
 onMounted(() => {
-  // ⭐ 页面加载时获取门店基本信息、统计数据和第一个Tab的数据
+  // 页面加载时获取门店基本信息、统计数据和第一个Tab的数据
   fetchStoreInfo()
   fetchStatistics()
   fetchRequestData()

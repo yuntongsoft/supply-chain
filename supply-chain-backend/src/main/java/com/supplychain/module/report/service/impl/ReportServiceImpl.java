@@ -108,7 +108,7 @@ public class ReportServiceImpl implements ReportService {
         if (!stores.isEmpty()) {
             List<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toList());
 
-            // ⭐ 批量查询各门店要货单数量（按门店分组）
+            // 批量查询各门店要货单数量（按门店分组）
             List<PurchaseRequest> allRequests = purchaseRequestMapper.selectList(
                     new LambdaQueryWrapper<PurchaseRequest>()
                             .in(PurchaseRequest::getStoreId, storeIds)
@@ -117,7 +117,7 @@ public class ReportServiceImpl implements ReportService {
             Map<Long, Long> requestCountByStore = allRequests.stream()
                     .collect(Collectors.groupingBy(PurchaseRequest::getStoreId, Collectors.counting()));
 
-            // ⭐ 批量查询所有门店的采购单明细（只取storeId和orderId字段）
+            // 批量查询所有门店的采购单明细（只取storeId和orderId字段）
             List<PurchaseOrderItem> allStoreItems = purchaseOrderItemMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrderItem>()
                             .in(PurchaseOrderItem::getStoreId, storeIds)
@@ -128,7 +128,7 @@ public class ReportServiceImpl implements ReportService {
                             PurchaseOrderItem::getStoreId,
                             Collectors.mapping(PurchaseOrderItem::getOrderId, Collectors.toSet())));
 
-            // ⭐ 汇总所有门店的orderIds，一次批量查询采购单
+            // 汇总所有门店的orderIds，一次批量查询采购单
             Set<Long> allOrderIds = allStoreItems.stream()
                     .map(PurchaseOrderItem::getOrderId).collect(Collectors.toSet());
             Map<Long, PurchaseOrder> orderMap = new HashMap<>();
@@ -208,7 +208,7 @@ public class ReportServiceImpl implements ReportService {
                 .abnormalRate(Math.round(abnormalRate * 10.0) / 10.0)
                 .build();
 
-        // 性能优化：批量查询所有已完结订单的明细项
+        // 批量查询所有已完结订单的明细项
         List<PurchaseStatsDTO.CategoryRecord> records = new ArrayList<>();
         
         if (!orders.isEmpty()) {
@@ -223,7 +223,7 @@ public class ReportServiceImpl implements ReportService {
             Map<Long, List<PurchaseOrderItem>> orderItemsMap = allItems.stream()
                     .collect(Collectors.groupingBy(PurchaseOrderItem::getOrderId));
             
-            // ⭐ 只查询与这些订单明细相关的商品（非全量）
+            // 只查询与这些订单明细相关的商品（非全量）
             Set<Long> involvedProductIds = allItems.stream()
                     .map(PurchaseOrderItem::getProductId).filter(Objects::nonNull).collect(Collectors.toSet());
             List<Product> allProducts = involvedProductIds.isEmpty() ? new ArrayList<>() :

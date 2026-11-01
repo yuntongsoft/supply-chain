@@ -117,7 +117,6 @@ public class DashboardServiceImpl implements DashboardService {
                     StatusEnum.PurchaseOrderStatus.STORE_PENDING_RECEIVE.getValue());
             Long pendingFulfillment = dashboardMapper.countOrdersByStatuses(fulfillmentStatuses);
             log.info("待履约采购单数量: {}", pendingFulfillment);
-            // 修复：正确拼接 footer 信息，替换原来的错误拼接
             String fulfillmentFooter = pendingFulfillment > 0 ?
                     String.format("待配送、待配货等共%d单", pendingFulfillment) : "暂无待履约订单";
             cards.add(createStatCard("待履约采购单", pendingFulfillment.intValue(), "#3a6da0", fulfillmentFooter));
@@ -274,7 +273,7 @@ public class DashboardServiceImpl implements DashboardService {
             for (Map<String, Object> data : trendData) {
                 String date = (String) data.get("date");
                 if (date != null && amountMap.containsKey(date)) {
-                    // 修复：使用 long 接收金额，避免溢出
+                    // SUM 结果的 Java 类型随驱动和精度变化，先取 Number 再转 long
                     Number amountNum = (Number) data.get("amount");
                     Long amount = amountNum != null ? amountNum.longValue() : 0L;
 
@@ -337,7 +336,7 @@ public class DashboardServiceImpl implements DashboardService {
     /**
      * 构建商品分类统计数据
      * 统计各分类下的商品数量
-     * 使用 XML Mapper + JOIN 查询，彻底解决 N+1 问题
+     * 统计查询走 XML Mapper 的 JOIN，避免逐单查询
      *
      * @return 商品分类统计列表，查询失败时返回空列表
      */

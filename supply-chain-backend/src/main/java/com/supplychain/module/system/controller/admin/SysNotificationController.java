@@ -37,11 +37,28 @@ public class SysNotificationController {
         PageResult<SysNotification> result = sysNotificationService.page(param, 
                 queryVO.getReceiverType(), queryVO.getReceiverId(), queryVO.getNotifyType(), 
                 null, queryVO.getKeyword(), queryVO.getIsRead());
-        // ⭐ 填充接收人信息
+        // 填充接收人信息
         sysNotificationService.enrichWithReceiverInfo(result.getRecords());
         return Result.success(result);
     }
 
+
+    @PostMapping("/{id}/read")
+    @Operation(summary = "标记单条消息已读")
+    public Result<Void> read(@PathVariable Long id) {
+        sysNotificationService.markRead(id, null);
+        return Result.success();
+    }
+
+    @PostMapping("/read-all")
+    @Operation(summary = "全部标记已读（按筛选条件）")
+    @OperationLog(module = "消息管理", operationType = "全部已读", description = "全部标记已读")
+    public Result<Void> readAll(@RequestParam(required = false) Integer receiverType,
+                                @RequestParam(required = false) String notifyType,
+                                @RequestParam(required = false) String keyword) {
+        sysNotificationService.markAllReadByFilter(receiverType, notifyType, keyword);
+        return Result.success();
+    }
 
     @PostMapping("/send-notice")
     @Operation(summary = "发送通知（管理后台简化接口）")

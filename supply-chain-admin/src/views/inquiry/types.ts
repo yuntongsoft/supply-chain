@@ -1,0 +1,210 @@
+/**
+ * 询价管理模块的类型定义。
+ * 列表、详情、报价对比等弹窗共用，避免 any 扩散。
+ */
+
+/** 询价单商品明细行 */
+export interface InquiryItemDetail {
+  productName: string
+  productCode: string
+  specification: string
+  unit: string
+  quantity: number
+}
+
+/** 询价单（列表行与详情共用；详情多带 items/validDays 等字段） */
+export interface InquiryItem {
+  id: number
+  inquiryNo: string
+  inquiryMode: string
+  deadline: string
+  status: string
+  productCount?: number
+  supplyRequirement?: string
+  remark?: string
+  validDays?: number
+  createTime?: string
+  items?: InquiryItemDetail[]
+}
+
+/** 顶部统计卡数据 */
+export interface InquiryStatistics {
+  inquiringCount: number
+  quotedCount: number
+  completedCount: number
+  closedCount: number
+  /** 报价截止但未定标的询价单数（第 5 张卡） */
+  expiredCount: number
+}
+
+/** 导入要货明细的单行错误 */
+export interface ImportRowError {
+  rowNum: number
+  storeCode: string
+  productCode: string
+  message: string
+}
+
+/** 导入结果 */
+export interface ImportResult {
+  success: boolean
+  importedRows?: number
+  aggregateNo?: string
+  errors?: ImportRowError[]
+}
+
+/** 多维度比价报告：供应商综合评分行 */
+export interface ComparisonSupplierRow {
+  rank: number
+  supplierName: string
+  supplierLevel?: string
+  performanceScore?: number
+  winRate?: number
+  supplyCycle?: string
+  totalAmount?: number
+  priceDeviationPct?: number
+  priceAbnormal?: boolean
+  comprehensiveScore?: number
+}
+
+/** 多维度比价报告：矩阵中单个供应商报价格子 */
+export interface ComparisonMatrixCell {
+  supplierId: number
+  supplierName: string
+  unitPrice?: number
+  isLowestPrice?: boolean
+  priceAbnormal?: boolean
+}
+
+/** 多维度比价报告：商品横向比价矩阵行 */
+export interface ComparisonMatrixRow {
+  productId: number
+  productName: string
+  specification?: string
+  avgPrice?: number
+  lastPurchasePrice?: number
+  historicalLowestPrice?: number
+  avgPriceLastSixMonths?: number
+  supplierPrices: ComparisonMatrixCell[]
+}
+
+/** 多维度比价报告 */
+export interface ComparisonReport {
+  abnormalWarnings?: string[]
+  supplierRows?: ComparisonSupplierRow[]
+  productMatrix?: ComparisonMatrixRow[]
+}
+
+/** 历史价格：单条成交记录 */
+export interface PurchaseHistoryRow {
+  orderNo: string
+  supplierName: string
+  unitPrice: number
+  quantity?: number
+  subtotal?: number
+  purchaseTime?: string
+}
+
+/** 历史价格：商品价格档案 */
+export interface ProductPriceHistory {
+  lastPurchasePrice?: number
+  lastSupplierName?: string
+  historicalLowestPrice?: number
+  historicalHighestPrice?: number
+  avgPriceLastSixMonths?: number
+  purchaseCountLastSixMonths?: number
+  minPriceLastSixMonths?: number
+  totalHistoryCount?: number
+  history?: PurchaseHistoryRow[]
+}
+
+/** 已选商品汇总弹窗的单行（父组件预组装，弹窗纯展示） */
+export interface SummaryRow {
+  key: string
+  quoteId: number
+  productId: number
+  productName: string
+  supplierName: string
+  unitPrice: number
+  quantityText: string
+  subtotal: number
+}
+
+/** 报价单（报价对比弹窗主数据） */
+export interface Quote {
+  id: number
+  supplierId: number
+  supplierName: string
+  totalAmount: number
+  supplyCycle: string
+  deliveryMode: string
+  warranty: string
+  afterSaleDesc: string
+  status: string
+  performanceScore?: number
+  items?: QuoteItem[]
+}
+
+/** 报价明细行 */
+export interface QuoteItem {
+  id: number
+  quoteId: number
+  productId: number
+  productName: string
+  productCode: string
+  specification: string
+  unit: string
+  quantity: number
+  maxSupplyQuantity?: number
+  actualSupplyQuantity?: number
+  unitPrice: number
+  subtotal: number
+  purchaseQuantity?: number
+  purchasePrice?: number
+  status?: string
+  storeAllocations?: StoreAllocation[]
+  productImage?: number[]
+  productVideo?: number[]
+}
+
+/** 门店分配行（持久化于 quote_item.store_allocations JSON） */
+export interface StoreAllocation {
+  storeId: number
+  storeName: string
+  quantity: number
+  demandQuantity?: number
+}
+
+/** 比价商品标签信息（由报价明细聚合） */
+export interface ProductInfo {
+  id: number
+  name: string
+  productCode?: string
+  totalQuantity: number
+  unit: string
+}
+
+/** 门店下拉项 */
+export interface StoreOption {
+  id: number
+  storeName: string
+}
+
+/** 直接询价：门店要货数量行（quoteItemId 关联报价明细） */
+export interface DirectStoreQty {
+  quoteItemId: number
+  storeId: number | null
+  quantity: number
+}
+
+/** 确认下单弹窗：尚未填写门店数量的商品分组（父组件预组装） */
+export interface NoAllocationGroup {
+  itemId: number
+  productName: string
+  supplierName: string
+  price: number
+  unit: string
+  maxSupply: number
+  rows: DirectStoreQty[]
+}
+

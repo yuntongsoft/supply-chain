@@ -343,6 +343,8 @@ CREATE TABLE `purchase_order`  (
   `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` tinyint NULL DEFAULT 0 COMMENT '逻辑删除',
+  `delivery_mode` tinyint NULL DEFAULT 1 COMMENT '配送模式: 0-直配 1-集采集配',
+  `cross_dock` tinyint NULL DEFAULT 0 COMMENT '是否越库分拣: 0-否 1-是',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_order_no`(`order_no` ASC) USING BTREE,
   INDEX `idx_supplier`(`supplier_id` ASC) USING BTREE,
@@ -353,11 +355,11 @@ CREATE TABLE `purchase_order`  (
 -- ----------------------------
 -- Records of purchase_order
 -- ----------------------------
-INSERT INTO `purchase_order` VALUES (36, 'PO2683A46AC8374BA8', 71, 113, 2, '上海恒通日用品有限公司', 140000.00, '5', NULL, NULL, NULL, '2026-06-15 14:57:46', '2026-06-15 15:45:49', 0);
-INSERT INTO `purchase_order` VALUES (37, 'PO5FBA9DBA7B754755', 71, 114, 3, '广州华南粮油有限公司', 25000.00, '0', NULL, NULL, NULL, '2026-06-15 14:57:46', '2026-06-15 14:57:46', 0);
-INSERT INTO `purchase_order` VALUES (38, 'PODC7294CE427B46FE', 70, 111, 1, '北京鑫源食品有限公司', 100000.00, '8', NULL, NULL, NULL, '2026-06-15 15:19:15', '2026-06-15 15:44:00', 0);
-INSERT INTO `purchase_order` VALUES (39, 'POB2B50F81B3904054', 70, 112, 5, '杭州旺旺零食有限公司', 30000.00, '5', NULL, NULL, NULL, '2026-06-15 15:19:15', '2026-06-15 15:45:45', 0);
-INSERT INTO `purchase_order` VALUES (40, 'PO380F42F2B4594F30', 69, 109, 1, '北京鑫源食品有限公司', 40000.00, '6', NULL, NULL, '赔偿处理：赔偿金额 20000.00 元。供应商做出补偿性赔款', '2026-06-15 15:23:01', '2026-06-15 15:40:54', 0);
+INSERT INTO `purchase_order` VALUES (36, 'PO2683A46AC8374BA8', 71, 113, 2, '上海恒通日用品有限公司', 140000.00, '5', NULL, NULL, NULL, '2026-06-15 14:57:46', '2026-06-15 15:45:49', 0, 1, 0);
+INSERT INTO `purchase_order` VALUES (37, 'PO5FBA9DBA7B754755', 71, 114, 3, '广州华南粮油有限公司', 25000.00, '0', NULL, NULL, NULL, '2026-06-15 14:57:46', '2026-06-15 14:57:46', 0, 1, 0);
+INSERT INTO `purchase_order` VALUES (38, 'PODC7294CE427B46FE', 70, 111, 1, '北京鑫源食品有限公司', 100000.00, '8', NULL, NULL, NULL, '2026-06-15 15:19:15', '2026-06-15 15:44:00', 0, 1, 0);
+INSERT INTO `purchase_order` VALUES (39, 'POB2B50F81B3904054', 70, 112, 5, '杭州旺旺零食有限公司', 30000.00, '5', NULL, NULL, NULL, '2026-06-15 15:19:15', '2026-06-15 15:45:45', 0, 1, 0);
+INSERT INTO `purchase_order` VALUES (40, 'PO380F42F2B4594F30', 69, 109, 1, '北京鑫源食品有限公司', 40000.00, '6', NULL, NULL, '赔偿处理：赔偿金额 20000.00 元。供应商做出补偿性赔款', '2026-06-15 15:23:01', '2026-06-15 15:40:54', 0, 1, 0);
 
 -- ----------------------------
 -- Table structure for purchase_order_abnormal
@@ -471,6 +473,7 @@ CREATE TABLE `purchase_order_item`  (
   `store_address` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '门店地址',
   `picking_status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '配货状态（0-未配货，1-已配货）',
   `picked_quantity` decimal(10, 2) NULL DEFAULT NULL COMMENT '实际配货数量',
+  `actual_shipped_quantity` decimal(10, 2) NULL DEFAULT NULL COMMENT '实际发货数量',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_order`(`order_id` ASC) USING BTREE,
   INDEX `idx_store`(`store_id` ASC) USING BTREE,
@@ -480,18 +483,18 @@ CREATE TABLE `purchase_order_item`  (
 -- ----------------------------
 -- Records of purchase_order_item
 -- ----------------------------
-INSERT INTO `purchase_order_item` VALUES (85, 36, 204, 2, '北京海淀门店', 5, '蓝月亮洗衣液', 'P0005', '3kg*4瓶', 'BOX', 200.00, 500.00, 100000.00, '2026-06-15 14:57:46', '2026-06-15 15:44:24', 0, '北京市海淀区中关村大街1号', '1', 200.00);
-INSERT INTO `purchase_order_item` VALUES (86, 36, 205, 1, '北京朝阳门店', 6, '维达纸巾', 'P0006', '3层*10包', 'BOX', 200.00, 200.00, 40000.00, '2026-06-15 14:57:46', '2026-06-15 15:45:49', 0, '北京市朝阳区建国路88号', '1', 200.00);
-INSERT INTO `purchase_order_item` VALUES (87, 37, 206, 1, '北京朝阳门店', 7, '金龙鱼调和油', 'P0007', '5L*4桶', 'BOX', 100.00, 250.00, 25000.00, '2026-06-15 14:57:46', '2026-06-15 14:57:46', 0, '北京市朝阳区建国路88号', '0', 0.00);
-INSERT INTO `purchase_order_item` VALUES (88, 38, 202, 1, '北京朝阳门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 100.00, 250.00, 25000.00, '2026-06-15 15:19:15', '2026-06-15 15:45:43', 0, '北京市朝阳区建国路88号', '1', 100.00);
-INSERT INTO `purchase_order_item` VALUES (89, 38, 202, 2, '北京海淀门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 100.00, 250.00, 25000.00, '2026-06-15 15:19:15', '2026-06-15 15:44:00', 0, '北京市海淀区中关村大街1号', '3', 0.00);
-INSERT INTO `purchase_order_item` VALUES (90, 38, 203, 2, '北京海淀门店', 4, '奥利奥饼干', 'P0004', '388g*12盒', 'BOX', 200.00, 250.00, 50000.00, '2026-06-15 15:19:15', '2026-06-15 15:44:00', 0, '北京市海淀区中关村大街1号', '3', 0.00);
-INSERT INTO `purchase_order_item` VALUES (91, 39, 207, 1, '北京朝阳门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 100.00, 300.00, 30000.00, '2026-06-15 15:19:15', '2026-06-15 15:45:45', 0, '北京市朝阳区建国路88号', '1', 100.00);
-INSERT INTO `purchase_order_item` VALUES (92, 39, 207, 2, '北京海淀门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 0.00, 300.00, 0.00, '2026-06-15 15:19:15', '2026-06-15 15:44:19', 0, '北京市海淀区中关村大街1号', '1', 0.00);
-INSERT INTO `purchase_order_item` VALUES (93, 40, 200, 1, '北京朝阳门店', 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', 34.00, 200.00, 6800.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市朝阳区建国路88号', '3', 0.00);
-INSERT INTO `purchase_order_item` VALUES (94, 40, 200, 2, '北京海淀门店', 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', 66.00, 200.00, 13200.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市海淀区中关村大街1号', '3', 0.00);
-INSERT INTO `purchase_order_item` VALUES (95, 40, 201, 1, '北京朝阳门店', 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', 50.00, 200.00, 10000.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市朝阳区建国路88号', '3', 0.00);
-INSERT INTO `purchase_order_item` VALUES (96, 40, 201, 2, '北京海淀门店', 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', 50.00, 200.00, 10000.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市海淀区中关村大街1号', '3', 0.00);
+INSERT INTO `purchase_order_item` VALUES (85, 36, 204, 2, '北京海淀门店', 5, '蓝月亮洗衣液', 'P0005', '3kg*4瓶', 'BOX', 200.00, 500.00, 100000.00, '2026-06-15 14:57:46', '2026-06-15 15:44:24', 0, '北京市海淀区中关村大街1号', '1', 200.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (86, 36, 205, 1, '北京朝阳门店', 6, '维达纸巾', 'P0006', '3层*10包', 'BOX', 200.00, 200.00, 40000.00, '2026-06-15 14:57:46', '2026-06-15 15:45:49', 0, '北京市朝阳区建国路88号', '1', 200.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (87, 37, 206, 1, '北京朝阳门店', 7, '金龙鱼调和油', 'P0007', '5L*4桶', 'BOX', 100.00, 250.00, 25000.00, '2026-06-15 14:57:46', '2026-06-15 14:57:46', 0, '北京市朝阳区建国路88号', '0', 0.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (88, 38, 202, 1, '北京朝阳门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 100.00, 250.00, 25000.00, '2026-06-15 15:19:15', '2026-06-15 15:45:43', 0, '北京市朝阳区建国路88号', '1', 100.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (89, 38, 202, 2, '北京海淀门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 100.00, 250.00, 25000.00, '2026-06-15 15:19:15', '2026-06-15 15:44:00', 0, '北京市海淀区中关村大街1号', '3', 0.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (90, 38, 203, 2, '北京海淀门店', 4, '奥利奥饼干', 'P0004', '388g*12盒', 'BOX', 200.00, 250.00, 50000.00, '2026-06-15 15:19:15', '2026-06-15 15:44:00', 0, '北京市海淀区中关村大街1号', '3', 0.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (91, 39, 207, 1, '北京朝阳门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 100.00, 300.00, 30000.00, '2026-06-15 15:19:15', '2026-06-15 15:45:45', 0, '北京市朝阳区建国路88号', '1', 100.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (92, 39, 207, 2, '北京海淀门店', 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 0.00, 300.00, 0.00, '2026-06-15 15:19:15', '2026-06-15 15:44:19', 0, '北京市海淀区中关村大街1号', '1', 0.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (93, 40, 200, 1, '北京朝阳门店', 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', 34.00, 200.00, 6800.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市朝阳区建国路88号', '3', 0.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (94, 40, 200, 2, '北京海淀门店', 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', 66.00, 200.00, 13200.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市海淀区中关村大街1号', '3', 0.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (95, 40, 201, 1, '北京朝阳门店', 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', 50.00, 200.00, 10000.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市朝阳区建国路88号', '3', 0.00, NULL);
+INSERT INTO `purchase_order_item` VALUES (96, 40, 201, 2, '北京海淀门店', 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', 50.00, 200.00, 10000.00, '2026-06-15 15:23:01', '2026-06-15 15:38:36', 0, '北京市海淀区中关村大街1号', '3', 0.00, NULL);
 
 -- ----------------------------
 -- Table structure for purchase_request
@@ -650,6 +653,8 @@ CREATE TABLE `quote_item`  (
   `product_image` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '商品图片 ID 列表，JSON格式',
   `product_video` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '商品视频 ID 列表，JSON格式',
   `warranty` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '质保方案',
+  `purchase_price` decimal(10, 2) NULL DEFAULT NULL COMMENT '采购单价（中标后总部核定）',
+  `actual_supply_quantity` decimal(10, 2) NULL DEFAULT NULL COMMENT '实际供货数量',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_quote`(`quote_id` ASC) USING BTREE,
   INDEX `idx_product`(`product_id` ASC) USING BTREE,
@@ -659,23 +664,23 @@ CREATE TABLE `quote_item`  (
 -- ----------------------------
 -- Records of quote_item
 -- ----------------------------
-INSERT INTO `quote_item` VALUES (191, 109, 123, 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:33:59', '2026-06-15 14:38:56', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (192, 110, 123, 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', NULL, 300.00, NULL, NULL, '4', '2026-06-15 14:33:59', '2026-06-15 15:23:01', 0, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (193, 109, 124, 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', NULL, 100.00, NULL, NULL, '0', '2026-06-15 14:33:59', '2026-06-15 14:38:56', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (194, 111, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:34:36', '2026-06-15 14:39:39', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (195, 112, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:34:36', '2026-06-15 15:06:28', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (196, 111, 126, 4, '奥利奥饼干', 'P0004', '388g*12盒', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:34:36', '2026-06-15 14:39:39', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (197, 113, 127, 5, '蓝月亮洗衣液', 'P0005', '3kg*4瓶', 'BOX', NULL, 200.00, NULL, NULL, '0', '2026-06-15 14:35:02', '2026-06-15 14:41:17', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (198, 113, 128, 6, '维达纸巾', 'P0006', '3层*10包', 'BOX', NULL, 200.00, NULL, NULL, '0', '2026-06-15 14:35:02', '2026-06-15 14:41:17', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (199, 114, 129, 7, '金龙鱼调和油', 'P0007', '5L*4桶', 'BOX', NULL, 100.00, NULL, NULL, '0', '2026-06-15 14:35:02', '2026-06-15 14:42:31', 1, NULL, NULL, NULL, NULL, NULL, NULL);
-INSERT INTO `quote_item` VALUES (200, 109, 123, 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', 200.00, 300.00, 60000.00, '', '3', '2026-06-15 14:38:56', '2026-06-15 15:22:50', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":100,\"quantity\":34},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":200,\"quantity\":66}]', 100.00, '', '', 'DAYS_7');
-INSERT INTO `quote_item` VALUES (201, 109, 124, 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', 200.00, 100.00, 20000.00, '', '3', '2026-06-15 14:38:56', '2026-06-15 15:22:47', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":50,\"quantity\":50},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":50,\"quantity\":50}]', 500.00, '', '', 'NONE');
-INSERT INTO `quote_item` VALUES (202, 111, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 250.00, 300.00, 75000.00, '', '3', '2026-06-15 14:39:39', '2026-06-15 15:17:40', 0, 200.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":200,\"quantity\":100},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":100,\"quantity\":100}]', 500.00, '', '', 'DAYS_7');
-INSERT INTO `quote_item` VALUES (203, 111, 126, 4, '奥利奥饼干', 'P0004', '388g*12盒', 'BOX', 250.00, 300.00, 75000.00, '', '3', '2026-06-15 14:39:39', '2026-06-15 15:19:04', 0, 200.00, '[{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":300,\"quantity\":200}]', 200.00, '', '', 'NONE');
-INSERT INTO `quote_item` VALUES (204, 113, 127, 5, '蓝月亮洗衣液', 'P0005', '3kg*4瓶', 'BOX', 500.00, 200.00, 100000.00, '', '3', '2026-06-15 14:41:17', '2026-06-15 14:57:16', 0, 200.00, '[{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":200,\"quantity\":200}]', 500.00, '', '', 'DAYS_30');
-INSERT INTO `quote_item` VALUES (205, 113, 128, 6, '维达纸巾', 'P0006', '3层*10包', 'BOX', 200.00, 200.00, 40000.00, '', '3', '2026-06-15 14:41:17', '2026-06-15 14:57:28', 0, 200.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":200,\"quantity\":200}]', 500.00, '', '', 'DAYS_15');
-INSERT INTO `quote_item` VALUES (206, 114, 129, 7, '金龙鱼调和油', 'P0007', '5L*4桶', 'BOX', 250.00, 100.00, 25000.00, '', '3', '2026-06-15 14:42:31', '2026-06-15 14:57:37', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":100,\"quantity\":100}]', 500.00, '', '', 'DAYS_15');
-INSERT INTO `quote_item` VALUES (207, 112, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 300.00, 300.00, 90000.00, '', '3', '2026-06-15 15:06:28', '2026-06-15 15:18:10', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":200,\"quantity\":100},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":100,\"quantity\":0}]', 500.00, '', '', 'NONE');
+INSERT INTO `quote_item` VALUES (191, 109, 123, 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:33:59', '2026-06-15 14:38:56', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (192, 110, 123, 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', NULL, 300.00, NULL, NULL, '4', '2026-06-15 14:33:59', '2026-06-15 15:23:01', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (193, 109, 124, 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', NULL, 100.00, NULL, NULL, '0', '2026-06-15 14:33:59', '2026-06-15 14:38:56', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (194, 111, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:34:36', '2026-06-15 14:39:39', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (195, 112, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:34:36', '2026-06-15 15:06:28', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (196, 111, 126, 4, '奥利奥饼干', 'P0004', '388g*12盒', 'BOX', NULL, 300.00, NULL, NULL, '0', '2026-06-15 14:34:36', '2026-06-15 14:39:39', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (197, 113, 127, 5, '蓝月亮洗衣液', 'P0005', '3kg*4瓶', 'BOX', NULL, 200.00, NULL, NULL, '0', '2026-06-15 14:35:02', '2026-06-15 14:41:17', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (198, 113, 128, 6, '维达纸巾', 'P0006', '3层*10包', 'BOX', NULL, 200.00, NULL, NULL, '0', '2026-06-15 14:35:02', '2026-06-15 14:41:17', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (199, 114, 129, 7, '金龙鱼调和油', 'P0007', '5L*4桶', 'BOX', NULL, 100.00, NULL, NULL, '0', '2026-06-15 14:35:02', '2026-06-15 14:42:31', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `quote_item` VALUES (200, 109, 123, 1, '农夫山泉矿泉水', 'P0001', '550ml*24瓶', 'BOX', 200.00, 300.00, 60000.00, '', '3', '2026-06-15 14:38:56', '2026-06-15 15:22:50', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":100,\"quantity\":34},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":200,\"quantity\":66}]', 100.00, '', '', 'DAYS_7', NULL, NULL);
+INSERT INTO `quote_item` VALUES (201, 109, 124, 2, '可口可乐', 'P0002', '330ml*24罐', 'BOX', 200.00, 100.00, 20000.00, '', '3', '2026-06-15 14:38:56', '2026-06-15 15:22:47', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":50,\"quantity\":50},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":50,\"quantity\":50}]', 500.00, '', '', 'NONE', NULL, NULL);
+INSERT INTO `quote_item` VALUES (202, 111, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 250.00, 300.00, 75000.00, '', '3', '2026-06-15 14:39:39', '2026-06-15 15:17:40', 0, 200.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":200,\"quantity\":100},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":100,\"quantity\":100}]', 500.00, '', '', 'DAYS_7', NULL, NULL);
+INSERT INTO `quote_item` VALUES (203, 111, 126, 4, '奥利奥饼干', 'P0004', '388g*12盒', 'BOX', 250.00, 300.00, 75000.00, '', '3', '2026-06-15 14:39:39', '2026-06-15 15:19:04', 0, 200.00, '[{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":300,\"quantity\":200}]', 200.00, '', '', 'NONE', NULL, NULL);
+INSERT INTO `quote_item` VALUES (204, 113, 127, 5, '蓝月亮洗衣液', 'P0005', '3kg*4瓶', 'BOX', 500.00, 200.00, 100000.00, '', '3', '2026-06-15 14:41:17', '2026-06-15 14:57:16', 0, 200.00, '[{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":200,\"quantity\":200}]', 500.00, '', '', 'DAYS_30', NULL, NULL);
+INSERT INTO `quote_item` VALUES (205, 113, 128, 6, '维达纸巾', 'P0006', '3层*10包', 'BOX', 200.00, 200.00, 40000.00, '', '3', '2026-06-15 14:41:17', '2026-06-15 14:57:28', 0, 200.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":200,\"quantity\":200}]', 500.00, '', '', 'DAYS_15', NULL, NULL);
+INSERT INTO `quote_item` VALUES (206, 114, 129, 7, '金龙鱼调和油', 'P0007', '5L*4桶', 'BOX', 250.00, 100.00, 25000.00, '', '3', '2026-06-15 14:42:31', '2026-06-15 14:57:37', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":100,\"quantity\":100}]', 500.00, '', '', 'DAYS_15', NULL, NULL);
+INSERT INTO `quote_item` VALUES (207, 112, 125, 3, '乐事薯片原味', 'P0003', '75g*12包', 'BOX', 300.00, 300.00, 90000.00, '', '3', '2026-06-15 15:06:28', '2026-06-15 15:18:10', 0, 100.00, '[{\"storeId\":1,\"storeName\":\"北京朝阳门店\",\"demandQuantity\":200,\"quantity\":100},{\"storeId\":2,\"storeName\":\"北京海淀门店\",\"demandQuantity\":100,\"quantity\":0}]', 500.00, '', '', 'NONE', NULL, NULL);
 
 -- ----------------------------
 -- Table structure for receiving_item
@@ -1542,21 +1547,21 @@ CREATE TABLE `sys_menu`  (
   UNIQUE INDEX `uk_menu_code`(`menu_code` ASC) USING BTREE,
   INDEX `idx_parent`(`parent_id` ASC) USING BTREE,
   INDEX `idx_status`(`status` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 181 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '菜单表' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 7004 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '菜单表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_menu
 -- ----------------------------
-INSERT INTO `sys_menu` VALUES (1, 0, '要货审核', 'purchase_request', 'menu', NULL, 'DocumentChecked', '/purchase-request', 'purchase-request/index', 'purchaseRequest:view', 1, '0', '0', '要货审核', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (2, 0, '询价管理', 'inquiry', 'menu', NULL, 'Search', '/inquiry', 'inquiry/index', 'inquiry:view', 2, '0', '0', '询价管理', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (3, 0, '采购履约', 'purchase_order', 'menu', NULL, 'List', '/purchase-order', 'purchase-order/index', 'purchaseOrder:view', 3, '0', '0', '采购履约', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (4, 0, '商品管理', 'product', 'directory', NULL, 'Goods', '/product', '', 'product:view', 4, '0', '0', '商品管理', '2026-05-31 08:47:27', '2026-05-31 08:47:53', 0);
-INSERT INTO `sys_menu` VALUES (6, 0, '门店管理', 'store', 'menu', NULL, 'OfficeBuilding', '/store', 'store/index', 'store:view', 6, '0', '0', '门店管理', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (7, 0, '门店详情', 'store_detail', 'menu', NULL, 'OfficeBuilding', '/store/detail/:id', 'store/detail', 'store:detail:view', 7, '1', '0', '门店详情（隐藏）', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (8, 0, '供应商管理', 'supplier', 'menu', NULL, 'UserFilled', '/supplier', 'supplier/index', 'supplier:view', 8, '0', '0', '供应商管理', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (9, 0, '供应商档案', 'supplier_detail', 'menu', NULL, 'UserFilled', '/supplier/detail/:id', 'supplier/detail', 'supplier:detail:view', 9, '1', '0', '供应商档案（隐藏）', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (10, 0, '数据报表', 'report', 'menu', NULL, 'DataLine', '/report', 'report/index', 'report:view', 10, '0', '0', '数据报表', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (11, 0, '系统管理', 'system', 'directory', NULL, 'Setting', '/system', '', 'system:view', 13, '0', '0', '系统管理', '2026-05-31 08:47:27', '2026-06-04 15:27:10', 0);
+INSERT INTO `sys_menu` VALUES (1, 7000, '要货审核', 'purchase_request', 'menu', NULL, 'DocumentChecked', '/purchase-request', 'purchase-request/index', 'purchaseRequest:view', 1, '0', '0', '要货审核', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (2, 7000, '询价管理', 'inquiry', 'menu', NULL, 'Search', '/inquiry', 'inquiry/index', 'inquiry:view', 2, '0', '0', '询价管理', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (3, 7000, '采购履约', 'purchase_order', 'menu', NULL, 'List', '/purchase-order', 'purchase-order/index', 'purchaseOrder:view', 3, '0', '0', '采购履约', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (4, 7001, '商品管理', 'product', 'directory', NULL, 'Goods', '/product', '', 'product:view', 1, '0', '0', '商品管理', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (6, 7001, '门店管理', 'store', 'menu', NULL, 'OfficeBuilding', '/store', 'store/index', 'store:view', 2, '0', '0', '门店管理', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (7, 0, '门店详情', 'store_detail', 'menu', NULL, 'OfficeBuilding', '/store/detail/:id', 'store/detail', 'store:detail:view', 999, '1', '0', '门店详情（隐藏）', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (8, 7001, '供应商管理', 'supplier', 'menu', NULL, 'UserFilled', '/supplier', 'supplier/index', 'supplier:view', 3, '0', '0', '供应商管理', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (9, 0, '供应商档案', 'supplier_detail', 'menu', NULL, 'UserFilled', '/supplier/detail/:id', 'supplier/detail', 'supplier:detail:view', 999, '1', '0', '供应商档案（隐藏）', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (10, 0, '数据报表', 'report', 'directory', NULL, 'DataLine', '/report', '', 'report:view', 3, '0', '0', '数据报表', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (11, 0, '系统管理', 'system', 'directory', NULL, 'Setting', '/system', '', 'system:view', 4, '0', '0', '系统管理', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
 INSERT INTO `sys_menu` VALUES (12, 4, '商品列表', 'product_list', 'menu', NULL, 'Goods', '/product', 'product/index', 'product:list:view', 1, '0', '0', '商品列表', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
 INSERT INTO `sys_menu` VALUES (13, 4, '商品分类', 'product_category', 'menu', NULL, 'CollectionTag', '/product/category', 'product/category', 'product:category:view', 2, '0', '0', '商品分类', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
 INSERT INTO `sys_menu` VALUES (14, 4, '供应商绑定', 'product_binding', 'menu', NULL, 'Link', '/product/binding', 'product/binding', 'product:binding:view', 3, '0', '0', '供应商绑定', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
@@ -1567,12 +1572,14 @@ INSERT INTO `sys_menu` VALUES (19, 11, '数据字典', 'system_dictionary', 'men
 INSERT INTO `sys_menu` VALUES (20, 11, '系统参数', 'system_config', 'menu', NULL, 'Tools', '/system/config', 'system/config', 'system:config:view', 6, '0', '0', '系统参数', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
 INSERT INTO `sys_menu` VALUES (21, 11, '操作日志', 'system_logs', 'menu', NULL, 'DocumentCopy', '/system/logs', 'system/logs', 'system:logs:view', 7, '0', '0', '操作日志', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
 INSERT INTO `sys_menu` VALUES (22, 11, '消息配置', 'system_message', 'menu', NULL, 'ChatDotRound', '/system/message', 'system/message', 'system:message:view', 8, '0', '0', '消息配置', '2026-05-31 08:47:27', '2026-05-31 08:47:27', 0);
-INSERT INTO `sys_menu` VALUES (23, 0, '消息管理', 'message', 'menu', NULL, 'Message', '/message', 'message/index', 'message:view', 11, '0', '0', '消息管理', '2026-05-31 08:47:27', '2026-06-04 11:14:57', 0);
-INSERT INTO `sys_menu` VALUES (24, 0, '履约异常管理', 'purchase_order_abnormal', 'menu', NULL, 'WarningFilled', '/purchase-order/abnormal', 'purchase-order/abnormal', 'purchaseOrder:abnormal:view', 3, '0', '0', '履约异常管理', '2026-06-05 16:56:07', '2026-06-05 17:00:21', 0);
-INSERT INTO `sys_menu` VALUES (176, 0, '文件管理', 'file', 'directory', NULL, 'Folder', '/file', '', 'file:view', 12, '0', '0', '文件管理', '2026-06-04 15:23:20', '2026-06-04 15:29:58', 0);
+INSERT INTO `sys_menu` VALUES (23, 11, '消息管理', 'message', 'menu', NULL, 'Message', '/message', 'message/index', 'message:view', 9, '0', '0', '消息管理', '2026-05-31 08:47:27', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (24, 7000, '履约异常', 'purchase_order_abnormal', 'menu', NULL, 'WarningFilled', '/purchase-order/abnormal', 'purchase-order/abnormal', 'purchaseOrder:abnormal:view', 4, '0', '0', '履约异常管理', '2026-06-05 16:56:07', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (176, 11, '文件管理', 'file', 'directory', NULL, 'Folder', '/file', '', 'file:view', 10, '0', '0', '文件管理', '2026-06-04 15:23:20', '2026-11-01 10:00:00', 0);
 INSERT INTO `sys_menu` VALUES (177, 176, '文件配置', 'file-config', 'menu', NULL, 'Setting', '/file/config', 'file/file-config/index', 'file:config:view', 1, '0', '0', '文件配置', '2026-06-04 15:23:20', '2026-06-04 15:31:11', 0);
 INSERT INTO `sys_menu` VALUES (178, 176, '文件列表', 'file-manage', 'menu', NULL, 'Files', '/file/manage', 'file/file-manage/index', 'file:list:view', 2, '0', '0', '文件列表', '2026-06-04 15:24:43', '2026-06-04 15:30:05', 0);
-
+INSERT INTO `sys_menu` VALUES (1000, 10, '报表中心', 'report_overview', 'menu', NULL, 'DataLine', '/report', 'report/index', 'report:view', 1, '0', '0', '数据报表首页', '2026-11-01 10:00:00', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (7000, 0, '采购管理', 'purchase', 'directory', NULL, 'ShoppingCart', '/purchase', '', 'purchase:view', 1, '0', '0', '采购管理（要货/询价/采购/异常）', '2026-11-01 10:00:00', '2026-11-01 10:00:00', 0);
+INSERT INTO `sys_menu` VALUES (7001, 0, '基础档案', 'basic', 'directory', NULL, 'Files', '/basic', '', 'basic:view', 2, '0', '0', '基础档案（商品/门店/供应商）', '2026-11-01 10:00:00', '2026-11-01 10:00:00', 0);
 -- ----------------------------
 -- Table structure for sys_notice_config
 -- ----------------------------
@@ -1818,6 +1825,16 @@ INSERT INTO `sys_role_menu` VALUES (1, 24);
 INSERT INTO `sys_role_menu` VALUES (1, 176);
 INSERT INTO `sys_role_menu` VALUES (1, 177);
 INSERT INTO `sys_role_menu` VALUES (1, 178);
+INSERT INTO `sys_role_menu` VALUES (1, 7000);
+INSERT INTO `sys_role_menu` VALUES (1, 7001);
+INSERT INTO `sys_role_menu` VALUES (1, 7002);
+INSERT INTO `sys_role_menu` VALUES (1, 7003);
+INSERT INTO `sys_role_menu` VALUES (1, 1000);
+INSERT INTO `sys_role_menu` VALUES (2, 7000);
+INSERT INTO `sys_role_menu` VALUES (2, 7001);
+INSERT INTO `sys_role_menu` VALUES (2, 7002);
+INSERT INTO `sys_role_menu` VALUES (2, 7003);
+INSERT INTO `sys_role_menu` VALUES (2, 1000);
 
 -- ----------------------------
 -- Table structure for sys_user

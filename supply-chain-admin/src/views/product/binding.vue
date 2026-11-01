@@ -1,6 +1,6 @@
 <template>
   <div class="binding">
-    <PageHeader title="供应商绑定" />
+    <PageHeader title="供应商绑定" description="维护商品与供应商的供货绑定关系" />
 
     <div class="binding-layout">
       <ContentCard class="category-tree">
@@ -19,10 +19,10 @@
       </ContentCard>
 
       <ContentCard class="binding-table">
-        <ActionBar>
+        <FilterBar>
           <el-input v-model="search" placeholder="搜索商品名称/编码" clearable style="width: 240px" @keyup.enter="fetchData()" />
           <el-button type="primary" :loading="loading" @click="fetchData()">查询</el-button>
-        </ActionBar>
+        </FilterBar>
 
         <el-table :data="tableData" border stripe highlight-current-row v-loading="loading">
           <el-table-column type="index" label="序号" width="60" align="center" />
@@ -54,7 +54,7 @@
       </ContentCard>
     </div>
 
-    <BaseDialog v-model:visible="showDialog" :title="isEdit ? '编辑供应商绑定' : '新增供应商绑定'" width="900px">
+    <BaseDialog v-model="showDialog" :title="isEdit ? '编辑供应商绑定' : '新增供应商绑定'" width="900px">
       <div class="product-info" v-if="currentProduct">
         <el-descriptions :column="4" border>
           <el-descriptions-item label="商品编码">{{ currentProduct.productCode }}</el-descriptions-item>
@@ -151,7 +151,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { ElTree, ElTable } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
-import ActionBar from '@/components/ActionBar.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { productApi, supplierApi } from '@/api'
 import { useDict } from '@/utils/dict'
@@ -181,7 +181,7 @@ const supplierPageSize = ref(10)
 const supplierTotal = ref(0)
 const selectedSuppliers = ref<any[]>([])
 const currentBindings = ref<any[]>([])
-const bindingEditList = ref<any[]>([])  // 改为独立的响应式数组，保存编辑状态
+const bindingEditList = ref<any[]>([])  // 独立的响应式数组，保存行内编辑状态
 
 const fetchData = async (page = 1) => {
   loading.value = true

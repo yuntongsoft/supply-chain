@@ -63,19 +63,19 @@ public class QuoteDTO {
     private String afterSaleDesc;
 
     /**
-     * ⭐ 报价单状态（供应商维度）：0-待报价 1-已报价 2-平台比价中 3-已完成 4-已关闭 5-已过期
+     * 报价单状态（供应商维度）：0-待报价 1-已报价 2-平台比价中 3-已完成 4-已关闭 5-已过期
      * 注意：具体的中标/未中标状态由 quote_item.status（商品级别）管理
      */
     private String status;
 
     /**
-     * ⭐ 报价提交时间（供应商完成报价并提交的时间）
+     * 报价提交时间（供应商完成报价并提交的时间）
      * 区别于 createTime（记录创建时间），此字段记录实际提交报价的时刻
      */
     private LocalDateTime quoteSubmitTime;
 
     /**
-     * ⭐ 供应商历史履约评分（非数据库字段，从 supplier 表关联查询）
+     * 供应商历史履约评分（非数据库字段，从 supplier 表关联查询）
      */
     private BigDecimal performanceScore;
 

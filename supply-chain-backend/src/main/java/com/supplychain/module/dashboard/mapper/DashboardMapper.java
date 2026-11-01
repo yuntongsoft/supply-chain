@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * 首页看板 Mapper 接口
- * 使用 XML 优化复杂查询，提升性能
+ * 复杂统计查询集中在 XML 中实现
  */
 @Mapper
 public interface DashboardMapper {

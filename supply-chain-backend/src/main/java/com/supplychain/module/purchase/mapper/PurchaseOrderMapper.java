@@ -68,7 +68,7 @@ public interface PurchaseOrderMapper extends BaseMapper<PurchaseOrder> {
             @Param("status") String status);
 
     /**
-     * ⭐ 一次查询采购单各状态统计数量（避免多次selectCount）
+     * 一次查询采购单各状态统计数量（避免多次selectCount）
      *
      * @return Map，key为status，value为数量
      */

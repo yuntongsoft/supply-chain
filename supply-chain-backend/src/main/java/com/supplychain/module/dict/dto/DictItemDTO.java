@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 字典项 DTO
- * ⭐ 字段名与 SysDictItem Entity 保持一致，方便 BeanUtils.copyProperties()
+ * 字段名与 SysDictItem Entity 保持一致，方便 BeanUtils.copyProperties()
  */
 @Data
 @Builder

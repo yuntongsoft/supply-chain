@@ -51,7 +51,7 @@ public interface SupplierManagementService {
     PageResult<SupplierOrderRecordDTO> getOrderRecords(Long supplierId, PageParam param);
 
     /**
-     * ⭐ 重新计算供应商业务统计指标
+     * 重新计算供应商业务统计指标
      * 包括：quote_count（报价次数）、win_count（中标次数）、win_rate（中标率）、performance_score（履约评分，最大5分）
      *
      * @param supplierId 供应商ID

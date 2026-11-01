@@ -99,12 +99,12 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
         // 转换为DTO
         SupplierInquiryDTO dto = convertToDTO(inquiry, supplierId);
         
-        // ⭐ 查询该供应商的报价明细（而非询价单明细）
+        // 查询该供应商的报价明细（而非询价单明细）
         List<QuoteItem> quoteItems = quoteItemMapper.selectList(
                 new LambdaQueryWrapper<QuoteItem>()
                         .eq(QuoteItem::getQuoteId, quote.getId()));
         
-        // ⭐ 将报价明细转换为询价单明细格式（兼容前端）
+        // 将报价明细转换为询价单明细格式（兼容前端）
         List<InquiryOrderItem> items = quoteItems.stream().map(qi -> {
             InquiryOrderItem item = new InquiryOrderItem();
             item.setId(qi.getInquiryItemId());

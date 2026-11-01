@@ -3,7 +3,7 @@
 		<!-- 加载状态 -->
 		<view v-if="loading" class="loading-state">
 			<view class="loading-content">
-				<text class="loading-icon">⏳</text>
+				<view class="loading-spinner" />
 				<text class="loading-text">加载中...</text>
 			</view>
 		</view>
@@ -17,7 +17,7 @@
 						<text class="req-summary">{{ detailData.goodsSummary || '查看详情' }}</text>
 					</view>
 					<view class="status-tag" :style="getStatusTagStyle(detailData.status)">
-						{{ getDictLabelStr('audit_status', detailData.status) }}
+						{{ getStatusText(detailData.status) }}
 					</view>
 				</view>
 				<view class="stats-row">
@@ -49,10 +49,19 @@
 							<view class="item-spec-row">
 								<text class="item-spec">规格: {{ item.specification || '-' }}</text>
 							</view>
+							<view class="item-price-row">
+								<text class="item-price">¥{{ formatPrice(itemUnitPrice(item)) }}</text>
+								<text class="item-price-unit">/{{ getDictLabelStr('product_unit', item.unit) || '件' }}</text>
+								<text class="item-price-note" v-if="isBelowMinQty(item)">供货价¥{{ formatPrice(item.supplyPrice) }}满{{ item.supplyMinQty }}件</text>
+							</view>
 						</view>
-						<view class="item-qty">
-							<text class="qty-value">{{ item.quantity || 0 }}</text>
-							<text class="qty-unit">{{ getDictLabelStr('product_unit', item.unit) || '件' }}</text>
+						<view class="item-amount">
+							<view class="item-qty">
+								<text class="qty-value">{{ item.quantity || 0 }}</text>
+								<text class="qty-unit">{{ getDictLabelStr('product_unit', item.unit) || '件' }}</text>
+							</view>
+							<!-- 明细补行小计，金额可自证（单价 x 数量） -->
+							<text class="item-subtotal">小计 ¥{{ formatPrice(itemUnitPrice(item) * (Number(item.quantity) || 0)) }}</text>
 						</view>
 					</view>
 				</view>
@@ -94,6 +103,11 @@
 			
 			<!-- 底部占位 -->
 			<view class="bottom-placeholder"></view>
+
+			<!-- 待审核状态可撤回 -->
+			<view class="action-bar" v-if="String(detailData.status) === '0'">
+				<button class="btn-withdraw" @tap="handleWithdraw">撤回要货单</button>
+			</view>
 		</template>
 	</view>
 </template>
@@ -101,7 +115,7 @@
 <script setup>
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { getPurchaseRequestDetail } from '../../../utils/store-api'
+import { getPurchaseRequestDetail, withdrawPurchaseRequest } from '../../../utils/store-api'
 import { getDictLabel } from '../../../utils/dict'
 
 const loading = ref(false)
@@ -114,11 +128,77 @@ function getDictLabelStr(categoryCode, value) {
 	return getDictLabel(categoryCode, value, value)
 }
 
+// 字典未收录「已撤回」状态时用本地文案兜底
+const AUDIT_STATUS_FALLBACK = { '0': '待审核', '1': '已通过', '2': '已驳回', '3': '已撤回' }
+
+function getStatusText(status) {
+	if (status === null || status === undefined || status === '') return '—'
+	const fallback = AUDIT_STATUS_FALLBACK[String(status)] || String(status)
+	return getDictLabel('audit_status', status, fallback)
+}
+
+// 撤回待审核要货单
+function handleWithdraw() {
+	uni.showModal({
+		title: '撤回要货单',
+		content: '撤回后该要货单将不再进入审核流程，确认撤回？',
+		confirmColor: '#e5484d',
+		success: async (res) => {
+			if (!res.confirm) return
+			uni.showLoading({ title: '撤回中...', mask: true })
+			try {
+				await withdrawPurchaseRequest(detailData.value.id)
+				uni.hideLoading()
+				uni.showToast({ title: '已撤回', icon: 'success' })
+				setTimeout(() => uni.navigateBack(), 1200)
+			} catch (e) {
+				uni.hideLoading()
+				// 优先展示后端业务提示
+				// request 层已弹后端 msg，这里只兜本地异常
+				if (!e || !e.code) uni.showToast({ title: (e && e.msg) || '撤回失败', icon: 'none' })
+			}
+		}
+	})
+}
+
+// 同商品多行合计数量：后端供货单按商品合计判断起订量，前端预估必须同口径，
+// 否则同一商品拆两行时每行都够不上起订，门店会看到比实际供货更低的预估价
+function qtyOfProduct(item) {
+	if (!item) return 0
+	const pid = item.productId
+	if (pid === null || pid === undefined) return Number(item.quantity) || 0
+	let total = 0
+	itemsData.value.forEach(it => {
+		if (it && it.productId === pid) total += Number(it.quantity) || 0
+	})
+	return total
+}
+
+// 单价口径与供货单一致：后端已按「门店专属价 > 加盟商通用价 + 起订量」匹配过，
+// 这里只需判断返回的供货价起订量是否已被当前数量满足（未满足时后端给的是升级提示价）
+function itemUnitPrice(item) {
+	if (!item) return 0
+	const qty = qtyOfProduct(item)
+	const minQty = Number(item.supplyMinQty) || 1
+	if (item.supplyPrice !== null && item.supplyPrice !== undefined && qty >= minQty) {
+		return Number(item.supplyPrice) || 0
+	}
+	return Number(item.referencePrice) || 0
+}
+
+// 有供货价但要货量没到起订量时，提示门店多要几件能拿到的价
+function isBelowMinQty(item) {
+	if (!item || item.supplyPrice === null || item.supplyPrice === undefined) return false
+	const qty = qtyOfProduct(item)
+	const minQty = Number(item.supplyMinQty) || 1
+	return qty < minQty
+}
+
 // 计算预估总价
 function calculateEstimatedTotal() {
 	let total = 0
 	itemsData.value.forEach(item => {
-		const price = Number(item.referencePrice) || 0
+		const price = itemUnitPrice(item)
 		const quantity = Number(item.quantity) || 0
 		total += price * quantity
 	})
@@ -143,10 +223,13 @@ async function fetchDetail(id) {
 		}
 	} catch (e) {
 		console.error('获取详情失败', e)
-		uni.showToast({
-			title: '网络错误',
-			icon: 'none'
-		})
+		// request 层已弹后端 msg，这里只兜本地异常；保留后端 msg 优先
+		if (!e || !e.code) {
+			uni.showToast({
+				title: (e && e.msg) || '网络请求失败，请稍后重试',
+				icon: 'none'
+			})
+		}
 	} finally {
 		loading.value = false
 	}
@@ -191,16 +274,16 @@ function formatPrice(price) {
 // 状态样式
 function getStatusTagStyle(status) {
 	const styleMap = {
-		'0': 'background-color: #fef3c7; color: #d97706;',
-		'1': 'background-color: #dcfce7; color: #16a34a;',
-		'2': 'background-color: #fee2e2; color: #dc2626;',
-		'3': 'background-color: #dbeafe; color: #2563eb;',
-		'4': 'background-color: #e0e7ff; color: #4338ca;',
-		'5': 'background-color: #fed7aa; color: #ea580c;',
-		'6': 'background-color: #d1fae5; color: #065f46;',
-		'7': 'background-color: #fce7f3; color: #db2777;'
+		'0': 'background-color: #fff4e5; color: #b45309;',
+		'1': 'background-color: #e9f9f1; color: #0e9f6e;',
+		'2': 'background-color: #fdeceb; color: #e5484d;',
+		'3': 'background-color: #e8edff; color: #3b5bdb;',
+		'4': 'background-color: #e8edff; color: #3b5bdb;',
+		'5': 'background-color: #fff4e5; color: #b45309;',
+		'6': 'background-color: #e9f9f1; color: #0e9f6e;',
+		'7': 'background-color: #f3f4f6; color: #8a94a6;'
 	}
-	return styleMap[String(status)] || 'background-color: #f3f4f6; color: #6b7280;'
+	return styleMap[String(status)] || 'background-color: #f3f4f6; color: #8a94a6;'
 }
 
 onLoad((options) => {
@@ -235,14 +318,22 @@ onLoad((options) => {
 	gap: 20rpx;
 }
 
-.loading-icon {
-	font-size: 60rpx;
-	animation: pulse 1s ease-in-out infinite;
+.loading-spinner {
+	width: 56rpx;
+	height: 56rpx;
+	border: 6rpx solid #e5e8ef;
+	border-top-color: #3b5bdb;
+	border-radius: 50%;
+	animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+	to { transform: rotate(360deg); }
 }
 
 .loading-text {
-	font-size: 28rpx;
-	color: #9ca3af;
+	font-size: 27rpx;
+	color: #9aa3b2;
 }
 
 @keyframes pulse {
@@ -252,11 +343,11 @@ onLoad((options) => {
 
 /* 基本信息卡片 */
 .info-card {
-	margin: 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
 	border-radius: 24rpx;
-	padding: 32rpx;
-	box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+	padding: 30rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
@@ -264,7 +355,7 @@ onLoad((options) => {
 	display: flex;
 	justify-content: space-between;
 	align-items: flex-start;
-	margin-bottom: 28rpx;
+	margin-bottom: 24rpx;
 }
 
 .header-left {
@@ -276,14 +367,15 @@ onLoad((options) => {
 }
 
 .req-no {
-	font-size: 30rpx;
-	font-weight: bold;
+	font-size: 27rpx;
+	font-weight: 600;
 	color: #1f2937;
+	letter-spacing: 0.5rpx;
 }
 
 .req-summary {
 	font-size: 24rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -292,8 +384,8 @@ onLoad((options) => {
 .status-tag {
 	font-size: 22rpx;
 	padding: 8rpx 20rpx;
-	border-radius: 24rpx;
-	font-weight: bold;
+	border-radius: 999rpx;
+	font-weight: 500;
 	flex-shrink: 0;
 	margin-left: 20rpx;
 }
@@ -303,8 +395,8 @@ onLoad((options) => {
 	justify-content: space-around;
 	align-items: center;
 	text-align: center;
-	border-top: 1rpx solid #f0f0f0;
-	padding-top: 28rpx;
+	border-top: 1rpx solid #f3f5f9;
+	padding-top: 24rpx;
 }
 
 .stat-item {
@@ -315,23 +407,24 @@ onLoad((options) => {
 }
 
 .stat-value {
-	font-size: 28rpx;
-	font-weight: bold;
+	font-size: 29rpx;
+	font-weight: 700;
 	color: #1f2937;
+	font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #8a94a6;
 }
 
 /* 商品明细 */
 .items-section {
-	margin: 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
 	border-radius: 24rpx;
-	padding: 32rpx;
-	box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+	padding: 30rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
@@ -339,18 +432,18 @@ onLoad((options) => {
 	display: flex;
 	justify-content: space-between;
 	align-items: baseline;
-	margin-bottom: 24rpx;
+	margin-bottom: 22rpx;
 }
 
 .section-title {
-	font-size: 30rpx;
-	font-weight: bold;
+	font-size: 28rpx;
+	font-weight: 600;
 	color: #1f2937;
 }
 
 .section-count {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 }
 
 .items-list {
@@ -363,9 +456,9 @@ onLoad((options) => {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	padding: 20rpx;
-	background-color: #f9fafb;
-	border-radius: 16rpx;
+	padding: 22rpx 24rpx;
+	background-color: #f5f7fb;
+	border-radius: 18rpx;
 }
 
 .item-info {
@@ -377,8 +470,8 @@ onLoad((options) => {
 }
 
 .item-name {
-	font-size: 28rpx;
-	font-weight: 500;
+	font-size: 27rpx;
+	font-weight: 600;
 	color: #1f2937;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -387,7 +480,33 @@ onLoad((options) => {
 
 .item-spec {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
+}
+
+/* 供货价：单价取自供货价格本，与总部最终开单价格同口径 */
+.item-price-row {
+	display: flex;
+	align-items: baseline;
+	gap: 4rpx;
+	flex-wrap: wrap;
+}
+
+.item-price {
+	font-size: 26rpx;
+	font-weight: 700;
+	color: #1f2d3d;
+	font-variant-numeric: tabular-nums;
+}
+
+.item-price-unit {
+	font-size: 20rpx;
+	color: #9aa3b2;
+}
+
+.item-price-note {
+	margin-left: 8rpx;
+	font-size: 20rpx;
+	color: #c2410c;
 }
 
 .item-qty {
@@ -395,53 +514,69 @@ onLoad((options) => {
 	align-items: baseline;
 	gap: 6rpx;
 	flex-shrink: 0;
+}
+
+/* 行小计与数量右对齐堆叠 */
+.item-amount {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 6rpx;
+	flex-shrink: 0;
 	margin-left: 20rpx;
 }
 
+.item-subtotal {
+	font-size: 22rpx;
+	color: #8a94a6;
+	font-variant-numeric: tabular-nums;
+}
+
 .qty-value {
-	font-size: 30rpx;
-	font-weight: bold;
-	color: #1a365d;
+	font-size: 32rpx;
+	font-weight: 800;
+	color: #3b5bdb;
+	font-variant-numeric: tabular-nums;
 }
 
 .qty-unit {
 	font-size: 22rpx;
-	color: #6b7280;
+	color: #8a94a6;
 }
 
 .empty-items {
 	text-align: center;
-	padding: 60rpx 0;
-	color: #9ca3af;
-	font-size: 26rpx;
+	padding: 56rpx 0;
+	color: #9aa3b2;
+	font-size: 25rpx;
 }
 
 /* 备注区域 */
 .remark-section {
-	margin: 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
 	border-radius: 24rpx;
-	padding: 32rpx;
-	box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+	padding: 30rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
 .remark-content {
-	font-size: 26rpx;
-	color: #6b7280;
-	line-height: 1.6;
-	background-color: #f9fafb;
+	font-size: 25rpx;
+	color: #4b5563;
+	line-height: 1.7;
+	background-color: #f5f7fb;
 	padding: 24rpx;
-	border-radius: 16rpx;
+	border-radius: 18rpx;
 }
 
 /* 时间轴 */
 .timeline-container {
-	margin: 24rpx;
+	margin: 20rpx 24rpx 0;
 	background-color: #ffffff;
 	border-radius: 24rpx;
-	padding: 32rpx;
-	box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+	padding: 30rpx 32rpx;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 	box-sizing: border-box;
 }
 
@@ -469,7 +604,7 @@ onLoad((options) => {
 	width: 16rpx;
 	height: 16rpx;
 	border-radius: 50%;
-	background-color: #d1d5db;
+	background-color: #d5dae3;
 	z-index: 2;
 }
 
@@ -480,12 +615,12 @@ onLoad((options) => {
 	top: 20rpx;
 	width: 2rpx;
 	height: calc(100% + 16rpx);
-	background-color: #e5e7eb;
+	background-color: #eceff4;
 }
 
 .timeline-item.active .timeline-dot {
-	background-color: #3b82f6;
-	box-shadow: 0 0 0 6rpx rgba(59, 130, 246, 0.15);
+	background-color: #3b5bdb;
+	box-shadow: 0 0 0 6rpx rgba(59, 91, 219, 0.15);
 }
 
 .timeline-content {
@@ -493,34 +628,35 @@ onLoad((options) => {
 }
 
 .timeline-title {
-	font-size: 28rpx;
-	font-weight: 500;
+	font-size: 27rpx;
+	font-weight: 600;
 	color: #1f2937;
 	display: block;
 	margin-bottom: 8rpx;
 }
 
 .timeline-item:not(.active) .timeline-title {
-	color: #9ca3af;
+	color: #9aa3b2;
+	font-weight: 500;
 }
 
 .timeline-time {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 	display: block;
 	margin-bottom: 6rpx;
 }
 
 .timeline-detail {
 	font-size: 24rpx;
-	color: #6b7280;
+	color: #4b5563;
 	display: block;
-	line-height: 1.5;
+	line-height: 1.6;
 }
 
 .timeline-related {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 	display: inline-block;
 	margin-top: 8rpx;
 }
@@ -528,5 +664,32 @@ onLoad((options) => {
 /* 底部占位 */
 .bottom-placeholder {
 	height: 20rpx;
+}
+
+/* 待审核撤回按钮 */
+.action-bar {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	padding: 16rpx 24rpx;
+	padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+	background-color: #ffffff;
+	box-shadow: 0 -4rpx 16rpx rgba(17, 24, 39, 0.06);
+	box-sizing: border-box;
+}
+
+.btn-withdraw {
+	height: 84rpx;
+	border-radius: 999rpx;
+	font-size: 28rpx;
+	font-weight: 600;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: none;
+	background-color: #fdeceb;
+	color: #e5484d;
 }
 </style>

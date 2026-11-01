@@ -92,8 +92,6 @@ export const useUserStore = defineStore('user', {
         this.setMenus(menuRes || [])
         this.setPermissions(permRes || [])
         
-        console.log('[用户权限] 菜单树:', this.menus)
-        console.log('[用户权限] 按钮权限:', this.permissions)
       } catch (error) {
         console.error('[用户权限] 获取菜单和权限失败:', error)
         // 不抛出错误，避免影响登录流程
@@ -114,7 +112,7 @@ export const useUserStore = defineStore('user', {
       localStorage.removeItem('menus')
       localStorage.removeItem('permissions')
       
-      // ⭐ 清空字典缓存
+      // 清空字典缓存
       const dictStore = useDictStore()
       dictStore.clearDictCache()
       
@@ -138,7 +136,7 @@ export const useUserStore = defineStore('user', {
         authApi.getUserInfo().then((res: any) => {
           this.setUserInfo(res)
           
-          // ⭐ 页面刷新后重新加载字典
+          // 页面刷新后重新加载字典
           const dictStore = useDictStore()
           dictStore.loadAllDict().catch(err => {
             console.error('[恢复登录] 字典加载失败', err)

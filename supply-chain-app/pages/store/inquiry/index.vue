@@ -6,23 +6,19 @@
 				<image class="search-icon" src="/static/icon/search.png" mode="aspectFill"></image>
 				<input class="search-input" v-model="searchKeyword" placeholder="请输入采购单号" confirm-type="search"
 					@confirm="onSearch" />
-				<text v-if="searchKeyword" class="clear-icon" @tap="clearSearch">✕</text>
+				<image v-if="searchKeyword" class="clear-icon" src="/static/icon/close.png" mode="aspectFit" @tap="clearSearch" />
 			</view>
 		</view>
 
-		<!-- 采购进度概览卡片 -->
-		<view class="overview-card">
-			<view class="overview-header">
-				<text class="overview-title">采购进度概览</text>
-				<text class="overview-subtitle">实时跟踪采购全流程</text>
-			</view>
-			<view class="stats-grid">
-				<view class="stat-cell" v-for="stat in statsData" :key="stat.label">
-					<text class="stat-number">{{ stat.count }}</text>
+		<!-- 采购进度概览 -->
+		<view class="stats-card">
+			<template v-for="(stat, idx) in statsData" :key="stat.label">
+				<view class="stat">
+					<text class="stat-num" :class="{ zero: !stat.count }">{{ stat.count }}</text>
 					<text class="stat-label">{{ stat.label }}</text>
-					<view class="stat-bar" :style="{ width: stat.percent + '%', backgroundColor: stat.color }"></view>
 				</view>
-			</view>
+				<view v-if="idx < statsData.length - 1" class="stat-line"></view>
+			</template>
 		</view>
 
 		<!-- Tab 筛选 -->
@@ -41,10 +37,7 @@
 			@refresherrefresh="onRefresh" @scrolltolower="loadMore" :lower-threshold="100">
 
 			<!-- 空状态 -->
-			<view v-if="filteredOrders.length === 0 && !loading" class="empty-state">
-				<image class="empty-icon" src="/static/icon/empty.png" mode="aspectFill"></image>
-				<text class="empty-text">暂无采购单据</text>
-			</view>
+			<EmptyState v-if="filteredOrders.length === 0 && !loading" title="暂无采购单据" />
 
 			<!-- 采购单卡片 -->
 			<view v-for="item in filteredOrders" :key="item.id" class="order-card" @tap="goToDetail(item)">
@@ -57,7 +50,7 @@
 						</view>
 					</view>
 					<view class="header-right">
-						<text class="arrow-icon">›</text>
+						<view class="sc-arrow"></view>
 					</view>
 				</view>
 
@@ -108,6 +101,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
+import EmptyState from '../../../components/EmptyState.vue'
 import { getPurchaseOrderList, getPurchaseOrderStatistics } from '../../../utils/store-api'
 import { getDictLabel, getDictItems } from '../../../utils/dict'
 
@@ -138,9 +132,9 @@ const orderTabs = [
 // 统计数据
 const statsData = computed(() => {
 	return [
-		{ label: '进行中', count: statistics.value.inProgress || 0, percent: statistics.value.inProgressPercent || 0, color: '#3b82f6' },
-		{ label: '已完成', count: statistics.value.completed || 0, percent: statistics.value.completedPercent || 0, color: '#10b981' },
-		{ label: '异常', count: statistics.value.exception || 0, percent: statistics.value.exceptionPercent || 0, color: '#ef4444' }
+		{ label: '进行中', count: statistics.value.inProgress || 0 },
+		{ label: '已完成', count: statistics.value.completed || 0 },
+		{ label: '异常', count: statistics.value.exception || 0 }
 	]
 })
 
@@ -236,7 +230,8 @@ async function fetchOrders(isLoadMore = false) {
 		}
 	} catch (e) {
 		console.error('获取采购单列表失败:', e)
-		uni.showToast({ title: '网络错误', icon: 'none' })
+		// request 层已弹后端 msg，这里只兜本地异常
+		if (!e || !e.code) uni.showToast({ title: '网络错误', icon: 'none' })
 	} finally {
 		if (!isLoadMore) {
 			loading.value = false
@@ -298,7 +293,7 @@ function getStatusIcon(status) {
 		'5': '/static/icon/caigouwancheng.png',
 		'6': '/static/icon/caigouyichang.png'
 	}
-	return map[status] || '📋'
+	return map[status] || '/static/icon/daiqueren.png'
 }
 
 // 获取状态描述
@@ -346,15 +341,15 @@ function getProgressPercent(status) {
 // 获取状态样式
 function getStatusStyle(status) {
 	const styleMap = {
-		'0': 'background-color: #fef3c7; color: #d97706;',
-		'1': 'background-color: #dbeafe; color: #1e40af;',
-		'2': 'background-color: #d1fae5; color: #065f46;',
-		'3': 'background-color: #ffedd5; color: #9a3412;',
-		'4': 'background-color: #e0e7ff; color: #3730a3;',
-		'5': 'background-color: #dcfce7; color: #16a34a;',
-		'6': 'background-color: #fee2e2; color: #dc2626;'
+		'0': 'background-color: #fff4e5; color: #b45309;',
+		'1': 'background-color: #e8edff; color: #3b5bdb;',
+		'2': 'background-color: #e9f9f1; color: #0e9f6e;',
+		'3': 'background-color: #fff4e5; color: #b45309;',
+		'4': 'background-color: #e8edff; color: #3b5bdb;',
+		'5': 'background-color: #e9f9f1; color: #0e9f6e;',
+		'6': 'background-color: #fdeceb; color: #e5484d;'
 	}
-	return styleMap[status] || 'background-color: #f3f4f6; color: #6b7280;'
+	return styleMap[status] || 'background-color: #f3f4f6; color: #8a94a6;'
 }
 
 // 格式化时间（兼容 iOS）
@@ -430,187 +425,145 @@ onShow(onPageShow)
 .search-input-wrap {
 	display: flex;
 	align-items: center;
-	background-color: #f3f4f6;
-	border-radius: 32rpx;
+	background-color: #f2f4f8;
+	border-radius: 999rpx;
 	padding: 0 24rpx;
-	height: 72rpx;
+	height: 68rpx;
 	box-sizing: border-box;
 	width: 100%;
 }
 
 .search-icon {
-	width: 40rpx;
-	height: 40rpx;
+	width: 36rpx;
+	height: 36rpx;
 	margin-right: 12rpx;
 	flex-shrink: 0;
+	opacity: 0.45;
 }
 
 .search-input {
 	flex: 1;
-	font-size: 28rpx;
+	font-size: 25rpx;
 	color: #1f2937;
-	height: 72rpx;
+	height: 68rpx;
 	min-width: 0;
 }
 
 .clear-icon {
-	font-size: 28rpx;
-	color: #9ca3af;
+	width: 26rpx;
+	height: 26rpx;
 	padding: 8rpx;
 	flex-shrink: 0;
 }
 
-/* 采购进度概览卡片 */
-.overview-card {
-	margin: 20rpx 24rpx;
-	background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-	border-radius: 28rpx;
-	padding: 28rpx;
-	box-shadow: 0 8rpx 24rpx rgba(26, 54, 93, 0.25);
-}
-
-.overview-header {
-	margin-bottom: 24rpx;
-}
-
-.overview-title {
-	font-size: 32rpx;
-	font-weight: bold;
-	color: #ffffff;
-	display: block;
-	margin-bottom: 6rpx;
-}
-
-.overview-subtitle {
-	font-size: 22rpx;
-	color: rgba(255, 255, 255, 0.7);
-}
-
-.stats-grid {
+/* 采购进度概览 */
+.stats-card {
 	display: flex;
-	gap: 20rpx;
+	align-items: center;
+	margin: 20rpx 24rpx 0;
+	background: #ffffff;
+	border-radius: 24rpx;
+	padding: 26rpx 0;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
-.stat-cell {
+.stat {
 	flex: 1;
-	background-color: rgba(255, 255, 255, 0.12);
-	border-radius: 20rpx;
-	padding: 20rpx 16rpx;
-	text-align: center;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
 }
 
-.stat-number {
+.stat-num {
 	font-size: 40rpx;
-	font-weight: bold;
-	color: #ffffff;
-	display: block;
-	margin-bottom: 8rpx;
+	font-weight: 800;
+	color: #1f2937;
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+}
+
+.stat-num.zero {
+	color: #c2c9d4;
 }
 
 .stat-label {
 	font-size: 22rpx;
-	color: rgba(255, 255, 255, 0.8);
-	display: block;
-	margin-bottom: 12rpx;
+	color: #8a94a6;
+	margin-top: 6rpx;
 }
 
-.stat-bar {
-	height: 4rpx;
-	border-radius: 2rpx;
-	transition: width 0.3s ease;
+.stat-line {
+	width: 1rpx;
+	height: 48rpx;
+	background: #eef0f4;
+	flex-shrink: 0;
 }
 
-/* Tab 筛选 */
+/* Tab 筛选（胶囊滚动） */
 .tabs-wrap {
-	background-color: #ffffff;
-	padding: 0 16rpx;
-	border-bottom: 1rpx solid #f0f0f0;
+	padding: 16rpx 24rpx 8rpx;
 }
 
 .tabs-scroll {
 	display: flex;
 	white-space: nowrap;
+	gap: 12rpx;
 }
 
 .tab-item {
 	display: inline-flex;
 	align-items: center;
 	gap: 8rpx;
-	padding: 24rpx 24rpx;
-	position: relative;
+	padding: 12rpx 24rpx;
+	border-radius: 999rpx;
+	background: #eceff4;
 }
 
 .tab-text {
-	font-size: 28rpx;
+	font-size: 24rpx;
 	color: #6b7280;
 	font-weight: 500;
 }
 
 .tab-count {
-	font-size: 20rpx;
-	color: #9ca3af;
-	background-color: #f3f4f6;
+	font-size: 18rpx;
+	color: #6b7280;
+	background: #dde1ea;
 	padding: 2rpx 10rpx;
-	border-radius: 20rpx;
+	border-radius: 15rpx;
+	min-width: 28rpx;
+	text-align: center;
+}
+
+.tab-item.active {
+	background: #fff;
+	box-shadow: 0 2rpx 10rpx rgba(17, 24, 39, 0.08);
 }
 
 .tab-item.active .tab-text {
-	color: #1a365d;
+	color: #3b5bdb;
 	font-weight: 600;
 }
 
 .tab-item.active .tab-count {
-	background-color: #1a365d;
-	color: #ffffff;
-}
-
-.tab-item.active::after {
-	content: '';
-	position: absolute;
-	bottom: 0;
-	left: 50%;
-	transform: translateX(-50%);
-	width: 48rpx;
-	height: 4rpx;
-	background-color: #1a365d;
-	border-radius: 2rpx;
+	background: #e8edff;
+	color: #3b5bdb;
 }
 
 /* 采购单列表 */
 .order-list {
-	padding: 20rpx 24rpx;
-	height: calc(100vh - 640rpx);
+	padding: 8rpx 0 60rpx;
+	height: calc(100vh - 580rpx);
 	box-sizing: border-box;
 }
 
-.empty-state {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	padding: 120rpx 0;
-}
-
-.empty-icon {
-	width: 150rpx;
-	height: 150rpx;
-	margin-bottom: 24rpx;
-	opacity: 0.6;
-}
-
-.empty-text {
-	font-size: 28rpx;
-	color: #9ca3af;
-}
-
-/* 采购单卡片 */
 .order-card {
 	background-color: #ffffff;
 	border-radius: 24rpx;
-	padding: 28rpx;
-	margin-bottom: 20rpx;
-	box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
-	transition: all 0.2s;
+	margin: 0 24rpx 20rpx;
+	overflow: hidden;
+	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
+	transition: transform 0.2s;
 }
 
 .order-card:active {
@@ -621,7 +574,8 @@ onShow(onPageShow)
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin-bottom: 20rpx;
+	padding: 24rpx 28rpx;
+	border-bottom: 1rpx solid #f3f5f9;
 }
 
 .header-left {
@@ -633,15 +587,16 @@ onShow(onPageShow)
 }
 
 .order-no {
-	font-size: 28rpx;
+	font-size: 27rpx;
 	font-weight: 600;
 	color: #1f2937;
+	letter-spacing: 0.5rpx;
 }
 
 .status-tag {
 	font-size: 22rpx;
 	padding: 6rpx 16rpx;
-	border-radius: 20rpx;
+	border-radius: 999rpx;
 	font-weight: 500;
 }
 
@@ -660,34 +615,35 @@ onShow(onPageShow)
 	display: flex;
 	align-items: center;
 	gap: 16rpx;
-	margin-bottom: 20rpx;
+	padding: 20rpx 28rpx 0;
 }
 
 .progress-track {
 	flex: 1;
 	height: 8rpx;
-	background-color: #f0f0f0;
+	background-color: #f2f4f8;
 	border-radius: 4rpx;
 	overflow: hidden;
 }
 
 .progress-fill {
 	height: 100%;
-	background: linear-gradient(90deg, #1a365d, #2c5282);
+	background: linear-gradient(90deg, #4f6ef7, #3b5bdb);
 	border-radius: 4rpx;
 	transition: width 0.3s ease;
 }
 
 .progress-text {
 	font-size: 24rpx;
-	color: #6b7280;
+	color: #3b5bdb;
+	font-weight: 600;
 	min-width: 70rpx;
 	text-align: right;
 }
 
 /* 商品信息 */
 .card-body {
-	margin-bottom: 20rpx;
+	padding: 16rpx 28rpx;
 }
 
 .goods-info {
@@ -698,8 +654,8 @@ onShow(onPageShow)
 }
 
 .goods-name {
-	font-size: 26rpx;
-	color: #374151;
+	font-size: 25rpx;
+	color: #1f2937;
 	flex: 1;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -708,7 +664,7 @@ onShow(onPageShow)
 
 .goods-qty {
 	font-size: 24rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 	margin-left: 16rpx;
 	flex-shrink: 0;
 }
@@ -721,7 +677,7 @@ onShow(onPageShow)
 
 .supplier-name {
 	font-size: 24rpx;
-	color: #6b7280;
+	color: #8a94a6;
 }
 
 /* 底部信息 */
@@ -729,8 +685,8 @@ onShow(onPageShow)
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding-top: 16rpx;
-	border-top: 1rpx solid #f0f0f0;
+	padding: 16rpx 28rpx 20rpx;
+	border-top: 1rpx solid #f3f5f9;
 }
 
 .footer-left {
@@ -740,25 +696,26 @@ onShow(onPageShow)
 }
 
 .node-icon {
-	width: 40rpx;
-	height: 40rpx;
+	width: 36rpx;
+	height: 36rpx;
 }
 
 .current-node {
 	font-size: 24rpx;
-	color: #374151;
+	color: #3b5bdb;
+	font-weight: 500;
 }
 
 .update-time {
 	font-size: 22rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 }
 
 /* 加载更多 */
 .load-more-tip {
 	text-align: center;
-	padding: 24rpx 0;
+	padding: 32rpx 0;
 	font-size: 24rpx;
-	color: #9ca3af;
+	color: #9aa3b2;
 }
 </style>

@@ -139,7 +139,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue'
+import { ref, shallowRef, onMounted, onUnmounted, nextTick, computed } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { reportApi } from '@/api'
@@ -198,32 +198,32 @@ const currentDateRange = computed(() => {
   return params
 })
 
-const storeStats = ref([
-  { label: '活跃门店数', value: 0, color: '#1a365d', icon: Shop },
-  { label: '本月要货总量', value: 0, color: '#2c5282', icon: Box },
+const storeStats = shallowRef([
+  { label: '活跃门店数', value: 0, color: '#006be6', icon: Shop },
+  { label: '本月要货总量', value: 0, color: '#3d8ee8', icon: Box },
   { label: '本月采购总额', value: '¥0', color: '#2b6cb0', icon: Money },
-  { label: '订单履约率', value: '0%', color: '#3a6da0', icon: DataAnalysis },
+  { label: '订单履约率', value: '0%', color: '#6aabef', icon: DataAnalysis },
 ])
 
-const purchaseStats = ref([
-  { label: '采购总额', value: '¥0', color: '#1a365d', icon: ShoppingCart },
-  { label: '订单总数', value: 0, color: '#2c5282', icon: TrendCharts },
+const purchaseStats = shallowRef([
+  { label: '采购总额', value: '¥0', color: '#006be6', icon: ShoppingCart },
+  { label: '订单总数', value: 0, color: '#3d8ee8', icon: TrendCharts },
   { label: '覆盖品类', value: 0, color: '#2b6cb0', icon: Box },
   { label: '异常单率', value: '0%', color: '#e53e3e', icon: DataAnalysis },
 ])
 
-const supplierStats = ref([
-  { label: '合作供应商', value: 0, color: '#1a365d', icon: UserFilled },
-  { label: '本月新增入驻', value: 0, color: '#2c5282', icon: Shop },
+const supplierStats = shallowRef([
+  { label: '合作供应商', value: 0, color: '#006be6', icon: UserFilled },
+  { label: '本月新增入驻', value: 0, color: '#3d8ee8', icon: Shop },
   { label: '平均评分', value: 0, color: '#065f46', icon: Money },
-  { label: '准时交付率', value: '0%', color: '#3a6da0', icon: DataAnalysis },
+  { label: '准时交付率', value: '0%', color: '#6aabef', icon: DataAnalysis },
 ])
 
 const storeTable = ref<any[]>([])
 const purchaseTable = ref<any[]>([])
 const supplierTable = ref<any[]>([])
 
-const chartColors = ['#1a365d', '#2c5282', '#3a6da0', '#5a8dc0', '#7aa3c0', '#9cc6e0']
+const chartColors = ['#006be6', '#3d8ee8', '#6aabef', '#97c8f5', '#6172f3', '#3cc4b1']
 
 const initStoreChart = () => {
   if (storeChartRef.value) {
@@ -266,8 +266,8 @@ const initStoreChart = () => {
         data: yData,
         itemStyle: { 
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#1a365d' },
-            { offset: 1, color: '#3a6da0' }
+            { offset: 0, color: '#006be6' },
+            { offset: 1, color: '#6aabef' }
           ]),
           borderRadius: [4, 4, 0, 0]
         },
@@ -395,10 +395,10 @@ const fetchStoreData = async () => {
     if (storeData) {
       const storeStatsData = storeData.stats || {}
       storeStats.value = [
-        { label: '活跃门店数', value: storeStatsData.activeStoreCount || 0, color: '#1a365d', icon: Shop },
-        { label: '要货总量', value: storeStatsData.totalRequestCount || 0, color: '#2c5282', icon: Box },
+        { label: '活跃门店数', value: storeStatsData.activeStoreCount || 0, color: '#006be6', icon: Shop },
+        { label: '要货总量', value: storeStatsData.totalRequestCount || 0, color: '#3d8ee8', icon: Box },
         { label: '采购总额', value: storeStatsData.totalAmount ? `¥${(storeStatsData.totalAmount / 10000).toFixed(1)}w` : '¥0', color: '#2b6cb0', icon: Money },
-        { label: '订单履约率', value: storeStatsData.fulfillmentRate ? `${storeStatsData.fulfillmentRate}%` : '0%', color: '#3a6da0', icon: DataAnalysis },
+        { label: '订单履约率', value: storeStatsData.fulfillmentRate ? `${storeStatsData.fulfillmentRate}%` : '0%', color: '#6aabef', icon: DataAnalysis },
       ]
       storeTable.value = storeData.records || []
     }
@@ -417,8 +417,8 @@ const fetchPurchaseData = async () => {
     if (purchaseData) {
       const purchaseStatsData = purchaseData.stats || {}
       purchaseStats.value = [
-        { label: '采购总额', value: purchaseStatsData.totalAmount ? `¥${(purchaseStatsData.totalAmount / 10000).toFixed(1)}w` : '¥0', color: '#1a365d', icon: ShoppingCart },
-        { label: '订单总数', value: purchaseStatsData.totalOrderCount || 0, color: '#2c5282', icon: TrendCharts },
+        { label: '采购总额', value: purchaseStatsData.totalAmount ? `¥${(purchaseStatsData.totalAmount / 10000).toFixed(1)}w` : '¥0', color: '#006be6', icon: ShoppingCart },
+        { label: '订单总数', value: purchaseStatsData.totalOrderCount || 0, color: '#3d8ee8', icon: TrendCharts },
         { label: '覆盖品类', value: purchaseStatsData.categoryCount || 0, color: '#2b6cb0', icon: Box },
         { label: '异常单率', value: purchaseStatsData.abnormalRate ? `${purchaseStatsData.abnormalRate}%` : '0%', color: '#e53e3e', icon: DataAnalysis },
       ]
@@ -439,10 +439,10 @@ const fetchSupplierData = async () => {
     if (supplierData) {
       const supplierStatsData = supplierData.stats || {}
       supplierStats.value = [
-        { label: '合作供应商', value: supplierStatsData.activeSupplierCount || 0, color: '#1a365d', icon: UserFilled },
-        { label: '新增入驻', value: supplierStatsData.newSupplierCount || 0, color: '#2c5282', icon: Shop },
+        { label: '合作供应商', value: supplierStatsData.activeSupplierCount || 0, color: '#006be6', icon: UserFilled },
+        { label: '新增入驻', value: supplierStatsData.newSupplierCount || 0, color: '#3d8ee8', icon: Shop },
         { label: '平均评分', value: supplierStatsData.avgScore || 0, color: '#065f46', icon: Money },
-        { label: '准时交付率', value: supplierStatsData.onTimeDeliveryRate ? `${supplierStatsData.onTimeDeliveryRate}%` : '0%', color: '#3a6da0', icon: DataAnalysis },
+        { label: '准时交付率', value: supplierStatsData.onTimeDeliveryRate ? `${supplierStatsData.onTimeDeliveryRate}%` : '0%', color: '#6aabef', icon: DataAnalysis },
       ]
       supplierTable.value = supplierData.records || []
     }
@@ -530,7 +530,7 @@ onUnmounted(() => {
   color: #374151;
   margin: 24px 0 16px;
   padding-left: 12px;
-  border-left: 4px solid #1a365d;
+  border-left: 4px solid #006be6;
 }
 .chart-section {
   margin-top: 32px;
@@ -547,7 +547,7 @@ onUnmounted(() => {
   gap: 4px;
   .rate-value {
     font-weight: 600;
-    color: #1a365d;
+    color: #006be6;
     font-size: 14px;
   }
 }

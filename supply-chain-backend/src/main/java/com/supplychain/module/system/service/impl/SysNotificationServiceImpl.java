@@ -3,6 +3,7 @@ package com.supplychain.module.system.service.impl;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.constant.Constants;
 import com.supplychain.common.dto.PageParam;
@@ -113,7 +114,22 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         log.info("全部标记已读, receiverId: {}, count: {}", receiverId, unreadList.size());
     }
 
-    // ==================== ⭐ 业务通知便捷方法 ====================
+    @Override
+    public void markAllReadByFilter(Integer receiverType, String notifyType, String keyword) {
+        LambdaUpdateWrapper<SysNotification> wrapper = new LambdaUpdateWrapper<SysNotification>()
+                .set(SysNotification::getIsRead, Constants.READ)
+                .set(SysNotification::getReadTime, LocalDateTime.now())
+                .eq(SysNotification::getIsRead, Constants.UNREAD)
+                .eq(receiverType != null, SysNotification::getReceiverType, receiverType)
+                .eq(notifyType != null && !notifyType.isEmpty(), SysNotification::getNotifyType, notifyType)
+                .and(keyword != null && !keyword.isEmpty(), w ->
+                        w.like(SysNotification::getTitle, keyword).or().like(SysNotification::getContent, keyword));
+        int count = sysNotificationMapper.update(null, wrapper);
+        log.info("按筛选条件全部标记已读, receiverType: {}, notifyType: {}, keyword: {}, count: {}",
+                receiverType, notifyType, keyword, count);
+    }
+
+    // ==================== 业务通知便捷方法 ====================
 
     @Override
     public void notifyRequestSubmitted(Long storeId, String storeName, String requestNo, int itemCount) {
@@ -227,7 +243,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         log.info("[通知] 已通知门店 {} 重新发起要货申请，原采购单: {}", storeId, orderNo);
     }
 
-    // ==================== ⭐ 管理后台便捷方法实现 ====================
+    // ==================== 管理后台便捷方法实现 ====================
 
     @Override
     public void sendNotice(AdminSendNoticeDTO dto) {
@@ -235,7 +251,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
             throw new IllegalArgumentException("标题和内容不能为空");
         }
         
-        // ⭐ 直接使用 notifyCode（配置编码）
+        // 直接使用 notifyCode（配置编码）
         String notifyCode = dto.getNotifyCode();
         
         // 如果 notifyCode 为空，默认为系统通知
@@ -251,7 +267,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         }
         List<SysNotification> batch = new ArrayList<>();
 
-        // ⭐ receiverType: all-全部 / 0-门店 / 1-供应商 / 2-管理员
+        // receiverType: all-全部 / 0-门店 / 1-供应商 / 2-管理员
         if ("all".equals(dto.getReceiverType())) {
             // 发送给所有门店账号
             List<StoreAccount> stores = storeAccountMapper.selectList(
@@ -299,7 +315,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         n.setReceiverType(receiverType);
         n.setReceiverId(receiverId);
         n.setNotifyType(notifyType);
-        n.setNotifyCode(notifyCode); // ⭐ 设置通知编码（配置标识）
+        n.setNotifyCode(notifyCode); // 设置通知编码（配置标识）
         n.setTitle(title);
         n.setContent(content);
         n.setIsRead(Constants.UNREAD);
@@ -375,13 +391,13 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         }
     }
 
-    // ==================== ⭐ 配置关联查询方法实现 ====================
+    // ==================== 配置关联查询方法实现 ====================
 
     /**
-     * ⭐ 将通知类型编码转换为配置编码（兼容旧逻辑）
+     * 将通知类型编码转换为配置编码（兼容旧逻辑）
      * notifyType (枚举code: "0","1","2","3") → notifyCode (枚举name: "SYSTEM","PURCHASE_REQUEST"...)
      * 
-     * 注意：新代码应该直接使用 notifyCode，此方法仅用于兼容旧数据
+     * 仅用于兼容旧通知数据，新逻辑应直接使用 notifyCode
      */
     private String convertToNoticeCode(String notifyType) {
         if (notifyType == null) return null;
@@ -407,7 +423,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
     // ==================== 私有辅助方法 ====================
 
     /**
-     * ⭐ 发送通知给门店：根据门店ID查找对应账号，向每个账号各发一条
+     * 发送通知给门店：根据门店ID查找对应账号，向每个账号各发一条
      */
     private void sendToStore(Long storeId, String notifyType, String notifyCode, String title, String content) {
         List<StoreAccount> accounts = storeAccountMapper.selectList(
@@ -424,7 +440,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
     }
 
     /**
-     * ⭐ 发送通知给供应商：根据供应商ID查找对应账号，向每个账号各发一条
+     * 发送通知给供应商：根据供应商ID查找对应账号，向每个账号各发一条
      */
     private void sendToSupplier(Long supplierId, String notifyType, String notifyCode, String title, String content) {
         List<SupplierAccount> accounts = supplierAccountMapper.selectList(
@@ -445,13 +461,13 @@ public class SysNotificationServiceImpl implements SysNotificationService {
     }
 
     private void doSend(String receiverType, Long receiverId, String notifyType, String notifyCode, String title, String content) {
-        // ⭐ 检查通知配置：是否启用该类型通知 + 站内信渠道是否开启
+        // 检查通知配置：是否启用该类型通知 + 站内信渠道是否开启
         if (!isNotificationEnabled(notifyCode, "sys")) {
             log.debug("[通知] 类型 {} 已禁用或未配置，跳过发送", notifyCode != null ? notifyCode : notifyType);
             return;
         }
 
-        // ⭐ 检查用户级通知偏好：门店/供应商是否关闭了个人通知
+        // 检查用户级通知偏好：门店/供应商是否关闭了个人通知
         if (!isUserNotificationEnabled(receiverType, receiverId)) {
             log.debug("[通知] 用户 receiverType={}, receiverId={} 已关闭通知，跳过发送", receiverType, receiverId);
             return;
@@ -461,10 +477,9 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         notification.setReceiverType(receiverType);
         notification.setReceiverId(receiverId);
         notification.setNotifyType(notifyType);
-        notification.setNotifyCode(notifyCode); // ⭐ 设置通知编码（配置标识）
+        notification.setNotifyCode(notifyCode); // 设置通知编码（配置标识）
         notification.setTitle(title);
         notification.setContent(content);
-        // notification.setBusinessType(businessType); // ⚠️ 实体中没有此字段
         notification.setIsRead(Constants.UNREAD);
         notification.setPushChannel(PushChannelEnum.INTERNAL.getCode());
         sysNotificationMapper.insert(notification);
@@ -472,7 +487,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
     }
 
     /**
-     * ⭐ 检查用户级通知偏好是否允许发送
+     * 检查用户级通知偏好是否允许发送
      * @param receiverType 接收者类型：0-门店 1-供应商 2-管理员
      * @param receiverId   接收者ID
      * @return true=允许 false=用户已关闭
@@ -502,7 +517,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
     }
 
     /**
-     * ⭐ 检查通知配置是否允许发送
+     * 检查通知配置是否允许发送
      * @param noticeCode 通知编码（对应 sys_notice_config.notice_code）
      * @param channel    渠道: "sys"-站内信 "sms"-短信 "email"-邮件
      * @return true=允许发送 false=禁止发送

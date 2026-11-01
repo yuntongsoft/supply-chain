@@ -6,6 +6,7 @@ import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
+import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
 
 import java.util.List;
@@ -18,7 +19,7 @@ public interface PurchaseOrderService {
     /**
      * 分页查询采购单
      */
-    PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String keyword, Boolean includeCompleted, String createTimeStart, String createTimeEnd);
+    PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, Boolean includeCompleted, String createTimeStart, String createTimeEnd);
 
     /**
      * 根据ID获取采购单详情
@@ -31,7 +32,7 @@ public interface PurchaseOrderService {
     void createFromQuotes(List<Long> quoteItemIds);
 
     /**
-     * ⭐ 自动择优下单（只传询价单ID，根据中标状态自动生成采购单）
+     * 自动择优下单（只传询价单ID，根据中标状态自动生成采购单）
      * 
      * 业务逻辑：
      * 1. 查询该询价单的所有报价及明细
@@ -63,7 +64,12 @@ public interface PurchaseOrderService {
     PurchaseOrderStatisticsDTO getStatistics();
 
     /**
-     * ⭐ 预编辑更新采购单（修改预计到货日、备注、单价）
+     * 预编辑更新采购单（修改预计到货日、备注、单价）
      */
     void preEditUpdate(PurchaseOrderPreEditVO vo);
+
+    /**
+     * 直接询价模式生成采购单（中标后手动填写门店要货数量）
+     */
+    void createFromDirectInquiry(DirectPurchaseOrderCreateVO vo);
 }

@@ -3,9 +3,9 @@
     <PageHeader title="角色管理" description="管理系统功能访问权限组，定义不同岗位的业务范围" />
 
     <ContentCard>
-      <div class="filter-bar">
-        <el-input v-model="filter.keyword" placeholder="角色名称/编码" style="width:250px" clearable @keyup.enter="fetchData" />
-        <el-select v-model="filter.status" placeholder="状态" style="width:250px" clearable >
+      <FilterBar>
+        <el-input v-model="filter.keyword" placeholder="角色名称/编码" style="width: 200px" clearable @keyup.enter="handleSearch" />
+        <el-select v-model="filter.status" placeholder="状态" style="width: 120px" clearable >
           <el-option label="全部" value="" />
           <el-option
               v-for="item in getDictItems('common_status')"
@@ -14,12 +14,12 @@
               :value="item.itemValue"
           />
         </el-select>
-        <el-button type="primary" @click="fetchData">查询</el-button>
-        <el-button @click="resetFilter">重置</el-button>
-      </div>
-      <div class="toolbar">
-        <el-button type="primary" @click="showDialog()">新增角色</el-button>
-      </div>
+        <template #extra>
+          <el-button type="primary" @click="handleSearch">查询</el-button>
+          <el-button @click="resetFilter">重置</el-button>
+          <el-button type="success" @click="showDialog()">新增角色</el-button>
+        </template>
+      </FilterBar>
 
       <el-table :data="tableData" border stripe v-loading="loading" highlight-current-row>
         <el-table-column type="index" label="序号" width="60" align="center" />
@@ -39,7 +39,7 @@
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
             <el-button link type="primary" size="small" @click="showPermissionDialog(row)">功能权限</el-button>
-            <el-button link :type="row.status === 0 ? 'danger' : 'success'" size="small" @click="handleToggleStatus(row)">
+            <el-button link :type="row.status === '0' ? 'danger' : 'success'" size="small" @click="handleToggleStatus(row)">
               {{ row.status === '0' ? '禁用' : '启用' }}
             </el-button>
           </template>
@@ -53,8 +53,8 @@
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next"
-          @size-change="fetchData"
-          @current-change="fetchData"
+          @size-change="handleSizeChange"
+          @current-change="handlePageChange"
         />
       </div>
     </ContentCard>
@@ -107,11 +107,17 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 角色管理页：角色新增/编辑与启用开关，以及基于菜单树的功能权限分配。
+ * 数据来源：systemApi.getRoleList / saveRole / updateRole / toggleRoleStatus / getMenuTree / getAssignedMenus / assignPermissions。
+ */
 import { ref, reactive, onMounted, nextTick } from 'vue'
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus'
+import type { ElTree } from 'element-plus'
 import { systemApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
 
 const { getDictLabel,getDictItems } = useDict()
@@ -121,7 +127,7 @@ const dialogVisible = ref(false)
 const permissionDialogVisible = ref(false)
 const isEdit = ref(false)
 const formRef = ref<FormInstance>()
-const treeRef = ref<any>()
+const treeRef = ref<InstanceType<typeof ElTree>>()
 const total = ref(0)
 
 interface SysRole {
@@ -140,6 +146,20 @@ interface Menu {
   menuCode: string
   menuType: string
   children?: Menu[]
+}
+
+/** 角色列表查询参数 */
+interface RoleQuery {
+  pageNum: number
+  pageSize: number
+  keyword?: string
+  status?: string | null
+}
+
+/** 分页响应 */
+interface PageResult<T> {
+  records?: T[]
+  total?: number
 }
 
 const pageParam = reactive({
@@ -172,44 +192,64 @@ const currentRole = ref<SysRole | null>(null)
 const permissionTree = ref<Menu[]>([])
 const checkedKeys = ref<number[]>([])
 
+/** 组合筛选与分页条件拉取角色列表 */
 const fetchData = async () => {
   loading.value = true
   try {
-    const params: any = { ...pageParam }
+    const params: RoleQuery = { ...pageParam }
     if (filter.keyword) params.keyword = filter.keyword
     if (filter.status !== null) params.status = filter.status
-    const res:any = await systemApi.getRoleList(params)
-    tableData.value = res.records || []
-    total.value = res.total || 0
-  } catch (error) {
-    console.error('获取角色列表失败:', error)
-    ElMessage.error('获取角色列表失败')
+    const res = (await systemApi.getRoleList(params)) as PageResult<SysRole> | null
+    tableData.value = res?.records || []
+    total.value = res?.total || 0
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     loading.value = false
   }
 }
 
+/** 查询按钮统一把页码归到第一页 */
+const handleSearch = () => {
+  pageParam.pageNum = 1
+  fetchData()
+}
+
+/** 翻页：按所选页码重新拉取 */
+const handlePageChange = (page: number) => {
+  pageParam.pageNum = page
+  fetchData()
+}
+
+/** 改变每页条数：回到第一页重新拉取 */
+const handleSizeChange = (size: number) => {
+  pageParam.pageSize = size
+  pageParam.pageNum = 1
+  fetchData()
+}
+
+/** 拉取菜单树作为权限分配数据源 */
 const fetchPermissions = async () => {
   try {
     // 使用菜单树接口获取所有资源（目录、菜单、按钮）
-    const res:any = await systemApi.getMenuTree()
+    const res = (await systemApi.getMenuTree()) as Menu[] | null
     permissionTree.value = res || []
     if (permissionTree.value.length === 0) {
       ElMessage.warning('暂无可分配的功能权限，请先在菜单管理中配置')
     }
-  } catch (error) {
-    console.error('获取菜单树失败:', error)
-    ElMessage.error('获取菜单树失败')
+  } catch {
     permissionTree.value = []
   }
 }
 
+/** 重置筛选条件并重新查询 */
 const resetFilter = () => {
   Object.assign(filter, { keyword: '', status: null })
   pageParam.pageNum = 1
   fetchData()
 }
 
+/** 打开新增/编辑弹窗（传 row 为编辑回填） */
 const showDialog = (row?: SysRole) => {
   if (row) {
     isEdit.value = true
@@ -228,6 +268,7 @@ const showDialog = (row?: SysRole) => {
   dialogVisible.value = true
 }
 
+/** 校验并提交角色新增/编辑 */
 const handleSubmit = async () => {
   if (!formRef.value) return
   await formRef.value.validate(async (valid) => {
@@ -255,14 +296,15 @@ const handleSubmit = async () => {
       }
       dialogVisible.value = false
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       submitLoading.value = false
     }
   })
 }
 
+/** 启用/禁用角色（确认后调接口） */
 const handleToggleStatus = (row: SysRole) => {
   const action = row.status === '0' ? '禁用' : '启用'
   ElMessageBox.confirm(`确认要${action}角色【${row.roleName}】吗？`, '提示', {
@@ -272,57 +314,50 @@ const handleToggleStatus = (row: SysRole) => {
       await systemApi.toggleRoleStatus(row.id!)
       ElMessage.success(`角色已${action}`)
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
 }
 
+/** 打开权限分配弹窗：加载菜单树与已分配菜单并回显勾选 */
 const showPermissionDialog = async (row: SysRole) => {
   currentRole.value = row
   permissionDialogVisible.value = true
-  
+
   try {
     // 1. 加载菜单树
     await fetchPermissions()
-    
+
     // 2. 加载已分配的菜单ID列表
-    const res = await systemApi.getAssignedMenus(row.id)
-    const assignedMenuIds = res || []
-    
-    console.log('[权限分配] 开始回显，角色:', row.roleName, '已分配菜单:', assignedMenuIds)
-    
+    const assignedMenuIds = ((await systemApi.getAssignedMenus(row.id)) as number[] | null) || []
+
     // 3. 使用 setCheckedKeys 方法设置选中状态（必须在树渲染完成后）
     await nextTick()
     if (treeRef.value && assignedMenuIds.length > 0) {
       // 第二个参数 false 表示不触发父子联动，精确还原保存的状态
       treeRef.value.setCheckedKeys(assignedMenuIds, false)
-      console.log('[权限分配] 已设置选中节点，数量:', assignedMenuIds.length)
-    } else {
-      console.warn('[权限分配] 树引用不存在或没有已分配的菜单')
     }
-  } catch (error: any) {
-    console.error('[权限分配] 加载失败:', error)
-    ElMessage.error(error.message || '加载权限失败')
+  } catch (error) {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   }
 }
 
+/** 保存角色的功能权限分配 */
 const handleSavePermissions = async () => {
   if (!currentRole.value?.id) return
   submitLoading.value = true
   try {
     // 只获取真正选中的节点ID（不包括半选中的父节点）
-    const checkedKeys = treeRef.value?.getCheckedKeys() || []
-    
-    console.log('[权限分配] 保存选中节点:', checkedKeys)
-    
+    const checkedMenuIds = (treeRef.value?.getCheckedKeys() || []) as number[]
+
     // 直接传数组给后端
-    await systemApi.assignPermissions(currentRole.value.id, checkedKeys)
-    
+    await systemApi.assignPermissions(currentRole.value.id, checkedMenuIds)
+
     ElMessage.success('权限分配成功')
     permissionDialogVisible.value = false
-  } catch (error: any) {
-    ElMessage.error(error.message || '操作失败')
+  } catch (error) {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     submitLoading.value = false
   }
@@ -334,27 +369,6 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-
-  :deep(.el-input) {
-    width: auto;
-  }
-}
-
-.toolbar {
-  margin-bottom: 16px;
-}
-
-.pagination-bar {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
-}
-
 .permission-tree-container {
   max-height: 400px;
   overflow-y: auto;

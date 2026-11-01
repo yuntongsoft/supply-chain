@@ -14,11 +14,13 @@
   margin-bottom: 16px;
   align-items: center;
   flex-wrap: wrap;
-  padding: 16px;
-  background: #f9fafb;
-  border-radius: 8px;
-  border: 1px solid #f3f4f6;
+  padding: 14px 16px;
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e4e7ee;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
 }
+
 .filter-extra {
   margin-left: auto;
   display: flex;

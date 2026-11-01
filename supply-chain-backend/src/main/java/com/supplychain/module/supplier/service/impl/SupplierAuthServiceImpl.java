@@ -2,10 +2,10 @@ package com.supplychain.module.supplier.service.impl;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
-import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.util.PasswordUtil;
 import com.supplychain.module.supplier.dto.SupplierLoginDTO;
 import com.supplychain.module.supplier.entity.Supplier;
 import com.supplychain.module.supplier.entity.SupplierAccount;
@@ -52,6 +52,14 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
 
         // 3. 验证密码
         validatePassword(vo.getPassword(), account.getPassword());
+        // 3.1 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
+        if (PasswordUtil.shouldUpgrade(vo.getPassword(), account.getPassword())) {
+            SupplierAccount upgrade = new SupplierAccount();
+            upgrade.setId(account.getId());
+            upgrade.setPassword(PasswordUtil.encode(vo.getPassword()));
+            supplierAccountMapper.updateById(upgrade);
+            log.info("[供应商登录] 旧版密码哈希已升级为BCrypt, accountId: {}", account.getId());
+        }
         // 4. 获取供应商信息
         Supplier supplier = getSupplierInfo(account.getSupplierId());
 
@@ -159,15 +167,13 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
     }
 
     /**
-     * 验证密码
-     * 前端已对密码进行MD5加密传输，后端直接比对即可
+     * 验证密码，兼容新版 BCrypt 与旧版无盐 MD5 存量数据
      *
-     * @param rawPassword       前端加密后的密码（MD5）
-     * @param encryptedPassword 数据库中加密后的密码
+     * @param rawPassword       前端上送的密码
+     * @param encryptedPassword 数据库中存储的密码哈希
      */
     private void validatePassword(String rawPassword, String encryptedPassword) {
-        // 前端已对密码进行MD5加密传输，直接比对
-        if (!rawPassword.equals(encryptedPassword)) {
+        if (!PasswordUtil.matches(rawPassword, encryptedPassword)) {
             log.warn("[验证密码] 密码错误");
             throw new BusinessException("AUTH_ERROR", "账号或密码错误");
         }
@@ -257,8 +263,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
      * @param encryptedPassword 数据库中加密后的密码
      */
     private void validateOldPassword(String oldPassword, String encryptedPassword) {
-        // 前端已对密码进行MD5加密，直接比对
-        if (!oldPassword.equals(encryptedPassword)) {
+        if (!PasswordUtil.matches(oldPassword, encryptedPassword)) {
             log.warn("[验证旧密码] 密码错误");
             throw new BusinessException("PASSWORD_ERROR", "旧密码错误");
         }
@@ -287,8 +292,8 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
     private void updatePassword(Long accountId, String newPassword) {
         SupplierAccount updateAccount = new SupplierAccount();
         updateAccount.setId(accountId);
-        // 前端已对密码进行MD5加密，直接存储
-        updateAccount.setPassword(newPassword);
+        // 新密码统一使用 BCrypt 加盐存储
+        updateAccount.setPassword(PasswordUtil.encode(newPassword));
         supplierAccountMapper.updateById(updateAccount);
     }
 }

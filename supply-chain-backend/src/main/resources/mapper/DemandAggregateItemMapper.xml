@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.supplychain.module.purchase.mapper.DemandAggregateItemMapper">
 
-    <!-- ⭐ 结果映射 -->
+    <!-- 结果映射 -->
     <resultMap id="AggregateProductResultMap" type="com.supplychain.module.purchase.dto.AggregateProductDTO">
         <id column="productId" property="productId"/>
         <result column="productName" property="productName"/>
@@ -14,7 +14,7 @@
         <result column="inquiryStatus" property="inquiryStatus"/>
     </resultMap>
 
-    <!-- ⭐ 按商品维度统计待询价数据（支持 MyBatis-Plus 分页） -->
+    <!-- 按商品维度统计待询价数据（支持 MyBatis-Plus 分页） -->
     <select id="selectProductStatistics" resultMap="AggregateProductResultMap">
         SELECT
             dai.product_id AS productId,

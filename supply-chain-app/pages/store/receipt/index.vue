@@ -1,22 +1,24 @@
 <template>
-  <view class="receipt-page">
-    <!-- Tab切换栏 -->
-    <view class="tab-bar">
-      <view 
-        v-for="(tab, index) in tabs" 
-        :key="index"
-        class="tab-item"
-        :class="{ active: currentTab === index }"
-        @click="switchTab(index)"
-      >
-        <text class="tab-text">{{ tab.label }}</text>
-        <view v-if="tab.count > 0" class="tab-badge">{{ tab.count }}</view>
+  <view class="page">
+    <!-- 分段 Tabs -->
+    <view class="tabs-wrap">
+      <view class="tabs">
+        <view
+            v-for="(tab, index) in tabs"
+            :key="index"
+            class="tab"
+            :class="{ active: currentTab === index }"
+            @tap="switchTab(index)"
+        >
+          <text class="tab-label">{{ tab.label }}</text>
+          <text v-if="tab.count > 0" class="tab-count">{{ tab.count }}</text>
+        </view>
       </view>
     </view>
 
     <!-- 收货列表 -->
     <scroll-view
-        class="receipt-list"
+        class="list"
         scroll-y
         refresher-enabled
         :refresher-triggered="isRefreshing"
@@ -25,107 +27,185 @@
         :lower-threshold="100"
     >
       <view
-          v-for="(order, index) in receiveOrders"
+          v-for="order in receiveOrders"
           :key="order.id"
-          class="receipt-card"
+          class="card"
       >
-        <!-- 卡片头部 -->
-        <view class="card-header">
+        <!-- 卡头：单号 + 配送模式 + 状态 -->
+        <view class="card-head">
           <text class="po-no">{{ order.poNo }}</text>
-          <view class="status-badge" :style="getStatusBadgeStyle(order.status)">
-            {{ order.status }}
+          <view class="sc-tag" :class="statusTagClass(order.status)">{{ order.status }}</view>
+        </view>
+        <view v-if="order.deliveryMode !== undefined" class="mode-row">
+          <view class="mode-tag" :class="order.deliveryMode === 1 ? 'mode-wms' : 'mode-direct'">
+            {{ order.deliveryMode === 1 ? 'WMS 入库' : '直配收货' }}
           </view>
         </view>
 
         <!-- 供应商信息 -->
-        <view class="supplier-info">
-          <text class="supplier-text">供应商: {{ order.supplierName }}</text>
-          <text class="ship-time">发货时间: {{ order.shipTime }}</text>
+        <view class="meta-block">
+          <view class="meta-row">
+            <text class="meta-label">供应商</text>
+            <text class="meta-value">{{ order.supplierName }}</text>
+          </view>
+          <view class="meta-row">
+            <text class="meta-label">发货时间</text>
+            <text class="meta-value">{{ order.shipTime }}</text>
+          </view>
         </view>
 
-        <!-- 商品明细列表 -->
-        <view class="goods-list">
-          <view class="goods-header">
-            <text class="goods-header-title">📦 商品明细</text>
-            <text class="goods-count">共{{ order.items.length }}种商品</text>
+        <!-- 商品明细 -->
+        <view class="goods-block">
+          <view class="goods-head">
+            <text class="goods-title">商品明细</text>
+            <text class="goods-count">共 {{ (order.items || []).length }} 种</text>
           </view>
           <view
               v-for="(item, itemIndex) in order.items"
               :key="item.id || itemIndex"
               class="goods-item"
           >
-            <view class="goods-item-info">
+            <view class="goods-info">
               <text class="goods-name">{{ item.productName }}</text>
               <text class="goods-spec" v-if="item.specification">{{ item.specification }}</text>
             </view>
-            <view class="goods-item-qty">
-              <view class="qty-row">
-                <text class="qty-label">约定</text>
-                <text class="qty-value">{{ item.quantity }} {{ getDictLabelStr('product_unit', item.unit )}}</text>
-              </view>
-              <!-- ⭐ 已收货订单只显示实收，不可编辑 -->
-              <view class="qty-row" v-if="order.originalStatus === '5'">
-                <text class="qty-label">实收</text>
-                <text class="qty-value received">{{ item.actualQty || item.quantity }} {{getDictLabelStr('product_unit', item.unit)}}</text>
-              </view>
-              <!-- ⭐ 待收货订单可编辑 -->
-              <view class="qty-row" v-else>
-                <text class="qty-label">实收</text>
-                <view class="qty-control">
-                  <button class="qty-btn minus" @tap="decreaseQty(order.id, item.id)">-</button>
+            <view class="qty-line">
+              <text class="qty-pill">采购 {{ item.quantity }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
+              <text class="qty-pill">发货 {{ item.shippedQuantity }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
+              <view class="qty-receive">
+                <text class="qty-receive-label">实收</text>
+                <!-- 已收货订单只显示实收，不可编辑 -->
+                <template v-if="order.originalStatus === '5'">
+                  <text class="qty-receive-value">{{ item.actualQty || item.quantity }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
+                </template>
+                <view v-else class="stepper">
+                  <view class="step-btn" @tap="decreaseQty(order.id, item.id)">−</view>
                   <input
-                      class="qty-input"
+                      class="step-input"
                       type="number"
                       :value="getActualQty(order, item.id)"
                       @input="onItemQtyInput($event, order, item)"
                   />
-                  <button class="qty-btn plus" @tap="increaseQty(order.id, item.id)">+</button>
+                  <view class="step-btn" @tap="increaseQty(order.id, item.id)">+</view>
                 </view>
+              </view>
+            </view>
+
+            <!-- 验收结果：门店现场点数，不合格必须说明破损量与差异原因，总部据此对账 -->
+            <view v-if="order.originalStatus !== '5'" class="accept-block">
+              <view class="accept-row">
+                <text class="accept-label">验收结果</text>
+                <view class="accept-toggle">
+                  <view
+                      class="accept-opt"
+                      :class="{ active: item.qualityStatus !== 'UNQUALIFIED' }"
+                      @tap="setQuality(item, 'QUALIFIED')"
+                  >合格</view>
+                  <view
+                      class="accept-opt opt-danger"
+                      :class="{ active: item.qualityStatus === 'UNQUALIFIED' }"
+                      @tap="setQuality(item, 'UNQUALIFIED')"
+                  >不合格</view>
+                </view>
+              </view>
+              <view class="accept-row">
+                <text class="accept-label">破损数量</text>
+                <input
+                    class="accept-input"
+                    type="digit"
+                    :value="item.damagedQuantity"
+                    placeholder="0"
+                    @input="onDamagedInput($event, item)"
+                />
+                <text class="accept-hint">不可销售部分，≤实收数量</text>
+              </view>
+              <view class="accept-row">
+                <text class="accept-label">差异原因</text>
+                <picker
+                    mode="selector"
+                    :range="DIFF_REASONS"
+                    :value="diffReasonIndex(item)"
+                    @change="onDiffReasonChange($event, item)"
+                >
+                  <view class="accept-picker" :class="{ placeholder: !item.diffReason }">
+                    {{ item.diffReason || '请选择（短缺/破损等）' }}
+                  </view>
+                </picker>
+              </view>
+            </view>
+
+            <!-- 包装物核对（仅约定了包装物时显示） -->
+            <view v-if="item.containerQuantity || item.containerDepositPrice || item.grossWeight || item.netWeight" class="pack-block">
+              <text class="pack-head">{{ order.originalStatus === '5' ? '包装物核对信息' : '包装物核对' }}</text>
+              <view v-if="item.containerQuantity" class="pack-row">
+                <text class="pack-label">包装物数量</text>
+                <text class="pack-agreed">约定 {{ item.containerQuantity }}</text>
+                <template v-if="order.originalStatus === '5'">
+                  <text class="pack-actual">实收 {{ item.actualContainerQuantity || '-' }}</text>
+                </template>
+                <input v-else class="pack-input" type="digit" v-model="item.actualContainerQuantity" placeholder="实际" />
+              </view>
+              <view v-if="item.grossWeight" class="pack-row">
+                <text class="pack-label">毛重(kg)</text>
+                <text class="pack-agreed">约定 {{ item.grossWeight }}</text>
+                <template v-if="order.originalStatus === '5'">
+                  <text class="pack-actual">实收 {{ item.actualGrossWeight || '-' }}</text>
+                </template>
+                <input v-else class="pack-input" type="digit" v-model="item.actualGrossWeight" placeholder="实际" />
+              </view>
+              <view v-if="item.netWeight" class="pack-row">
+                <text class="pack-label">皮重(kg)</text>
+                <text class="pack-agreed">约定 {{ item.netWeight }}</text>
+                <template v-if="order.originalStatus === '5'">
+                  <text class="pack-actual">实收 {{ item.actualNetWeight || '-' }}</text>
+                </template>
+                <input v-else class="pack-input" type="digit" v-model="item.actualNetWeight" placeholder="实际" />
+              </view>
+              <view v-if="item.containerDepositPrice" class="pack-row">
+                <text class="pack-label">押金单价</text>
+                <text class="pack-agreed">¥{{ item.containerDepositPrice }}/个</text>
+                <text v-if="item.actualContainerQuantity" class="pack-deposit">押金 ¥{{ (parseFloat(item.actualContainerQuantity || 0) * parseFloat(item.containerDepositPrice || 0)).toFixed(2) }}</text>
               </view>
             </view>
           </view>
         </view>
 
-        <!-- ⭐ 已收货订单不显示备注和按钮 -->
+        <!-- 待收货：提示 + 备注 + 操作 -->
         <template v-if="order.originalStatus !== '5'">
-          <!-- 备注输入 -->
-          <view class="remark-section">
-            <text class="remark-label">到货备注 (如破损、缺货)</text>
+          <view class="tip-row" :class="order.deliveryMode === 1 ? 'tip-wms' : 'tip-direct'">
+            {{ order.deliveryMode === 1 ? '此订单通过总部仓分拣配送，请验货后确认收货' : '此订单由供应商直接配送，请验货后确认收货' }}
+          </view>
+
+          <view class="remark-box">
+            <text class="remark-label">到货备注</text>
             <textarea
                 class="remark-input"
                 v-model="order.remark"
-                placeholder="请填写验货情况..."
+                placeholder="请填写验货情况（如破损、缺货）"
                 maxlength="200"
             ></textarea>
           </view>
 
-          <!-- 操作按钮 -->
-          <view class="action-buttons">
-            <button class="btn-abnormal" @tap="handleReportAbnormal(order)">异常反馈</button>
-            <button class="btn-confirm" @tap="handleConfirmReceive(order)">确认收货</button>
+          <view class="card-foot">
+            <view class="btn-line" @tap="handleReportAbnormal(order)">异常反馈</view>
+            <view class="btn-primary" @tap="handleConfirmReceive(order)">确认收货</view>
           </view>
         </template>
-        
-        <!-- ⭐ 已收货订单显示收货信息 -->
-        <view v-else class="received-info">
-          <text class="received-label">已确认收货</text>
-          <text v-if="order.receiveTime" class="receive-time">收货时间：{{ order.receiveTime }}</text>
+
+        <!-- 已收货：收货信息 -->
+        <view v-else class="received-row">
+          <text class="received-text">已确认收货</text>
+          <text v-if="order.receiveTime" class="received-time">{{ order.receiveTime }}</text>
         </view>
       </view>
 
-      <!-- 加载更多提示 -->
-      <view v-if="loadingMore" class="load-more-tip">
-        <text>加载中...</text>
-      </view>
-      <view v-else-if="!hasMore && receiveOrders.length > 0 && !loading" class="load-more-tip">
-        <text>没有更多数据了</text>
-      </view>
+      <!-- 加载提示 -->
+      <view v-if="loadingMore" class="load-tip">加载中...</view>
+      <view v-else-if="!hasMore && receiveOrders.length > 0 && !loading" class="load-tip">没有更多数据了</view>
 
       <!-- 空状态 -->
-      <view v-if="receiveOrders.length === 0 && !loading" class="empty-state">
-		<image class="empty-icon" src="/static/icon/empty.png" mode="aspectFill"></image>
-        <text class="empty-text">暂无待收货订单</text>
-      </view>
+      <EmptyState v-if="receiveOrders.length === 0 && !loading" title="暂无收货订单" desc="下拉可刷新列表" />
+      <view class="bottom-space"></view>
     </scroll-view>
 
     <!-- 自定义 TabBar -->
@@ -137,6 +217,7 @@
 import { ref, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
+import EmptyState from '../../../components/EmptyState.vue'
 import { getPendingReceivingList, confirmReceiving } from '../../../utils/store-receipt-api'
 import { getDictLabel } from '../../../utils/dict'
 
@@ -148,12 +229,13 @@ const currentTab = ref(0)
 const pageNum = ref(1)
 const pageSize = 10
 const hasMore = ref(true)
+const lastFetchTimestamp = ref(0)
 
 // Tab配置
 const tabs = ref([
-  { label: '全部', status: null, count: 0 },    // ⭐ 不传status查询全部
-  { label: '待收货', status: '4', count: 0 },  // ⭐ 门店待收货
-  { label: '已收货', status: '5', count: 0 }  // ⭐ 已完结
+  { label: '全部', status: null, count: 0 },    // 不传status查询全部
+  { label: '待收货', status: '4', count: 0 },  // 门店待收货
+  { label: '已收货', status: '5', count: 0 }  // 已完结
 ])
 
 // 待收货订单列表
@@ -168,9 +250,12 @@ function getDictLabelStr(categoryCode, value){
  * @param {boolean} isLoadMore - 是否为加载更多
  */
 async function fetchPendingList(isLoadMore = false) {
+  const fetchTimestamp = Date.now()
+
   if (!isLoadMore) {
-    if (loading.value) return
+    // 允许最新请求覆盖进行中的旧请求
     loading.value = true
+    lastFetchTimestamp.value = fetchTimestamp
     pageNum.value = 1
     hasMore.value = true
   } else {
@@ -184,7 +269,7 @@ async function fetchPendingList(isLoadMore = false) {
       pageSize: pageSize
     }
     
-    // ⭐ 根据Tab筛选状态
+    // 根据Tab筛选状态
     const tabStatus = tabs.value[currentTab.value].status
     if (tabStatus) {
       params.status = tabStatus
@@ -192,16 +277,34 @@ async function fetchPendingList(isLoadMore = false) {
     
     const res = await getPendingReceivingList(params)
     
+    // 忽略被覆盖的旧请求结果
+    if (!isLoadMore && fetchTimestamp !== lastFetchTimestamp.value) {
+      return
+    }
+    
     if (res.code === 200 && res.data) {
       const records = res.data.records || []
       const total = res.data.total || 0
       
       // 转换数据格式，适配页面显示
       const mappedOrders = records.map(order => {
-        const itemsWithQty = (order.items || []).map(item => ({
-          ...item,
-          actualQty: item.actualQty || item.quantity || 0
-        }))
+        const itemsWithQty = (order.items || [])
+          .filter(item => item != null)
+          .map(item => ({
+            ...item,
+            // 实收默认值=发货数量（门店核对时以发货数量为基准）
+            actualQty: item.actualQty || item.shippedQuantity || item.quantity || 0,
+            // 发货数量（供应商配货时填写，默认等于采购数量）
+            shippedQuantity: item.shippedQuantity ?? item.quantity ?? 0,
+            // 包装物核对字段：优先使用后端返回的实际值，未收货时默认带入约定值（供应商配货时填写）
+            actualContainerQuantity: item.actualContainerQuantity ?? item.containerQuantity ?? '',
+            actualGrossWeight: item.actualGrossWeight ?? item.grossWeight ?? '',
+            actualNetWeight: item.actualNetWeight ?? item.netWeight ?? '',
+            // 验收结果：默认合格，门店点出问题再改；破损数量为空表示未登记
+            qualityStatus: 'QUALIFIED',
+            damagedQuantity: '',
+            diffReason: ''
+          }))
 
         return {
           id: order.id,
@@ -211,7 +314,8 @@ async function fetchPendingList(isLoadMore = false) {
           shipTime: formatShipTime(order.createTime),
           remark: '',
           items: itemsWithQty,
-          originalStatus: order.status
+          originalStatus: order.status,
+          deliveryMode: order.deliveryMode // 配送模式
         }
       })
       
@@ -223,6 +327,9 @@ async function fetchPendingList(isLoadMore = false) {
       
       // 判断是否还有更多数据
       hasMore.value = receiveOrders.value.length < total
+
+      // 更新当前 Tab 的计数
+      updateTabCounts(total)
       
       // 只有在非加载更多模式下才递增页码（加载更多时已在前面递增）
       if (hasMore.value && !isLoadMore) {
@@ -231,10 +338,13 @@ async function fetchPendingList(isLoadMore = false) {
     }
   } catch (e) {
     console.error('获取待收货列表失败', e)
-    uni.showToast({
-      title: '加载失败，请重试',
-      icon: 'none'
-    })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!e || !e.code) {
+      uni.showToast({
+        title: '加载失败，请重试',
+        icon: 'none'
+      })
+    }
   } finally {
     if (!isLoadMore) {
       loading.value = false
@@ -255,7 +365,7 @@ function loadMore() {
 }
 
 /**
- * ⭐ 更新Tab计数
+ * 更新Tab计数
  */
 function updateTabCounts(total) {
   tabs.value.forEach((tab, index) => {
@@ -279,7 +389,7 @@ function formatShipTime(timeStr) {
 }
 
 /**
- * ⭐ 切换Tab
+ * 切换Tab
  */
 function switchTab(index) {
   if (currentTab.value === index) return
@@ -309,7 +419,7 @@ function onRefresh() {
  */
 function getActualQty(order, itemId) {
   const item = order.items.find(i => i.id === itemId)
-  return item ? (item.actualQty || item.quantity || 0) : 0
+  return item ? (item.actualQty || item.shippedQuantity || item.quantity || 0) : 0
 }
 
 /**
@@ -320,7 +430,7 @@ function increaseQty(orderId, itemId) {
   if (order) {
     const item = order.items.find(i => i.id === itemId)
     if (item) {
-      if (!item.actualQty) item.actualQty = item.quantity || 0
+      if (!item.actualQty) item.actualQty = item.shippedQuantity || item.quantity || 0
       item.actualQty++
     }
   }
@@ -334,7 +444,7 @@ function decreaseQty(orderId, itemId) {
   if (order) {
     const item = order.items.find(i => i.id === itemId)
     if (item) {
-      if (!item.actualQty) item.actualQty = item.quantity || 0
+      if (!item.actualQty) item.actualQty = item.shippedQuantity || item.quantity || 0
       if (item.actualQty > 0) item.actualQty--
     }
   }
@@ -352,13 +462,57 @@ function onItemQtyInput(event, order, item) {
   }
 }
 
-function getStatusBadgeStyle(status) {
-  const map = {
-    '配货完成': 'background-color: #3b82f6; color: #ffffff;',
-    '配送中': 'background-color: #f97316; color: #ffffff;',
-    '待发货': 'background-color: #6b7280; color: #ffffff;'
+function statusTagClass(status) {
+  if (!status) return 'sc-tag-gray'
+  if (status.includes('已收') || status.includes('完成')) return 'sc-tag-green'
+  if (status.includes('配送中') || status.includes('配送')) return 'sc-tag-orange'
+  if (status.includes('配货')) return 'sc-tag-blue'
+  return 'sc-tag-gray'
+}
+
+/** 差异原因选项：与总部对账口径保持一致 */
+const DIFF_REASONS = ['短缺', '破损', '过期', '质量不符', '其他']
+
+/**
+ * 切换单个商品的验收结果
+ */
+function setQuality(item, qualityStatus) {
+  item.qualityStatus = qualityStatus
+  // 改回合格时清掉残留的破损与原因，避免提交出矛盾数据
+  if (qualityStatus === 'QUALIFIED' && !(parseFloat(item.damagedQuantity) > 0)) {
+    item.diffReason = ''
   }
-  return map[status] || 'background-color: #6b7280; color: #ffffff;'
+}
+
+/**
+ * 破损数量输入：不允许超过实收数量（后端同样校验，前端先拦一道）
+ */
+function onDamagedInput(event, item) {
+  const val = parseFloat(event.detail.value)
+  const received = parseFloat(item.actualQty) || 0
+  if (isNaN(val) || val < 0) {
+    item.damagedQuantity = ''
+    return
+  }
+  if (val > received) {
+    uni.showToast({ title: '破损数量不能大于实收数量', icon: 'none' })
+    item.damagedQuantity = received
+  } else {
+    item.damagedQuantity = val
+  }
+  // 有破损就自动判不合格：门店容易只填数量忘记改验收结果
+  if (parseFloat(item.damagedQuantity) > 0) {
+    item.qualityStatus = 'UNQUALIFIED'
+  }
+}
+
+function diffReasonIndex(item) {
+  const idx = DIFF_REASONS.indexOf(item.diffReason)
+  return idx < 0 ? 0 : idx
+}
+
+function onDiffReasonChange(event, item) {
+  item.diffReason = DIFF_REASONS[Number(event.detail.value)] || ''
 }
 
 /**
@@ -374,13 +528,26 @@ function handleReportAbnormal(order) {
  * 处理确认收货
  */
 async function handleConfirmReceive(order) {
+  // 校验：不合格或登记了破损的商品必须选差异原因，否则总部无法判断是短缺还是破损
+  const abnormalItems = order.items.filter(item =>
+      item.qualityStatus === 'UNQUALIFIED' || parseFloat(item.damagedQuantity) > 0)
+  const missingReason = abnormalItems.find(item => !item.diffReason)
+  if (missingReason) {
+    uni.showToast({
+      title: `请选择「${missingReason.productName}」的差异原因`,
+      icon: 'none'
+    })
+    return
+  }
+
   const itemCount = order.items.length
   const totalQty = order.items.reduce((sum, item) => sum + (item.actualQty || item.quantity || 0), 0)
+  const abnormalTip = abnormalItems.length > 0 ? `，其中 ${abnormalItems.length} 种异常` : ''
 
   uni.showModal({
     title: '确认收货',
-    content: `确认收货 ${itemCount} 种商品，共 ${totalQty} 件？`,
-    confirmColor: '#3b82f6',
+    content: `确认收货 ${itemCount} 种商品，共 ${totalQty} 件${abnormalTip}？`,
+    confirmColor: '#3b5bdb',
     success: async (res) => {
       if (res.confirm) {
         try {
@@ -390,7 +557,15 @@ async function handleConfirmReceive(order) {
             items: order.items.map(item => ({
               orderItemId: item.id,
               receivedQuantity: parseFloat(item.actualQty || item.quantity),
-              qualityStatus: 'QUALIFIED'
+              qualityStatus: item.qualityStatus || 'QUALIFIED',
+              // 破损数量：没填就传 null，由后端决定是否按整行实收计入
+              damagedQuantity: item.damagedQuantity === '' || item.damagedQuantity === null
+                  ? null : parseFloat(item.damagedQuantity),
+              diffReason: item.diffReason || null,
+              // 包装物核对数据
+              actualContainerQuantity: item.actualContainerQuantity ? parseFloat(item.actualContainerQuantity) : null,
+              actualGrossWeight: item.actualGrossWeight ? parseFloat(item.actualGrossWeight) : null,
+              actualNetWeight: item.actualNetWeight ? parseFloat(item.actualNetWeight) : null
             })),
             remark: order.remark || ''
           }
@@ -407,10 +582,13 @@ async function handleConfirmReceive(order) {
         } catch (e) {
           uni.hideLoading()
           console.error('确认收货失败', e)
-          uni.showToast({
-            title: e.message || '操作失败，请重试',
-            icon: 'none'
-          })
+          // request 层已弹后端 msg，这里只兜本地异常
+          if (!e || !e.code) {
+            uni.showToast({
+              title: e.message || '操作失败，请重试',
+              icon: 'none'
+            })
+          }
         }
       }
     }
@@ -436,375 +614,542 @@ function onPageShow() {
 
 onShow(onPageShow)
 </script>
-
 <style scoped>
-.receipt-page {
-  min-height: 100vh;
-  background-color: #f5f6fa;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-/* ⭐ Tab切换栏 */
-.tab-bar {
+.page {
   display: flex;
-  background-color: #ffffff;
-  padding: 20rpx 24rpx;
-  gap: 16rpx;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
-  position: sticky;
-  top: 0;
-  z-index: 10;
+  flex-direction: column;
+  height: 100vh;
+  background: #f5f6f8;
 }
 
-.tab-item {
+/* ========== 分段 Tabs（胶囊） ========== */
+.tabs-wrap {
+  flex-shrink: 0;
+  padding: 16rpx 24rpx 8rpx;
+}
+
+.tabs {
+  display: flex;
+  gap: 6rpx;
+  padding: 6rpx;
+  background: #eceff4;
+  border-radius: 20rpx;
+}
+
+.tab {
   flex: 1;
-  text-align: center;
-  padding: 16rpx 0;
-  border-radius: 12rpx;
-  background-color: #f3f4f6;
-  position: relative;
-  transition: all 0.3s;
-}
-
-.tab-item.active {
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-}
-
-.tab-text {
-  font-size: 28rpx;
-  color: #6b7280;
-  font-weight: 500;
-}
-
-.tab-item.active .tab-text {
-  color: #ffffff;
-  font-weight: bold;
-}
-
-.tab-badge {
-  position: absolute;
-  top: -8rpx;
-  right: -8rpx;
-  min-width: 32rpx;
-  height: 32rpx;
-  line-height: 32rpx;
-  text-align: center;
-  background-color: #ef4444;
-  color: #ffffff;
-  font-size: 20rpx;
-  border-radius: 16rpx;
-  padding: 0 8rpx;
-}
-
-.tab-item.active .tab-badge {
-  background-color: #ffffff;
-  color: #1a365d;
-}
-
-.receipt-list {
-  padding: 24rpx 24rpx 160rpx 24rpx;
-  box-sizing: border-box;
-  width: 100%;
-  height: calc(100vh - 80rpx);
-}
-
-.receipt-card {
-  background-color: #ffffff;
-  border-radius: 24rpx;
-  overflow: hidden;
-  margin-bottom: 24rpx;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
-  border: 1rpx solid #dbeafe;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-.card-header {
-  background-color: #eff6ff;
-  padding: 20rpx 24rpx;
+  height: 64rpx;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  border-radius: 16rpx;
+  transition: background 0.2s;
+}
+
+.tab.active {
+  background: #ffffff;
+  box-shadow: 0 2rpx 10rpx rgba(17, 24, 39, 0.08);
+}
+
+.tab-label {
+  font-size: 25rpx;
+  color: #6b7280;
+}
+
+.tab.active .tab-label {
+  color: #3b5bdb;
+  font-weight: 600;
+}
+
+.tab-count {
+  min-width: 28rpx;
+  height: 28rpx;
+  padding: 0 8rpx;
+  border-radius: 15rpx;
+  background: #e2e6ee;
+  color: #6b7280;
+  font-size: 20rpx;
+  line-height: 28rpx;
+  text-align: center;
+}
+
+.tab.active .tab-count {
+  background: #e8edff;
+  color: #3b5bdb;
+}
+
+/* ========== 列表 ========== */
+.list {
+  flex: 1;
+  min-height: 0;
+  padding: 8rpx 0 0;
   box-sizing: border-box;
+}
+
+.card {
+  padding: 26rpx 28rpx;
+  margin: 0 24rpx 20rpx;
+  background: #ffffff;
+  border-radius: 24rpx;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
+}
+
+/* 卡头 */
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding-bottom: 16rpx;
+  border-bottom: 1rpx solid #f3f5f9;
 }
 
 .po-no {
-  font-size: 26rpx;
-  font-weight: bold;
-  color: #1e40af;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #1f2937;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex: 1;
-  margin-right: 16rpx;
+  letter-spacing: 0.5rpx;
 }
 
-.status-badge {
-  font-size: 20rpx;
-  padding: 6rpx 16rpx;
-  border-radius: 20rpx;
-  font-weight: bold;
-  flex-shrink: 0;
-}
-
-.supplier-info {
-  padding: 16rpx 24rpx;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background-color: #f9fafb;
-  border-bottom: 1rpx solid #e5e7eb;
-  box-sizing: border-box;
-}
-
-.supplier-text {
-  font-size: 24rpx;
-  color: #6b7280;
-  flex: 1;
-}
-
-.ship-time {
+/* 状态标签（999） */
+.sc-tag {
   font-size: 22rpx;
-  color: #9ca3af;
+  font-weight: 500;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
   flex-shrink: 0;
 }
+.sc-tag-gray { background: #f3f4f6; color: #8a94a6; }
+.sc-tag-green { background: #e9f9f1; color: #0e9f6e; }
+.sc-tag-orange { background: #fff4e5; color: #b45309; }
+.sc-tag-blue { background: #e8edff; color: #3b5bdb; }
 
-.goods-list {
-  padding: 0 24rpx;
-  box-sizing: border-box;
-}
+.mode-row { margin-top: 12rpx; }
 
-.goods-header {
-  display: flex;
-  justify-content: space-between;
+.mode-tag {
+  display: inline-flex;
   align-items: center;
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid #f3f4f6;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 500;
 }
 
-.goods-header-title {
+.mode-wms { background: #e8edff; color: #3b5bdb; }
+.mode-direct { background: #e9f9f1; color: #0e9f6e; }
+
+/* 供应商信息 */
+.meta-block {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
+}
+
+.meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16rpx;
+}
+
+.meta-row + .meta-row { margin-top: 8rpx; }
+
+.meta-label {
+  flex-shrink: 0;
+  width: 120rpx;
+  font-size: 22rpx;
+  color: #8a94a6;
+}
+
+.meta-value {
+  flex: 1;
+  font-size: 24rpx;
+  color: #1f2937;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 商品明细 */
+.goods-block { margin-top: 8rpx; }
+
+.goods-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 0 4rpx;
+}
+
+.goods-title {
   font-size: 26rpx;
-  font-weight: bold;
-  color: #374151;
+  font-weight: 600;
+  color: #1f2937;
 }
 
 .goods-count {
   font-size: 22rpx;
-  color: #9ca3af;
+  color: #9aa3b2;
 }
 
 .goods-item {
   padding: 20rpx 0;
-  border-bottom: 1rpx solid #f3f4f6;
+  border-bottom: 1rpx solid #f3f5f9;
 }
 
 .goods-item:last-child {
   border-bottom: none;
-}
-
-.goods-item-info {
-  margin-bottom: 16rpx;
+  padding-bottom: 8rpx;
 }
 
 .goods-name {
-  font-size: 28rpx;
-  font-weight: bold;
-  color: #1f2937;
   display: block;
-  margin-bottom: 4rpx;
+  font-size: 27rpx;
+  color: #1f2937;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .goods-spec {
+  display: block;
+  margin-top: 4rpx;
   font-size: 22rpx;
-  color: #9ca3af;
+  color: #9aa3b2;
 }
 
-.goods-item-qty {
+/* 数量行 */
+.qty-line {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  background-color: #f9fafb;
-  border-radius: 12rpx;
-  padding: 12rpx 16rpx;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 14rpx;
 }
 
-.qty-row {
+.qty-pill {
+  padding: 6rpx 16rpx;
+  background: #f2f4f8;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  color: #6b7280;
+}
+
+.qty-receive {
   display: flex;
   align-items: center;
   gap: 12rpx;
+  margin-left: auto;
 }
 
-.qty-label {
+.qty-receive-label {
   font-size: 22rpx;
-  color: #6b7280;
-  flex-shrink: 0;
-  width: 50rpx;
+  color: #8a94a6;
 }
 
-.qty-value {
+.qty-receive-value {
   font-size: 26rpx;
-  font-weight: bold;
-  color: #1f2937;
-  flex-shrink: 0;
+  font-weight: 600;
+  color: #0e9f6e;
 }
 
-.qty-value.received {
-  color: #065f46;
-  background-color: #d1fae5;
-  padding: 4rpx 12rpx;
-  border-radius: 8rpx;
-}
-
-.qty-control {
+/* 步进器（胶囊） */
+.stepper {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  flex-shrink: 0;
+  height: 56rpx;
+  border: 1rpx solid #e5e9f0;
+  border-radius: 999rpx;
+  overflow: hidden;
+  background: #fff;
 }
 
-.qty-btn {
+.step-btn {
   width: 56rpx;
   height: 56rpx;
-  line-height: 56rpx;
-  text-align: center;
-  border-radius: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
   font-size: 28rpx;
-  font-weight: bold;
-  padding: 0;
-  border: none;
+  color: #3b5bdb;
   flex-shrink: 0;
 }
 
-.qty-btn.minus {
-  background-color: #f3f4f6;
-  color: #9ca3af;
+.step-btn:active {
+  background: #e8edff;
 }
 
-.qty-btn.plus {
-  background-color: #dbeafe;
-  color: #3b82f6;
-}
-
-.qty-input {
-  width: 100rpx;
-  text-align: center;
-  font-size: 28rpx;
-  font-weight: bold;
-  color: #1f2937;
+.step-input {
+  width: 80rpx;
   height: 56rpx;
-  flex-shrink: 0;
-  padding: 0;
-  margin: 0;
-}
-
-.remark-section {
-  padding: 0 24rpx 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #1f2937;
+  border-left: 1rpx solid #e5e9f0;
+  border-right: 1rpx solid #e5e9f0;
   box-sizing: border-box;
 }
 
-.remark-label {
-  font-size: 24rpx;
+/* 验收结果（合格/不合格 + 破损 + 差异原因） */
+.accept-block {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
+}
+
+.accept-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.accept-row + .accept-row { margin-top: 12rpx; }
+
+.accept-label {
+  width: 140rpx;
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: #8a94a6;
+}
+
+.accept-toggle {
+  display: flex;
+  gap: 8rpx;
+}
+
+.accept-opt {
+  padding: 8rpx 24rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1rpx solid #e5e9f0;
+  font-size: 22rpx;
   color: #6b7280;
+}
+
+.accept-opt.active {
+  background: #e9f9f1;
+  border-color: #a7ebc8;
+  color: #0e9f6e;
+  font-weight: 600;
+}
+
+.accept-opt.opt-danger.active {
+  background: #fdecec;
+  border-color: #f7bcbc;
+  color: #d64545;
+}
+
+.accept-input {
+  width: 120rpx;
+  height: 52rpx;
+  background: #fff;
+  border: 1rpx solid #e5e9f0;
+  border-radius: 999rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #1f2937;
+}
+
+.accept-hint {
+  font-size: 20rpx;
+  color: #9aa3b2;
+}
+
+.accept-picker {
+  min-width: 260rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  padding: 0 20rpx;
+  background: #fff;
+  border: 1rpx solid #e5e9f0;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  color: #1f2937;
+}
+
+.accept-picker.placeholder { color: #9aa3b2; }
+
+/* 包装物核对 */
+.pack-block {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
+}
+
+.pack-head {
   display: block;
-  margin-bottom: 12rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.pack-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 12rpx;
+}
+
+.pack-label {
+  width: 140rpx;
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: #8a94a6;
+}
+
+.pack-agreed {
+  font-size: 22rpx;
+  color: #9aa3b2;
+}
+
+.pack-actual {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: #0e9f6e;
+}
+
+.pack-deposit {
+  margin-left: auto;
+  font-size: 22rpx;
+  font-weight: 500;
+  color: #b45309;
+}
+
+.pack-input {
+  width: 120rpx;
+  height: 52rpx;
+  background: #fff;
+  border: 1rpx solid #e5e9f0;
+  border-radius: 999rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #1f2937;
+}
+
+/* 配送提示 */
+.tip-row {
+  margin-top: 16rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 16rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+.tip-wms {
+  background: #e8edff;
+  color: #3b5bdb;
+}
+
+.tip-direct {
+  background: #e8edff;
+  color: #3b5bdb;
+}
+
+/* 备注 */
+.remark-box {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
+}
+
+.remark-label {
+  display: block;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #4b5563;
 }
 
 .remark-input {
   width: 100%;
-  height: 140rpx;
-  background-color: #f9fafb;
-  border: none;
-  border-radius: 16rpx;
-  padding: 20rpx;
-  font-size: 26rpx;
+  height: 96rpx;
+  margin-top: 8rpx;
+  font-size: 24rpx;
   color: #1f2937;
-  box-sizing: border-box;
+  line-height: 1.5;
 }
 
-.action-buttons {
+/* 操作按钮（999 胶囊） */
+.card-foot {
   display: flex;
   gap: 16rpx;
-  padding: 0 24rpx 24rpx;
-  box-sizing: border-box;
+  margin-top: 20rpx;
 }
 
-.btn-abnormal,
-.btn-confirm {
+.btn-line {
   flex: 1;
   height: 72rpx;
-  line-height: 72rpx;
-  text-align: center;
-  border-radius: 16rpx;
-  font-size: 26rpx;
-  font-weight: bold;
-  border: none;
-  padding: 0;
-  margin: 0;
-  box-sizing: border-box;
-}
-
-.btn-abnormal {
-  background-color: #ffffff;
-  color: #ef4444;
-  border: 2rpx solid #fecaca;
-}
-
-.btn-confirm {
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-  color: #ffffff;
-  box-shadow: 0 4rpx 12rpx rgba(26, 54, 93, 0.3);
-}
-
-/* ⭐ 已收货信息 */
-.received-info {
   display: flex;
-  flex-direction: column;
-  gap: 12rpx;
-  padding: 24rpx;
-  background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
-  border-radius: 16rpx;
-  margin: 0 24rpx 24rpx;
-}
-
-.received-label {
-  font-size: 28rpx;
-  font-weight: bold;
-  color: #065f46;
-  text-align: center;
-}
-
-.receive-time {
-  font-size: 24rpx;
-  color: #065f46;
-  text-align: center;
-  opacity: 0.8;
-}
-
-/* 加载更多提示 */
-.load-more-tip {
-  text-align: center;
-  padding: 24rpx 0;
-  font-size: 24rpx;
-  color: #9ca3af;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 200rpx 0;
+  justify-content: center;
+  background: #f2f4f8;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  font-weight: 500;
+  color: #6b7280;
 }
 
-.empty-icon {
-  width: 150rpx;
-  height: 150rpx;
-  margin-bottom: 24rpx;
-  opacity: 0.6;
+.btn-line:active {
+  background: #e8ebf0;
 }
 
-.empty-text {
-  font-size: 28rpx;
-  color: #9ca3af;
+.btn-primary {
+  flex: 1.6;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #4f6ef7, #3b5bdb);
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #ffffff;
+  box-shadow: 0 4rpx 12rpx rgba(59, 91, 219, 0.22);
+}
+
+.btn-primary:active {
+  opacity: 0.9;
+}
+
+/* 已收货 */
+.received-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  padding: 16rpx 20rpx;
+  background: #e9f9f1;
+  border-radius: 16rpx;
+}
+
+.received-text {
+  font-size: 24rpx;
+  font-weight: 500;
+  color: #0e9f6e;
+}
+
+.received-time {
+  font-size: 22rpx;
+  color: #8a94a6;
+}
+
+/* 加载提示 */
+.load-tip {
+  padding: 24rpx 0;
+  text-align: center;
+  font-size: 23rpx;
+  color: #9aa3b2;
+}
+
+.bottom-space {
+  height: calc(140rpx + env(safe-area-inset-bottom));
 }
 </style>

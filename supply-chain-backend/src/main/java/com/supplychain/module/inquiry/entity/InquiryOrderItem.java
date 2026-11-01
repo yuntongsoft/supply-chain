@@ -24,7 +24,7 @@ public class InquiryOrderItem extends BaseEntity {
     private Long inquiryId;
 
     /**
-     * ⭐ 需求汇总明细ID列表（JSON数组格式）
+     * 需求汇总明细ID列表（JSON数组格式）
      * 用于追溯该询价商品来自哪些门店的汇总明细
      * 示例: "[1, 2, 3]" 表示来自3个门店的汇总明细
      */

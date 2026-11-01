@@ -1,7 +1,7 @@
 <template>
   <BaseDialog
-    :visible="visible"
-    @update:visible="$emit('update:visible', $event)"
+    :model-value="visible"
+    @update:model-value="$emit('update:visible', $event)"
     title="管理员处理异常"
     width="700px"
   >
@@ -80,6 +80,10 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 管理员处理履约异常弹窗：选择处理方式、填写退款/赔偿金额与备注后提交。
+ * 数据来源：abnormalApi.adminHandle。
+ */
 import { ref, reactive, watch } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage } from 'element-plus'
@@ -122,10 +126,10 @@ const rules = {
 // 提交处理
 const handleSubmit = async () => {
   if (!formRef.value) return
-  
+
   await formRef.value.validate(async (valid: boolean) => {
     if (!valid) return
-    
+
     submitLoading.value = true
     try {
       await abnormalApi.adminHandle(props.abnormalId, {
@@ -134,21 +138,20 @@ const handleSubmit = async () => {
         compensationAmount: form.compensationAmount,
         adminRemark: form.adminRemark
       })
-      
+
       ElMessage.success('处理成功')
       emit('update:visible', false)
       emit('success')
       resetForm()
-    } catch (error) {
-      console.error('处理失败:', error)
-      ElMessage.error('处理失败')
+    } catch {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       submitLoading.value = false
     }
   })
 }
 
-// 重置表单
+/** 重置表单并清除校验状态 */
 const resetForm = () => {
   form.handleMethod = undefined
   form.refundAmount = undefined
@@ -167,7 +170,7 @@ watch(() => props.visible, (newVal) => {
 <style scoped lang="scss">
 .form-tip {
   font-size: 12px;
-  color: #909399;
+  color: #8a94a6;
   margin-top: 4px;
 }
 </style>

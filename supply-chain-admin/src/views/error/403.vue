@@ -2,7 +2,7 @@
   <div class="error-page">
     <div class="error-content">
       <div class="error-icon">
-        <el-icon :size="120" color="#f56c6c"><CircleClose /></el-icon>
+        <el-icon :size="120" color="#f04438"><CircleClose /></el-icon>
       </div>
       <h1 class="error-code">403</h1>
       <p class="error-message">抱歉，您没有权限访问此页面</p>
@@ -84,21 +84,21 @@ const goBack = () => {
 .error-code {
   font-size: 72px;
   font-weight: bold;
-  color: #f56c6c;
+  color: #f04438;
   margin: 20px 0;
   line-height: 1;
 }
 
 .error-message {
   font-size: 24px;
-  color: #303133;
+  color: #1b2233;
   margin: 20px 0;
   font-weight: 500;
 }
 
 .error-description {
-  font-size: 14px;
-  color: #909399;
+  font-size: 13px;
+  color: #8a94a6;
   margin: 20px 0 40px;
   line-height: 1.6;
 }

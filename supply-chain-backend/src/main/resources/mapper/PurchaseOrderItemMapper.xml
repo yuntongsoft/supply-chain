@@ -52,4 +52,64 @@
             AND poi.deleted = 0
     </select>
 
+    <!-- 查询商品历史成交记录（分页，仅已完结采购单） -->
+    <select id="selectPriceHistoryByProduct" resultType="com.supplychain.module.inquiry.dto.ProductPriceHistoryDTO$PriceRecord">
+        SELECT
+            po.order_no      AS orderNo,
+            po.id            AS orderId,
+            po.supplier_name AS supplierName,
+            poi.unit_price   AS unitPrice,
+            poi.quantity     AS quantity,
+            poi.subtotal     AS subtotal,
+            po.create_time   AS purchaseTime
+        FROM purchase_order_item poi
+        JOIN purchase_order po ON poi.order_id = po.id AND po.deleted = 0
+        WHERE poi.product_id = #{productId}
+          AND poi.deleted = 0
+          AND poi.unit_price IS NOT NULL
+          AND po.status = '5'
+        ORDER BY po.create_time DESC, poi.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 批量聚合多个商品的历史成交统计 -->
+    <select id="selectPriceStatsByProducts" resultType="java.util.HashMap">
+        SELECT
+            poi.product_id                                                          AS productId,
+            COUNT(*)                                                                AS totalCount,
+            MIN(poi.unit_price)                                                     AS historicalLowest,
+            MAX(poi.unit_price)                                                     AS historicalHighest,
+            COALESCE(SUM(CASE WHEN po.create_time &gt;= #{recentFrom} THEN poi.unit_price ELSE 0 END), 0) AS recentSum,
+            SUM(CASE WHEN po.create_time &gt;= #{recentFrom} THEN 1 ELSE 0 END)      AS recentCount,
+            MIN(CASE WHEN po.create_time &gt;= #{recentFrom} THEN poi.unit_price END) AS recentMin
+        FROM purchase_order_item poi
+        JOIN purchase_order po ON poi.order_id = po.id AND po.deleted = 0
+        WHERE poi.deleted = 0
+          AND poi.unit_price IS NOT NULL
+          AND po.status = '5'
+          AND poi.product_id IN
+          <foreach collection="productIds" item="pid" open="(" separator="," close=")">
+              #{pid}
+          </foreach>
+        GROUP BY poi.product_id
+    </select>
+
+    <!-- 批量取各商品最新一笔成交（每商品可能多条，由调用方取第一条） -->
+    <select id="selectLatestPriceByProducts" resultType="java.util.HashMap">
+        SELECT poi.product_id   AS productId,
+               poi.unit_price   AS lastPrice,
+               po.create_time   AS lastPurchaseTime,
+               po.supplier_name AS lastSupplierName
+        FROM purchase_order_item poi
+        JOIN purchase_order po ON poi.order_id = po.id AND po.deleted = 0
+        WHERE poi.deleted = 0
+          AND poi.unit_price IS NOT NULL
+          AND po.status = '5'
+          AND poi.product_id IN
+          <foreach collection="productIds" item="pid" open="(" separator="," close=")">
+              #{pid}
+          </foreach>
+        ORDER BY poi.product_id, po.create_time DESC, poi.id DESC
+    </select>
+
 </mapper>

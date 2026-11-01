@@ -1,57 +1,72 @@
 <template>
-  <view class="privacy-page">
-    <!-- 内容区域 -->
-    <scroll-view class="content" scroll-y>
-      <view class="section">
-        <text class="section-title">一、隐私政策概述</text>
-        <text class="section-content">
-          我们重视您的隐私。本隐私政策旨在帮助您了解我们如何收集、使用、存储和保护您的个人信息。
-        </text>
+  <view class="page">
+    <!-- 文档头 -->
+    <view class="card head-card">
+      <text class="doc-title">隐私政策</text>
+      <text class="doc-date">更新日期：2026年1月1日</text>
+    </view>
+
+    <!-- 正文 -->
+    <view class="card">
+      <view class="sec">
+        <text class="sec-title">一、隐私政策概述</text>
+        <text class="sec-p">我们重视您的隐私。本隐私政策旨在帮助您了解我们如何收集、使用、存储和保护您的个人信息。本政策说明了我们在您使用供应链协同采购平台服务时的数据处理实践。</text>
       </view>
 
-      <view class="section">
-        <text class="section-title">二、信息收集</text>
-        <text class="section-content">
-          我们可能收集以下信息：
-        </text>
-        <view class="list-item">• 您的姓名、联系方式</view>
-        <view class="list-item">• 门店信息</view>
-        <view class="list-item">• 采购历史记录</view>
-        <view class="list-item">• 设备信息和使用数据</view>
+      <view class="sec">
+        <text class="sec-title">二、信息收集与使用</text>
+        <text class="sec-p">为向您提供服务和改善用户体验，我们可能会收集以下信息：</text>
+        <text class="sec-p">1. 账户信息：包括您注册时提供的公司名称、联系人、联系电话等。</text>
+        <text class="sec-p">2. 业务数据：包括要货单、询价单、采购订单等业务操作产生的相关数据。</text>
+        <text class="sec-p">3. 设备信息：包括设备型号、操作系统版本等设备基本信息。</text>
+        <text class="sec-p">4. 日志信息：您访问或使用服务时自动收集的服务器日志信息。</text>
       </view>
 
-      <view class="section">
-        <text class="section-title">三、信息使用</text>
-        <text class="section-content">
-          我们使用收集的信息来：
-        </text>
-        <view class="list-item">• 提供和改进我们的服务</view>
-        <view class="list-item">• 处理您的采购请求</view>
-        <view class="list-item">• 发送重要通知</view>
-        <view class="list-item">• 确保服务安全</view>
+      <view class="sec">
+        <text class="sec-title">三、信息使用目的</text>
+        <text class="sec-p">我们收集的信息将用于以下目的：</text>
+        <text class="sec-p">1. 提供、维护和改进我们的服务</text>
+        <text class="sec-p">2. 处理您的业务请求和交易</text>
+        <text class="sec-p">3. 向您发送服务相关的通知</text>
+        <text class="sec-p">4. 保护我们的合法权益和用户安全</text>
       </view>
 
-      <view class="section">
-        <text class="section-title">四、信息保护</text>
-        <text class="section-content">
-          我们采取合理的安全措施来保护您的信息，防止未经授权的访问、使用或泄露。
-        </text>
+      <view class="sec">
+        <text class="sec-title">四、信息共享与披露</text>
+        <text class="sec-p">除以下情况外，我们不会与第三方共享您的个人信息：</text>
+        <text class="sec-p">1. 获得您的明确同意</text>
+        <text class="sec-p">2. 依据法律法规要求或政府主管部门要求</text>
+        <text class="sec-p">3. 为保护我们的合法权益而必须披露</text>
       </view>
 
-      <view class="section">
-        <text class="section-title">五、隐私政策变更</text>
-        <text class="section-content">
-          我们可能会不定期更新本隐私政策。更新后的政策将在本页面发布。
-        </text>
+      <view class="sec">
+        <text class="sec-title">五、信息存储与安全</text>
+        <text class="sec-p">我们采用业界领先的安全技术来保护您的数据安全，包括数据加密存储、访问控制、安全审计等措施。我们会按照法律法规要求保存您的个人信息，保存期限为您使用本服务期间。</text>
       </view>
 
-      <view class="section">
-        <text class="section-title">六、联系我们</text>
-        <text class="section-content">
-          如果您对本隐私政策有任何疑问，请联系我们的客服团队。
-        </text>
+      <view class="sec">
+        <text class="sec-title">六、您的权利</text>
+        <text class="sec-p">您对您的个人信息享有以下权利：</text>
+        <text class="sec-p">1. 访问您的个人信息</text>
+        <text class="sec-p">2. 更正不准确的个人信息</text>
+        <text class="sec-p">3. 删除您的个人信息</text>
+        <text class="sec-p">4. 联系我们行使上述权利</text>
       </view>
-    </scroll-view>
+
+      <view class="sec">
+        <text class="sec-title">七、政策更新</text>
+        <text class="sec-p">我们可能会不时更新本隐私政策。更新后的政策自发布之日起生效。我们将通过应用内公告或邮件通知您重大变更。</text>
+      </view>
+
+      <view class="sec">
+        <text class="sec-title">八、联系我们</text>
+        <text class="sec-p">如您对本隐私政策有任何疑问，请通过以下方式联系我们：</text>
+        <text class="sec-p">客服电话：18252040633</text>
+        <text class="sec-p">服务邮箱：yuntongsoft@qq.com</text>
+      </view>
+    </view>
+
+    <text class="footer">© 2026 供应链协同采购平台</text>
   </view>
 </template>
 
@@ -59,47 +74,83 @@
 </script>
 
 <style scoped>
-.privacy-page {
+.page {
   min-height: 100vh;
-  background-color: #f9fafb;
-  width: 100%;
-}
-
-.content {
-  min-height: 100vh;
-  padding: 32rpx;
+  background: #f5f6f8;
+  padding: 24rpx 24rpx calc(40rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
-  width: 100%;
 }
 
-.section {
-  background-color: #ffffff;
+.card {
+  padding: 32rpx 28rpx;
+  background: #ffffff;
   border-radius: 24rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
-  box-sizing: border-box;
-  width: 100%;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
-.section-title {
+.card + .card {
+  margin-top: 24rpx;
+}
+
+.head-card {
+  display: flex;
+  flex-direction: column;
+  padding: 36rpx 28rpx;
+}
+
+.doc-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #111827;
+}
+
+.doc-date {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #9aa3b2;
+}
+
+/* 章节 */
+.sec {
+  padding: 28rpx 0;
+}
+
+.sec:first-child {
+  padding-top: 0;
+}
+
+.sec:last-child {
+  padding-bottom: 0;
+}
+
+.sec + .sec {
+  border-top: 1rpx solid #f3f5f9;
+}
+
+.sec-title {
+  display: block;
   font-size: 28rpx;
-  font-weight: bold;
-  color: #1f2937;
-  margin-bottom: 20rpx;
-  display: block;
+  font-weight: 600;
+  color: #111827;
+  margin-bottom: 16rpx;
 }
 
-.section-content {
-  font-size: 26rpx;
-  color: #6b7280;
-  line-height: 1.8;
+.sec-p {
   display: block;
+  font-size: 26rpx;
+  color: #4b5563;
+  line-height: 1.9;
 }
 
-.list-item {
-  font-size: 26rpx;
-  color: #6b7280;
-  line-height: 2;
-  margin-left: 20rpx;
+.sec-p + .sec-p {
+  margin-top: 10rpx;
+}
+
+.footer {
+  display: block;
+  margin-top: 40rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #9aa3b2;
 }
 </style>

@@ -1,36 +1,54 @@
-/* 全局样式变量 */
+/* ============================================================
+ * 全局设计令牌 — 供应链协同小程序
+ * 现代品牌蓝 + 中性色阶 + 统一的圆角与阴影
+ * ============================================================ */
 
-/* 主色调 */
-$uni-color-primary: #1a365d;
-$uni-color-secondary: #2c5282;
+/* ---------- 品牌色 ---------- */
+$uni-color-primary: #3b5bdb;
+$uni-color-primary-light: #eef3ff;
+$uni-color-primary-dark: #2f49b8;
+$uni-color-secondary: #4f76f6;
 
-/* 背景色 */
-$uni-bg-color: #f5f6fa;
+$brand-gradient: linear-gradient(135deg, #4f76f6 0%, #3b5bdb 100%);
+$hero-gradient: linear-gradient(150deg, #101828 0%, #1e2a47 62%, #2f49b8 140%);
 
-/* 状态五色体系 - 背景色 */
-$status-gray-bg: #f3f4f6;
-$status-green-bg: #d1fae5;
-$status-red-bg: #fee2e2;
-$status-blue-bg: #dbeafe;
-$status-orange-bg: #ffedd5;
+/* ---------- 背景 ---------- */
+$uni-bg-color: #f5f7fb;
+$uni-bg-card: #ffffff;
+$uni-bg-muted: #f7f8fb;
 
-/* 状态五色体系 - 文字色 */
-$status-gray-text: #6b7280;
-$status-green-text: #065f46;
-$status-red-text: #991b1b;
-$status-blue-text: #1e40af;
-$status-orange-text: #9a3412;
+/* ---------- 文字 ---------- */
+$uni-text-primary: #1b2233;
+$uni-text-secondary: #5c6679;
+$uni-text-tertiary: #8a94a6;
+$uni-text-placeholder: #aab3c2;
 
-/* 圆角 */
-$border-radius-sm: 8px;
-$border-radius-md: 12px;
-$border-radius-lg: 16px;
+/* ---------- 状态五色体系 - 背景色 ---------- */
+$status-gray-bg: #f2f4f7;
+$status-green-bg: #e7f8f1;
+$status-red-bg: #feedec;
+$status-blue-bg: #eef3ff;
+$status-orange-bg: #fef4e6;
 
-/* 阴影 */
-$box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-$box-shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.08);
+/* ---------- 状态五色体系 - 文字色 ---------- */
+$status-gray-text: #5c6679;
+$status-green-text: #0b7a48;
+$status-red-text: #b42318;
+$status-blue-text: #2f49b8;
+$status-orange-text: #b25e00;
 
-/* 字体大小 */
+/* ---------- 圆角（rpx） ---------- */
+$border-radius-sm: 16rpx;
+$border-radius-md: 24rpx;
+$border-radius-lg: 32rpx;
+$border-radius-xl: 40rpx;
+
+/* ---------- 阴影 ---------- */
+$box-shadow: 0 4rpx 20rpx rgba(16, 24, 40, 0.05);
+$box-shadow-lg: 0 16rpx 40rpx rgba(16, 24, 40, 0.1);
+$box-shadow-brand: 0 10rpx 28rpx rgba(59, 91, 219, 0.28);
+
+/* ---------- 字体大小 ---------- */
 $font-size-xs: 22rpx;
 $font-size-sm: 24rpx;
 $font-size-base: 28rpx;
@@ -38,9 +56,51 @@ $font-size-lg: 32rpx;
 $font-size-xl: 36rpx;
 $font-size-xxl: 40rpx;
 
-/* 间距 */
+/* ---------- 间距 ---------- */
 $spacing-xs: 8rpx;
 $spacing-sm: 12rpx;
 $spacing-base: 16rpx;
+$spacing-md: 20rpx;
 $spacing-lg: 24rpx;
 $spacing-xl: 32rpx;
+$spacing-2xl: 40rpx;
+$spacing-xxl: 48rpx;
+$spacing-3xl: 64rpx;
+
+/* ---------- 布局节奏（统一页面与 hero 边距） ---------- */
+$page-gutter: 24rpx; /* 卡片/列表距屏幕左右 */
+$hero-gutter: 32rpx; /* hero 内容左右 */
+$cell-pad-y: 28rpx;  /* 列表项上下内边距 */
+$cell-pad-x: 24rpx;  /* 列表项左右内边距 */
+
+/* ---------- 字号补充（展示级） ---------- */
+$font-size-title: 30rpx;   /* 区块标题 */
+$font-size-display: 44rpx; /* 统计数字 */
+$font-size-hero: 48rpx;    /* hero 主标题 */
+
+/* ---------- 字重（统一 4 档，避免 700/800 混用） ---------- */
+$font-weight-regular: 400;
+$font-weight-medium: 500;
+$font-weight-semibold: 600;
+$font-weight-bold: 800; /* 仅大数字/hero 标题/姓名 */
+
+/* ---------- 语义色（与全局 .sc-tag-* 对齐） ---------- */
+$color-success: #0e9f6e;
+$color-success-bg: #e9f9f1;
+$color-warning: #d97706;
+$color-warning-bg: #fff4e5;
+$color-danger: #dc2626;
+$color-danger-bg: #feecec;
+$color-info: #3b5bdb;
+$color-info-bg: #eef3ff;
+
+/* ---------- 边框与分隔线 ---------- */
+$border-color: #eef0f4;
+$divider-color: #f2f4f7;
+
+/* ---------- 阴影补充 ---------- */
+$box-shadow-float: 0 12rpx 32rpx rgba(10, 20, 46, 0.08); /* 压在 hero 上的上浮卡 */
+
+/* ---------- 交互 ---------- */
+$tap-opacity: 0.72;        /* 统一点击态透明度 */
+$tap-bg: #fafbfc;          /* 统一点击态底色 */

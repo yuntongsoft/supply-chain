@@ -24,8 +24,8 @@
           @tap="handleMessageClick(msg)"
       >
         <!-- 图标 -->
-        <view class="msg-icon-wrap" :style="getMsgIconBg(msg.notifyType)">
-          <text class="msg-icon">{{ getMsgIcon(msg.notifyType) }}</text>
+        <view class="msg-icon-wrap" :class="getIconTone(msg.notifyType)">
+          <image class="msg-icon-img" :src="getMsgIcon(msg.notifyType)" mode="aspectFit" />
         </view>
 
         <!-- 内容 -->
@@ -50,10 +50,7 @@
       </view>
 
       <!-- 空状态 -->
-      <view v-if="messages.length === 0 && !loading" class="empty-state">
-        <text class="empty-icon">🔔</text>
-        <text class="empty-text">暂无消息通知</text>
-      </view>
+      <EmptyState v-if="messages.length === 0 && !loading" title="暂无消息通知" />
     </scroll-view>
 
     <!-- 自定义 TabBar -->
@@ -65,6 +62,7 @@
 import { ref, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
+import EmptyState from '../../../components/EmptyState.vue'
 import { getNotificationList, markNotificationRead, markAllNotificationRead } from '../../../utils/store-api'
 
 const tabBarRef = ref(null)
@@ -153,22 +151,22 @@ function onRefresh() {
 
 function getMsgIcon(type) {
   const map = {
-    PURCHASE_REQUEST: '📝',
-    INQUIRY: '💬',
-    PURCHASE_ORDER: '📦',
-    SYSTEM: '📢'
+    PURCHASE_REQUEST: '/static/icon/fenjian.png',
+    INQUIRY: '/static/icon/daibaojia.png',
+    PURCHASE_ORDER: '/static/icon/peihuowancheng.png',
+    SYSTEM: '/static/icon/xiaoxitongzhi_1.png'
   }
-  return map[type] || '🔔'
+  return map[type] || '/static/icon/xiaoxitongzhi_1.png'
 }
 
-function getMsgIconBg(type) {
+function getIconTone(type) {
   const map = {
-    PURCHASE_REQUEST: 'background-color: #eff6ff; color: #3b82f6;',
-    INQUIRY: 'background-color: #f3e8ff; color: #9333ea;',
-    PURCHASE_ORDER: 'background-color: #fef3c7; color: #d97706;',
-    SYSTEM: 'background-color: #f3f4f6; color: #6b7280;'
+    PURCHASE_REQUEST: 'tone-blue',
+    INQUIRY: 'tone-green',
+    PURCHASE_ORDER: 'tone-orange',
+    SYSTEM: 'tone-gray'
   }
-  return map[type] || 'background-color: #f3f4f6; color: #6b7280;'
+  return map[type] || 'tone-gray'
 }
 
 async function handleMessageClick(msg) {
@@ -197,7 +195,8 @@ async function markAllRead() {
     uni.showToast({ title: '全部已读', icon: 'success' })
   } catch (e) {
     console.error('全部已读失败', e)
-    uni.showToast({ title: '操作失败', icon: 'none' })
+    // request 层已弹后端 msg，这里只兜本地异常
+    if (!e || !e.code) uni.showToast({ title: '操作失败', icon: 'none' })
   }
 }
 
@@ -258,7 +257,7 @@ onShow(onPageShow)
 <style scoped>
 .message-page {
   min-height: 100vh;
-  background-color: #f9fafb;
+  background-color: #f5f6f8;
   padding-bottom: 40rpx;
   box-sizing: border-box;
   width: 100%;
@@ -270,63 +269,67 @@ onShow(onPageShow)
   display: flex;
   justify-content: space-between;
   align-items: center;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
   box-sizing: border-box;
   width: 100%;
 }
 
 .nav-title {
-  font-size: 36rpx;
-  font-weight: bold;
+  font-size: 32rpx;
+  font-weight: 700;
   color: #1f2937;
 }
 
 .read-all {
-  font-size: 26rpx;
-  color: #3b82f6;
+  font-size: 25rpx;
+  color: #3b5bdb;
   font-weight: 500;
   flex-shrink: 0;
 }
 
 .message-list {
-  height: calc(100vh - 140rpx);
-  padding: 24rpx 32rpx;
+  height: calc(100vh - 132rpx);
+  padding: 20rpx 24rpx;
   box-sizing: border-box;
   width: 100%;
 }
 
 .message-card {
   background-color: #ffffff;
-  border-radius: 32rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
+  border-radius: 24rpx;
+  padding: 26rpx 28rpx;
+  margin-bottom: 20rpx;
   display: flex;
-  gap: 24rpx;
+  gap: 20rpx;
   align-items: flex-start;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
   position: relative;
   box-sizing: border-box;
   width: 100%;
 }
 
 .message-card.unread {
-  background-color: #ffffff;
-  border: 1rpx solid #dbeafe;
+  background-color: #fdfdff;
 }
 
 .msg-icon-wrap {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: 40rpx;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 20rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.msg-icon {
-  font-size: 40rpx;
+.msg-icon-img {
+  width: 36rpx;
+  height: 36rpx;
 }
+
+.tone-blue { background: #e8edff; }
+.tone-green { background: #e9f9f1; }
+.tone-orange { background: #fff4e5; }
+.tone-gray { background: #f2f4f8; }
 
 .msg-content {
   flex: 1;
@@ -341,8 +344,8 @@ onShow(onPageShow)
 }
 
 .msg-title {
-  font-size: 28rpx;
-  font-weight: bold;
+  font-size: 27rpx;
+  font-weight: 600;
   color: #1f2937;
   flex: 1;
   overflow: hidden;
@@ -352,14 +355,14 @@ onShow(onPageShow)
 
 .msg-time {
   font-size: 22rpx;
-  color: #9ca3af;
+  color: #9aa3b2;
   flex-shrink: 0;
   margin-left: 16rpx;
 }
 
 .msg-body {
-  font-size: 26rpx;
-  color: #6b7280;
+  font-size: 25rpx;
+  color: #4b5563;
   line-height: 1.6;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -369,12 +372,12 @@ onShow(onPageShow)
 
 .unread-dot {
   position: absolute;
-  top: 32rpx;
-  right: 32rpx;
-  width: 16rpx;
-  height: 16rpx;
-  border-radius: 8rpx;
-  background-color: #ef4444;
+  top: 30rpx;
+  right: 28rpx;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background-color: #e5484d;
   flex-shrink: 0;
 }
 
@@ -383,7 +386,7 @@ onShow(onPageShow)
   text-align: center;
   padding: 24rpx 0;
   font-size: 24rpx;
-  color: #9ca3af;
+  color: #9aa3b2;
 }
 
 .empty-state {
@@ -399,7 +402,7 @@ onShow(onPageShow)
 }
 
 .empty-text {
-  font-size: 28rpx;
-  color: #9ca3af;
+  font-size: 27rpx;
+  color: #8a94a6;
 }
 </style>

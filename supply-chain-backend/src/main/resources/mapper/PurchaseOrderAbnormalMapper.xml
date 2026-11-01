@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.supplychain.module.purchase.mapper.PurchaseOrderAbnormalMapper">
 
-    <!-- ⭐ 管理员分页查询异常列表（防SQL注入） -->
+    <!-- 管理员分页查询异常列表（防SQL注入） -->
     <select id="pageWithKeyword" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
         SELECT poa.*
         FROM purchase_order_abnormal poa
@@ -26,7 +26,7 @@
         ORDER BY poa.create_time DESC
     </select>
 
-    <!-- ⭐ 供应商分页查询异常列表（防SQL注入） -->
+    <!-- 供应商分页查询异常列表（防SQL注入） -->
     <select id="pageBySupplierWithKeyword" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
         SELECT poa.*
         FROM purchase_order_abnormal poa
@@ -49,7 +49,7 @@
         ORDER BY poa.create_time DESC
     </select>
 
-    <!-- ⭐ 门店分页查询异常列表（防SQL注入） -->
+    <!-- 门店分页查询异常列表（防SQL注入） -->
     <select id="pageByStore" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
         SELECT DISTINCT poa.*
         FROM purchase_order_abnormal poa
@@ -68,7 +68,7 @@
         ORDER BY poa.create_time DESC
     </select>
 
-    <!-- ⭐ 统计供应商异常数量（防SQL注入） -->
+    <!-- 统计供应商异常数量（防SQL注入） -->
     <select id="countBySupplierId" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
         SELECT poa.*
         FROM purchase_order_abnormal poa
@@ -78,7 +78,7 @@
           AND po.supplier_id = #{supplierId}
     </select>
 
-    <!-- ⭐ 统计门店异常数量（防SQL注入） -->
+    <!-- 统计门店异常数量（防SQL注入） -->
     <select id="countByStoreId" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
         SELECT DISTINCT poa.*
         FROM purchase_order_abnormal poa

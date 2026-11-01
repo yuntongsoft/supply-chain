@@ -2,7 +2,6 @@ package com.supplychain.module.system.service.impl;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
-import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.exception.BusinessException;
@@ -10,6 +9,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.config.BusinessConfig;
+import com.supplychain.common.util.PasswordUtil;
 import com.supplychain.module.system.dto.AdminLoginDTO;
 import com.supplychain.module.system.dto.AdminUserDTO;
 import com.supplychain.module.system.entity.SysUser;
@@ -182,6 +182,15 @@ public class SysUserServiceImpl implements SysUserService {
         
         // 校验密码
         validatePassword(user, password);
+
+        // 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
+        if (PasswordUtil.shouldUpgrade(password, user.getPassword())) {
+            SysUser upgrade = new SysUser();
+            upgrade.setId(user.getId());
+            upgrade.setPassword(PasswordUtil.encode(password));
+            sysUserMapper.updateById(upgrade);
+            log.info("[系统用户登录] 旧版密码哈希已升级为BCrypt，用户ID: {}", user.getId());
+        }
         
         // 登录并获取 Token
         StpUtil.login(user.getId());
@@ -227,15 +236,14 @@ public class SysUserServiceImpl implements SysUserService {
             throw new BusinessException("USER_NOT_FOUND", "用户不存在");
         }
         
-        // ⭐ 前端已对密码进行MD5加密，直接比对
-        if (!oldPassword.equals(user.getPassword())) {
+        // 兼容旧版 MD5 存量数据
+        if (!PasswordUtil.matches(oldPassword, user.getPassword())) {
             throw new BusinessException("PASSWORD_ERROR", "原密码错误");
         }
-        
-        // ⭐ 前端已对新密码进行MD5加密，直接存储
+
         SysUser updateUser = new SysUser();
         updateUser.setId(userId);
-        updateUser.setPassword(newPassword);
+        updateUser.setPassword(PasswordUtil.encode(newPassword));
         sysUserMapper.updateById(updateUser);
         
         log.info("[修改密码] 修改成功，用户ID: {}", userId);
@@ -292,7 +300,7 @@ public class SysUserServiceImpl implements SysUserService {
      * 密码加密
      */
     private String encryptPassword(String password) {
-        return DigestUtil.md5Hex(password);
+        return PasswordUtil.encode(password);
     }
 
     /**
@@ -322,8 +330,7 @@ public class SysUserServiceImpl implements SysUserService {
      * 前端已对密码进行MD5加密，后端直接比对即可
      */
     private void validatePassword(SysUser user, String password) {
-        // 前端已对密码进行MD5加密传输，直接比对
-        if (!password.equals(user.getPassword())) {
+        if (!PasswordUtil.matches(password, user.getPassword())) {
             throw new BusinessException("LOGIN_FAILED", "用户名或密码错误");
         }
     }

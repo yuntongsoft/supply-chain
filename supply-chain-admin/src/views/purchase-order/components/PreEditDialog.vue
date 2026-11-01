@@ -1,7 +1,7 @@
 <template>
   <BaseDialog 
-    :visible="visible" 
-    @update:visible="$emit('update:visible', $event)" 
+    :model-value="visible" 
+    @update:model-value="$emit('update:visible', $event)" 
     title="采购单预编辑" 
     width="900px"
   >
@@ -54,6 +54,10 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 采购单预编辑弹窗：配货前调整预计到货日、备注与商品单价。
+ * 数据来源：purchaseOrderApi.getDetail / preEditUpdate。
+ */
 import { ref, reactive, watch } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage } from 'element-plus'
@@ -61,13 +65,33 @@ import { purchaseOrderApi } from '@/api'
 import { useDict } from '@/utils/dict'
 
 const { getDictLabel } = useDict()
+
+type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
+
+/** 采购单商品明细行（可编辑单价） */
+interface OrderItemLine {
+  id?: number
+  productName?: string
+  productCode?: string
+  specification?: string
+  unit?: string
+  quantity?: number
+  unitPrice?: number
+}
+
+/** 预编辑回填的详情数据 */
+interface OrderDetail {
+  items?: OrderItemLine[]
+  remark?: string
+}
+
 interface OrderItem {
   id: number
   orderNo: string
   supplierName: string
   totalAmount: number
   status: string
-  items?: any[]
+  items?: OrderItemLine[]
 }
 
 const props = defineProps<{ visible: boolean; order: OrderItem | null }>()
@@ -77,34 +101,38 @@ const submitLoading = ref(false)
 const editForm = reactive({
   expectedDate: '',
   remark: '',
-  items: [] as any[]
+  items: [] as OrderItemLine[]
 })
 
-const getStatusTag = (status?: string) => {
-  const map: Record<string, string> = {
-    '待配货': 'primary',
-    '配货中': 'warning',
-    '已发货': 'info',
-    '门店待收货': 'warning',
-    '已完结': 'success',
-    '履约异常': 'danger'
-  }
-  return map[status || ''] || 'info'
+/** 履约状态 → 标签色（与列表页状态码口径一致） */
+const STATUS_TAGS: Record<string, TagType> = {
+  '0': 'primary',
+  '1': 'warning',
+  '2': 'info',
+  '3': 'info',
+  '4': 'warning',
+  '5': 'success',
+  '6': 'danger',
+  '7': 'primary',
+  '8': 'warning'
 }
 
+const getStatusTag = (status?: string): TagType => STATUS_TAGS[status || ''] || 'info'
+
+/** 拉取采购单详情并回填可编辑字段 */
 const fetchDetail = async (id: number) => {
   try {
-    const res:any = await purchaseOrderApi.getDetail(id)
+    const res = (await purchaseOrderApi.getDetail(id)) as OrderDetail | null
     if (res) {
       editForm.items = res.items || []
       editForm.remark = res.remark || ''
     }
-  } catch (error) {
-    console.error('获取采购单详情失败:', error)
-    ElMessage.error('获取采购单详情失败')
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   }
 }
 
+/** 提交预编辑：更新预计到货日、备注与商品单价 */
 const handleSave = async () => {
   if (!props.order?.id) {
     ElMessage.error('采购单ID不存在')
@@ -113,12 +141,11 @@ const handleSave = async () => {
 
   submitLoading.value = true
   try {
-    // ⭐ 构造请求参数
     const params = {
       orderId: props.order.id,
       expectedDate: editForm.expectedDate ? new Date(editForm.expectedDate).toISOString() : undefined,
       remark: editForm.remark || '',
-      items: editForm.items.map(item => ({
+      items: editForm.items.map((item) => ({
         id: item.id,
         unitPrice: item.unitPrice
       }))
@@ -128,9 +155,8 @@ const handleSave = async () => {
     ElMessage.success('采购单信息更新成功')
     emit('update:visible', false)
     emit('success')
-  } catch (error: any) {
-    console.error('保存失败:', error)
-    ElMessage.error(error.message || '保存失败')
+  } catch (error) {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     submitLoading.value = false
   }
@@ -148,9 +174,9 @@ watch(() => props.visible, (val) => {
   margin-bottom: 20px;
 }
 .table-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  color: #374151;
+  color: #5c6679;
   margin: 16px 0 12px;
 }
 </style>

@@ -24,7 +24,7 @@ public class PurchaseOrderItem extends BaseEntity {
     private Long orderId;
 
     /**
-     * ⭐ 报价明细ID（关联quote_item）
+     * 报价明细ID（关联quote_item）
      * 用于追溯该采购商品来自哪个中标报价
      */
     @TableField("quote_item_id")
@@ -107,5 +107,11 @@ public class PurchaseOrderItem extends BaseEntity {
      */
     @TableField("picked_quantity")
     private BigDecimal pickedQuantity;
+
+    /**
+     * 实际发货数量
+     */
+    @TableField("actual_shipped_quantity")
+    private BigDecimal actualShippedQuantity;
 
 }

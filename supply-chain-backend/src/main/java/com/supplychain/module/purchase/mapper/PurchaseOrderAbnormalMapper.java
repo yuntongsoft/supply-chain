@@ -13,7 +13,7 @@ import org.apache.ibatis.annotations.Param;
 public interface PurchaseOrderAbnormalMapper extends BaseMapper<PurchaseOrderAbnormal> {
 
     /**
-     * ⭐ 管理员分页查询异常列表（防SQL注入）
+     * 管理员分页查询异常列表（防SQL注入）
      */
     Page<PurchaseOrderAbnormal> pageWithKeyword(
             Page<PurchaseOrderAbnormal> page,
@@ -22,7 +22,7 @@ public interface PurchaseOrderAbnormalMapper extends BaseMapper<PurchaseOrderAbn
     );
 
     /**
-     * ⭐ 供应商分页查询异常列表（防SQL注入）
+     * 供应商分页查询异常列表（防SQL注入）
      */
     Page<PurchaseOrderAbnormal> pageBySupplierWithKeyword(
             Page<PurchaseOrderAbnormal> page,
@@ -32,7 +32,7 @@ public interface PurchaseOrderAbnormalMapper extends BaseMapper<PurchaseOrderAbn
     );
 
     /**
-     * ⭐ 门店分页查询异常列表（防SQL注入）
+     * 门店分页查询异常列表（防SQL注入）
      */
     Page<PurchaseOrderAbnormal> pageByStore(
             Page<PurchaseOrderAbnormal> page,
@@ -41,12 +41,12 @@ public interface PurchaseOrderAbnormalMapper extends BaseMapper<PurchaseOrderAbn
     );
 
     /**
-     * ⭐ 统计供应商异常数量（防SQL注入）
+     * 统计供应商异常数量（防SQL注入）
      */
     java.util.List<PurchaseOrderAbnormal> countBySupplierId(@Param("supplierId") Long supplierId);
 
     /**
-     * ⭐ 统计门店异常数量（防SQL注入）
+     * 统计门店异常数量（防SQL注入）
      */
     java.util.List<PurchaseOrderAbnormal> countByStoreId(@Param("storeId") Long storeId);
 }

@@ -33,4 +33,9 @@ public interface StoreReceivingService {
      * 提交异常工单
      */
     void reportAbnormal(Long id, StoreReceivingAbnormalVO vo);
+
+    /**
+     * 查询采购单下全部门店收货记录（总部视角）
+     */
+    java.util.List<ReceivingRecordDTO> listByOrder(Long orderId);
 }

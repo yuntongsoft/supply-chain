@@ -6,6 +6,7 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.AggregateProductDTO;
 import com.supplychain.module.purchase.vo.PurchaseRequestQueryVO;
+import com.supplychain.module.purchase.vo.ImportAggregateResultVO;
 import com.supplychain.module.purchase.entity.DemandAggregateItem;
 import com.supplychain.module.purchase.entity.PurchaseRequest;
 import com.supplychain.module.purchase.entity.PurchaseRequestReviewLog;
@@ -16,6 +17,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -136,6 +138,16 @@ public class PurchaseRequestController {
         PageResult<AggregateProductDTO> result = purchaseRequestService.getAggregateProductList(param, productName, inquiryStatus);
         
         log.info("[需求汇总商品列表查询] 查询完成，商品数: {}", result.getTotal());
+        return Result.success(result);
+    }
+
+    @PostMapping("/import-aggregate")
+    @Operation(summary = "导入要货明细Excel生成需求汇总")
+    @OperationLog(module = "要货审核", operationType = "导入汇总", description = "导入要货明细Excel")
+    public Result<ImportAggregateResultVO> importAggregate(@RequestParam("file") MultipartFile file) {
+        log.info("[要货导入] 开始导入，文件名: {}", file.getOriginalFilename());
+        ImportAggregateResultVO result = purchaseRequestService.importDemandAggregate(file);
+        log.info("[要货导入] 导入结束，成功: {}, 导入明细数: {}", result.isSuccess(), result.getImportedRows());
         return Result.success(result);
     }
 

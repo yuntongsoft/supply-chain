@@ -11,14 +11,18 @@
       "path": "pages/login/agreement",
       "style": {
         "navigationBarTitleText": "用户服务协议",
-        "navigationBarBackgroundColor": "#1a365d",
+        "navigationBarBackgroundColor": "#3b5bdb",
         "navigationBarTextStyle": "white"
       }
     },
     {
       "path": "pages/supplier/inquiry/index",
       "style": {
-        "navigationBarTitleText": "询价中心"
+        "navigationBarTitleText": "询价中心",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true,
+        "backgroundColorTop": "#062832",
+        "backgroundTextStyle": "light"
       }
     },
     {
@@ -28,9 +32,27 @@
       }
     },
     {
+      "path": "pages/supplier/quote/detail",
+      "style": {
+        "navigationBarTitleText": "报价详情"
+      }
+    },
+    {
       "path": "pages/supplier/fulfillment/index",
       "style": {
         "navigationBarTitleText": "履约单管理"
+      }
+    },
+    {
+      "path": "pages/supplier/fulfillment/picking",
+      "style": {
+        "navigationBarTitleText": "配货登记"
+      }
+    },
+    {
+      "path": "pages/supplier/fulfillment/picking-detail",
+      "style": {
+        "navigationBarTitleText": "配货详情"
       }
     },
     {
@@ -42,7 +64,9 @@
     {
       "path": "pages/supplier/profile/index",
       "style": {
-        "navigationBarTitleText": "我的"
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
       }
     },
     {
@@ -91,7 +115,11 @@
     {
       "path": "pages/store/index/index",
       "style": {
-        "navigationBarTitleText": "要货管理"
+        "navigationBarTitleText": "要货管理",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true,
+        "backgroundColorTop": "#2a1408",
+        "backgroundTextStyle": "light"
       }
     },
     {
@@ -133,7 +161,9 @@
     {
       "path": "pages/store/mine/index",
       "style": {
-        "navigationBarTitleText": "我的"
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
       }
     },
     {
@@ -180,32 +210,12 @@
     }
   ],
   "globalStyle": {
-    "navigationBarTextStyle": "white",
+    "navigationBarTextStyle": "black",
     "navigationBarTitleText": "供应链协同采购平台",
-    "navigationBarBackgroundColor": "#1a365d",
-    "backgroundColor": "#f9fafb",
+    "navigationBarBackgroundColor": "#ffffff",
+    "backgroundColor": "#f5f6f8",
+    "backgroundTextStyle": "dark",
     "usingComponents": {}
-  },
-  "tabBar": {
-    "custom": true,
-    "color": "#999999",
-    "selectedColor": "#1a365d",
-    "backgroundColor": "#ffffff",
-    "borderStyle": "black",
-    "list": [
-      {
-        "pagePath": "pages/supplier/inquiry/index",
-        "text": "询价"
-      },
-      {
-        "pagePath": "pages/supplier/fulfillment/index",
-        "text": "履约"
-      },
-      {
-        "pagePath": "pages/supplier/profile/index",
-        "text": "我的"
-      }
-    ]
   },
   "subPackages": []
 }

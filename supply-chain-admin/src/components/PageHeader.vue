@@ -1,11 +1,9 @@
 <template>
   <div class="page-header">
-    <div class="header-decoration">
-      <span class="decoration-bar"></span>
-      <h2>{{ title }}</h2>
+    <div class="header-main">
+      <h1 class="header-title">{{ title }}</h1>
+      <p v-if="description" class="header-desc">{{ description }}</p>
     </div>
-    <p v-if="description" class="header-desc">{{ description }}</p>
-    <!-- 右侧插槽，用于操作按钮 -->
     <div v-if="$slots.extra" class="header-extra">
       <slot name="extra" />
     </div>
@@ -22,36 +20,37 @@ defineProps<{
 <style scoped>
 .page-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 20px;
   margin-bottom: 20px;
 }
-.header-decoration {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+
+.header-main {
+  min-width: 0;
 }
-.decoration-bar {
-  width: 4px;
-  height: 24px;
-  background: linear-gradient(180deg, #1a365d, #2b6cb0);
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-h2 {
-  font-size: 18px;
-  font-weight: 600;
-  color: #1f2937;
+
+.header-title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #1b2233;
   margin: 0;
+  letter-spacing: -0.2px;
 }
+
 .header-desc {
-  color: #6b7280;
+  margin: 6px 0 0;
+  color: #8a94a6;
   font-size: 13px;
-  margin: 0 0 0 16px;
+  line-height: 1.5;
 }
+
 .header-extra {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-top: 2px;
 }
 </style>

@@ -1,66 +1,54 @@
 <template>
-  <view class="profile-page">
-    <!-- 用户信息卡片 -->
-    <view class="user-card">
-      <view class="user-header">
-        <view class="avatar-wrapper">
-          <image class="avatar" src="/static/logo.png" mode="aspectFill" />
-          <view class="avatar-badge">
-            <text>✓</text>
-          </view>
-        </view>
-        <view class="user-info">
-          <text class="company-name">{{ supplierInfo.supplierName }}</text>
-          <text class="user-role">{{ getLevelLabel(supplierInfo.level) }}供应商</text>
-        </view>
-      </view>
-      <view class="settings-btn" @tap="goSettings">
-        <image class="icon-img" src="/static/icon/shezhi.png" mode="aspectFit" />
-      </view>
-    </view>
+  <view class="page">
+    <!-- 浅色头部：供应商主题插图 + 底部渐隐 -->
+    <view class="head">
+      <image class="head-bg" src="/static/images/mine-supplier.jpg" mode="aspectFill" />
+      <view class="head-tint"></view>
+      <view class="head-fade"></view>
+      <view class="head-glow"></view>
+      <view class="status-pad"></view>
 
-    <!-- 功能菜单 -->
-    <view class="menu-section">
-      <view class="menu-group">
-        <view class="menu-item" @click="goPage('消息通知')">
-          <view class="menu-left">
-            <image class="menu-icon" src="/static/icon/xiaoxitongzhi_1.png" mode="aspectFit" />
-            <text class="menu-text">消息通知</text>
-          </view>
-          <view class="menu-right">
-            <view class="badge" v-if="unreadCount > 0">{{ unreadCount }}</view>
-            <text class="menu-arrow">›</text>
-          </view>
+      <view class="head-bar">
+        <text class="head-title">我的</text>
+        <view class="gear" :style="gearStyle" hover-class="gear-hover" :hover-stay-time="60" @tap="goSettings">
+          <image src="/static/icon/shezhi.png" mode="aspectFit" />
         </view>
-        <view class="menu-item" @click="goAbnormal">
-          <view class="menu-left">
-            <image class="menu-icon" src="/static/icon/yichangguanli.png" mode="aspectFit" />
-            <text class="menu-text">异常管理</text>
-          </view>
-          <text class="menu-arrow">›</text>
+      </view>
+
+      <view class="profile">
+        <view class="avatar" hover-class="avatar-hover" :hover-stay-time="60" @tap="goSettings">
+          <image src="/static/logo.png" mode="aspectFill" />
         </view>
-        <view class="menu-item" @click="goAbout">
-          <view class="menu-left">
-            <image class="menu-icon" src="/static/icon/guanyuwomen.png" mode="aspectFit" />
-            <text class="menu-text">关于我们</text>
+        <view class="pinfo">
+          <view class="pname-row">
+            <text class="pname">{{ supplierInfo.supplierName || '供应商' }}</text>
+            <text class="ptag ptag-supplier">{{ getLevelLabel(supplierInfo.level) }}</text>
           </view>
-          <text class="menu-arrow">›</text>
-        </view>
-        <view class="menu-item" @click="goPrivacy">
-          <view class="menu-left">
-            <image class="menu-icon" src="/static/icon/yingsizhengce.png" mode="aspectFit" />
-            <text class="menu-text">隐私政策</text>
-          </view>
-          <text class="menu-arrow">›</text>
+          <text class="psub">{{ supplierInfo.contactName || '未设置联系人' }}{{ supplierInfo.phone ? ' · ' + supplierInfo.phone : '' }}</text>
         </view>
       </view>
     </view>
 
-    <!-- 退出登录按钮 -->
-    <view class="logout-section">
-      <button class="logout-btn" @click="handleLogout">
-        退出登录
-      </button>
+    <!-- 菜单 -->
+    <view class="body">
+      <view class="group" v-for="g in menuGroups" :key="g.title">
+        <view class="g-head">
+          <view class="g-bar"></view>
+          <text class="g-title">{{ g.title }}</text>
+        </view>
+        <view class="card">
+          <view class="cell" v-for="it in g.items" :key="it.label"
+            hover-class="cell-hover" :hover-stay-time="60" @tap="it.action">
+            <image class="cell-icon" :src="it.icon" mode="aspectFit" />
+            <text class="cell-text">{{ it.label }}</text>
+            <view class="cell-badge" v-if="it.badge && it.badge > 0">{{ it.badge }}</view>
+            <view class="sc-arrow"></view>
+          </view>
+        </view>
+      </view>
+
+      <view class="logout" hover-class="logout-hover" :hover-stay-time="60" @tap="handleLogout">退出登录</view>
+      <text class="version">供应链协同采购平台 v1.0.0</text>
     </view>
 
     <!-- 自定义 TabBar -->
@@ -69,10 +57,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import { getSupplierInfo, supplierLogout } from '../../../utils/supplier-api'
+import { applyStatusBar, getHeaderActionsStyle } from '../../../utils/nav.js'
+
+// 头部顶端实际渲染色（插图 + head-tint 叠加后的结果），
+// 状态栏底色必须取这个值，直接取插图原色会重新出现一条浅色拼接带
+const HEAD_TOP_COLOR = '#bfe0e1'
+// 右上角齿轮避让小程序胶囊
+const gearStyle = ref(getHeaderActionsStyle())
 
 const tabBarRef = ref(null)
 
@@ -84,6 +79,23 @@ const supplierInfo = ref({
 })
 
 const unreadCount = ref(0)
+
+const menuGroups = computed(() => [
+  {
+    title: '常用功能',
+    items: [
+      { label: '消息通知', icon: '/static/icon/mp_bell.png', badge: unreadCount.value, action: () => goPage('消息通知') },
+      { label: '异常管理', icon: '/static/icon/mp_warn.png', action: goAbnormal }
+    ]
+  },
+  {
+    title: '通用设置',
+    items: [
+      { label: '关于我们', icon: '/static/icon/mp_about.png', action: goAbout },
+      { label: '隐私政策', icon: '/static/icon/mp_privacy.png', action: goPrivacy }
+    ]
+  }
+])
 
 async function fetchSupplierInfo() {
   try {
@@ -103,11 +115,11 @@ async function fetchSupplierInfo() {
 
 function getLevelLabel(level) {
   const map = {
-    'A': 'A级',
-    'B': 'B级',
-    'C': 'C级'
+    'A': 'A级供应商',
+    'B': 'B级供应商',
+    'C': 'C级供应商'
   }
-  return map[level] || '认证'
+  return map[level] || '认证供应商'
 }
 
 function goSettings() {
@@ -159,216 +171,332 @@ onMounted(() => {
   fetchSupplierInfo()
 })
 
-function onPageShow() {
+onShow(() => {
   if (tabBarRef.value) {
     tabBarRef.value.onPageShow()
   }
-}
-
-onShow(onPageShow)
+  // 状态栏底色与浅色头部同色，深色文字
+  applyStatusBar({ background: HEAD_TOP_COLOR, light: false })
+  fetchSupplierInfo()
+})
 </script>
-
 <style scoped>
-.profile-page {
+.page {
   min-height: 100vh;
-  background: linear-gradient(180deg, #f0f4ff 0%, #f9fafb 100%);
-  padding-bottom: 160rpx;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-/* 用户信息卡片 */
-.user-card {
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-  padding: 48rpx 32rpx;
+  background: #f5f6f8;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
   box-sizing: border-box;
-  width: 100%;
+  /* 底部为 tabbar 让位：108rpx 栏高 + 24rpx 呼吸 */
+  padding-bottom: calc(132rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(132rpx + env(safe-area-inset-bottom));
 }
 
-.user-header {
-  display: flex;
-  align-items: center;
-  gap: 24rpx;
-  flex: 1;
-  min-width: 0;
-}
-
-.avatar-wrapper {
+/* ========== 头部 ========== */
+.head {
   position: relative;
-  width: 120rpx;
-  height: 120rpx;
   flex-shrink: 0;
+  overflow: hidden;
+  /* 插图加载前/失败时的兜底渐变，与插图同色系 */
+  background: linear-gradient(180deg, #d6ecef 0%, #e8f3f6 46%, #f5f6f8 100%);
 }
 
-.avatar {
+/* 头部插图铺底：WXSS 不支持 background: url() 引本地图，必须用 image 图层 */
+.head-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 100%;
   height: 100%;
-  border-radius: 60rpx;
-  border: 4rpx solid rgba(255, 255, 255, 0.3);
-  background-color: #ffffff;
+  z-index: 0;
 }
 
-.avatar-badge {
+/* 供应商身份色薄雾：插图左上半部接近白，与页面底色明度几乎相同，
+   头部边界会整个消失。叠一层极轻的青绿把头部"立"起来，又不压过线稿。
+   用垂直渐变（非斜向），保证状态栏整条横向颜色一致，App 端才能用一个色值对齐 */
+.head-tint {
   position: absolute;
-  bottom: 0;
+  left: 0;
   right: 0;
-  width: 36rpx;
-  height: 36rpx;
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  border-radius: 18rpx;
+  top: 0;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(14, 148, 176, 0.14) 0%, rgba(14, 148, 176, 0.05) 32%, rgba(14, 148, 176, 0) 62%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 底部向页面底色 #f5f6f8 渐隐，与下方内容无缝衔接 */
+.head-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 160rpx;
+  background: linear-gradient(180deg, rgba(245, 246, 248, 0) 0%, #f5f6f8 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.head-glow {
+  position: absolute;
+  top: -180rpx;
+  right: -140rpx;
+  width: 480rpx;
+  height: 480rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(14, 148, 176, 0.2) 0%, rgba(14, 148, 176, 0) 68%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.status-pad {
+  height: var(--status-bar-height);
+}
+
+/* #ifdef H5 */
+/* H5 没有状态栏，补一点顶部留白，避免标题贴边 */
+.status-pad {
+  height: 16px;
+}
+/* #endif */
+
+.head-bar {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 32rpx 0;
+}
+
+.head-title {
+  font-size: 40rpx;
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: 1rpx;
+}
+
+.gear {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1rpx solid rgba(17, 24, 39, 0.05);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
-  font-size: 20rpx;
-  border: 2rpx solid #1a365d;
+  box-shadow: 0 2rpx 10rpx rgba(14, 116, 144, 0.08);
+  transition: transform 0.12s ease;
 }
 
-.user-info {
+.gear-hover {
+  transform: scale(0.92);
+}
+
+.gear image {
+  width: 34rpx;
+  height: 34rpx;
+  opacity: 0.7;
+}
+
+.profile {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  padding: 30rpx 32rpx 40rpx;
+}
+
+.avatar {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 50%;
+  background: #ffffff;
+  /* 白色内环 + 青色投影：纯白圆压在浅青头部上边缘会发虚 */
+  border: 4rpx solid rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  /* 用 margin 代替 flex gap：旧版安卓 WebView 不支持 gap */
+  margin-right: 24rpx;
+  box-shadow: 0 8rpx 22rpx rgba(14, 116, 144, 0.18);
+  transition: transform 0.12s ease;
+}
+
+.avatar-hover {
+  transform: scale(0.95);
+}
+
+.avatar image {
+  width: 100%;
+  height: 100%;
+}
+
+.pinfo {
   flex: 1;
   min-width: 0;
 }
 
-.company-name {
-  display: block;
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #ffffff;
-  margin-bottom: 8rpx;
+.pname-row {
+  display: flex;
+  align-items: center;
+}
+
+.pname {
+  font-size: 38rpx;
+  font-weight: 700;
+  color: #111827;
+  letter-spacing: 0.5rpx;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.user-role {
-  display: block;
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.8);
+.ptag {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.6;
+  flex-shrink: 0;
+  margin-left: 14rpx;
 }
 
-.settings-btn {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 32rpx;
-  background-color: rgba(255, 255, 255, 0.15);
+/* 头部本身是浅青，淡青底胶囊会沉进背景，改用半透明白底 + 微弱投影 */
+.ptag-supplier {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0e7490;
+  box-shadow: 0 2rpx 8rpx rgba(14, 116, 144, 0.12);
+}
+
+.psub {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #7c879b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ========== 菜单区 ========== */
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  /* 与头部 32rpx 对齐，24rpx 会让卡片和标题的左边缘错开 */
+  padding: 0 32rpx;
+}
+
+.group {
+  margin-bottom: 4rpx;
+}
+
+/* 分组标题：竖条用真实元素承载，避免 background-position 硬算位置在换行时错位 */
+.g-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 32rpx;
+  padding: 26rpx 0 14rpx;
+}
+
+.g-bar {
+  width: 6rpx;
+  height: 24rpx;
+  border-radius: 3rpx;
+  background: linear-gradient(180deg, #4f76f6, #3b5bdb);
+  margin-right: 12rpx;
   flex-shrink: 0;
 }
 
-/* 功能菜单 */
-.menu-section {
-  padding: 24rpx;
-  box-sizing: border-box;
-  width: 100%;
+.g-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #5c6679;
+  line-height: 1.3;
 }
 
-.menu-group {
-  background-color: #ffffff;
+/* 菜单卡：24rpx 圆角 + 全站一级阴影 */
+.card {
+  background: #ffffff;
   border-radius: 24rpx;
-  margin-bottom: 20rpx;
   overflow: hidden;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4rpx 20rpx rgba(16, 24, 40, 0.05);
 }
 
-.menu-item {
+.cell {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 28rpx 24rpx;
-  border-bottom: 1rpx solid #f3f4f6;
-  transition: background-color 0.2s ease;
+  padding: 26rpx 24rpx;
+  /* #f2f4f7 在白底上对比度太低，多行菜单会糊成一块 */
+  border-bottom: 1rpx solid #eef1f6;
 }
 
-.menu-item:last-child {
+.cell:last-child {
   border-bottom: none;
 }
 
-.menu-item:active {
-  background-color: #f9fafb;
+/* 小程序不支持 :active 伪类，改用 hover-class 才能三端都有按压反馈 */
+.cell-hover {
+  background: #f7f9fc;
 }
 
-.menu-left {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  flex: 1;
-  min-width: 0;
-}
-
-.menu-icon {
-  width: 65rpx;
-  height: 65rpx;
-  border-radius: 100%;
-  padding: 10rpx;
-  background-color: #dbeafe;
+.cell-icon {
+  width: 64rpx;
+  height: 64rpx;
   flex-shrink: 0;
+  margin-right: 20rpx;
 }
 
-.icon-img {
-  width: 42rpx;
-  height: 42rpx;
-}
-
-.menu-text {
+.cell-text {
+  flex: 1;
   font-size: 28rpx;
-  color: #374151;
+  color: #1f2937;
 }
 
-.menu-right {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-}
-
-.badge {
+.cell-badge {
   min-width: 36rpx;
   height: 36rpx;
-  padding: 0 8rpx;
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  padding: 0 10rpx;
+  background: #e5484d;
   border-radius: 18rpx;
+  color: #ffffff;
+  font-size: 20rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20rpx;
-  color: #ffffff;
   font-weight: 600;
+  margin-right: 4rpx;
 }
 
-.menu-arrow {
-  font-size: 40rpx;
-  color: #d1d5db;
-  flex-shrink: 0;
-}
-
-/* 退出登录按钮 */
-.logout-section {
-  padding: 0 24rpx;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-.logout-btn {
-  width: 100%;
+/* ========== 退出 ========== */
+.logout {
+  /* 与菜单组拉开距离，明确它是独立于列表之外的操作 */
+  margin-top: 48rpx;
   height: 88rpx;
-  line-height: 88rpx;
-  background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%);
-  color: #ffffff;
-  border: none;
-  border-radius: 44rpx;
-  font-size: 30rpx;
+  background: #ffffff;
+  border-radius: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
   font-weight: 600;
-  box-shadow: 0 4rpx 12rpx rgba(26, 54, 93, 0.3);
-  transition: all 0.3s ease;
+  color: #e04c4c;
+  /* 不加阴影：低频操作，视觉层级要低于上方菜单卡 */
 }
 
-.logout-btn:active {
-  transform: scale(0.98);
-  box-shadow: 0 2rpx 8rpx rgba(26, 54, 93, 0.4);
+.logout-hover {
+  background: #fdf3f3;
+}
+
+.version {
+  /* 内容不足时把版本号压到页面底部，避免悬在半空 */
+  margin-top: auto;
+  padding: 40rpx 0 0;
+  text-align: center;
+  font-size: 22rpx;
+  color: #aab3c2;
+  letter-spacing: 0.5rpx;
 }
 </style>

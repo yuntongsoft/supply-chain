@@ -42,7 +42,7 @@ public class DictServiceImpl implements DictService {
      * 获取所有启用的字典分类列表
      * 按排序号升序排列
      * 
-     * 性能优化：MyBatis-Plus 自动添加 WHERE deleted = 0 条件
+     * MyBatis-Plus 自动添加 WHERE deleted = 0 条件
      * 
      * @return 字典分类 DTO 列表
      */
@@ -65,12 +65,9 @@ public class DictServiceImpl implements DictService {
 
     /**
      * 获取所有字典项（按分类编码分组）
-     * 一次性加载所有分类和字典项，适用于前端初始化时缓存全部字典数据
-     * 
-     * 性能优化：使用 2 次查询代替 N+1 查询
-     * 1. 查询所有分类（MyBatis-Plus 自动添加 deleted = 0）
-     * 2. 查询所有分类下的字典项（MyBatis-Plus 自动添加 deleted = 0）
-     * 
+     * 用于前端初始化时一次性缓存全部字典数据：
+     * 先查启用的分类，再按分类批量查字典项，共两次查询
+     *
      * @return Map<分类编码, 字典项列表>
      */
     @Override
@@ -103,12 +100,12 @@ public class DictServiceImpl implements DictService {
         List<SysDictItem> allItems = dictItemMapper.selectList(
                 new LambdaQueryWrapper<SysDictItem>()
                         .in(SysDictItem::getCategoryId, categoryIds)
-                        .eq(SysDictItem::getStatus, StatusEnum.CommontStatus.ENABLED.getValue())  // ⭐ 只查询启用的字典项
+                        .eq(SysDictItem::getStatus, StatusEnum.CommontStatus.ENABLED.getValue())  // 只查询启用的字典项
                         .orderByAsc(SysDictItem::getSortOrder));
         
         log.debug("查询到字典项总数: {}", allItems.size());
         
-        // ⭐ 按分类编码分组（使用已有的 idToCodeMap 缓存）
+        // 按分类编码分组（使用已有的 idToCodeMap 缓存）
         Map<String, List<DictItemDTO>> result = new HashMap<>();
         for (SysDictItem item : allItems) {
             String code = idToCodeMap.get(item.getCategoryId());
@@ -157,7 +154,7 @@ public class DictServiceImpl implements DictService {
         
         log.debug("查询到字典项数量: {}", items.size());
         
-        // ⭐ 性能优化：批量预加载分类信息，避免 N+1 查询
+        // 批量预加载分类信息，避免 N+1 查询
         Map<Long, String> categoryCache = new HashMap<>();
         if (!items.isEmpty()) {
             List<Long> categoryIds = items.stream()
@@ -185,7 +182,7 @@ public class DictServiceImpl implements DictService {
     public void saveCategory(DictCategorySaveVO vo) {
         log.info("新增字典分类，分类编码: {}, 分类名称: {}", vo.getCategoryCode(), vo.getCategoryName());
         
-        // ⭐ 验证 categoryCode 必填（只在新增时校验）
+        // 验证 categoryCode 必填（只在新增时校验）
         if (vo.getCategoryCode() == null || vo.getCategoryCode().trim().isEmpty()) {
             throw new BusinessException("DICT_CATEGORY_CODE_REQUIRED", "分类编码不能为空");
         }
@@ -273,7 +270,7 @@ public class DictServiceImpl implements DictService {
     public void saveItem(DictItemSaveVO vo) {
         log.info("新增字典项，分类编码: {}, 字典项标签: {}", vo.getCategoryCode(), vo.getLabel());
         
-        // ⭐ 验证 categoryCode 必填（只在新增时校验）
+        // 验证 categoryCode 必填（只在新增时校验）
         if (vo.getCategoryCode() == null || vo.getCategoryCode().trim().isEmpty()) {
             throw new BusinessException("DICT_ITEM_CATEGORY_CODE_REQUIRED", "分类编码不能为空");
         }
@@ -283,7 +280,7 @@ public class DictServiceImpl implements DictService {
         
         SysDictItem item = new SysDictItem();
         item.setCategoryId(category.getId());
-        // ⭐ 手动设置字段，因为 VO 和 Entity 的字段名不一致
+        // 手动设置字段，因为 VO 和 Entity 的字段名不一致
         item.setItemLabel(vo.getLabel());           // label -> itemLabel
         item.setItemValue(vo.getValue());           // value -> itemValue
         item.setItemCode(vo.getItemCode());         // itemCode -> itemCode（前端传递，可为空）
@@ -374,7 +371,7 @@ public class DictServiceImpl implements DictService {
 
     /**
      * 将 SysDictItem 实体转换为 DictItemDTO
-     * ⭐ 性能优化：批量预加载分类信息，避免 N+1 查询问题
+     * 批量预加载分类信息，避免 N+1 查询
      *
      * @param entity 字典项实体
      * @param categoryCache 分类缓存 Map<分类ID, 分类编码>
@@ -382,10 +379,10 @@ public class DictServiceImpl implements DictService {
      */
     private DictItemDTO convertToItemDTO(SysDictItem entity, Map<Long, String> categoryCache) {
         DictItemDTO dto = new DictItemDTO();
-        // ⭐ 大部分字段可以直接复制（字段名一致）
+        // 大部分字段可以直接复制（字段名一致）
         BeanUtils.copyProperties(entity, dto);
         
-        // ⭐ 从缓存中获取分类编码，避免每次查询数据库
+        // 从缓存中获取分类编码，避免每次查询数据库
         if (entity.getCategoryId() != null && categoryCache != null) {
             String categoryCode = categoryCache.get(entity.getCategoryId());
             if (categoryCode != null) {

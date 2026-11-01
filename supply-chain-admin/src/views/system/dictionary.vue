@@ -45,7 +45,7 @@
       </ContentCard>
     </div>
 
-    <BaseDialog v-model:visible="showDictDialog" :title="isEditDict ? '编辑字典' : '新增字典'" width="450px">
+    <BaseDialog v-model="showDictDialog" :title="isEditDict ? '编辑字典' : '新增字典'" width="450px">
       <el-form :model="dictForm" label-width="100px" style="margin-top: 10px">
         <el-form-item label="字典名称" required>
           <el-input v-model="dictForm.categoryName" placeholder="请输入字典名称" />
@@ -66,7 +66,7 @@
       </template>
     </BaseDialog>
 
-    <BaseDialog v-model:visible="showItemDialog" :title="isEditItem ? '编辑字典项' : '新增字典项'" width="450px">
+    <BaseDialog v-model="showItemDialog" :title="isEditItem ? '编辑字典项' : '新增字典项'" width="450px">
       <el-form :model="itemForm" label-width="100px" style="margin-top: 10px">
         <el-form-item label="显示标签" required>
           <el-input v-model="itemForm.itemLabel" placeholder="请输入显示标签" />
@@ -96,6 +96,10 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 数据字典页：左侧字典分类维护、右侧字典项维护（新增/编辑/删除）。
+ * 数据来源：dictApi.getCategoryList / saveCategory / updateCategory / getItems / saveItem / updateItem / deleteItem。
+ */
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { dictApi } from '@/api'
@@ -125,6 +129,24 @@ interface DictItem {
   remark: string
 }
 
+/** 字典分类表单 */
+interface DictForm {
+  categoryName: string
+  categoryCode: string
+  description: string
+  sortOrder: number
+}
+
+/** 字典项表单 */
+interface DictItemForm {
+  itemLabel: string
+  itemValue: string
+  itemCode: string
+  sortOrder: number
+  status: string
+  remark: string
+}
+
 const loading = ref(false)
 const itemLoading = ref(false)
 const dictLoading = ref(false)
@@ -141,14 +163,14 @@ const isEditItem = ref(false)
 const editingDictId = ref<number | null>(null)
 const editingItemId = ref<number | null>(null)
 
-const dictForm = reactive({
+const dictForm = reactive<DictForm>({
   categoryName: '',
   categoryCode: '',
   description: '',
   sortOrder: 0
 })
 
-const itemForm = reactive({
+const itemForm = reactive<DictItemForm>({
   itemLabel: '',
   itemValue: '',
   itemCode: '',
@@ -160,10 +182,11 @@ const itemForm = reactive({
 const dictList = ref<DictCategory[]>([])
 const dictItems = ref<DictItem[]>([])
 
+/** 拉取字典分类列表，首次加载默认选中第一项 */
 const fetchCategoryList = async () => {
   loading.value = true
   try {
-    const res:any = await dictApi.getCategoryList()
+    const res = (await dictApi.getCategoryList()) as DictCategory[] | null
     dictList.value = res || []
     if (dictList.value.length > 0 && !currentCategoryId.value) {
       handleDictClick(dictList.value[0])
@@ -175,10 +198,11 @@ const fetchCategoryList = async () => {
   }
 }
 
+/** 按字典编码拉取字典项列表 */
 const fetchItems = async (categoryCode: string) => {
   itemLoading.value = true
   try {
-    const res:any = await dictApi.getItems(categoryCode)
+    const res = (await dictApi.getItems(categoryCode)) as DictItem[] | null
     dictItems.value = res || []
   } catch {
     dictItems.value = []
@@ -187,6 +211,7 @@ const fetchItems = async (categoryCode: string) => {
   }
 }
 
+/** 点击左侧字典分类：切换右侧字典项 */
 const handleDictClick = (row: DictCategory) => {
   currentDictName.value = row.categoryName
   currentCategoryCode.value = row.categoryCode
@@ -194,6 +219,7 @@ const handleDictClick = (row: DictCategory) => {
   fetchItems(row.categoryCode)
 }
 
+/** 打开新增字典弹窗 */
 const handleAddDict = () => {
   isEditDict.value = false
   editingDictId.value = null
@@ -201,6 +227,7 @@ const handleAddDict = () => {
   showDictDialog.value = true
 }
 
+/** 打开编辑字典弹窗并回填 */
 const handleEditDict = (row: DictCategory) => {
   isEditDict.value = true
   editingDictId.value = row.id
@@ -213,6 +240,7 @@ const handleEditDict = (row: DictCategory) => {
   showDictDialog.value = true
 }
 
+/** 保存字典分类（新增或更新） */
 const saveDict = async () => {
   if (!dictForm.categoryName || !dictForm.categoryCode) {
     return ElMessage.warning('请填写必填项')
@@ -246,6 +274,7 @@ const saveDict = async () => {
   }
 }
 
+/** 打开新增字典项弹窗 */
 const handleAddItem = () => {
   if (!currentCategoryId.value) {
     return ElMessage.warning('请先选择字典分类')
@@ -256,6 +285,7 @@ const handleAddItem = () => {
   showItemDialog.value = true
 }
 
+/** 打开编辑字典项弹窗并回填 */
 const handleEditItem = (row: DictItem) => {
   isEditItem.value = true
   editingItemId.value = row.id
@@ -270,6 +300,7 @@ const handleEditItem = (row: DictItem) => {
   showItemDialog.value = true
 }
 
+/** 保存字典项（新增或更新），成功后刷新当前分类的字典项 */
 const saveItem = async () => {
   if (!itemForm.itemLabel || !itemForm.itemValue) {
     return ElMessage.warning('请填写必填项')
@@ -289,7 +320,8 @@ const saveItem = async () => {
       ElMessage.success('字典项已更新')
     } else {
       await dictApi.saveItem({
-        categoryId: currentCategoryCode.value as any,  // ⭐ 传 categoryCode，API内部会转换字段名
+        // 传 categoryCode（API 内部会映射为后端需要的 categoryCode 字段）
+        categoryId: currentCategoryCode.value as unknown as number,
         itemLabel: itemForm.itemLabel,
         itemValue: itemForm.itemValue,
         itemCode: itemForm.itemCode,
@@ -301,24 +333,22 @@ const saveItem = async () => {
     }
     showItemDialog.value = false
     await fetchItems(currentCategoryCode.value)
-  } catch (error) {
-    console.error('保存字典项失败:', error)
-    ElMessage.error('保存失败')
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     itemSaving.value = false
   }
 }
 
+/** 删除字典项（二次确认，取消不提示） */
 const handleDeleteItem = async (row: DictItem) => {
   try {
     await ElMessageBox.confirm(`确认删除字典项【${row.itemLabel}】吗？`, '提示', { type: 'warning' })
     await dictApi.deleteItem(row.id)
     ElMessage.success('已删除')
     await fetchItems(currentCategoryCode.value)
-  } catch (e: any) {
+  } catch (e) {
     if (e !== 'cancel') {
-      ElMessage.success('已删除')
-      await fetchItems(currentCategoryCode.value)
     }
   }
 }
@@ -355,12 +385,12 @@ onMounted(() => {
   border-bottom: 1px solid #f3f4f6;
   
   .toolbar-title {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
-    color: #374151;
+    color: #1b2233;
     
     .highlight {
-      color: #1a365d;
+      color: #006be6;
     }
   }
 }

@@ -3,33 +3,37 @@
     <PageHeader title="消息管理" description="管理系统消息通知" />
 
     <ContentCard>
-      <!-- 工具栏 -->
-      <div class="toolbar">
-        <div class="filter-bar">
-          <el-input v-model="notificationFilter.keyword" placeholder="标题/内容" style="width:250px" clearable />
-          <el-select v-model="notificationFilter.readStatus" placeholder="状态" style="width:150px" clearable>
-            <el-option label="全部" value="" />
-            <el-option
-                v-for="item in getDictItems('read_status')"
-                :key="item.itemCode"
-                :label="item.itemLabel"
-                :value="item.itemValue"
-            />
-          </el-select>
-          <el-select v-model="notificationFilter.notifyType" placeholder="通知类型" style="width:150px" clearable>
-            <el-option label="全部" value="" />
-            <el-option
-                v-for="item in getDictItems('config_notice_type')"
-                :key="item.itemCode"
-                :label="item.itemLabel"
-                :value="item.itemValue"
-            />
-          </el-select>
+      <!-- 筛选与操作 -->
+      <FilterBar>
+        <el-input v-model="notificationFilter.keyword" placeholder="标题/内容" style="width:220px" clearable @keyup.enter="resetAndFetch" />
+        <el-select v-model="notificationFilter.readStatus" placeholder="状态" style="width:130px" clearable>
+          <el-option label="全部" value="" />
+          <el-option
+              v-for="item in getDictItems('read_status')"
+              :key="item.itemCode"
+              :label="item.itemLabel"
+              :value="item.itemValue"
+          />
+        </el-select>
+        <el-select v-model="notificationFilter.notifyType" placeholder="通知类型" style="width:150px" clearable>
+          <el-option label="全部" value="" />
+          <!-- 站内通知按业务分类落码（purchase_request/wms_inbound…），筛选项必须取 notify_type，
+               原先取的是通知配置的 business/warning/system，选任何值都筛不出数据 -->
+          <el-option
+              v-for="item in notifyTypeOptions"
+              :key="item.itemValue"
+              :label="item.itemLabel"
+              :value="item.itemValue"
+          />
+        </el-select>
+        <template #extra>
           <el-button type="primary" @click="resetAndFetch">查询</el-button>
           <el-button @click="resetNotificationFilter">重置</el-button>
-        </div>
-        <el-button type="primary" @click="showSendDialog()">发送通知</el-button>
-      </div>
+          <!-- 按消息 id 标记已读，读过的消息不再计入未读 -->
+          <el-button @click="handleMarkAllRead" :loading="markingAll">全部标记已读</el-button>
+          <el-button type="success" @click="showSendDialog()">发送通知</el-button>
+        </template>
+      </FilterBar>
 
       <!-- 通知列表 -->
       <el-table :data="notificationList" border stripe v-loading="notificationLoading" @row-click="handleNotificationClick">
@@ -42,7 +46,7 @@
         </el-table-column>
         <el-table-column prop="notifyType" label="通知类型" width="120">
           <template #default="{ row }">
-            <el-tag size="small">{{ getDictLabel('config_notice_type', row.notifyType)}}</el-tag>
+            <el-tag size="small">{{ getDictLabel('notify_type', row.notifyType) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="notifyCode" label="通知编码" min-width="200" />
@@ -122,7 +126,7 @@
                 </div>
               </el-option>
               
-              <!-- ⭐ 加载更多提示 -->
+              <!-- 加载更多提示 -->
               <div v-if="noticeConfigHasMore && !noticeConfigLoading" class="load-more-trigger" @click="handleScrollLoadMore">
                 <el-icon><ArrowDown /></el-icon>
                 <span>点击加载更多</span>
@@ -173,18 +177,56 @@
 
           <el-form-item 
             v-if="sendForm.receiverType !== 'all'" 
-            label="指定接收者" 
+            label="选择接收者" 
             prop="receiverIds"
-            :rules="[{ required: true, message: '请输入接收者ID', trigger: 'blur' }]"
+            :rules="[{ required: true, message: '请选择接收者', trigger: 'change' }]"
           >
-            <el-input 
-              v-model="sendForm.receiverIds" 
-              placeholder="请输入账号ID，多个ID用逗号分隔（如：1,2,3）" 
-              clearable
-            />
+            <!-- 门店账号选择 -->
+            <template v-if="sendForm.receiverType === '0'">
+              <RemoteSelect
+                v-model="selectedStoreId"
+                :fetch-data="fetchStores"
+                label-key="storeName"
+                value-key="id"
+                placeholder="先选择门店，再选择账号"
+                style="width: 100%; margin-bottom: 10px"
+                @change="onStoreChange"
+              />
+              <el-select
+                v-model="sendForm.receiverIds"
+                multiple filterable
+                placeholder="选择门店账号（可多选）"
+                :loading="accountLoading"
+                style="width: 100%"
+              >
+                <el-option v-for="a in storeAccountOptions" :key="a.id" :label="`${a.contactName || a.username}（${a.phone || '-'}）`" :value="a.id" />
+              </el-select>
+            </template>
+            <!-- 供应商选择 -->
+            <template v-else-if="sendForm.receiverType === '1'">
+              <RemoteSelect
+                v-model="sendForm.receiverIds"
+                :fetch-data="fetchSuppliers"
+                label-key="supplierName"
+                value-key="id"
+                placeholder="输入供应商名称搜索（可多选）"
+                :multiple="true"
+              />
+            </template>
+            <!-- 管理员选择 -->
+            <template v-else-if="sendForm.receiverType === '2'">
+              <RemoteSelect
+                v-model="sendForm.receiverIds"
+                :fetch-data="fetchAdmins"
+                label-key="realName"
+                value-key="id"
+                placeholder="输入用户名搜索（可多选）"
+                :multiple="true"
+              />
+            </template>
             <div class="input-tip">
               <el-icon><InfoFilled /></el-icon>
-              <span>仅支持数字ID，系统会自动过滤无效ID</span>
+              <span>选择接收者，支持滚动加载更多</span>
             </div>
           </el-form-item>
         </div>
@@ -254,9 +296,11 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, FormInstance, FormRules, ElMessageBox } from 'element-plus'
-import { systemApi } from '@/api'
+import { systemApi, storeApi, storeAccountApi, supplierApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
+import FilterBar from '@/components/FilterBar.vue'
+import RemoteSelect from '@/components/RemoteSelect.vue'
 import { 
   Bell, 
   Document,
@@ -267,14 +311,20 @@ import {
   Clock,
   Promotion,
   Setting,
-  ArrowDown // ⭐ 加载更多图标
+  ArrowDown // 加载更多图标
 } from '@element-plus/icons-vue'
 import { useDict } from '@/utils/dict'
 
-const { getDictLabel,getDictItems } = useDict()
+const { getDictLabel, getDictItems, getBuiltinDictItems } = useDict()
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
+
+/** 通知类型筛选项：优先用后端字典 notify_type，分类为空时回落到内置文案，避免下拉只剩「全部」 */
+const notifyTypeOptions = computed(() => {
+  const items = getDictItems('notify_type')
+  return items && items.length ? items : getBuiltinDictItems('notify_type')
+})
 
 // 通知列表
 const notificationLoading = ref(false)
@@ -283,7 +333,7 @@ const notificationTotal = ref(0)
 const notificationPage = reactive({ pageNum: 1, pageSize: 10 })
 const notificationFilter = reactive({ keyword: '', readStatus: '' as any, notifyType: '' })
 
-// ⭐ 配置信息缓存
+// 配置信息缓存
 const configCache = ref<Map<string, any>>(new Map())
 
 // 客户端过滤
@@ -291,18 +341,49 @@ const configCache = ref<Map<string, any>>(new Map())
 const sendDialogVisible = ref(false)
 const sendFormRef = ref<FormInstance>()
 const sendLoading = ref(false)
-const noticeConfigLoading = ref(false) // ⭐ 通知配置加载状态
-const noticeConfigList = ref<any[]>([]) // ⭐ 通知配置列表
-const noticeConfigPage = reactive({ pageNum: 1, pageSize: 20, total: 0 }) // ⭐ 分页参数
-const noticeConfigHasMore = ref(true) // ⭐ 是否还有更多数据
+const noticeConfigLoading = ref(false) // 通知配置加载状态
+const noticeConfigList = ref<any[]>([]) // 通知配置列表
+const noticeConfigPage = reactive({ pageNum: 1, pageSize: 20, total: 0 }) // 分页参数
+const noticeConfigHasMore = ref(true) // 是否还有更多数据
 
 const sendForm = reactive({
   title: '',
   content: '',
-  notifyCode: 'PURCHASE_REQUEST', // ⭐ 默认使用要货审核
+  notifyCode: 'PURCHASE_REQUEST', // 默认使用要货审核
   receiverType: 'all',
-  receiverIds: ''
+  receiverIds: [] as number[]
 })
+
+// 接收者选择相关
+const selectedStoreId = ref<number | null>(null)
+const storeAccountOptions = ref<any[]>([])
+const accountLoading = ref(false)
+
+const fetchStores = async (params: any) => {
+  const res: any = await storeApi.getList({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize })
+  return { records: res?.records || [], total: res?.total || 0 }
+}
+
+const fetchSuppliers = async (params: any) => {
+  const res: any = await supplierApi.getList({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize })
+  return { records: res?.records || [], total: res?.total || 0 }
+}
+
+const fetchAdmins = async (params: any) => {
+  const res: any = await systemApi.getUserList?.({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize })
+  return { records: res?.records || [], total: res?.total || 0 }
+}
+
+const onStoreChange = async (storeId: number) => {
+  sendForm.receiverIds = []
+  storeAccountOptions.value = []
+  if (!storeId) return
+  accountLoading.value = true
+  try {
+    const res: any = await storeAccountApi.getList({ storeId, pageNum: 1, pageSize: 100 })
+    storeAccountOptions.value = res?.records || (Array.isArray(res) ? res : [])
+  } finally { accountLoading.value = false }
+}
 const sendFormRules: FormRules = {
   title: [{ required: true, message: '请输入通知标题', trigger: 'blur' }],
   content: [{ required: true, message: '请输入通知内容', trigger: 'blur' }],
@@ -323,12 +404,12 @@ const getTypeTagType = (type: string) => {
     PURCHASE_REQUEST: 'warning',
     INQUIRY: 'primary',
     PURCHASE_ORDER: 'success',
-    SYSTEM: ''
+    SYSTEM: 'info'
   }
-  return types[type] || ''
+  return types[type] || 'info'
 }
 
-// ==================== ⭐ 配置关联功能 ====================
+// ==================== 配置关联功能 ====================
 
 /**
  * 加载通知配置列表（用于发送通知下拉框）
@@ -347,7 +428,7 @@ const loadNoticeConfigList = async (isLoadMore = false) => {
     const res:any = await systemApi.getNoticeConfigList(params)
     const records = res.records || []
     
-    // ⭐ 只显示启用的配置
+    // 只显示启用的配置
     const enabledConfigs = records.filter(item => item.status === '0')
     
     if (isLoadMore) {
@@ -402,15 +483,15 @@ const getNoticeNameByCode = (code: string) => {
 const getTypeTagTypeByCode = (code: string) => {
   // 可以根据 noticeType 或其他字段来设置不同的颜色
   const config = noticeConfigList.value.find(item => item.noticeCode === code)
-  if (!config) return ''
+  if (!config) return 'info'
   
   // 根据 noticeType 设置颜色
   const typeColors: Record<string, any> = {
     business: 'warning',
-    system: '',
+    system: 'primary',
     warning: 'danger'
   }
-  return typeColors[config.noticeType] || ''
+  return typeColors[config.noticeType] || 'info'
 }
 
 
@@ -428,7 +509,6 @@ const fetchNotificationList = async () => {
     notificationTotal.value = res.total || 0
   } catch (error) {
     console.error('获取通知列表失败:', error)
-    ElMessage.error('获取通知列表失败')
   } finally {
     notificationLoading.value = false
   }
@@ -443,15 +523,44 @@ const resetNotificationFilter = () => {
   fetchNotificationList()
 }
 
-const handleNotificationClick = (item: any) => {
-  if (item.isRead === 0) {
-    item.isRead = 1
+const handleNotificationClick = async (row: any) => {
+  // isRead 是字符串 '0'/'1'，点击时调后端置为已读并同步本地状态
+  if (row.isRead !== '0') return
+  try {
+    await systemApi.markNotificationRead(row.id)
+    row.isRead = '1'
+  } catch (e) {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
+  }
+}
+
+const markingAll = ref(false)
+
+/** 按当前筛选条件批量标记已读（与列表同口径） */
+const handleMarkAllRead = async () => {
+  try {
+    await ElMessageBox.confirm('将当前筛选条件下的未读消息全部标记为已读？', '批量已读', { type: 'warning' })
+  } catch {
+    return
+  }
+  markingAll.value = true
+  try {
+    const params: any = {}
+    if (notificationFilter.keyword) params.keyword = notificationFilter.keyword
+    if (notificationFilter.notifyType) params.notifyType = notificationFilter.notifyType
+    const count = (await systemApi.markAllNotificationRead(params)) as number | null
+    ElMessage.success(`已标记 ${count ?? 0} 条为已读`)
+    fetchNotificationList()
+  } catch (e) {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
+  } finally {
+    markingAll.value = false
   }
 }
 
 const showSendDialog = async () => {
   sendDialogVisible.value = true
-  // ⭐ 首次加载通知配置列表
+  // 首次加载通知配置列表
   if (noticeConfigList.value.length === 0) {
     await loadNoticeConfigList(false)
   }
@@ -510,12 +619,12 @@ const handleSendNotification = async () => {
       const data: any = {
         title: sendForm.title,
         content: sendForm.content,
-        notifyCode: sendForm.notifyCode, // ⭐ 使用 notifyCode
+        notifyCode: sendForm.notifyCode,
         receiverType: sendForm.receiverType
       }
 
-      if (sendForm.receiverType !== 'all' && sendForm.receiverIds) {
-        data.receiverIds = sendForm.receiverIds.split(',').map((id: string) => Number(id.trim())).filter((id: number) => id > 0)
+      if (sendForm.receiverType !== 'all' && sendForm.receiverIds.length > 0) {
+        data.receiverIds = sendForm.receiverIds
       }
 
       await systemApi.sendNotice(data)
@@ -524,7 +633,7 @@ const handleSendNotification = async () => {
       resetSendForm()
       await fetchNotificationList()
     } catch (error: any) {
-      ElMessage.error(error.message || '发送失败')
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       sendLoading.value = false
     }
@@ -535,10 +644,12 @@ const resetSendForm = () => {
   Object.assign(sendForm, {
     title: '',
     content: '',
-    notifyCode: 'PURCHASE_REQUEST', // ⭐ 默认使用要货审核
+    notifyCode: 'PURCHASE_REQUEST',
     receiverType: 'all',
-    receiverIds: ''
+    receiverIds: []
   })
+  selectedStoreId.value = null
+  storeAccountOptions.value = []
 }
 
 onMounted(async () => {
@@ -547,22 +658,9 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-}
-
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 .table-icon {
   font-size: 20px;
-  color: #1890ff;
+  color: #006be6;
 }
 
 .content-text {
@@ -571,7 +669,7 @@ onMounted(async () => {
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: 13px;
-  color: #606266;
+  color: #5c6679;
 }
 
 .receiver-info {
@@ -582,21 +680,21 @@ onMounted(async () => {
 
 .receiver-name {
   font-size: 13px;
-  color: #303133;
+  color: #1b2233;
   font-weight: 500;
 }
 
 .receiver-account {
   font-size: 12px;
-  color: #909399;
+  color: #8a94a6;
 }
 
 .receiver-unknown {
   font-size: 13px;
-  color: #909399;
+  color: #8a94a6;
 }
 
-/* ⭐ 配置状态样式 */
+/* 配置状态样式 */
 .config-status {
   display: flex;
   align-items: center;
@@ -617,12 +715,6 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   gap: 4px;
-}
-
-.pagination-bar {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
 }
 
 /* ==================== 发送通知弹窗样式 ==================== */
@@ -649,13 +741,13 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: #1b2233;
   
   .el-icon {
-    font-size: 18px;
-    color: #409eff;
+    font-size: 16px;
+    color: #006be6;
   }
 }
 
@@ -687,14 +779,14 @@ onMounted(async () => {
   gap: 6px;
   margin-top: 8px;
   font-size: 12px;
-  color: #909399;
+  color: #8a94a6;
   
   .el-icon {
-    font-size: 14px;
+    font-size: 13px;
   }
 }
 
-/* ⭐ 通知配置下拉选项样式 */
+/* 通知配置下拉选项样式 */
 .notice-option {
   display: flex;
   justify-content: space-between;
@@ -703,37 +795,37 @@ onMounted(async () => {
   
   .option-code {
     font-size: 12px;
-    color: #909399;
+    color: #8a94a6;
     font-family: 'Courier New', monospace;
   }
 }
 
-/* ⭐ 加载更多提示样式 */
+/* 加载更多提示样式 */
 .load-more-trigger {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 8px 12px;
-  color: #409eff;
+  color: #006be6;
   font-size: 13px;
   cursor: pointer;
   transition: all 0.3s;
   
   &:hover {
-    background-color: #f5f7fa;
+    background-color: #f4f5f7;
     color: #66b1ff;
   }
   
   .el-icon {
-    font-size: 14px;
+    font-size: 13px;
   }
 }
 
 .no-more-tip {
   text-align: center;
   padding: 8px 12px;
-  color: #909399;
+  color: #8a94a6;
   font-size: 12px;
   border-top: 1px dashed #ebeef5;
 }
@@ -741,7 +833,7 @@ onMounted(async () => {
 .content-textarea {
   :deep(textarea) {
     font-family: inherit;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 1.6;
   }
 }
@@ -755,12 +847,12 @@ onMounted(async () => {
   background: #f4f4f5;
   border-radius: 6px;
   font-size: 13px;
-  color: #606266;
+  color: #5c6679;
   line-height: 1.5;
   
   .el-icon {
     font-size: 16px;
-    color: #e6a23c;
+    color: #f79009;
     flex-shrink: 0;
     margin-top: 2px;
   }
@@ -768,7 +860,7 @@ onMounted(async () => {
 
 /* 预览卡片 */
 .preview-card {
-  background: linear-gradient(135deg, #f5f7fa 0%, #ffffff 100%);
+  background: linear-gradient(135deg, #f4f5f7 0%, #ffffff 100%);
   border: 1px solid #dcdfe6;
   border-radius: 8px;
   padding: 16px;
@@ -785,9 +877,9 @@ onMounted(async () => {
 }
 
 .preview-title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: #1b2233;
 }
 
 .preview-content {
@@ -795,9 +887,9 @@ onMounted(async () => {
   padding: 12px;
   background: #ffffff;
   border-radius: 6px;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.6;
-  color: #606266;
+  color: #5c6679;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -810,10 +902,10 @@ onMounted(async () => {
   padding-top: 12px;
   border-top: 1px dashed #dcdfe6;
   font-size: 12px;
-  color: #909399;
+  color: #8a94a6;
   
   .el-icon {
-    font-size: 14px;
+    font-size: 13px;
   }
 }
 

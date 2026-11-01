@@ -3,10 +3,9 @@
     <PageHeader title="系统参数配置" description="维护系统全局运行参数、业务规则阈值及超时提醒配置" />
 
     <ContentCard>
-      <div class="filter-bar">
-        <el-input v-model="filter.keyword" placeholder="参数名称/键名" clearable style="width:160px" @keyup.enter="fetchData" />
+      <FilterBar>
+        <el-input v-model="filter.keyword" placeholder="参数名称/键名" clearable style="width:180px" @keyup.enter="handleSearch" />
         <el-select v-model="filter.configGroup" placeholder="选择分组" clearable style="width:140px">
-          <el-option label="全部" :value="null" />
           <el-option
               v-for="item in getDictItems('config_group')"
               :key="item.itemCode"
@@ -15,7 +14,6 @@
           />
         </el-select>
         <el-select v-model="filter.status" placeholder="状态" clearable style="width:100px">
-          <el-option label="全部" :value="null" />
           <el-option
               v-for="item in getDictItems('common_status')"
               :key="item.itemCode"
@@ -23,12 +21,12 @@
               :value="item.itemValue"
           />
         </el-select>
-        <el-button type="primary" @click="fetchData">查询</el-button>
-        <el-button @click="resetFilter">重置</el-button>
-      </div>
-      <div class="toolbar">
-        <el-button type="primary" @click="showDialog()">新增参数</el-button>
-      </div>
+        <template #extra>
+          <el-button type="primary" @click="handleSearch">查询</el-button>
+          <el-button @click="resetFilter">重置</el-button>
+          <el-button type="success" @click="showDialog()">新增参数</el-button>
+        </template>
+      </FilterBar>
 
       <el-table :data="tableData" border stripe v-loading="loading" highlight-current-row>
         <el-table-column type="index" label="序号" width="60" align="center" />
@@ -74,8 +72,8 @@
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next"
-          @size-change="fetchData"
-          @current-change="fetchData"
+          @size-change="handleSizeChange"
+          @current-change="handlePageChange"
         />
       </div>
     </ContentCard>
@@ -131,12 +129,19 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 系统参数配置页：全局运行参数的新增/编辑/删除，系统内置参数禁止删除。
+ * 数据来源：systemApi.getConfigList / saveConfig / updateConfig / deleteConfig。
+ */
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus'
 import { systemApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
+import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
+
+type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const { getDictLabel,getDictItems } = useDict()
 const loading = ref(false)
@@ -157,6 +162,21 @@ interface SysConfig {
   status: string
   createTime?: string
   updateTime?: string
+}
+
+/** 参数列表查询参数 */
+interface ConfigQuery {
+  pageNum: number
+  pageSize: number
+  keyword?: string
+  configGroup?: string
+  status?: number | null
+}
+
+/** 分页响应 */
+interface PageResult<T> {
+  records?: T[]
+  total?: number
 }
 
 const pageParam = reactive({
@@ -190,50 +210,61 @@ const formRules: FormRules = {
 
 const tableData = ref<SysConfig[]>([])
 
-const getGroupLabel = (group?: string) => {
-  const map: Record<string, string> = {
-    business: '业务规则',
-    system: '系统配置',
-    inventory: '库存设置',
-    price: '价格设置'
-  }
-  return map[group || ''] || group || '-'
+const GROUP_TAGS: Record<string, TagType> = {
+  business: 'warning',
+  system: '',
+  inventory: 'success',
+  price: 'danger'
 }
 
-const getGroupTagType = (group?: string) => {
-  const map: Record<string, string> = {
-    business: 'warning',
-    system: '',
-    inventory: 'success',
-    price: 'danger'
-  }
-  return map[group || ''] || 'info'
-}
+/** 参数分组 → 标签色 */
+const getGroupTagType = (group?: string): TagType => GROUP_TAGS[group || ''] || 'info'
 
+/** 组合筛选与分页条件拉取系统参数列表 */
 const fetchData = async () => {
   loading.value = true
   try {
-    const params: any = { ...pageParam }
+    const params: ConfigQuery = { ...pageParam }
     if (filter.keyword) params.keyword = filter.keyword
     if (filter.configGroup) params.configGroup = filter.configGroup
     if (filter.status !== null) params.status = filter.status
-    const res:any = await systemApi.getConfigList(params)
-    tableData.value = res.records || []
-    total.value = res.total || 0
-  } catch (error) {
-    console.error('获取系统参数列表失败:', error)
-    ElMessage.error('获取系统参数列表失败')
+    const res = (await systemApi.getConfigList(params)) as PageResult<SysConfig> | null
+    tableData.value = res?.records || []
+    total.value = res?.total || 0
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     loading.value = false
   }
 }
 
+/** 查询按钮统一把页码归到第一页 */
+const handleSearch = () => {
+  pageParam.pageNum = 1
+  fetchData()
+}
+
+/** 翻页：按所选页码重新拉取 */
+const handlePageChange = (page: number) => {
+  pageParam.pageNum = page
+  fetchData()
+}
+
+/** 改变每页条数：回到第一页重新拉取 */
+const handleSizeChange = (size: number) => {
+  pageParam.pageSize = size
+  pageParam.pageNum = 1
+  fetchData()
+}
+
+/** 重置筛选条件并重新查询 */
 const resetFilter = () => {
   Object.assign(filter, { keyword: '', configGroup: '', status: null })
   pageParam.pageNum = 1
   fetchData()
 }
 
+/** 打开新增/编辑弹窗（传 row 为编辑回填） */
 const showDialog = (row?: SysConfig) => {
   if (row) {
     isEdit.value = true
@@ -254,6 +285,7 @@ const showDialog = (row?: SysConfig) => {
   dialogVisible.value = true
 }
 
+/** 校验并提交参数新增/编辑 */
 const handleSubmit = async () => {
   if (!formRef.value) return
   await formRef.value.validate(async (valid) => {
@@ -283,14 +315,15 @@ const handleSubmit = async () => {
       }
       dialogVisible.value = false
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       submitLoading.value = false
     }
   })
 }
 
+/** 删除参数（系统内置参数拦截，确认后调接口） */
 const handleDelete = (row: SysConfig) => {
   if (row.isSystem === '1') {
     ElMessage.warning('系统内置参数不允许删除')
@@ -303,8 +336,8 @@ const handleDelete = (row: SysConfig) => {
       await systemApi.deleteConfig(row.id!)
       ElMessage.success('参数已删除')
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '删除失败')
+    } catch (error) {
+      // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
 }
@@ -315,32 +348,11 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-
-  :deep(.el-input) {
-    width: auto;
-  }
-}
-
-.toolbar {
-  margin-bottom: 16px;
-}
-
-.pagination-bar {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
-}
-
 .config-key {
   background: #f1f5f9;
   padding: 2px 6px;
   border-radius: 4px;
-  color: #475569;
+  color: #5c6679;
   font-family: monospace;
   font-size: 13px;
 }

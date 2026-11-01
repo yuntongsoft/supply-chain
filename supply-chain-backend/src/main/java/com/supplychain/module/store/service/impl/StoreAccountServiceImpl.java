@@ -1,6 +1,6 @@
 package com.supplychain.module.store.service.impl;
 
-import cn.hutool.crypto.digest.DigestUtil;
+import com.supplychain.common.util.PasswordUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
@@ -44,7 +44,7 @@ public class StoreAccountServiceImpl implements StoreAccountService {
         StoreAccount account = new StoreAccount();
         account.setStoreId(vo.getStoreId());
         account.setAccount(vo.getUsername());
-        account.setPassword(DigestUtil.md5Hex(vo.getPassword()));
+        account.setPassword(PasswordUtil.encode(vo.getPassword()));
         account.setContactName(vo.getContactName());
         account.setContactPhone(vo.getPhone());
         account.setRemark(vo.getRemark());
@@ -74,7 +74,7 @@ public class StoreAccountServiceImpl implements StoreAccountService {
     public void resetPassword(Long id) {
         StoreAccount account = new StoreAccount();
         account.setId(id);
-        account.setPassword(DigestUtil.md5Hex("123456"));
+        account.setPassword(PasswordUtil.encode("123456"));
         storeAccountMapper.updateById(account);
     }
 }

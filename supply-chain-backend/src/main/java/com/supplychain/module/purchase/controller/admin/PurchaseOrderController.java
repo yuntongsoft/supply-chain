@@ -9,6 +9,7 @@ import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
 import com.supplychain.module.purchase.service.PurchaseOrderService;
+import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,11 +53,12 @@ public class PurchaseOrderController {
     @Operation(summary = "采购单列表")
     public Result<PageResult<PurchaseOrderAdminDTO>> list(@Valid PageParam param,
                                                           @RequestParam(required = false) String status,
+                                                          @RequestParam(required = false) String statuses,
                                                           @RequestParam(required = false) String keyword,
                                                           @RequestParam(required = false) Boolean includeCompleted,
                                                           @RequestParam(required = false) String createTimeStart,
                                                           @RequestParam(required = false) String createTimeEnd) {
-        return Result.success(purchaseOrderService.page(param, status, keyword, includeCompleted, createTimeStart, createTimeEnd));
+        return Result.success(purchaseOrderService.page(param, status, statuses, keyword, includeCompleted, createTimeStart, createTimeEnd));
     }
 
     @GetMapping("/{id}")
@@ -108,6 +110,14 @@ public class PurchaseOrderController {
         log.info("[采购单预编辑] 收到更新请求，订单ID: {}", vo.getOrderId());
         purchaseOrderService.preEditUpdate(vo);
         log.info("[采购单预编辑] 更新成功，订单ID: {}", vo.getOrderId());
+        return Result.success();
+    }
+
+    @PostMapping("/create-from-direct-inquiry")
+    @Operation(summary = "直接询价模式生成采购单")
+    @OperationLog(module = "采购管理", operationType = "下单", description = "直接询价下单，询价单ID: #{#vo.inquiryId}")
+    public Result<Void> createFromDirectInquiry(@Valid @RequestBody DirectPurchaseOrderCreateVO vo) {
+        purchaseOrderService.createFromDirectInquiry(vo);
         return Result.success();
     }
 }

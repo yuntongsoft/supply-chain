@@ -19,4 +19,9 @@ public interface SupplierQuoteService {
      */
     void submit(SupplierQuoteSubmitVO vo, Long supplierId);
 
+    /**
+     * 撤回报价（截止前自助修正，撤回后可重新提交）
+     */
+    void withdraw(Long inquiryId, Long supplierId);
+
 }

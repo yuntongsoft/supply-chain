@@ -144,15 +144,15 @@ export function getUrgentLevelLabel(value) {
  * 通用状态信息映射（用于 StatusTag 组件）
  */
 const STATUS_INFO_MAP = {
-  enabled: { label: '启用', bg: '#e8f5e9', color: '#4caf50' },
-  disabled: { label: '禁用', bg: '#ffebee', color: '#f44336' },
-  normal: { label: '正常', bg: '#e8f5e9', color: '#4caf50' },
-  pending: { label: '待处理', bg: '#fff3e0', color: '#ff9800' },
-  processing: { label: '处理中', bg: '#e3f2fd', color: '#2196f3' },
-  completed: { label: '已完成', bg: '#e8f5e9', color: '#4caf50' },
-  rejected: { label: '已驳回', bg: '#ffebee', color: '#f44336' },
-  approved: { label: '已通过', bg: '#e8f5e9', color: '#4caf50' },
-  default: { label: '未知', bg: '#f5f5f5', color: '#9e9e9e' }
+  enabled: { label: '启用', bg: '#e7f8f1', color: '#12b76a' },
+  disabled: { label: '禁用', bg: '#feedec', color: '#f04438' },
+  normal: { label: '正常', bg: '#e7f8f1', color: '#12b76a' },
+  pending: { label: '待处理', bg: '#fef4e6', color: '#f79009' },
+  processing: { label: '处理中', bg: '#e8f2fd', color: '#006be6' },
+  completed: { label: '已完成', bg: '#e7f8f1', color: '#12b76a' },
+  rejected: { label: '已驳回', bg: '#feedec', color: '#f04438' },
+  approved: { label: '已通过', bg: '#e7f8f1', color: '#12b76a' },
+  default: { label: '未知', bg: '#f4f5f7', color: '#8a94a6' }
 }
 
 /**

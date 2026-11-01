@@ -52,7 +52,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     private final ReceivingRecordMapper receivingRecordMapper;
     private final SupplierManagementService supplierManagementService;
     private final SysNotificationService sysNotificationService;
-    private final DistributedLock distributedLock; // ⭐ 分布式锁
+    private final DistributedLock distributedLock; // 分布式锁
 
     /**
      * 从 Session 中安全获取当前用户信息（支持管理员、供应商、门店）
@@ -145,7 +145,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         abnormal.setOperatorName(operatorName);
         abnormalMapper.insert(abnormal);
 
-        // ⭐ 5. 创建异常收货记录（用于状态判断）
+        // 5. 创建异常收货记录（用于状态判断）
         ReceivingRecord record = new ReceivingRecord();
         record.setOrderId(orderId);
         record.setStoreId(storeId);
@@ -208,7 +208,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         abnormal.setOperatorName(operatorName);
         abnormalMapper.insert(abnormal);
 
-        // ⭐ 5. 获取采购单关联的所有门店ID（通过采购单明细表）
+        // 5. 获取采购单关联的所有门店ID（通过采购单明细表）
         List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderItem>()
                         .eq(PurchaseOrderItem::getOrderId, orderId)
@@ -220,7 +220,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 .filter(storeId -> storeId != null)
                 .collect(Collectors.toSet());
 
-        // ⭐ 6. 为每个门店创建异常收货记录（管理员标记整单异常）
+        // 6. 为每个门店创建异常收货记录（管理员标记整单异常）
         for (Long storeId : storeIds) {
             ReceivingRecord record = new ReceivingRecord();
             record.setOrderId(orderId);
@@ -336,11 +336,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[异常列表查询] 页码: {}, 每页数量: {}, 状态: {}, 关键词: {}",
                 param.getPageNum(), param.getPageSize(), abnormalStatus, keyword);
 
-        // ⭐ 使用 XML SQL 防止 SQL 注入
+        // 使用 XML SQL 防止 SQL 注入
         Page<PurchaseOrderAbnormal> page = new Page<>(param.getPageNum(), param.getPageSize());
         Page<PurchaseOrderAbnormal> result = abnormalMapper.pageWithKeyword(page, abnormalStatus, keyword);
 
-        // ⭐ 性能优化：批量预加载采购单信息，避免 N+1 查询
+        // 批量预加载采购单信息，避免 N+1 查询
         List<PurchaseOrderAbnormalDTO> dtoList = convertToDTOList(result.getRecords());
 
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
@@ -359,11 +359,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         
         Long supplierId = ((SupplierAccount) account).getSupplierId();
 
-        // ⭐ 使用 XML SQL 防止 SQL 注入
+        // 使用 XML SQL 防止 SQL 注入
         Page<PurchaseOrderAbnormal> page = new Page<>(param.getPageNum(), param.getPageSize());
         Page<PurchaseOrderAbnormal> result = abnormalMapper.pageBySupplierWithKeyword(page, supplierId, abnormalStatus, keyword);
 
-        // ⭐ 性能优化：批量预加载采购单信息，避免 N+1 查询
+        // 批量预加载采购单信息，避免 N+1 查询
         List<PurchaseOrderAbnormalDTO> dtoList = convertToDTOList(result.getRecords());
 
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
@@ -382,11 +382,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         
         Long storeId = ((StoreAccount) account).getStoreId();
 
-        // ⭐ 使用 XML SQL 防止 SQL 注入
+        // 使用 XML SQL 防止 SQL 注入
         Page<PurchaseOrderAbnormal> page = new Page<>(param.getPageNum(), param.getPageSize());
         Page<PurchaseOrderAbnormal> result = abnormalMapper.pageByStore(page, storeId, abnormalStatus);
 
-        // ⭐ 性能优化：批量预加载采购单信息，避免 N+1 查询
+        // 批量预加载采购单信息，避免 N+1 查询
         List<PurchaseOrderAbnormalDTO> dtoList = convertToDTOList(result.getRecords());
 
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
@@ -403,7 +403,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
 
     @Override
     public List<PurchaseOrderAbnormalDTO> getByOrderId(Long orderId) {
-        // ⭐ 性能优化：批量预加载采购单信息，避免 N+1 查询
+        // 批量预加载采购单信息，避免 N+1 查询
         List<PurchaseOrderAbnormal> abnormals = abnormalMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderAbnormal>()
                         .eq(PurchaseOrderAbnormal::getOrderId, orderId)
@@ -414,7 +414,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
             return Collections.emptyList();
         }
 
-        // ⭐ 提取所有订单ID并批量查询
+        // 提取所有订单ID并批量查询
         Set<Long> orderIds = abnormals.stream()
                 .map(PurchaseOrderAbnormal::getOrderId)
                 .filter(Objects::nonNull)
@@ -429,7 +429,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
             orderMap = Collections.emptyMap();
         }
 
-        // ⭐ 使用缓存转换 DTO
+        // 使用缓存转换 DTO
         final Map<Long, PurchaseOrder> finalOrderMap = orderMap;
         return abnormals.stream()
                 .map(abnormal -> convertToDTOWithCache(abnormal, finalOrderMap))
@@ -439,7 +439,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     @Override
     @Scheduled(cron = "0 0 2 * * ?")
     public void checkOverdueOrders() {
-        // ⭐ 使用分布式锁，防止多实例重复执行
+        // 使用分布式锁，防止多实例重复执行
         boolean locked = distributedLock.tryLock("checkOverdueOrders", 600); // 10分钟超时
         if (!locked) {
             log.warn("[定时任务] 其他实例正在执行逾期订单检测，跳过本次调度");
@@ -480,7 +480,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         } catch (Exception e) {
             log.error("[定时任务] 逾期订单检测失败", e);
         } finally {
-            // ⭐ 确保释放锁
+            // 确保释放锁
             distributedLock.unlock("checkOverdueOrders");
         }
     }
@@ -488,7 +488,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     @Override
     @Scheduled(cron = "0 0 */4 * * ?")
     public void escalateAbnormals() {
-        // ⭐ 使用分布式锁，防止多实例重复执行
+        // 使用分布式锁，防止多实例重复执行
         boolean locked = distributedLock.tryLock("escalateAbnormals", 600); // 10分钟超时
         if (!locked) {
             log.warn("[定时任务] 其他实例正在执行异常升级检测，跳过本次调度");
@@ -521,7 +521,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         } catch (Exception e) {
             log.error("[定时任务] 异常升级检测失败", e);
         } finally {
-            // ⭐ 确保释放锁
+            // 确保释放锁
             distributedLock.unlock("escalateAbnormals");
         }
     }
@@ -570,12 +570,12 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
             log.info("[更新整单采购明细状态] 订单ID: {}, 所有明细状态更新为异常", orderId);
         }
         
-        // ⭐ 综合所有门店情况更新采购单状态（使用统一逻辑）
+        // 综合所有门店情况更新采购单状态（使用统一逻辑）
         updateOrderStatusByReceiving(orderId);
     }
 
     /**
-     * ⭐ 根据收货情况更新采购单状态
+     * 根据收货情况更新采购单状态
      * 综合所有门店的收货/异常情况，计算正确的采购单状态
      */
     private void updateOrderStatusByReceiving(Long orderId) {
@@ -659,7 +659,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         abnormal.setOperatorName("系统");
         abnormalMapper.insert(abnormal);
 
-        // ⭐ 获取采购单关联的所有门店ID（通过采购单明细表）
+        // 获取采购单关联的所有门店ID（通过采购单明细表）
         List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderItem>()
                         .eq(PurchaseOrderItem::getOrderId, order.getId())
@@ -671,7 +671,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 .filter(storeId -> storeId != null)
                 .collect(Collectors.toSet());
 
-        // ⭐ 为每个门店创建异常收货记录（系统自动创建整单异常）
+        // 为每个门店创建异常收货记录（系统自动创建整单异常）
         for (Long storeId : storeIds) {
             ReceivingRecord record = new ReceivingRecord();
             record.setOrderId(order.getId());
@@ -878,7 +878,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     }
 
     /**
-     * ⭐ 批量转换为DTO（避免 N+1 查询）
+     * 批量转换为DTO（避免 N+1 查询）
      */
     private List<PurchaseOrderAbnormalDTO> convertToDTOList(List<PurchaseOrderAbnormal> abnormals) {
         if (abnormals == null || abnormals.isEmpty()) {
@@ -990,7 +990,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         
         Long supplierId = ((SupplierAccount) account).getSupplierId();
 
-        // ⭐ 使用 XML SQL 防止 SQL 注入
+        // 使用 XML SQL 防止 SQL 注入
         List<PurchaseOrderAbnormal> allAbnormals = abnormalMapper.countBySupplierId(supplierId);
 
         // 按状态分组统计
@@ -1022,7 +1022,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         
         Long storeId = ((StoreAccount) account).getStoreId();
 
-        // ⭐ 使用 XML SQL 防止 SQL 注入
+        // 使用 XML SQL 防止 SQL 注入
         List<PurchaseOrderAbnormal> allAbnormals = abnormalMapper.countByStoreId(storeId);
 
         // 按状态分组统计
@@ -1046,7 +1046,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     public PurchaseOrderAbnormalStatisticsDTO getAdminStats() {
         log.info("[获取管理员端异常统计数据]");
 
-        // ⭐ 使用 COUNT + GROUP BY 替代全量加载后内存统计，避免OOM
+        // 使用 COUNT + GROUP BY 统计，避免全量加载到内存
         List<PurchaseOrderAbnormal> allAbnormals = abnormalMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderAbnormal>()
                         .eq(PurchaseOrderAbnormal::getDeleted, 0)
@@ -1067,9 +1067,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 .count();
 
         PurchaseOrderAbnormalStatisticsDTO statistics = PurchaseOrderAbnormalStatisticsDTO.builder()
+                .total((long) allAbnormals.size())
                 .pending(statsMap.getOrDefault(StatusEnum.AbnormalStatus.PENDING.getCode(), 0L))
                 .processing(statsMap.getOrDefault(StatusEnum.AbnormalStatus.PROCESSING.getCode(), 0L))
                 .resolved(statsMap.getOrDefault(StatusEnum.AbnormalStatus.RESOLVED.getCode(), 0L))
+                .closed(statsMap.getOrDefault(StatusEnum.AbnormalStatus.CLOSED.getCode(), 0L))
                 .escalated(statsMap.getOrDefault(StatusEnum.AbnormalStatus.ESCALATED.getCode(), 0L))
                 .todayNew(todayNew)
                 .build();

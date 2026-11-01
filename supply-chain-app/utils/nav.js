@@ -1,0 +1,191 @@
+/**
+ * 三端导航栏度量工具
+ *
+ * App（5+ 沉浸式）：statusbar.immersed=true，页面需自行让出真实状态栏高度
+ * 小程序：状态栏固定 25px，右上角有原生胶囊，自定义头部必须避让
+ * H5：没有状态栏也没有胶囊，--status-bar-height 为 0
+ *
+ * 所有页面统一从这里取值，避免各页面各写一套导致三端表现不一致。
+ */
+
+let cached = null
+
+/**
+ * 一次性取齐导航栏相关度量（px）
+ * @returns {{ statusBarHeight:number, capsuleRight:number, capsuleHeight:number }}
+ */
+export function getNavMetrics(force = false) {
+	if (cached && !force) return cached
+
+	let statusBarHeight = 0
+	let capsuleRight = 0
+	let capsuleHeight = 32
+
+	try {
+		const sys = uni.getSystemInfoSync() || {}
+		statusBarHeight = sys.statusBarHeight || 0
+	} catch (e) {}
+
+	// #ifdef MP-WEIXIN
+	try {
+		const rect = uni.getMenuButtonBoundingClientRect()
+		const winW = (uni.getSystemInfoSync() || {}).windowWidth || 375
+		if (rect && rect.left) {
+			// 距屏幕右边 = 窗口宽 - 胶囊左边界；额外留 10px 呼吸位
+			capsuleRight = Math.max(0, winW - rect.left + 10)
+			capsuleHeight = rect.height || capsuleHeight
+		}
+	} catch (e) {}
+	// #endif
+
+	cached = { statusBarHeight, capsuleRight, capsuleHeight }
+	return cached
+}
+
+/** 状态栏占位高度（px） */
+export function getStatusBarHeight() {
+	return getNavMetrics().statusBarHeight
+}
+
+/** 右侧需为小程序胶囊预留的边距（px），非小程序恒为 0 */
+export function getCapsuleRight() {
+	return getNavMetrics().capsuleRight
+}
+
+/**
+ * 头部右上角操作区的内联样式
+ * 小程序下自动给胶囊让位，App/H5 返回空串（不影响原有布局）
+ */
+export function getHeaderActionsStyle() {
+	const right = getCapsuleRight()
+	return right ? `margin-right:${right}px` : ''
+}
+
+/**
+ * 设置 App 状态栏文字颜色
+ * 深色 hero 头部用 light（白字），浅色/白底页面用 dark（黑字）
+ * 条件编译保证 H5 与小程序不会引用 plus
+ */
+export function setStatusBarStyle(style = 'dark') {
+	// #ifdef APP-PLUS
+	try {
+		plus.navigator.setStatusBarStyle(style)
+	} catch (e) {}
+	// #endif
+}
+
+/**
+ * 设置 App 状态栏背景色（仅 Android 生效）
+ * 沉浸式状态下若不设置，状态栏会保留系统默认底色，
+ * 与页面自定义头部色差明显，形成难看的一条拼接带
+ */
+export function setStatusBarBackground(color) {
+	// #ifdef APP-PLUS
+	try {
+		plus.navigator.setStatusBarBackground(color)
+	} catch (e) {}
+	// #endif
+}
+
+/** 状态栏回归全局默认：白底 + 深色文字（与原生导航栏 #ffffff 无缝衔接） */
+export const DEFAULT_STATUS_BAR_BG = '#ffffff'
+
+export function resetStatusBar() {
+	setStatusBarBackground(DEFAULT_STATUS_BAR_BG)
+	setStatusBarStyle('dark')
+}
+
+/**
+ * 页面 onShow 时调用：状态栏底色与文字色跟随页面头部，避免系统状态栏与页面头部撞色
+ * @param {object} options
+ * @param {string} options.background 头部顶部实际颜色（与 hero / head 顶部同色）
+ * @param {boolean} options.light     深色头部传 true（白色状态栏文字）
+ */
+export function applyStatusBar(options = {}) {
+	const { background = DEFAULT_STATUS_BAR_BG, light = false } = options
+	// #ifdef APP-PLUS
+	setStatusBarBackground(background)
+	setStatusBarStyle(light ? 'light' : 'dark')
+	// #endif
+}
+
+/**
+ * 兼容旧调用：只关心文字颜色时使用
+ * @param {boolean} darkBg 页面顶部是否为深色底
+ */
+export function applyStatusBarStyle(darkBg) {
+	setStatusBarStyle(darkBg ? 'light' : 'dark')
+}
+
+/**
+ * 自定义头部页面清单（与 pages.json 中 navigationStyle: "custom" 一一对应）
+ *
+ * 新增自定义头部页面时需在此登记，路由级同步会跳过这些页面，
+ * 以免覆盖页面 onShow 中设置的状态栏颜色。
+ */
+const CUSTOM_HEADER_PAGES = [
+	'/pages/login/index',
+	'/pages/supplier/inquiry/index',
+	'/pages/supplier/profile/index',
+	'/pages/store/index/index',
+	'/pages/store/mine/index'
+]
+
+/**
+ * 使用原生导航栏、但底色不是白色的页面
+ * 状态栏要跟随导航栏底色，否则白底状态栏压在彩色导航栏上同样会拼色
+ */
+const PLAIN_PAGE_COLORS = [
+	{ test: /^\/pages\/login\/agreement/, background: '#3b5bdb', light: true }
+]
+
+function normalizePath(url) {
+	if (!url) return ''
+	return String(url).split('?')[0]
+}
+
+function isCustomHeaderPage(url) {
+	const path = normalizePath(url)
+	return CUSTOM_HEADER_PAGES.indexOf(path) > -1
+}
+
+function resolvePlainPageStyle(url) {
+	const path = normalizePath(url)
+	for (let i = 0; i < PLAIN_PAGE_COLORS.length; i++) {
+		if (PLAIN_PAGE_COLORS[i].test.test(path)) return PLAIN_PAGE_COLORS[i]
+	}
+	// 其余页面都是 globalStyle 的白底黑字导航栏
+	return { background: DEFAULT_STATUS_BAR_BG, light: false }
+}
+
+let syncInstalled = false
+
+/**
+ * 注册路由级状态栏同步
+ *
+ * 只靠页面 onShow 是不够的：从深色 hero 页进入普通列表页时，普通页没有
+ * 自定义头部、不会调 applyStatusBar，状态栏会残留上一页的深蓝，白色导航栏
+ * 上方就多出一条深色拼接带。这里在跳转成功后按目标页导航栏色复位。
+ *
+ * 需在 App.vue 的 onLaunch 里最先调用。
+ */
+export function installStatusBarSync() {
+	if (syncInstalled) return
+	syncInstalled = true
+
+	// #ifdef APP-PLUS
+	const apis = ['navigateTo', 'redirectTo', 'reLaunch', 'switchTab']
+	apis.forEach((api) => {
+		try {
+			uni.addInterceptor(api, {
+				success: (res) => {
+					const url = (res && res.url) || ''
+					if (isCustomHeaderPage(url)) return
+					const style = resolvePlainPageStyle(url)
+					if (style) applyStatusBar(style)
+				}
+			})
+		} catch (e) {}
+	})
+	// #endif
+}

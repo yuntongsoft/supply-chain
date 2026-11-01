@@ -26,7 +26,7 @@ export const staticRoutes: RouteRecordRaw[] = [
   },
   {
     path: '/',
-    name: 'Layout',  // ⭐ 添加 name，方便后续添加子路由
+    name: 'Layout',  // 添加 name，方便后续添加子路由
     component: () => import('@/layout/index.vue'),
     redirect: '/dashboard',
     children: [
@@ -34,7 +34,7 @@ export const staticRoutes: RouteRecordRaw[] = [
       { 
         path: 'dashboard', 
         component: () => import('@/views/dashboard/index.vue'), 
-        meta: { title: '数据看板', icon: 'DataAnalysis' } 
+        meta: { title: '运营看板', icon: 'DataAnalysis' } 
       },
       // 个人中心 - 不需要权限
       {
@@ -107,31 +107,36 @@ function loadComponent(componentPath: string) {
 }
 
 /**
- * 根据菜单树动态生成路由
+ * 根据菜单树动态生成路由（扁平化，只处理叶子菜单）
+ * 侧边栏多级显示由 SidebarSubItem 递归组件负责，路由无需嵌套
  * @param menus 用户菜单树
  * @returns 动态路由数组
  */
 export function generateDynamicRoutes(menus: MenuItem[]): RouteRecordRaw[] {
   const routes: RouteRecordRaw[] = []
   
-  // 遍历菜单树，生成路由
-  menus.forEach(menu => {
-    // 只处理菜单类型（directory 和 menu），按钮类型不生成路由
-    if (menu.menuType === 'button') {
-      return
+  // 递归遍历菜单树，只处理叶子菜单（menuType === 'menu'）
+  function flattenMenus(items: MenuItem[]) {
+    for (const menu of items) {
+      if (menu.menuType === 'menu') {
+        const route = convertMenuToRoute(menu)
+        if (route) {
+          routes.push(route)
+        }
+      }
+      // 递归处理子菜单（无论 directory 还是 menu 类型）
+      if (menu.children && menu.children.length > 0) {
+        flattenMenus(menu.children)
+      }
     }
-    
-    const route = convertMenuToRoute(menu)
-    if (route) {
-      routes.push(route)
-    }
-  })
+  }
   
+  flattenMenus(menus)
   return routes
 }
 
 /**
- * 将单个菜单项转换为路由配置
+ * 将单个菜单项转换为路由配置（仅处理叶子菜单）
  * @param menu 菜单项
  * @returns 路由配置
  */
@@ -153,24 +158,13 @@ function convertMenuToRoute(menu: MenuItem): RouteRecordRaw | null {
     },
   }
   
-  // 如果有子菜单，递归处理
-  if (menu.children && menu.children.length > 0) {
-    route.redirect = menu.children[0].path?.startsWith('/') 
-      ? menu.children[0].path 
-      : `/${menu.children[0].path}`
-    
-    route.children = menu.children
-      .map(child => convertMenuToRoute(child))
-      .filter((r): r is RouteRecordRaw => r !== null)
+  // 叶子菜单，动态加载组件
+  const component = loadComponent(menu.component)
+  if (component) {
+    route.component = component
   } else {
-    // 叶子节点，动态加载组件
-    const component = loadComponent(menu.component)
-    if (component) {
-      route.component = component
-    } else {
-      console.warn(`[路由生成] 菜单 "${menu.menuName}" (${menu.path}) 没有配置 component 或加载失败`)
-      return null
-    }
+    console.warn(`[路由生成] 菜单 "${menu.menuName}" (${menu.path}) 没有配置 component 或加载失败`)
+    return null
   }
   
   return route

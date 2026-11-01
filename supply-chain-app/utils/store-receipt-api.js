@@ -9,14 +9,14 @@ import request from './request'
  */
 export function getPendingReceivingList(params) {
   return request({
-    url: '/api/store/receiving/pending-list',  // ⭐ 使用正确的接口
+    url: '/api/store/receiving/pending-list',
     method: 'GET',
     params
   })
 }
 
 /**
- * ⭐ 已废弃：使用 getPendingReceivingList 替代
+ * 已废弃：使用 getPendingReceivingList 替代
  * @deprecated
  */
 export function getReceivingHistory(params) {
