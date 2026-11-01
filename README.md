@@ -230,39 +230,39 @@ pnpm dev
 
 ### 管理后台
 
-| 数据看板 | 要货审核 |
+| 管理登录 | 要货审核 |
 |:---:|:---:|
-| ![数据看板](docs/screenshots/ScreenShot_2026-06-13_092603_531.png) | ![要货审核](docs/screenshots/ScreenShot_2026-06-13_092625_066.png) |
+| ![管理登录](docs/screenshots/管理登录.png) | ![要货审核](docs/screenshots/要货审核.png) |
 
-| 要货单详情 | 询价管理 |
+| 询价管理 | 询价对比 |
 |:---:|:---:|
-| ![要货单详情](docs/screenshots/ScreenShot_2026-06-13_092640_257.png) | ![询价管理](docs/screenshots/ScreenShot_2026-06-13_092719_328.png) |
+| ![询价管理](docs/screenshots/询价管理.png) | ![询价对比](docs/screenshots/询价对比.png) |
 
-| 报价对比 | 采购履约 |
+| 采购履约 | 异常处理 |
 |:---:|:---:|
-| ![报价对比](docs/screenshots/ScreenShot_2026-06-13_092744_443.png) | ![采购履约](docs/screenshots/ScreenShot_2026-06-13_092807_210.png) |
+| ![采购履约](docs/screenshots/采购履约.png) | ![异常处理](docs/screenshots/异常处理.png) |
 
-| 履约异常管理 | |
+| 商品管理 | |
 |:---:|:---:|
-| ![履约异常管理](docs/screenshots/ScreenShot_2026-06-13_092819_906.png) | |
+| ![商品管理](docs/screenshots/商品管理.png) | |
 
-### 微信小程序（供应商端）
+### 微信小程序/H5（供应商/门店端）
 
-| 登录 | 询价中心 |
+| 登录 | 供应商询价 |
 |:---:|:---:|
-| ![登录](docs/screenshots/mini-login.jpg) | ![询价中心](docs/screenshots/mini-inquiry.jpg) |
+| ![登录](docs/screenshots/登录.jpg) | ![供应商询价](docs/screenshots/供应商询价.jpg) |
 
-| 填报报价 | 履约管理 |
+| 供应商履约 | 供应商异常处理 |
 |:---:|:---:|
-| ![填报报价](docs/screenshots/mini-quote.jpg) | ![履约管理](docs/screenshots/mini-fulfillment.jpg) |
+| ![供应商履约](docs/screenshots/供应商履约.jpg) | ![供应商异常处理](docs/screenshots/供应商异常处理.jpg) |
 
-| 发货登记 | 个人中心 |
+| 门店要货 | 要货采购进度 |
 |:---:|:---:|
-| ![发货登记](docs/screenshots/mini-shipping.jpg) | ![个人中心](docs/screenshots/mini-profile.jpg) |
+| ![门店要货](docs/screenshots/门店要货.jpg) | ![要货采购进度](docs/screenshots/要货采购进度.jpg) |
 
-| 消息通知 | 协议签署 |
+| 门店收货 |  |
 |:---:|:---:|
-| ![消息通知](docs/screenshots/mini-notification.jpg) | ![协议签署](docs/screenshots/mini-agreement.jpg) |
+| ![消息通知](docs/screenshots/门店收货.jpg) |  |
 
 ---
 

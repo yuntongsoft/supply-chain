@@ -10,13 +10,13 @@
 // 只有微信小程序没有运行时绑定入口，仍需编译期固定域名。这个赋值必须包在 #ifdef 里：
 // 留一行无条件赋值再被覆盖，域名就会原样留在 H5 与 App 的产物里，
 // 私有化交付做安全审计时会被质疑「是不是偷偷连回厂商服务器」。
-let apiBaseUrl = 'http://127.0.0.1:8081'
+let apiBaseUrl = 'http://192.168.3.10:8081'
 // #ifdef MP-WEIXIN
 // 将来若要按客户出包，需像消费者端那样引入占位符替换（见后端 MiniProgramPackageService）
-apiBaseUrl = 'http://127.0.0.1:8081'
+apiBaseUrl = 'http://192.168.3.10:8081'
 // #endif
 // #ifndef MP-WEIXIN
-apiBaseUrl = 'http://127.0.0.1:8081'
+apiBaseUrl = 'http://192.168.3.10:8081'
 // #endif
 
 /**
@@ -32,7 +32,7 @@ apiBaseUrl = 'http://127.0.0.1:8081'
  *
  * 填过地址的包必须用 HBuilderX 重新云打包才生效；不重打等于没改。
  */
-const BUILTIN_SERVER_URL = 'http://127.0.0.1:8081'
+const BUILTIN_SERVER_URL = 'http://192.168.3.10:8081'
 
 // App 绑定页写入的存储键。App.vue 的启动守卫读的是同一个键，两边必须一致
 export const SERVER_STORAGE_KEY = 'serverBaseUrl'
