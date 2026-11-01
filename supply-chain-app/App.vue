@@ -9,36 +9,34 @@ export default {
     // 最先注册：跳转到原生导航栏页面时把状态栏底色复位成该页导航栏色，
     // 否则从深色自定义头部页进入普通页面会残留一条深色拼接带
     installStatusBarSync()
-    
-    // 全局初始化字典（从本地存储恢复）
+
+    // 未登录时不请求需要鉴权的字典接口，直接进入登录页
+    const token = uni.getStorageSync('token')
+    const userInfo = uni.getStorageSync('userInfo')
+    if (!token || !userInfo) {
+      uni.reLaunch({
+        url: '/pages/login/index'
+      })
+      return
+    }
+
+    // 已登录时先初始化字典，再按角色进入首页
     try {
       await loadAllDict()
       console.log('[App] 字典初始化完成')
     } catch (error) {
       console.error('[App] 字典初始化失败:', error)
     }
-    
-    // 检查登录状态
-    const token = uni.getStorageSync('token')
-    const userInfo = uni.getStorageSync('userInfo')
-    
-    if (!token || !userInfo) {
-      // 未登录，跳转到登录页
+
+    const role = userInfo.role
+    if (role === 'supplier') {
       uni.reLaunch({
-        url: '/pages/login/index'
+        url: '/pages/supplier/inquiry/index'
       })
-    } else {
-      // 已登录，根据角色跳转（本端仅门店与供应商两种角色）
-      const role = userInfo.role
-      if (role === 'supplier') {
-        uni.reLaunch({
-          url: '/pages/supplier/inquiry/index'
-        })
-      } else if (role === 'store') {
-        uni.reLaunch({
-          url: '/pages/store/index/index'
-        })
-      }
+    } else if (role === 'store') {
+      uni.reLaunch({
+        url: '/pages/store/index/index'
+      })
     }
   },
   onShow: function() {

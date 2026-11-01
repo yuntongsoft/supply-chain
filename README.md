@@ -280,18 +280,9 @@ docker compose up -d --build
 | 登录 | 供应商询价 |
 |:---:|:---:|
 | ![登录](docs/screenshots/登录.png) | ![供应商询价](docs/screenshots/供应商询价.png) |
-
-| 供应商履约 | 供应商异常处理 |
+| 门店要货 | |
 |:---:|:---:|
-| ![供应商履约](docs/screenshots/供应商履约.png) | ![供应商异常处理](docs/screenshots/供应商异常处理.png) |
-
-| 门店要货 | 要货采购进度 |
-|:---:|:---:|
-| ![门店要货](docs/screenshots/门店要货.png) | ![要货采购进度](docs/screenshots/要货采购进度.png) |
-
-| 门店收货 | |
-|:---:|:---:|
-| ![消息通知](docs/screenshots/门店收货.png) | |
+| ![门店要货](docs/screenshots/门店要货.png) | |
 
 ---
 

@@ -1,101 +1,28 @@
-// API 基地址
-//
-// 默认空串：H5 与接口由同一个后端提供，空串即同源。
-//
-// App 端的取值顺序是：构建期内置地址 > 绑定页写入的本地存储 > 空串。
-// 交付包里的通用 APK 走的是后两者：装到手机上才知道连哪台服务器，首次启动由绑定页写入，
-// 因此构建期内置地址（BUILTIN_SERVER_URL）保持空串，一份包装到哪台服务器上都能用。
-// 少数场景才把地址随包固定，取舍见下方 BUILTIN_SERVER_URL 的注释。
-//
-// 只有微信小程序没有运行时绑定入口，仍需编译期固定域名。这个赋值必须包在 #ifdef 里：
-// 留一行无条件赋值再被覆盖，域名就会原样留在 H5 与 App 的产物里，
-// 私有化交付做安全审计时会被质疑「是不是偷偷连回厂商服务器」。
-let apiBaseUrl = ''
-// #ifdef MP-WEIXIN
-// 将来若要按客户出包，需像消费者端那样引入占位符替换（见后端 MiniProgramPackageService）
-apiBaseUrl = 'http://192.168.3.10:8081'
-// #endif
-// #ifndef MP-WEIXIN
-apiBaseUrl = 'http://192.168.3.10:8081'
-// #endif
+// 后端服务地址，按部署环境修改
+const apiBaseUrl = 'http://192.168.3.10:8081'
 
-/**
- * 构建期内置的服务器地址
- *
- * 交付包下发的通用 APK 必须保持空串：一份包服务所有客户，装机后首次启动由
- * 「连接服务器」绑定页写入本地存储（见 pages/bind/index.vue）。deploy/package.ps1
- * 取包时也按这个前提写说明——「安装包里不写任何服务器地址」。
- *
- * 只有确需把地址随包固定时才填（客户明确不接受绑定页、且这个包只服务一台服务器）。
- * 一旦填了，getBaseUrl 会直接返回它：绑定页不再出现，历史绑定值也不再生效，
- * 那样的包装到别的服务器上就再也改不回来。
- *
- * 填过地址的包必须用 HBuilderX 重新云打包才生效；不重打等于没改。
- */
-const BUILTIN_SERVER_URL = ''
-
-// App 绑定页写入的存储键。App.vue 的启动守卫读的是同一个键，两边必须一致
-export const SERVER_STORAGE_KEY = 'serverBaseUrl'
-
-/** 本包是否在构建期写死了服务器地址（手动部署专用包） */
-export function hasBuiltinServer() {
-  // #ifdef APP-PLUS
-  return !!BUILTIN_SERVER_URL
-  // #endif
-  return false
-}
-
-/**
- * 当前请求基地址
- *
- * 每次请求都实时读存储，而不是在模块加载时固定下来：绑定页保存后必须立刻生效，
- * 否则要等到下一次冷启动才连上新服务器，用户会以为保存失败了。
- */
+/** 当前请求基地址 */
 export function getBaseUrl() {
-  // 写死的地址优先于本地存储：这类包面向单一客户，地址由厂商随包固定，
-  // 不能让历史绑定值或用户输入把整台设备带到别的服务器上
-  // #ifdef APP-PLUS
-  if (BUILTIN_SERVER_URL) {
-    return BUILTIN_SERVER_URL
-  }
-  // #endif
-  const saved = uni.getStorageSync(SERVER_STORAGE_KEY)
-  if (saved) {
-    return saved
-  }
   return apiBaseUrl
 }
 
 /**
- * 把后端签发的文件预览地址改写为「当前 App 所连服务器」的同源地址
- *
- * 后端预览地址的域名取自对外访问地址（sys_config 的 scm.public.url 或 file.server-url），
- * 那是运营平台（PC）的入口；移动端连的是绑定页写入的另一台入口，H5 则是页面自身域名。
- * 原样使用会打到手机上不可达的域名，图片/视频就是一片空白；H5 页面若是 https
- * 而地址是 http，还会被浏览器判成混合内容直接拦掉。
- *
- * 签名（expires/sign）只覆盖文件 ID 与过期时间，不参与域名，所以替换 origin 不影响校验。
+ * 把后端返回的文件预览地址改写为当前后端地址
+ * 预览地址的域名来自后端对外访问配置，移动端可能无法直接访问；
+ * 签名只覆盖文件 ID 与过期时间，不参与域名，替换后不影响校验。
  */
 export function resolveFilePreviewUrl(url) {
   if (!url || typeof url !== 'string') {
     return url
   }
-  // 只处理文件服务路径，其它地址（本地临时文件、业务图标等）原样返回
+  // 只处理文件服务路径，本地临时文件等其它地址原样返回
   const at = url.indexOf('/api/')
   if (at < 0) {
     return url
   }
+  const base = apiBaseUrl.replace(/\/+$/, '')
   const pathAndQuery = url.slice(at)
-  const base = String(getBaseUrl() || '').replace(/\/+$/, '')
-  // H5 无内置地址时返回同源相对路径，既不会打错域名也不会触发混合内容
-  if (!base) {
-    return pathAndQuery
-  }
-  // 已经指向当前服务器则保持原样
-  if (url.startsWith(base + '/')) {
-    return url
-  }
-  return base + pathAndQuery
+  return url.startsWith(base + '/') ? url : base + pathAndQuery
 }
 
 const buildQueryString = (params) => {

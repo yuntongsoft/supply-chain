@@ -821,11 +821,11 @@ onLoad((options) => {
   text-align: center;
   box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.04);
   box-sizing: border-box;
+}
 
-  .empty-quote-text {
-    font-size: 26rpx;
-    color: #8a94a6;
-  }
+.empty-quote-text {
+  font-size: 26rpx;
+  color: #8a94a6;
 }
 
 .info-header {

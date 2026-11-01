@@ -50,10 +50,6 @@
 
 		<!-- 底部提示 -->
 		<view class="footer">
-			<!-- 服务器地址只在 App 端出现：H5 同源、小程序出包时已固定，用户都不需要关心 -->
-			<!-- #ifdef APP-PLUS -->
-			<text class="footer-server">服务器：{{ serverText }}</text>
-			<!-- #endif -->
 			<text class="footer-text">© 2026 供应链协同采购平台</text>
 		</view>
 	</view>
@@ -69,19 +65,14 @@
 	} from '@/utils/dict.js'
 	import { onShow } from '@dcloudio/uni-app'
 	import { applyStatusBar } from '@/utils/nav.js'
-	import { getBaseUrl } from '@/utils/request'
 
 	// 登录页深色背景主色：状态栏底色与之一致，避免白条拼接
 	const PAGE_TOP_COLOR = '#0b1120'
-
-	// 服务器地址随包固定，页面只展示不可修改
-	const serverText = ref(getBaseUrl() || '未设置')
 
 	// 只在 onShow 里着色：若在 onHide 复位，可能晚于新页面的 onShow，
 	// 反而把新页面刚设好的状态栏色覆盖成白色。跳转复位交给路由拦截统一处理
 	onShow(() => {
 		applyStatusBar({ background: PAGE_TOP_COLOR, light: true })
-		serverText.value = getBaseUrl() || '未设置'
 	})
 
 	const loginForm = ref({
@@ -451,13 +442,6 @@
 		margin-top: auto;
 		padding: 44rpx 0 calc(36rpx + env(safe-area-inset-bottom));
 		text-align: center;
-	}
-
-	.footer-server {
-		display: block;
-		margin-bottom: 14rpx;
-		font-size: 22rpx;
-		color: rgba(255, 255, 255, 0.55);
 	}
 
 	.footer-text {
