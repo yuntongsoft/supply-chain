@@ -16,7 +16,9 @@
 
 ---
 
-基于 Java 17 + Spring Boot 3 + Vue 3 构建的企业级供应链协同采购管理系统，包含后端服务、管理后台和微信小程序端。核心功能覆盖采购订单全生命周期：需求汇总 → 询价比价 → 供应商报价 → 采购下单 → 履约跟踪 → 异常预警，适用于零售、餐饮、制造等企业级采购协同场景。
+基于 Java 17 + Spring Boot 3 + Vue 3 构建的企业级供应链协同采购平台，包含后端服务、PC 管理后台，以及面向门店和供应商的双角色小程序。覆盖“门店要货 → 总部审核 → 需求汇总 → 询价报价 → 采购下单 → 配货发货 → 门店收货 → 异常处理”的完整采购协同流程，适用于零售、餐饮、制造等企业级采购场景。
+
+> 业务流程：门店要货 → 总部审核 → 需求汇总 → 询价/报价 → 采购下单 → 配货发货（直配/集采） → 门店收货 → 异常处理
 
 > **⚠️ 项目状态**：核心功能已实现并跑通，部分功能持续迭代优化中。欢迎 Star ⭐ 关注更新，也期待你的反馈和贡献。
 
@@ -48,10 +50,12 @@
 
 | 角色 | 账号 | 密码 |
 |------|------|------|
-| 门店 | DEMO_RT01| 123456|
-| 供应商 | 13905341001| 123456|
+| 门店 | DEMO_RT01 | 123456 |
+| 供应商 | 13905341001 | 123456 |
 
 > 💡 **提示**：演示数据会定期重置，请放心操作。微信内如无法直接打开链接，请点击右上角「⋯」→「在浏览器中打开」。
+>
+> 本地导入 `supply-chain-backend/sql/supply_chain.sql` 后，内置账号为：门店 `store_bj_cy / admin123`、供应商 `supp_xinyuan / admin123`、后台管理员 `admin / admin123`。
 
 ---
 
@@ -92,32 +96,32 @@
 | 技术 | 版本 | 说明 |
 |------|------|------|
 | Java | 17 | LTS 版本 |
-| Spring Boot | 3.2.x | 企业级框架 |
-| MyBatis Plus | 3.5.x | 增强 ORM |
-| Sa-Token | 1.37.x | 权限认证 |
-| Knife4j | 4.5.x | API 文档 |
+| Spring Boot | 3.2.2 | 企业级框架 |
+| MyBatis Plus | 3.5.5 | 增强 ORM |
+| Sa-Token | 1.37.0 | 权限认证 |
+| Knife4j | 4.5.0 | API 文档 |
 | MySQL | 8.0+ | 关系型数据库 |
-| Redis | 7.x | 缓存 & 会话 |
-| Hutool | 5.8.x | 工具类库 |
-| Apache POI | 5.2.x | Excel 导入导出 |
-| X-File-Storage | 2.0.x | 文件存储 |
+| Hutool | 5.8.44 | 工具类库 |
+| Apache POI | 5.2.5 | Excel 导入导出 |
+| X-File-Storage | 2.0.0 | 文件存储 |
 
 ### 管理后台前端
 | 技术 | 版本 | 说明 |
 |------|------|------|
-| Vue | 3.4.x | 组合式 API |
-| TypeScript | 5.4.x | 类型安全 |
-| Element Plus | 2.6.x | UI 组件库 |
-| Vite | 5.2.x | 构建工具 |
-| Pinia | 2.1.x | 状态管理 |
-| Vue Router | 4.3.x | 路由管理 |
-| ECharts | 5.5.x | 数据可视化 |
+| Vue | 3.4.21 | 组合式 API |
+| TypeScript | 5.4 | 类型安全 |
+| Element Plus | 2.6.1 | UI 组件库 |
+| Vite | 5.2 | 构建工具 |
+| Pinia | 2.1.7 | 状态管理 |
+| Vue Router | 4.3 | 路由管理 |
+| ECharts | 5.5.0 | 数据可视化 |
+| xlsx | 0.18.5 | Excel 导入导出 |
 
-### 移动端（微信小程序）
+### 移动端
 | 技术 | 说明 |
 |------|------|
-| UniApp | 跨平台开发框架 |
-| 微信小程序 | 目标平台 |
+| UniApp（Vue 3） | 跨平台开发框架 |
+| 微信小程序 / H5 / App | 目标平台 |
 
 ---
 
@@ -190,67 +194,64 @@ supply-chain/
 - JDK 17+
 - Node.js 18+
 - MySQL 8.0+
-- Redis 7.0+
 - Maven 3.8+
 - pnpm（推荐）或 npm
+- HBuilderX（运行微信小程序）
 
-### 方式一：Docker Compose（推荐）
-
-```bash
-# 克隆项目
-git clone https://gitee.com/jianxun123/supply-chain.git
-cd supply-chain/supply-chain-backend
-
-# 配置环境变量
-cp .env.example .env
-# 编辑 .env 填入数据库密码等配置
-
-# 一键启动（MySQL + Redis + 后端）
-docker-compose up -d
-```
-
-### 方式二：本地开发
+### 方式一：本地开发（推荐）
 
 **1. 初始化数据库**
 
 ```bash
-# 创建数据库并导入
-mysql -u root -p < supply-chain-backend/sql/supply_chain.sql
+# 创建数据库（脚本本身不包含建库语句）
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gitee_supply_chain DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
+
+# 导入初始化脚本
+mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 ```
+
+> 已有旧库升级时，按需执行 `supply-chain-backend/sql/upgrade_flow_2026_11_01.sql` 和 `supply-chain-backend/sql/upgrade_menu_2026_11_01.sql`（幂等，可重复执行）。
 
 **2. 启动后端**
 
 ```bash
 cd supply-chain-backend
 
-# 修改 src/main/resources/application.yml 中的数据库和 Redis 连接信息
-
-# 编译运行
+# 数据库连接在 src/main/resources/application-dev.yml 中配置
 mvn clean package -DskipTests
 java -jar target/supply-chain-backend.jar
 ```
 
-后端启动后访问 API 文档：`http://localhost:8080/doc.html`
+- 默认启用 `dev` 配置，数据库为 `gitee_supply_chain`
+- 服务端口为 `8081`，API 文档：`http://localhost:8081/doc.html`
+- 生产环境启动时追加 `--spring.profiles.active=prod`
 
-**3. 启动管理后台前端**
+**3. 启动管理后台**
 
 ```bash
 cd supply-chain-admin
-
-# 安装依赖
 pnpm install
-
-# 修改 .env.development 中的 API 地址
-
-# 启动开发服务器
 pnpm dev
 ```
 
-前端访问地址：`http://localhost:3000`
+访问 `http://localhost:3000`。开发代理已在 `vite.config.ts` 中指向 `http://localhost:8081`，后端端口不同时修改该处即可。
 
 **4. 启动微信小程序**
 
-使用 HBuilderX 打开 `supply-chain-app` 目录，运行到微信小程序模拟器即可。
+使用 HBuilderX 打开 `supply-chain-app`，运行到微信小程序模拟器。后端地址配置在 `supply-chain-app/utils/request.js` 的 `apiBaseUrl`，请改为实际可访问的地址；本地调试可在微信开发者工具中勾选「不校验合法域名」，正式发布需在微信公众平台配置 request 合法域名。
+
+### 方式二：Docker Compose（可选）
+
+仓库提供 `supply-chain-backend/Dockerfile` 与 `docker-compose.yml` 作为容器化参考，使用前需按实际环境补齐：
+
+- 准备 `.env`，配置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`SPRING_DATASOURCE_URL/USERNAME/PASSWORD`
+- 将初始化 SQL 放到 `supply-chain-backend/sql/init.sql`
+- 后端实际端口为 `8081`，需将 compose 中的 `8080:8080` 调整为 `8081:8081`
+
+```bash
+cd supply-chain-backend
+docker compose up -d --build
+```
 
 ---
 
