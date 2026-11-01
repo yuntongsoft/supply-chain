@@ -120,37 +120,60 @@
 
 ```
 supply-chain/
-├── supply-chain-backend/          # 后端服务（Spring Boot）
-│   ├── src/main/java/             # Java 源码
-│   ├── src/main/resources/        # 配置文件
-│   ├── sql/                       # 数据库脚本
-│   ├── Dockerfile                 # 后端镜像构建
-│   ├── docker-compose.yml         # 容器编排
+├── supply-chain-backend/                # 后端服务（Spring Boot）
+│   ├── src/main/java/com/supplychain/
+│   │   ├── common/                      # 公共能力：注解、切面、配置、常量、枚举、异常、工具
+│   │   └── module/                      # 业务模块
+│   │       ├── dashboard/               # 数据看板
+│   │       ├── dict/                    # 数据字典
+│   │       ├── file/                    # 文件管理
+│   │       ├── inquiry/                 # 询价与报价
+│   │       ├── product/                 # 商品管理
+│   │       ├── purchase/                # 采购下单、履约跟踪、异常处理
+│   │       ├── report/                  # 报表统计
+│   │       ├── store/                   # 门店要货与收货
+│   │       ├── supplier/                # 供应商管理
+│   │       └── system/                  # 用户、角色、菜单、通知、日志
+│   ├── src/main/resources/              # 配置文件
+│   ├── sql/                             # 数据库脚本（初始化 + 升级迁移）
+│   ├── Dockerfile                       # 后端镜像构建
+│   ├── docker-compose.yml               # 容器编排
 │   └── pom.xml
-├── supply-chain-admin/            # 管理后台（Vue 3）
-│   ├── src/                       # 前端源码
-│   │   ├── api/                   # 接口请求
-│   │   ├── components/            # 公共组件
-│   │   ├── layout/                # 布局组件
-│   │   ├── router/                # 路由配置
-│   │   ├── store/                 # 状态管理
-│   │   ├── styles/                # 全局样式
-│   │   ├── utils/                 # 工具函数
-│   │   └── views/                 # 页面视图
+├── supply-chain-admin/                  # 管理后台（Vue 3）
+│   ├── src/
+│   │   ├── api/                         # 接口请求
+│   │   ├── components/                  # 公共组件
+│   │   ├── directives/                  # 权限指令
+│   │   ├── layout/                      # 布局组件
+│   │   ├── router/                      # 路由配置
+│   │   ├── store/                       # 状态管理
+│   │   ├── styles/                      # 全局样式
+│   │   ├── types/                       # TypeScript 类型
+│   │   ├── utils/                       # 工具函数
+│   │   └── views/                       # 页面视图（看板、要货、询价、采购、供应商、系统管理等）
 │   ├── package.json
 │   └── vite.config.ts
-├── supply-chain-app/              # 微信小程序（UniApp）
-│   ├── pages/                     # 小程序页面
-│   │   ├── login/                 # 登录
-│   │   └── supplier/              # 供应商端
-│   │       ├── inquiry/           # 询价中心
-│   │       ├── quote/             # 填报报价
-│   │       ├── fulfillment/       # 履约管理
-│   │       └── shipping/          # 发货登记
+├── supply-chain-app/                    # 微信小程序（UniApp）
+│   ├── components/                      # 公共组件（自定义 TabBar、空状态）
+│   ├── pages/
+│   │   ├── login/                       # 登录、协议签署
+│   │   ├── store/                       # 门店端
+│   │   │   ├── index/                   # 首页
+│   │   │   ├── inquiry/                 # 要货单：新建、列表、详情、采购进度、消息
+│   │   │   ├── receipt/                 # 收货确认
+│   │   │   └── mine/                    # 个人中心、异常上报、设置
+│   │   └── supplier/                    # 供应商端
+│   │       ├── inquiry/                 # 询价中心
+│   │       ├── quote/                   # 报价填报
+│   │       ├── fulfillment/             # 履约管理（配货、发货、异常）
+│   │       ├── shipping/                # 发货登记
+│   │       ├── notification/            # 消息通知
+│   │       └── profile/                 # 个人中心、设置
+│   ├── utils/                           # 请求封装、登录态、字典、状态映射等
 │   ├── manifest.json
 │   └── pages.json
-├── docs/                          # 文档 & 截图
-└── pom.xml                        # Maven 父工程
+├── docs/                                # 文档 & 截图
+└── pom.xml                              # Maven 父工程
 ```
 
 ---
@@ -250,19 +273,19 @@ pnpm dev
 
 | 登录 | 供应商询价 |
 |:---:|:---:|
-| ![登录](docs/screenshots/登录.jpg) | ![供应商询价](docs/screenshots/供应商询价.jpg) |
+| ![登录](docs/screenshots/登录.png) | ![供应商询价](docs/screenshots/供应商询价.png) |
 
 | 供应商履约 | 供应商异常处理 |
 |:---:|:---:|
-| ![供应商履约](docs/screenshots/供应商履约.jpg) | ![供应商异常处理](docs/screenshots/供应商异常处理.jpg) |
+| ![供应商履约](docs/screenshots/供应商履约.png) | ![供应商异常处理](docs/screenshots/供应商异常处理.png) |
 
 | 门店要货 | 要货采购进度 |
 |:---:|:---:|
-| ![门店要货](docs/screenshots/门店要货.jpg) | ![要货采购进度](docs/screenshots/要货采购进度.jpg) |
+| ![门店要货](docs/screenshots/门店要货.png) | ![要货采购进度](docs/screenshots/要货采购进度.png) |
 
-| 门店收货 |  |
+| 门店收货 |
 |:---:|:---:|
-| ![消息通知](docs/screenshots/门店收货.jpg) |  |
+| ![消息通知](docs/screenshots/门店收货.png) |
 
 ---
 
