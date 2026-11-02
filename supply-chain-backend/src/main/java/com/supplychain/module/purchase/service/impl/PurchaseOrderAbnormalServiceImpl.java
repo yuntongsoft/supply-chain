@@ -83,7 +83,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
      * @return 包含 operatorId 和 operatorName 的数组 [operatorId, operatorName]
      */
     private Object[] getCurrentOperator() {
-        Object account = StpUtil.getSession().get("account");
+        Object account = StpUtil.getTokenSession().get("account");
         Long operatorId;
         String operatorName;
 
@@ -150,12 +150,12 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         String operatorName = (String) operatorInfo[1];
 
         // 验证是否为门店用户
-        if (!(StpUtil.getSession().get("account") instanceof StoreAccount)) {
+        if (!(StpUtil.getTokenSession().get("account") instanceof StoreAccount)) {
             throw new BusinessException("PERMISSION_DENIED", "只有门店用户可以提交异常");
         }
 
         // 获取门店ID
-        StoreAccount storeAccount = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount storeAccount = (StoreAccount) StpUtil.getTokenSession().get("account");
         Long storeId = storeAccount.getStoreId();
         
         // 校验门店ID
@@ -395,12 +395,19 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         if (abnormal == null) {
             throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
         }
-        if (StatusEnum.AbnormalStatus.CLOSED.getCode().equals(abnormal.getAbnormalStatus())) {
-            throw new BusinessException("ABNORMAL_ALREADY_CLOSED", "异常工单已关闭，请勿重复操作");
+        String status = abnormal.getAbnormalStatus();
+        boolean closable = StatusEnum.AbnormalStatus.PENDING.getCode().equals(status)
+                || StatusEnum.AbnormalStatus.PROCESSING.getCode().equals(status)
+                || StatusEnum.AbnormalStatus.ESCALATED.getCode().equals(status);
+        if (!closable) {
+            throw new BusinessException("ABNORMAL_STATUS_NOT_CLOSABLE", "当前状态不允许关闭工单");
         }
 
+        String trimmedReason = reason == null ? "" : reason.trim();
         abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.CLOSED.getCode());
-        abnormal.setAdminRemark(reason != null && !reason.isEmpty() ? reason : "人工关闭，不再跟进");
+        abnormal.setResolveMethod("人工关闭");
+        abnormal.setResolveTime(LocalDateTime.now());
+        abnormal.setAdminRemark(trimmedReason.isEmpty() ? "人工关闭，不再跟进" : trimmedReason);
         abnormal.setAdminHandleTime(LocalDateTime.now());
         abnormalMapper.updateById(abnormal);
 
@@ -444,7 +451,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 param.getPageNum(), param.getPageSize(), abnormalStatus, keyword);
 
         // 从 Session 获取当前供应商ID
-        Object account = StpUtil.getSession().get("account");
+        Object account = StpUtil.getTokenSession().get("account");
         if (!(account instanceof SupplierAccount)) {
             throw new BusinessException("PERMISSION_DENIED", "只有供应商用户可以查看异常列表");
         }
@@ -474,7 +481,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 param.getPageNum(), param.getPageSize(), abnormalStatus);
 
         // 从 Session 获取当前门店ID
-        Object account = StpUtil.getSession().get("account");
+        Object account = StpUtil.getTokenSession().get("account");
         if (!(account instanceof StoreAccount)) {
             throw new BusinessException("PERMISSION_DENIED", "只有门店用户可以查看异常列表");
         }
@@ -699,56 +706,44 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
 
     /**
      * 根据收货情况更新采购单状态
-     * 综合所有门店的收货/异常情况，计算正确的采购单状态
+     * 以“门店是否已提交收货记录”判定完成度，避免依赖明细上混用的配货状态
      */
     private void updateOrderStatusByReceiving(Long orderId) {
-        // 查询采购单中未收货完成的明细数量（状态不是已收货也不是异常的）
-        Long unfinishedCount = purchaseOrderItemMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrderItem>()
-                        .eq(PurchaseOrderItem::getOrderId, orderId)
-                        .ne(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.RECEIVED.getValue())
-                        .ne(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue()));
+        Set<Long> orderStoreIds = purchaseOrderItemMapper.selectList(
+                        new LambdaQueryWrapper<PurchaseOrderItem>()
+                                .eq(PurchaseOrderItem::getOrderId, orderId))
+                .stream()
+                .map(PurchaseOrderItem::getStoreId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
 
-        // 查询异常记录数（从收货记录表中查询）
-        Long abnormalCount = receivingRecordMapper.selectCount(
+        List<ReceivingRecord> records = receivingRecordMapper.selectList(
                 new LambdaQueryWrapper<ReceivingRecord>()
-                        .eq(ReceivingRecord::getOrderId, orderId)
-                        .eq(ReceivingRecord::getStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue()));
+                        .eq(ReceivingRecord::getOrderId, orderId));
+        Set<Long> receivedStoreIds = records.stream()
+                .map(ReceivingRecord::getStoreId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        boolean allStoresReceived = !orderStoreIds.isEmpty() && receivedStoreIds.containsAll(orderStoreIds);
 
-        // 如果没有未完成的明细，说明所有门店都已收货完成
-        boolean allStoresReceived = unfinishedCount == null || unfinishedCount == 0;
+        long abnormalCount = records.stream()
+                .filter(r -> StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(r.getStatus()))
+                .count();
 
-        // 更新采购单状态
         PurchaseOrder orderUpdate = new PurchaseOrder();
         orderUpdate.setId(orderId);
-
         if (allStoresReceived) {
-            // 所有门店都处理完成
-            if (abnormalCount != null && abnormalCount > 0) {
-                // 有异常，判断是否全部异常
-                Long totalReceivedCount = receivingRecordMapper.selectCount(
-                        new LambdaQueryWrapper<ReceivingRecord>()
-                                .eq(ReceivingRecord::getOrderId, orderId));
-                if (abnormalCount.equals(totalReceivedCount)) {
-                    // 全部异常
-                    orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue());
-                } else {
-                    // 部分异常
-                    orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
-                }
+            if (abnormalCount > 0) {
+                orderUpdate.setStatus(abnormalCount == records.size()
+                        ? StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()
+                        : StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
             } else {
-                // 全部正常收货
                 orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.RECEIVED.getValue());
             }
         } else {
-            // 还有门店未处理
-            if (abnormalCount != null && abnormalCount > 0) {
-                // 部分异常
-                orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
-            } else {
-                // 部分收货
-                orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue());
-            }
+            orderUpdate.setStatus(abnormalCount > 0
+                    ? StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue()
+                    : StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue());
         }
 
         purchaseOrderMapper.updateById(orderUpdate);
@@ -1111,7 +1106,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[获取供应商异常统计数据]");
 
         // 从 Session 获取当前供应商ID
-        Object account = StpUtil.getSession().get("account");
+        Object account = StpUtil.getTokenSession().get("account");
         if (!(account instanceof SupplierAccount)) {
             throw new BusinessException("PERMISSION_DENIED", "只有供应商用户可以查看统计数据");
         }
@@ -1148,7 +1143,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[获取门店异常统计数据]");
 
         // 从 Session 获取当前门店ID
-        Object account = StpUtil.getSession().get("account");
+        Object account = StpUtil.getTokenSession().get("account");
         if (!(account instanceof StoreAccount)) {
             throw new BusinessException("PERMISSION_DENIED", "只有门店用户可以查看统计数据");
         }

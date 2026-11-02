@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.purchase.dto.PurchaseOrderDetailDTO;
 import com.supplychain.module.supplier.dto.SupplierFulfillmentDTO;
 import com.supplychain.module.supplier.dto.SupplierLedgerDTO;
@@ -105,10 +106,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
      */
     @Override
     public PurchaseOrderDetailDTO getOrderDetail(Long id) {
-        PurchaseOrder order = purchaseOrderMapper.selectById(id);
-        if (order == null) {
-            throw new RuntimeException("采购单不存在");
-        }
+        PurchaseOrder order = getOwnedOrder(id);
 
         // 查询报价单获取配送方式
         String quoteDeliveryMode = null;
@@ -207,17 +205,14 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
     @Transactional(rollbackFor = Exception.class)
     public void picking(Long id, SupplierPickingVO vo) {
         Long supplierId = getCurrentSupplierId();
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
 
-        PurchaseOrder order = purchaseOrderMapper.selectById(id);
-        if (order == null) {
-            throw new RuntimeException("采购单不存在");
-        }
+        PurchaseOrder order = getOwnedOrder(id);
         // 允许待配送(0)和待配货(1)状态进行配货
         String currentStatus = order.getStatus();
         if (!StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue().equals(currentStatus) &&
             !StatusEnum.PurchaseOrderStatus.PICKING.getValue().equals(currentStatus)) {
-            throw new RuntimeException("采购单当前状态不允许配货登记，当前状态：" + currentStatus);
+            throw new BusinessException("INVALID_STATUS", "采购单当前状态不允许配货登记，当前状态：" + currentStatus);
         }
 
         // 创建履约记录
@@ -230,34 +225,48 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         fulfillmentMapper.insert(fulfillment);
 
         // 回写每条明细的实际发货数量与配货状态
-        if (vo.getItems() != null && !vo.getItems().isEmpty()) {
-            List<Long> itemIds = vo.getItems().stream()
-                    .map(SupplierPickingVO.PickingItemVO::getPurchaseOrderItemId)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toList());
-            Map<Long, PurchaseOrderItem> itemMap = purchaseOrderItemMapper.selectList(
-                            new LambdaQueryWrapper<PurchaseOrderItem>()
-                                    .eq(PurchaseOrderItem::getOrderId, id)
-                                    .in(PurchaseOrderItem::getId, itemIds))
-                    .stream()
-                    .collect(Collectors.toMap(PurchaseOrderItem::getId, item -> item, (a, b) -> a));
-            for (SupplierPickingVO.PickingItemVO itemVO : vo.getItems()) {
-                PurchaseOrderItem orderItem = itemMap.get(itemVO.getPurchaseOrderItemId());
-                if (orderItem == null) {
-                    throw new RuntimeException("配货明细不属于当前采购单：" + itemVO.getPurchaseOrderItemId());
-                }
-                if (itemVO.getActualShippedQuantity() != null && itemVO.getActualShippedQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new RuntimeException("实际发货数量必须大于 0：" + orderItem.getProductName());
-                }
-                PurchaseOrderItem itemUpdate = new PurchaseOrderItem();
-                itemUpdate.setId(orderItem.getId());
-                itemUpdate.setPickingStatus(StatusEnum.PickingStatus.PICKED.getValue());
-                BigDecimal shippedQty = itemVO.getActualShippedQuantity() != null
-                        ? itemVO.getActualShippedQuantity() : orderItem.getQuantity();
-                itemUpdate.setPickedQuantity(shippedQty);
-                itemUpdate.setActualShippedQuantity(shippedQty);
-                purchaseOrderItemMapper.updateById(itemUpdate);
+        List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, id));
+        if (vo.getItems() == null || vo.getItems().isEmpty()) {
+            throw new BusinessException("PICKING_ITEMS_REQUIRED", "请提交全部商品的配货数量");
+        }
+        Map<Long, PurchaseOrderItem> itemMap = orderItems.stream()
+                .collect(Collectors.toMap(PurchaseOrderItem::getId, item -> item, (a, b) -> a));
+        Set<Long> submittedItemIds = vo.getItems().stream()
+                .map(SupplierPickingVO.PickingItemVO::getPurchaseOrderItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (submittedItemIds.size() != vo.getItems().size()
+                || submittedItemIds.size() != itemMap.size()
+                || !itemMap.keySet().containsAll(submittedItemIds)) {
+            throw new BusinessException("PICKING_ITEMS_INCOMPLETE", "请提交全部商品的配货数量");
+        }
+        for (SupplierPickingVO.PickingItemVO itemVO : vo.getItems()) {
+            PurchaseOrderItem orderItem = itemMap.get(itemVO.getPurchaseOrderItemId());
+            if (orderItem == null) {
+                throw new BusinessException("PICKING_ITEM_INVALID", "配货明细不属于当前采购单：" + itemVO.getPurchaseOrderItemId());
             }
+            BigDecimal shippedQty = itemVO.getActualShippedQuantity() != null
+                    ? itemVO.getActualShippedQuantity() : orderItem.getQuantity();
+            if (shippedQty == null || shippedQty.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException("PICKING_QUANTITY_INVALID",
+                        "实际发货数量必须大于 0：" + orderItem.getProductName());
+            }
+            // 超发会被门店收货环节拦截并误判为短缺，配货侧直接限制在采购数量内
+            if (orderItem.getQuantity() != null && shippedQty.compareTo(orderItem.getQuantity()) > 0) {
+                throw new BusinessException("PICKING_QUANTITY_EXCEEDS_ORDERED",
+                        String.format("商品[%s]实际发货数量(%s)不能超过采购数量(%s)",
+                                orderItem.getProductName(), shippedQty.toPlainString(),
+                                orderItem.getQuantity().toPlainString()));
+            }
+            PurchaseOrderItem itemUpdate = new PurchaseOrderItem();
+            itemUpdate.setId(orderItem.getId());
+            // 配货状态列与收货字典共用（0-待收货），避免与“已配货”枚举值冲突
+            itemUpdate.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue());
+            itemUpdate.setPickedQuantity(shippedQty);
+            itemUpdate.setActualShippedQuantity(shippedQty);
+            purchaseOrderItemMapper.updateById(itemUpdate);
         }
 
         // 更新采购单状态为配货完成(2)
@@ -280,33 +289,38 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
     @Transactional(rollbackFor = Exception.class)
     public void ship(Long id, SupplierShippingVO vo) {
         Long supplierId = getCurrentSupplierId();
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
 
-        PurchaseOrder order = purchaseOrderMapper.selectById(id);
-        if (order == null) {
-            throw new RuntimeException("采购单不存在");
-        }
+        PurchaseOrder order = getOwnedOrder(id);
         // 只允许配货完成(2)状态进行发货
         String currentStatus = order.getStatus();
         if (!StatusEnum.PurchaseOrderStatus.PICKED.getValue().equals(currentStatus)) {
-            throw new RuntimeException("采购单当前状态不允许发货登记，当前状态：" + currentStatus);
+            throw new BusinessException("INVALID_STATUS", "采购单当前状态不允许发货登记，当前状态：" + currentStatus);
         }
 
         List<SupplierShippingVO.ShipDetail> shipDetails = vo.getShipDetails();
         if (shipDetails == null || shipDetails.isEmpty()) {
-            throw new RuntimeException("请至少为一家门店登记发货信息");
+            throw new BusinessException("SHIP_DETAILS_REQUIRED", "请至少为一家门店登记发货信息");
         }
 
-        // 批量查询所有门店的采购单明细，避免循环内N+1查询
-        List<Long> storeIds = shipDetails.stream().map(SupplierShippingVO.ShipDetail::getStoreId).collect(Collectors.toList());
-        Map<Long, List<PurchaseOrderItem>> itemsByStoreId = new HashMap<>();
-        purchaseOrderItemMapper.selectList(
+        // 一次发货必须覆盖订单下所有门店，否则未发货门店将无法再次登记
+        List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderItem>()
-                        .eq(PurchaseOrderItem::getOrderId, id)
-                        .in(PurchaseOrderItem::getStoreId, storeIds))
-                .forEach(item -> itemsByStoreId
-                        .computeIfAbsent(item.getStoreId(), k -> new ArrayList<>())
-                        .add(item));
+                        .eq(PurchaseOrderItem::getOrderId, id));
+        if (orderItems.stream().anyMatch(item -> item.getStoreId() == null)) {
+            throw new BusinessException("ORDER_ITEM_STORE_MISSING", "采购单明细缺少门店信息，无法发货");
+        }
+        Map<Long, List<PurchaseOrderItem>> itemsByStoreId = orderItems.stream()
+                .collect(Collectors.groupingBy(PurchaseOrderItem::getStoreId));
+        Set<Long> detailStoreIds = shipDetails.stream()
+                .map(SupplierShippingVO.ShipDetail::getStoreId)
+                .collect(Collectors.toSet());
+        if (detailStoreIds.size() != shipDetails.size()) {
+            throw new BusinessException("SHIP_STORE_DUPLICATED", "同一门店不能重复登记发货信息");
+        }
+        if (!itemsByStoreId.keySet().equals(detailStoreIds)) {
+            throw new BusinessException("SHIP_STORES_INCOMPLETE", "请为采购单下的全部门店登记发货信息");
+        }
 
         // 为每家门店创建发货记录
         for (SupplierShippingVO.ShipDetail detail : shipDetails) {
@@ -392,11 +406,25 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
      * 从登录 Session 取当前供应商账号所属的供应商 ID，未登录时抛出异常
      */
     private Long getCurrentSupplierId() {
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
-            throw new RuntimeException("未登录或登录已过期");
+            throw new BusinessException("NOT_LOGIN", "未登录或登录已过期");
         }
         return account.getSupplierId();
+    }
+
+    /**
+     * 查询采购单并校验归属当前供应商，防止跨供应商查看或操作
+     */
+    private PurchaseOrder getOwnedOrder(Long id) {
+        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        if (order == null) {
+            throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
+        }
+        if (!Objects.equals(order.getSupplierId(), getCurrentSupplierId())) {
+            throw new BusinessException("ORDER_NOT_OWNED", "无权操作该采购单");
+        }
+        return order;
     }
 
     /**

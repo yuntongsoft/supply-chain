@@ -33,6 +33,7 @@ import com.supplychain.module.store.vo.StoreReceivingAbnormalVO;
 import com.supplychain.module.store.vo.StoreReceivingConfirmVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +44,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -150,7 +153,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     @Transactional(rollbackFor = Exception.class)
     public void confirm(Long id, StoreReceivingConfirmVO vo) {
         Long storeId = getCurrentStoreId();
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
 
         // 先取采购单确认存在，重复收货由下面的收货记录校验拦截
         PurchaseOrder order = purchaseOrderMapper.selectById(id);
@@ -187,28 +190,37 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         record.setOperatorId(StpUtil.getLoginIdAsLong());
         record.setOperatorName(account.getContactName());
         record.setStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
-        receivingRecordMapper.insert(record);
-
-        // 批量预查询所有收货明细对应的采购单明细，避免循环内逐条selectById
-        Map<Long, PurchaseOrderItem> orderItemMap = new HashMap<>();
-        if (vo.getItems() != null && !vo.getItems().isEmpty()) {
-            List<Long> orderItemIds = vo.getItems().stream()
-                    .map(StoreReceivingConfirmVO.ItemQuantityVO::getOrderItemId)
-                    .collect(Collectors.toList());
-            purchaseOrderItemMapper.selectBatchIds(orderItemIds)
-                    .forEach(item -> orderItemMap.put(item.getId(), item));
+        try {
+            receivingRecordMapper.insert(record);
+        } catch (DuplicateKeyException e) {
+            // 唯一索引兜底并发重复提交
+            throw new BusinessException("DUPLICATE_RECEIVING", "该采购单已收货，请勿重复操作");
         }
+
+        // 只加载本门店在本采购单下的明细，避免门店提交其他门店的明细
+        List<Long> orderItemIds = vo.getItems().stream()
+                .map(StoreReceivingConfirmVO.ItemQuantityVO::getOrderItemId)
+                .collect(Collectors.toList());
+        Map<Long, PurchaseOrderItem> orderItemMap = purchaseOrderItemMapper.selectList(
+                        new LambdaQueryWrapper<PurchaseOrderItem>()
+                                .eq(PurchaseOrderItem::getOrderId, id)
+                                .eq(PurchaseOrderItem::getStoreId, storeId)
+                                .in(PurchaseOrderItem::getId, orderItemIds))
+                .stream()
+                .collect(Collectors.toMap(PurchaseOrderItem::getId, item -> item, (a, b) -> a));
 
         // 保存收货明细
         boolean hasAbnormal = false;
         List<String> abnormalDescriptions = new ArrayList<>();
         boolean hasDamaged = false;
+        boolean hasUnqualified = false;
         if (vo.getItems() != null) {
             for (StoreReceivingConfirmVO.ItemQuantityVO itemVO : vo.getItems()) {
                 // 明细使用上面批量预查询的结果
                 PurchaseOrderItem orderItem = orderItemMap.get(itemVO.getOrderItemId());
                 if (orderItem == null) {
-                    throw new RuntimeException("采购单明细不存在，ID: " + itemVO.getOrderItemId());
+                    throw new BusinessException("ORDER_ITEM_NOT_OWNED",
+                            "商品明细不属于当前门店的采购单，ID: " + itemVO.getOrderItemId());
                 }
                 
                 // 实收数量不得超过采购数量，超收需通过异常上报处理
@@ -220,6 +232,13 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                                         itemVO.getReceivedQuantity(),
                                         orderItem.getQuantity()));
                     }
+                }
+                BigDecimal damaged = itemVO.getDamagedQuantity() != null ? itemVO.getDamagedQuantity() : BigDecimal.ZERO;
+                if (damaged.compareTo(itemVO.getReceivedQuantity()) > 0) {
+                    throw new BusinessException("DAMAGED_QUANTITY_EXCEEDS_RECEIVED",
+                            String.format("商品[%s]破损数量(%s)不能超过实收数量(%s)",
+                                    orderItem.getProductName(), damaged.toPlainString(),
+                                    itemVO.getReceivedQuantity().toPlainString()));
                 }
                 
                 ReceivingItem item = new ReceivingItem();
@@ -237,7 +256,6 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                 item.setActualQuantity(itemVO.getReceivedQuantity());
 
                 // 破损数量与差异原因由门店现场登记，差异原因存入备注列
-                BigDecimal damaged = itemVO.getDamagedQuantity() != null ? itemVO.getDamagedQuantity() : BigDecimal.ZERO;
                 item.setDamagedQuantity(damaged);
                 item.setRemark(itemVO.getDiffReason() != null ? itemVO.getDiffReason() : "");
 
@@ -254,8 +272,8 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                 item.setShortageQuantity(shortage);
 
                 // 验收不合格、有破损或有短缺都视为异常
-                boolean isDamaged = "UNQUALIFIED".equals(itemVO.getQualityStatus());
-                boolean isAbnormal = isDamaged || damaged.signum() > 0 || shortage.signum() > 0;
+                boolean isUnqualified = "UNQUALIFIED".equals(itemVO.getQualityStatus());
+                boolean isAbnormal = isUnqualified || damaged.signum() > 0 || shortage.signum() > 0;
                 item.setResult(isAbnormal ? Constants.ACCEPTANCE_RESULT_EXCEPTION : Constants.ACCEPTANCE_RESULT_NORMAL);
                 receivingItemMapper.insert(item);
 
@@ -264,12 +282,18 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                     if (damaged.signum() > 0) {
                         hasDamaged = true;
                     }
+                    if (isUnqualified) {
+                        hasUnqualified = true;
+                    }
                     StringBuilder desc = new StringBuilder(orderItem.getProductName());
                     if (shortage.signum() > 0) {
                         desc.append(" 短缺").append(shortage.stripTrailingZeros().toPlainString());
                     }
                     if (damaged.signum() > 0) {
                         desc.append(" 破损").append(damaged.stripTrailingZeros().toPlainString());
+                    }
+                    if (isUnqualified) {
+                        desc.append(" 验收不合格");
                     }
                     if (itemVO.getDiffReason() != null && !itemVO.getDiffReason().isEmpty()) {
                         desc.append("（").append(itemVO.getDiffReason()).append("）");
@@ -281,20 +305,13 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                 PurchaseOrderItem updateItem = new PurchaseOrderItem();
                 updateItem.setId(itemVO.getOrderItemId());
                 updateItem.setPickedQuantity(itemVO.getReceivedQuantity()); // 已配货数量 = 实际收货数量
-                
-                // 实收数量决定该明细是全部收货还是部分收货
-                if (itemVO.getReceivedQuantity() != null && orderItem.getQuantity() != null) {
-                    int compare = itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity());
-                    if (compare == 0) {
-                        // 全部收货完成
-                        updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
-                    } else if (compare > 0) {
-                        // 超量收货同样视为该明细收货完成
-                        updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
-                    } else {
-                        // 部分收货
-                        updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PARTIALLY_RECEIVED.getValue());
-                    }
+                if (isAbnormal) {
+                    updateItem.setPickingStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
+                } else if (orderItem.getQuantity() != null
+                        && itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity()) < 0) {
+                    updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PARTIALLY_RECEIVED.getValue());
+                } else {
+                    updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
                 }
                 purchaseOrderItemMapper.updateById(updateItem);
                 log.debug("[更新配货状态] 明细ID: {}, 配货状态: {}, 已配货数量: {}",
@@ -313,7 +330,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
             abnormal.setOrderId(id);
             abnormal.setStoreId(storeId);
-            abnormal.setAbnormalType(hasDamaged ? "QUALITY_ISSUE" : "QUANTITY_SHORTAGE");
+            abnormal.setAbnormalType(hasDamaged || hasUnqualified ? "QUALITY_ISSUE" : "QUANTITY_SHORTAGE");
             abnormal.setDescription("收货异常：" + String.join("；", abnormalDescriptions));
             abnormal.setOperatorId(StpUtil.getLoginIdAsLong());
             abnormal.setOperatorName(account.getContactName());
@@ -345,11 +362,26 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     @Transactional(rollbackFor = Exception.class)
     public void reportAbnormal(Long id, StoreReceivingAbnormalVO vo) {
         Long storeId = getCurrentStoreId();
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
 
         PurchaseOrder order = purchaseOrderMapper.selectById(id);
         if (order == null) {
-            throw new RuntimeException("采购单不存在");
+            throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
+        }
+        // 只允许对本门店的采购明细上报异常
+        Long storeItemCount = purchaseOrderItemMapper.selectCount(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, id)
+                        .eq(PurchaseOrderItem::getStoreId, storeId));
+        if (storeItemCount == null || storeItemCount == 0) {
+            throw new BusinessException("ORDER_NOT_OWNED", "该采购单不属于当前门店");
+        }
+        Long existingRecordCount = receivingRecordMapper.selectCount(
+                new LambdaQueryWrapper<ReceivingRecord>()
+                        .eq(ReceivingRecord::getOrderId, id)
+                        .eq(ReceivingRecord::getStoreId, storeId));
+        if (existingRecordCount != null && existingRecordCount > 0) {
+            throw new BusinessException("DUPLICATE_RECEIVING", "该采购单已收货或已上报异常，请勿重复操作");
         }
 
         // 先将该门店在本单下的明细置为异常，避免异常未处理时又被正常收货
@@ -372,7 +404,11 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         record.setOperatorId(StpUtil.getLoginIdAsLong());
         record.setOperatorName(account.getContactName());
         record.setStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
-        receivingRecordMapper.insert(record);
+        try {
+            receivingRecordMapper.insert(record);
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException("DUPLICATE_RECEIVING", "该采购单已收货或已上报异常，请勿重复操作");
+        }
 
         // 写入异常工单，供总部跟踪处理
         PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
@@ -398,56 +434,45 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
 
     /**
      * 根据收货情况更新采购单状态
-     * 综合所有门店的收货/异常情况，计算正确的采购单状态
+     * 以“门店是否已提交收货记录”判定完成度，避免依赖明细上混用的配货状态
      */
     private void updateOrderStatusByReceiving(Long orderId) {
-        // 查询采购单中未收货完成的明细数量（状态不是已收货也不是异常的）
-        Long unfinishedCount = purchaseOrderItemMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrderItem>()
-                        .eq(PurchaseOrderItem::getOrderId, orderId)
-                        .ne(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.RECEIVED.getValue())
-                        .ne(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue()));
+        // 订单涉及的门店（以采购明细上的门店归属为准）
+        Set<Long> orderStoreIds = purchaseOrderItemMapper.selectList(
+                        new LambdaQueryWrapper<PurchaseOrderItem>()
+                                .eq(PurchaseOrderItem::getOrderId, orderId))
+                .stream()
+                .map(PurchaseOrderItem::getStoreId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
 
-        // 查询异常记录数
-        Long abnormalCount = receivingRecordMapper.selectCount(
+        List<ReceivingRecord> records = receivingRecordMapper.selectList(
                 new LambdaQueryWrapper<ReceivingRecord>()
-                        .eq(ReceivingRecord::getOrderId, orderId)
-                        .eq(ReceivingRecord::getStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue()));
+                        .eq(ReceivingRecord::getOrderId, orderId));
+        Set<Long> receivedStoreIds = records.stream()
+                .map(ReceivingRecord::getStoreId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        boolean allStoresReceived = !orderStoreIds.isEmpty() && receivedStoreIds.containsAll(orderStoreIds);
 
-        // 如果没有未完成的明细，说明所有门店都已收货完成
-        boolean allStoresReceived = unfinishedCount == null || unfinishedCount == 0;
+        long abnormalCount = records.stream()
+                .filter(r -> StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(r.getStatus()))
+                .count();
 
-        // 更新采购单状态
         PurchaseOrder orderUpdate = new PurchaseOrder();
         orderUpdate.setId(orderId);
-
         if (allStoresReceived) {
-            // 所有门店都处理完成
-            if (abnormalCount != null && abnormalCount > 0) {
-                // 有异常，判断是否全部异常
-                Long totalReceivedCount = receivingRecordMapper.selectCount(
-                        new LambdaQueryWrapper<ReceivingRecord>()
-                                .eq(ReceivingRecord::getOrderId, orderId));
-                if (abnormalCount.equals(totalReceivedCount)) {
-                    // 全部异常
-                    orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue());
-                } else {
-                    // 部分异常
-                    orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
-                }
+            if (abnormalCount > 0) {
+                orderUpdate.setStatus(abnormalCount == records.size()
+                        ? StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()
+                        : StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
             } else {
-                // 全部正常收货
                 orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.RECEIVED.getValue());
             }
         } else {
-            // 还有门店未处理
-            if (abnormalCount != null && abnormalCount > 0) {
-                // 部分异常
-                orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
-            } else {
-                // 部分收货
-                orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue());
-            }
+            orderUpdate.setStatus(abnormalCount > 0
+                    ? StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue()
+                    : StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue());
         }
 
         purchaseOrderMapper.updateById(orderUpdate);
@@ -458,9 +483,9 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
      * 从登录 Session 取当前门店账号所属的门店 ID，未登录时抛出异常
      */
     private Long getCurrentStoreId() {
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
-            throw new RuntimeException("未登录或登录已过期");
+            throw new BusinessException("NOT_LOGIN", "未登录或登录已过期");
         }
         return account.getStoreId();
     }

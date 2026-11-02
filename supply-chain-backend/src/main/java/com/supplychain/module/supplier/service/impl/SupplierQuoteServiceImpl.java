@@ -460,10 +460,10 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
 
     /**
      * 更新询价单状态为"已报价"
-     * 
+     *
      * 业务逻辑：
      * - 所有被邀请供应商都提交报价后，才将询价单状态从“待报价(0)”更新为“已报价(1)”
-     * - 仍有供应商未报价时保持“待报价”，避免首家报价就整单标记为已报价
+     * - 使用单条原子更新判断，避免多供应商并发提交时双方都认为对方未报价而卡在待报价
      */
     private void updateInquiryOrderStatus(Long inquiryId) {
         InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
@@ -471,28 +471,25 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             log.warn("询价单不存在，无法更新状态: inquiryId={}", inquiryId);
             return;
         }
-        
-        // 只有当前状态是“待报价”且所有被邀请供应商都已报价时，才推进为“已报价”
-        // 否则首家报价就把整单标成已报价，后台会误以为比价已完成
-        if (StatusEnum.InquiryStatus.PENDING_QUOTE.getValue().equals(inquiry.getStatus())) {
-            Long pendingCount = quoteMapper.selectCount(new LambdaQueryWrapper<Quote>()
-                    .eq(Quote::getInquiryId, inquiryId)
-                    .eq(Quote::getStatus, StatusEnum.QuoteStatus.PENDING_QUOTE.getValue()));
-            if (pendingCount != null && pendingCount > 0) {
-                log.debug("[更新询价单状态] 询价单 {} 仍有 {} 家供应商未报价，保持待报价",
-                        inquiry.getInquiryNo(), pendingCount);
-                return;
-            }
-            inquiry.setStatus(StatusEnum.InquiryStatus.QUOTED.getValue());
-            inquiryOrderMapper.updateById(inquiry);
+        if (!StatusEnum.InquiryStatus.PENDING_QUOTE.getValue().equals(inquiry.getStatus())) {
+            log.debug("[更新询价单状态] 询价单 {} 当前状态为 {}，无需更新",
+                    inquiry.getInquiryNo(), StatusEnum.InquiryStatus.getLabel(inquiry.getStatus()));
+            return;
+        }
+
+        int updated = inquiryOrderMapper.update(null, new LambdaUpdateWrapper<InquiryOrder>()
+                .eq(InquiryOrder::getId, inquiryId)
+                .eq(InquiryOrder::getStatus, StatusEnum.InquiryStatus.PENDING_QUOTE.getValue())
+                .set(InquiryOrder::getStatus, StatusEnum.InquiryStatus.QUOTED.getValue())
+                .apply("NOT EXISTS (SELECT 1 FROM quote WHERE inquiry_id = {0} AND status = '0' AND deleted = 0)",
+                        inquiryId));
+        if (updated > 0) {
             log.info("[更新询价单状态] 询价单 {} 状态已更新: {} -> {}",
                     inquiry.getInquiryNo(),
                     StatusEnum.InquiryStatus.PENDING_QUOTE.getLabel(),
                     StatusEnum.InquiryStatus.QUOTED.getLabel());
         } else {
-            log.debug("[更新询价单状态] 询价单 {} 当前状态为 {}，无需更新",
-                    inquiry.getInquiryNo(),
-                    StatusEnum.InquiryStatus.getLabel(inquiry.getStatus()));
+            log.debug("[更新询价单状态] 询价单 {} 仍有供应商未报价，保持待报价", inquiry.getInquiryNo());
         }
     }
 }

@@ -90,7 +90,7 @@ public class StorePurchaseRequestController {
     @GetMapping("/info")
     @Operation(summary = "获取当前门店信息")
     public Result<Store> info() {
-        Store store = (Store) StpUtil.getSession().get("store");
+        Store store = (Store) StpUtil.getTokenSession().get("store");
         if (store == null) {
             return Result.error("获取门店信息失败");
         }

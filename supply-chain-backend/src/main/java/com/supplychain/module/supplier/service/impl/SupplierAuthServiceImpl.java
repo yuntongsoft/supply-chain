@@ -2,6 +2,7 @@ package com.supplychain.module.supplier.service.impl;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
@@ -102,7 +103,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
      */
     @Override
     public Supplier getCurrentSupplier() {
-        Supplier supplier = (Supplier) StpUtil.getSession().get("supplier");
+        Supplier supplier = (Supplier) StpUtil.getTokenSession().get("supplier");
         if (supplier == null) {
             log.warn("[获取供应商信息] 未登录或会话已过期");
             throw new BusinessException("NOT_LOGIN", "未登录或登录已过期");
@@ -192,7 +193,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
 
         // 设置来源标识
-        StpUtil.getSession().set("source", "supplier");
+        StpUtil.getTokenSession().set("source", "supplier");
 
         return tokenInfo;
     }
@@ -219,8 +220,8 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
      * @param supplier 供应商信息
      */
     private void setupSession(SupplierAccount account, Supplier supplier) {
-        StpUtil.getSession().set("account", account);
-        StpUtil.getSession().set("supplier", supplier);
+        StpUtil.getTokenSession().set("account", account);
+        StpUtil.getTokenSession().set("supplier", supplier);
     }
 
     /**
@@ -232,9 +233,12 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
      * @return 登录响应 DTO
      */
     private SupplierLoginDTO buildLoginResponse(SaTokenInfo tokenInfo, SupplierAccount account, Supplier supplier) {
+        // 响应体中不能带出密码哈希，会话中保留完整账号供后续业务使用
+        SupplierAccount safeAccount = BeanUtil.copyProperties(account, SupplierAccount.class);
+        safeAccount.setPassword(null);
         return SupplierLoginDTO.builder()
                 .token(tokenInfo.getTokenValue())
-                .account(account)
+                .account(safeAccount)
                 .supplier(supplier)
                 .supplierName(supplier.getSupplierName())
                 .level(supplier.getLevel())
@@ -249,7 +253,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
      * @return 供应商账号
      */
     private SupplierAccount getCurrentAccount() {
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             log.warn("[获取当前账号] 未登录或会话已过期");
             throw new BusinessException("NOT_LOGIN", "未登录或登录已过期");

@@ -60,61 +60,6 @@
             {{ getQtyTip(item) }}
           </text>
         </view>
-
-        <!-- 包装物信息输入 -->
-        <view class="packaging-section">
-          <view class="section-title">
-            <text class="title-text">包装物信息（选填）</text>
-          </view>
-
-          <view class="packaging-grid">
-            <!-- 包装物数量 -->
-            <view class="packaging-item">
-              <text class="packaging-label">包装物数量（如：框/件）</text>
-              <input class="packaging-input"
-                     type="digit"
-                     v-model="item.containerQuantity"
-                     placeholder="0"
-                     @input="onPackagingChange(item)" />
-            </view>
-
-            <!-- 押金单价 -->
-            <view class="packaging-item">
-              <text class="packaging-label">押金单价(元)</text>
-              <input class="packaging-input"
-                     type="digit"
-                     v-model="item.containerDepositPrice"
-                     placeholder="0.00"
-                     @input="onPackagingChange(item)" />
-            </view>
-
-            <!-- 毛重 -->
-            <view class="packaging-item">
-              <text class="packaging-label">毛重(kg)</text>
-              <input class="packaging-input"
-                     type="digit"
-                     v-model="item.grossWeight"
-                     placeholder="0.00"
-                     @input="onPackagingChange(item)" />
-            </view>
-
-            <!-- 净重 -->
-            <view class="packaging-item">
-              <text class="packaging-label">皮重(kg)</text>
-              <input class="packaging-input"
-                     type="digit"
-                     v-model="item.netWeight"
-                     placeholder="0.00"
-                     @input="onPackagingChange(item)" />
-            </view>
-          </view>
-
-          <!-- 押金金额计算 -->
-          <view v-if="item.containerQuantity && item.containerDepositPrice" class="deposit-info">
-            <text class="deposit-label">押金金额:</text>
-            <text class="deposit-value">¥{{ calculateDeposit(item) }}</text>
-          </view>
-        </view>
         </view>
       </view>
 
@@ -199,11 +144,7 @@ async function loadOrderDetail() {
             storeId: store.storeId,
             storeName: store.storeName,
             storeAddress: store.storeAddress,
-            actualShippedQuantity: product.actualShippedQuantity || '',
-            containerQuantity: '',
-            containerDepositPrice: '',
-            grossWeight: '',
-            netWeight: ''
+            actualShippedQuantity: product.actualShippedQuantity || ''
           })
         })
       })
@@ -221,10 +162,6 @@ async function loadOrderDetail() {
   }
 }
 
-function onPackagingChange(item) {
-  // 触发响应式更新
-}
-
 /**
  * 实发数量只能提示，提交前必须硬校验，0 数量不能被当成有效配货
  */
@@ -240,12 +177,6 @@ function getQtyTip(item) {
   return ''
 }
 
-function calculateDeposit(item) {
-  const qty = parseFloat(item.containerQuantity) || 0
-  const price = parseFloat(item.containerDepositPrice) || 0
-  return (qty * price).toFixed(2)
-}
-
 function goBack() {
   // 深链直达时无上一页，回退失败则进入「待配货」列表
   const pages = getCurrentPages()
@@ -256,16 +187,21 @@ function goBack() {
 async function submitPicking() {
   if (submitting.value) return
 
-  // 实发数量为 0 时不能提交，否则采购单会以 0 数量配货完成
+  // 实发数量必须大于 0 且不超过采购数量，与后端接收规则保持一致
   const invalid = allItems.value.find(item => {
     const raw = String(item.actualShippedQuantity == null ? '' : item.actualShippedQuantity).trim()
     if (!raw) return false
     const qty = parseFloat(raw)
-    return isNaN(qty) || qty <= 0
+    const purchase = parseFloat(item.quantity) || 0
+    return isNaN(qty) || qty <= 0 || (purchase > 0 && qty > purchase)
   })
   if (invalid) {
+    const raw = parseFloat(String(invalid.actualShippedQuantity))
+    const purchase = parseFloat(invalid.quantity) || 0
     uni.showToast({
-      title: `“${invalid.productName}”的实际发货数量需大于 0`,
+      title: purchase > 0 && raw > purchase
+        ? `“${invalid.productName}”的发货数量不能超过采购数量 ${purchase}`
+        : `“${invalid.productName}”的实际发货数量需大于 0`,
       icon: 'none',
       duration: 2500
     })
@@ -284,11 +220,7 @@ async function submitPicking() {
         // 构建提交数据（所有商品都提交，包含实际发货数量）
         const items = allItems.value.map(item => ({
           purchaseOrderItemId: item.itemId,
-          actualShippedQuantity: item.actualShippedQuantity || null,
-          containerQuantity: item.containerQuantity || null,
-          containerDepositPrice: item.containerDepositPrice || null,
-          grossWeight: item.grossWeight || null,
-          netWeight: item.netWeight || null
+          actualShippedQuantity: item.actualShippedQuantity || null
         }))
 
         const result = await submitPickingApi(orderId.value, { items, remark: '' })
@@ -502,77 +434,6 @@ async function submitPicking() {
 
     .qty-value {
       display: block;
-      font-size: 28rpx;
-      font-weight: 600;
-      color: #3b5bdb;
-    }
-  }
-}
-
-.packaging-section {
-  .section-title {
-    display: flex;
-    align-items: center;
-    margin-bottom: 16rpx;
-
-    .title-icon {
-      font-size: 28rpx;
-      margin-right: 8rpx;
-    }
-
-    .title-text {
-      font-size: 26rpx;
-      font-weight: 500;
-      color: #333;
-    }
-  }
-
-  .packaging-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16rpx;
-  }
-
-  .packaging-item {
-    .packaging-label {
-      display: block;
-      font-size: 22rpx;
-      color: #666;
-      margin-bottom: 8rpx;
-    }
-
-    .packaging-input {
-      width: 100%;
-      height: 64rpx;
-      background: #f5f7fa;
-      border-radius: 8rpx;
-      padding: 0 16rpx;
-      font-size: 26rpx;
-      color: #333;
-      border: 1rpx solid #e4e7ed;
-
-      &:focus {
-        border-color: #3b5bdb;
-        background: #fff;
-      }
-    }
-  }
-
-  .deposit-info {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 16rpx;
-    padding: 12rpx 16rpx;
-    background: #f0f9ff;
-    border-radius: 8rpx;
-
-    .deposit-label {
-      font-size: 24rpx;
-      color: #666;
-    }
-
-    .deposit-value {
       font-size: 28rpx;
       font-weight: 600;
       color: #3b5bdb;

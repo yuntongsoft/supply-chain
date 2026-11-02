@@ -5,6 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -23,6 +25,9 @@ public class DistributedLock {
     /** JDBC 模板，用于读写 sys_distributed_lock 锁表 */
     private final JdbcTemplate jdbcTemplate;
 
+    /** 当前线程持有的锁，lockKey -> lockId，用于安全释放与同线程重入 */
+    private final ThreadLocal<Map<String, String>> heldLocks = ThreadLocal.withInitial(HashMap::new);
+
     public DistributedLock(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -35,6 +40,13 @@ public class DistributedLock {
      * @return 是否成功获取锁
      */
     public boolean tryLock(String lockKey, int timeoutSeconds) {
+        // 同线程重复获取直接视为重入，避免自己阻塞自己
+        Map<String, String> held = heldLocks.get();
+        if (held.containsKey(lockKey)) {
+            log.debug("[分布式锁] 重入锁，lockKey: {}", lockKey);
+            return true;
+        }
+
         String lockId = UUID.randomUUID().toString();
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expireTime = now.plusSeconds(timeoutSeconds);
@@ -45,24 +57,13 @@ public class DistributedLock {
             int rows = jdbcTemplate.update(sql, lockKey, lockId, expireTime, now);
             
             if (rows > 0) {
+                held.put(lockKey, lockId);
                 log.debug("[分布式锁] 成功获取锁，lockKey: {}, lockId: {}", lockKey, lockId);
                 return true;
             }
         } catch (Exception e) {
             // 插入失败（唯一索引冲突），说明锁已被占用
-            log.debug("[分布式锁] 锁已被占用，尝试续期，lockKey: {}", lockKey);
-        }
-
-        // 检查是否是当前持有者（支持重入）
-        String checkSql = "SELECT lock_id FROM sys_distributed_lock WHERE lock_key = ? AND expire_time > ?";
-        try {
-            String existingLockId = jdbcTemplate.queryForObject(checkSql, String.class, lockKey, now);
-            if (lockId.equals(existingLockId)) {
-                log.debug("[分布式锁] 重入锁，lockKey: {}", lockKey);
-                return true;
-            }
-        } catch (Exception e) {
-            log.warn("[分布式锁] 查询锁信息失败，lockKey: {}", lockKey, e);
+            log.debug("[分布式锁] 锁已被占用，lockKey: {}", lockKey);
         }
 
         // 检查锁是否过期，如果过期则更新
@@ -70,6 +71,7 @@ public class DistributedLock {
         try {
             int rows = jdbcTemplate.update(updateSql, lockId, expireTime, lockKey, now);
             if (rows > 0) {
+                held.put(lockKey, lockId);
                 log.info("[分布式锁] 锁已过期，重新获取，lockKey: {}", lockKey);
                 return true;
             }
@@ -82,14 +84,21 @@ public class DistributedLock {
     }
 
     /**
-     * 释放分布式锁
+     * 释放分布式锁，仅删除当前线程持有的锁记录
      * 
      * @param lockKey 锁的唯一标识
      */
     public void unlock(String lockKey) {
+        if (lockKey == null) {
+            return;
+        }
+        String lockId = heldLocks.get().remove(lockKey);
+        if (lockId == null) {
+            return;
+        }
         try {
-            String sql = "DELETE FROM sys_distributed_lock WHERE lock_key = ?";
-            jdbcTemplate.update(sql, lockKey);
+            String sql = "DELETE FROM sys_distributed_lock WHERE lock_key = ? AND lock_id = ?";
+            jdbcTemplate.update(sql, lockKey, lockId);
             log.debug("[分布式锁] 释放锁成功，lockKey: {}", lockKey);
         } catch (Exception e) {
             log.error("[分布式锁] 释放锁失败，lockKey: {}", lockKey, e);

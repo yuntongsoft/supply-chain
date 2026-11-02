@@ -74,7 +74,7 @@ public class StorePurchaseOrderController {
      * @return 门店 ID，未登录或无门店时返回 null
      */
     private Long getCurrentStoreId() {
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             return null;
         }

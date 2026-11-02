@@ -2,6 +2,7 @@ package com.supplychain.module.store.service.impl;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
@@ -80,13 +81,16 @@ public class StoreAuthServiceImpl implements StoreAuthService {
 
 
         // 将用户信息放入会话
-        StpUtil.getSession().set("account", account);
-        StpUtil.getSession().set("source", "store");  // 设置
-        StpUtil.getSession().set("store", store);
+        StpUtil.getTokenSession().set("account", account);
+        StpUtil.getTokenSession().set("source", "store");  // 设置
+        StpUtil.getTokenSession().set("store", store);
 
+        // 响应体中不能带出密码哈希，会话中保留完整账号供后续业务使用
+        StoreAccount safeAccount = BeanUtil.copyProperties(account, StoreAccount.class);
+        safeAccount.setPassword(null);
         return StoreLoginDTO.builder()
                 .token(tokenInfo.getTokenValue())
-                .account(account)
+                .account(safeAccount)
                 .store(store)
                 .storeId(account.getStoreId())
                 .build();

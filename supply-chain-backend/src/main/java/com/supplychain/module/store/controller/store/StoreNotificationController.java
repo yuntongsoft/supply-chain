@@ -70,7 +70,7 @@ public class StoreNotificationController {
     @GetMapping("/preference")
     @Operation(summary = "获取通知偏好")
     public Result<Map<String, Object>> getPreference() {
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) throw new RuntimeException("未登录或登录已过期");
         StoreAccount db = storeAccountMapper.selectById(account.getId());
         String enabled = db != null && db.getNotificationEnabled() != null ? db.getNotificationEnabled() : StatusEnum.CommontStatus.ENABLED.getValue();
@@ -80,7 +80,7 @@ public class StoreNotificationController {
     @PostMapping("/preference")
     @Operation(summary = "更新通知偏好")
     public Result<Void> updatePreference(@RequestBody Map<String, Object> body) {
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) throw new RuntimeException("未登录或登录已过期");
         Object val = body.get("notificationEnabled");
         if (val == null) return Result.error("参数缺失");
@@ -90,7 +90,7 @@ public class StoreNotificationController {
         storeAccountMapper.updateById(update);
         // 同步更新 Session 中的账号信息
         account.setNotificationEnabled(val.toString());
-        StpUtil.getSession().set("account", account);
+        StpUtil.getTokenSession().set("account", account);
         log.info("门店通知偏好更新: accountId={}, enabled={}", account.getId(), val);
         return Result.success();
     }
@@ -101,7 +101,7 @@ public class StoreNotificationController {
      * @return 当前登录的门店账号 ID
      */
     private Long getCurrentAccountId() {
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             throw new RuntimeException("未登录或登录已过期");
         }

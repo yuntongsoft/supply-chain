@@ -250,8 +250,8 @@ public class SysUserServiceImpl implements SysUserService {
         
         // 登录并获取 Token
         StpUtil.login(user.getId());
-        StpUtil.getSession().set("user", user);
-        StpUtil.getSession().set("source", "admin");
+        StpUtil.getTokenSession().set("user", user);
+        StpUtil.getTokenSession().set("source", "admin");
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         
         // 转换为 DTO

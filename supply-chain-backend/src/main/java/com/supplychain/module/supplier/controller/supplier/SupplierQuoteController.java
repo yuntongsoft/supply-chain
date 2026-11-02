@@ -127,7 +127,7 @@ public class SupplierQuoteController {
      * @return 供应商ID
      */
     private Long getCurrentSupplierId() {
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             log.error("用户未登录或登录已过期");
             throw new RuntimeException("未登录或登录已过期");

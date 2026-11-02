@@ -72,7 +72,8 @@ public class JacksonConfig {
         // 禁用将日期写为时间戳
         objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
-        // 前端会提交展示相关字段（如包装物、破损登记），忽略 VO 中未声明的字段，避免整个请求 500
+        // 与 Spring Boot 默认行为保持一致：忽略 VO 未声明的字段，避免单个多余字段导致整个请求失败；
+        // 接口字段仍应前后端同步维护，不能依赖此配置兜底
         objectMapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         
         return objectMapper;

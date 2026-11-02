@@ -69,7 +69,7 @@ public class SupplierNotificationController {
     @GetMapping("/preference")
     @Operation(summary = "获取通知偏好")
     public Result<Map<String, Object>> getPreference() {
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) throw new RuntimeException("未登录或登录已过期");
         SupplierAccount db = supplierAccountMapper.selectById(account.getId());
         String enabled = db != null && db.getNotificationEnabled() != null ? db.getNotificationEnabled() : StatusEnum.CommontStatus.DISABLED.getValue();
@@ -79,7 +79,7 @@ public class SupplierNotificationController {
     @PostMapping("/preference")
     @Operation(summary = "更新通知偏好")
     public Result<Void> updatePreference(@RequestBody Map<String, Object> body) {
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) throw new RuntimeException("未登录或登录已过期");
         Object val = body.get("notificationEnabled");
         if (val == null) return Result.error("参数缺失");
@@ -89,7 +89,7 @@ public class SupplierNotificationController {
         supplierAccountMapper.updateById(update);
         // 同步更新 Session 中的账号信息
         account.setNotificationEnabled(val.toString());
-        StpUtil.getSession().set("account", account);
+        StpUtil.getTokenSession().set("account", account);
         log.info("供应商通知偏好更新: accountId={}, enabled={}", account.getId(), val);
         return Result.success();
     }
@@ -100,7 +100,7 @@ public class SupplierNotificationController {
      * @return 当前登录的供应商账号 ID
      */
     private Long getCurrentAccountId() {
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             throw new RuntimeException("未登录或登录已过期");
         }

@@ -43,6 +43,7 @@ request.interceptors.request.use((config) => {
     for (const key of ['pageSize', 'size']) {
       const value = Number((params as Record<string, unknown>)[key])
       if (Number.isFinite(value) && value > 100) {
+        console.warn(`[request] ${key}=${value} 超过后端上限 100，已收敛到 100`)
         ;(params as Record<string, unknown>)[key] = 100
       }
     }
@@ -77,22 +78,9 @@ request.interceptors.response.use(
         userStore.logout()
       }
     } else if (error.response?.status === 403) {
-      // Sa-Token 对“token 无效/未登录”同样返回 403，需要与“无权限”区分：
-      // 前者必须清理登录态回登录页，否则刷新后只剩空菜单和 404。
-      const msg = String(error.response?.data?.msg || '')
-      const tokenInvalid = /token|未登录|登录状态|请先登录/i.test(msg)
-      if (tokenInvalid) {
-        if (!isLoggingOut) {
-          isLoggingOut = true
-          ElMessage.error('登录已过期，请重新登录')
-          const userStore = useUserStore()
-          userStore.logout()
-        }
-      } else {
-        // 403 是「无权限」而不是「登录失效」——只提示，不清 token、不踢回登录页
-        // 否则受限角色进入任一 @SaCheckRole 页面就会被强制登出，正在填写的表单全部丢失
-        ElMessage.error('没有操作权限，请联系管理员')
-      }
+      // 登录态失效由后端返回 401，403 仅表示当前角色无该接口权限：
+      // 只提示，不清 token、不踢回登录页，避免受限角色表单内容丢失
+      ElMessage.error('没有操作权限，请联系管理员')
     } else if (error.response?.status === 500) {
       ElMessage.error('服务器内部错误')
     } else if (error.response?.status === 404) {

@@ -54,7 +54,7 @@
       <el-divider content-position="left" v-if="abnormal.adminRemark">管理员处理</el-divider>
       <el-descriptions v-if="abnormal.adminRemark" :column="2" border>
         <el-descriptions-item label="处理方式">
-          {{ abnormal.resolveMethod || '关闭工单' }}
+          {{ abnormal.resolveMethod || '-' }}
         </el-descriptions-item>
         <el-descriptions-item label="处理时间">{{ abnormal.adminHandleTime }}</el-descriptions-item>
         <el-descriptions-item label="退款金额" v-if="abnormal.refundAmount">

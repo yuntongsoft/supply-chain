@@ -49,7 +49,7 @@ public class LoginUserUtil {
      * @return 角色编码
      */
     public static String getRoleCode() {
-        return (String) StpUtil.getSession().get("roleCode");
+        return (String) StpUtil.getTokenSession().get("roleCode");
     }
 
     /**
@@ -58,7 +58,7 @@ public class LoginUserUtil {
      * @return SysUser对象
      */
     public static SysUser getUser() {
-        return (SysUser) StpUtil.getSession().get("user");
+        return (SysUser) StpUtil.getTokenSession().get("user");
     }
 
     /**
@@ -88,7 +88,7 @@ public class LoginUserUtil {
      * @return 用户来源，默认为 admin
      */
     public static String getSource() {
-        String source = (String) StpUtil.getSession().get("source");
+        String source = (String) StpUtil.getTokenSession().get("source");
         return source != null ? source : "admin";
     }
     
@@ -109,7 +109,7 @@ public class LoginUserUtil {
                 
             } else if ("store".equals(source)) {
                 // 门店小程序：从 StoreAccount 获取 account
-                Object account = StpUtil.getSession().get("account");
+                Object account = StpUtil.getTokenSession().get("account");
                 if (account != null) {
                     java.lang.reflect.Method method = account.getClass().getMethod("getAccount");
                     return (String) method.invoke(account);
@@ -117,7 +117,7 @@ public class LoginUserUtil {
                 
             } else if ("supplier".equals(source)) {
                 // 供应商小程序：从 SupplierAccount 获取 account
-                Object account = StpUtil.getSession().get("account");
+                Object account = StpUtil.getTokenSession().get("account");
                 if (account != null) {
                     java.lang.reflect.Method method = account.getClass().getMethod("getAccount");
                     return (String) method.invoke(account);

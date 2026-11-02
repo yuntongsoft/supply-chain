@@ -385,7 +385,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
      * 从登录 Session 取当前门店账号所属的门店 ID，未登录时抛出业务异常
      */
     private Long getCurrentStoreId() {
-        StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             throw new BusinessException("NOT_LOGGED_IN", "未登录或登录已过期");
         }

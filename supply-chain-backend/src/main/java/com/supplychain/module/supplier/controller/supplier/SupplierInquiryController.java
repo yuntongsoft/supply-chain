@@ -83,7 +83,7 @@ public class SupplierInquiryController {
      * 获取当前登录供应商ID
      */
     private Long getCurrentSupplierId() {
-        SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
+        SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             throw new RuntimeException("未登录或登录已过期");
         }
