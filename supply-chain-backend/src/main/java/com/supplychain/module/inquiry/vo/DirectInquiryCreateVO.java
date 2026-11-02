@@ -8,7 +8,9 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 直接发起供应商询价请求 VO
@@ -24,6 +26,10 @@ public class DirectInquiryCreateVO {
     @NotEmpty(message = "商品ID列表不能为空")
     @Schema(description = "商品ID列表", required = true)
     private List<Long> productIds;
+
+    @NotEmpty(message = "商品要货数量不能为空")
+    @Schema(description = "商品要货数量，key 为商品ID", required = true)
+    private Map<Long, BigDecimal> productQuantities;
 
     @NotEmpty(message = "供应商ID列表不能为空")
     @Schema(description = "供应商ID列表", required = true)

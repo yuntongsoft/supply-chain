@@ -98,6 +98,7 @@
       :abnormal-id="currentAbnormalId"
       @respond="handleRespond"
       @process="handleProcess"
+      @closed="handleSuccess"
     />
 
     <SupplierRespondDialog v-model:visible="respondDialogVisible" :abnormal-id="currentAbnormalId" @success="handleSuccess" />

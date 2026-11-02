@@ -462,8 +462,8 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
      * 更新询价单状态为"已报价"
      * 
      * 业务逻辑：
-     * - 当有供应商提交报价后，将询价单状态从“待报价(0)”更新为“已报价(1)”
-     * - 注意：这里只更新一次，后续其他供应商报价时不再重复更新
+     * - 所有被邀请供应商都提交报价后，才将询价单状态从“待报价(0)”更新为“已报价(1)”
+     * - 仍有供应商未报价时保持“待报价”，避免首家报价就整单标记为已报价
      */
     private void updateInquiryOrderStatus(Long inquiryId) {
         InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
@@ -472,8 +472,17 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             return;
         }
         
-        // 只有当前状态是“待报价”时，才更新为“已报价”
+        // 只有当前状态是“待报价”且所有被邀请供应商都已报价时，才推进为“已报价”
+        // 否则首家报价就把整单标成已报价，后台会误以为比价已完成
         if (StatusEnum.InquiryStatus.PENDING_QUOTE.getValue().equals(inquiry.getStatus())) {
+            Long pendingCount = quoteMapper.selectCount(new LambdaQueryWrapper<Quote>()
+                    .eq(Quote::getInquiryId, inquiryId)
+                    .eq(Quote::getStatus, StatusEnum.QuoteStatus.PENDING_QUOTE.getValue()));
+            if (pendingCount != null && pendingCount > 0) {
+                log.debug("[更新询价单状态] 询价单 {} 仍有 {} 家供应商未报价，保持待报价",
+                        inquiry.getInquiryNo(), pendingCount);
+                return;
+            }
             inquiry.setStatus(StatusEnum.InquiryStatus.QUOTED.getValue());
             inquiryOrderMapper.updateById(inquiry);
             log.info("[更新询价单状态] 询价单 {} 状态已更新: {} -> {}",

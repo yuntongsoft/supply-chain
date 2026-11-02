@@ -72,6 +72,19 @@
             <el-tag size="small">{{ getDictLabel('product_unit', row.unit) }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="要货数量" width="150" align="center">
+          <template #default="{ row }">
+            <el-input-number
+                v-model="productQuantities[row.id]"
+                :min="1"
+                :precision="0"
+                size="small"
+                controls-position="right"
+                placeholder="请输入"
+                style="width: 100%"
+            />
+          </template>
+        </el-table-column>
       </el-table>
       <div style="margin-top: 16px; text-align: right;">
         <el-pagination
@@ -169,6 +182,9 @@
           <el-table-column prop="productName" label="商品名称" min-width="150" />
           <el-table-column prop="productCode" label="商品编码" width="120" />
           <el-table-column prop="specification" label="规格" width="120" />
+          <el-table-column label="要货数量" width="110" align="center">
+            <template #default="{ row }">{{ productQuantities[row.id] || '-' }}</template>
+          </el-table-column>
         </el-table>
         <h4 style="margin-top: 20px; margin-bottom: 12px;">供应商清单</h4>
         <el-table :data="selectedSuppliers" border stripe size="small">
@@ -214,6 +230,7 @@ const productList = ref<any[]>([])
 const supplierList = ref<any[]>([])
 const selectedProducts = ref<any[]>([])
 const selectedSuppliers = ref<any[]>([])
+const productQuantities = reactive<Record<number, number>>({})
 const categoryTree = ref<any[]>([])
 
 const config = reactive({
@@ -347,6 +364,7 @@ watch(() => props.visible, (val) => {
     currentStep.value = 0
     selectedProducts.value = []
     selectedSuppliers.value = []
+    Object.keys(productQuantities).forEach((key) => delete productQuantities[Number(key)])
     supplierList.value = []
     config.deadline = ''
     config.validDays = 1
@@ -389,6 +407,11 @@ const handleNext = async () => {
       ElMessage.warning('请至少选择一个商品')
       return
     }
+    const missingQuantity = selectedProducts.value.find((p: any) => !(productQuantities[p.id] > 0))
+    if (missingQuantity) {
+      ElMessage.warning(`请输入「${missingQuantity.productName}」的要货数量`)
+      return
+    }
     // 进入供应商选择步骤时，根据已选商品获取关联供应商
     supplierSearch.keyword = ''
     selectedSuppliers.value = []
@@ -416,6 +439,9 @@ const handleSubmit = async () => {
     const deadline = formatDateTime(config.deadline)
     await inquiryApi.directCreate({
       productIds: selectedProducts.value.map(p => p.id),
+      productQuantities: Object.fromEntries(
+          selectedProducts.value.map(p => [p.id, productQuantities[p.id]])
+      ),
       supplierIds: selectedSuppliers.value.map(s => s.id),
       deadline,
       validDays: config.validDays,

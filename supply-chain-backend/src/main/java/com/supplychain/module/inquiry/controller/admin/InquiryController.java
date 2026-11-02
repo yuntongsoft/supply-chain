@@ -161,7 +161,7 @@ public class InquiryController {
     public Result<Void> directCreate(@Valid @RequestBody DirectInquiryCreateVO vo) {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
         LocalDateTime deadline = LocalDateTime.parse(vo.getDeadline(), formatter);
-        inquiryOrderService.directCreate(vo.getProductIds(), vo.getSupplierIds(), deadline,
+        inquiryOrderService.directCreate(vo.getProductIds(), vo.getProductQuantities(), vo.getSupplierIds(), deadline,
                 vo.getValidDays(), vo.getSupplyRequirement());
         return Result.success();
     }

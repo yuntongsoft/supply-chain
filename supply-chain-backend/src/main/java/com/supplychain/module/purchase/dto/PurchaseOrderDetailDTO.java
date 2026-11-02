@@ -43,6 +43,9 @@ public class PurchaseOrderDetailDTO {
     @Schema(description = "报价单配送方式（继承自报价，不可修改）")
     private String quoteDeliveryMode;
 
+    @Schema(description = "配送模式（0-直配，1-集采集配）")
+    private String deliveryMode;
+
     @Data
     @Builder
     @NoArgsConstructor
@@ -109,5 +112,8 @@ public class PurchaseOrderDetailDTO {
 
         @Schema(description = "实际配货数量")
         private BigDecimal pickedQuantity;
+
+        @Schema(description = "实际发货数量")
+        private BigDecimal actualShippedQuantity;
     }
 }

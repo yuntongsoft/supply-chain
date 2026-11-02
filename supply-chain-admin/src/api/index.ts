@@ -162,7 +162,7 @@ export const inquiryApi = {
     return request.post('/inquiry/manual-create', data)
   },
   // 直接发起供应商询价（不依赖门店要货汇总）
-  directCreate(data: { productIds: number[]; supplierIds: number[]; deadline: string; validDays?: number; supplyRequirement?: string }) {
+  directCreate(data: { productIds: number[]; productQuantities: Record<number, number>; supplierIds: number[]; deadline: string; validDays?: number; supplyRequirement?: string }) {
     return request.post('/inquiry/direct-create', data)
   },
   // 查询商品要货汇总明细（aggregate_item_ids + 未询价）
@@ -289,6 +289,10 @@ export const abnormalApi = {
   // 管理员处理异常
   adminHandle(abnormalId: number, data: { handleMethod: string; refundAmount?: number; compensationAmount?: number; adminRemark?: string }) {
     return request.post(`/purchase-order-abnormal/handle/${abnormalId}`, data)
+  },
+  // 管理员关闭异常工单
+  close(abnormalId: number, reason?: string) {
+    return request.post(`/purchase-order-abnormal/close/${abnormalId}`, null, { params: { reason } })
   },
   // 分页查询异常列表
   page(params: { pageNum?: number; pageSize?: number; abnormalStatus?: string | number; keyword?: string }) {

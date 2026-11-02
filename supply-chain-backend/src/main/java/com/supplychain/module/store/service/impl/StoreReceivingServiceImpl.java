@@ -36,6 +36,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -179,7 +180,8 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         ReceivingRecord record = new ReceivingRecord();
         record.setOrderId(id);
         record.setStoreId(storeId);
-        record.setStoreName(order.getSupplierName());
+        Store store = storeMapper.selectById(storeId);
+        record.setStoreName(store != null ? store.getStoreName() : "门店");
         record.setReceivingTime(LocalDateTime.now());
         record.setRemark(vo.getRemark() != null ? vo.getRemark() : "");
         record.setOperatorId(StpUtil.getLoginIdAsLong());
@@ -199,6 +201,8 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
 
         // 保存收货明细
         boolean hasAbnormal = false;
+        List<String> abnormalDescriptions = new ArrayList<>();
+        boolean hasDamaged = false;
         if (vo.getItems() != null) {
             for (StoreReceivingConfirmVO.ItemQuantityVO itemVO : vo.getItems()) {
                 // 明细使用上面批量预查询的结果
@@ -231,14 +235,46 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                 item.setOrderedQuantity(orderItem.getQuantity());
                 
                 item.setActualQuantity(itemVO.getReceivedQuantity());
-                
-                // 判断是否合格
+
+                // 破损数量与差异原因由门店现场登记，差异原因存入备注列
+                BigDecimal damaged = itemVO.getDamagedQuantity() != null ? itemVO.getDamagedQuantity() : BigDecimal.ZERO;
+                item.setDamagedQuantity(damaged);
+                item.setRemark(itemVO.getDiffReason() != null ? itemVO.getDiffReason() : "");
+
+                // 短缺数量以供应商实际发货量为基准，缺少发货量时退回采购数量
+                BigDecimal shipped = orderItem.getActualShippedQuantity() != null
+                        ? orderItem.getActualShippedQuantity() : orderItem.getQuantity();
+                BigDecimal shortage = BigDecimal.ZERO;
+                if (shipped != null && itemVO.getReceivedQuantity() != null) {
+                    shortage = shipped.subtract(itemVO.getReceivedQuantity());
+                    if (shortage.signum() < 0) {
+                        shortage = BigDecimal.ZERO;
+                    }
+                }
+                item.setShortageQuantity(shortage);
+
+                // 验收不合格、有破损或有短缺都视为异常
                 boolean isDamaged = "UNQUALIFIED".equals(itemVO.getQualityStatus());
-                item.setResult(isDamaged ? Constants.ACCEPTANCE_RESULT_EXCEPTION : Constants.ACCEPTANCE_RESULT_NORMAL);
+                boolean isAbnormal = isDamaged || damaged.signum() > 0 || shortage.signum() > 0;
+                item.setResult(isAbnormal ? Constants.ACCEPTANCE_RESULT_EXCEPTION : Constants.ACCEPTANCE_RESULT_NORMAL);
                 receivingItemMapper.insert(item);
 
-                if (isDamaged) {
+                if (isAbnormal) {
                     hasAbnormal = true;
+                    if (damaged.signum() > 0) {
+                        hasDamaged = true;
+                    }
+                    StringBuilder desc = new StringBuilder(orderItem.getProductName());
+                    if (shortage.signum() > 0) {
+                        desc.append(" 短缺").append(shortage.stripTrailingZeros().toPlainString());
+                    }
+                    if (damaged.signum() > 0) {
+                        desc.append(" 破损").append(damaged.stripTrailingZeros().toPlainString());
+                    }
+                    if (itemVO.getDiffReason() != null && !itemVO.getDiffReason().isEmpty()) {
+                        desc.append("（").append(itemVO.getDiffReason()).append("）");
+                    }
+                    abnormalDescriptions.add(desc.toString());
                 }
                 
                 // 收货结果回写到采购明细，采购单的履约进度以这里的数据为准
@@ -272,6 +308,16 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             updateRecord.setId(record.getId());
             updateRecord.setStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
             receivingRecordMapper.updateById(updateRecord);
+
+            // 收货异常同步生成异常工单，否则采购单显示“部分异常”但总部异常页无单可处理
+            PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
+            abnormal.setOrderId(id);
+            abnormal.setStoreId(storeId);
+            abnormal.setAbnormalType(hasDamaged ? "QUALITY_ISSUE" : "QUANTITY_SHORTAGE");
+            abnormal.setDescription("收货异常：" + String.join("；", abnormalDescriptions));
+            abnormal.setOperatorId(StpUtil.getLoginIdAsLong());
+            abnormal.setOperatorName(account.getContactName());
+            abnormalMapper.insert(abnormal);
         }
 
         // 综合所有门店情况更新采购单状态
@@ -281,7 +327,6 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         if (order.getSupplierId() != null) {
             supplierManagementService.recalculateSupplierStats(order.getSupplierId());
             // 收货结果通知供应商：有不合格商品时走异常提醒
-            Store store = storeMapper.selectById(storeId);
             String storeName = store != null ? store.getStoreName() : "门店";
             if (hasAbnormal) {
                 sysNotificationService.notifyAbnormal(order.getSupplierId(), order.getOrderNo());
@@ -320,7 +365,8 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         ReceivingRecord record = new ReceivingRecord();
         record.setOrderId(id);
         record.setStoreId(storeId);
-        record.setStoreName(order.getSupplierName());
+        Store store = storeMapper.selectById(storeId);
+        record.setStoreName(store != null ? store.getStoreName() : "门店");
         record.setReceivingTime(LocalDateTime.now());
         record.setRemark(vo.getDescription() != null ? vo.getDescription() : "门店上报异常");
         record.setOperatorId(StpUtil.getLoginIdAsLong());
@@ -331,6 +377,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         // 写入异常工单，供总部跟踪处理
         PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
         abnormal.setOrderId(id);
+        abnormal.setStoreId(storeId);
         abnormal.setAbnormalType(vo.getAbnormalType());
         abnormal.setDescription(vo.getDescription());
         abnormal.setOperatorId(StpUtil.getLoginIdAsLong());

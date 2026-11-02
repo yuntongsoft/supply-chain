@@ -41,6 +41,7 @@ import com.supplychain.module.inquiry.vo.QuoteItemStoreAllocationVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -928,6 +929,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
      * 并发安全：添加分布式锁，防止多实例重复执行
      */
     @Override
+    @Scheduled(cron = "0 */10 * * * ?")
     @Transactional(rollbackFor = Exception.class)
     public void processExpiredInquiries() {
         // 使用分布式锁，防止多实例重复执行
@@ -1489,7 +1491,8 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void directCreate(List<Long> productIds, List<Long> supplierIds, LocalDateTime deadline,
+    public void directCreate(List<Long> productIds, Map<Long, BigDecimal> productQuantities,
+                             List<Long> supplierIds, LocalDateTime deadline,
                              Integer validDays, String supplyRequirement) {
         if (productIds == null || productIds.isEmpty()) {
             throw new BusinessException("PARAM_MISSING", "商品列表不能为空");
@@ -1554,6 +1557,12 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 continue;
             }
 
+            BigDecimal demandQuantity = productQuantities == null ? null : productQuantities.get(productId);
+            if (demandQuantity == null || demandQuantity.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException("PARAM_INVALID",
+                        "商品「" + product.getProductName() + "」的要货数量必须大于 0");
+            }
+
             InquiryOrderItem inquiryItem = new InquiryOrderItem();
             inquiryItem.setInquiryId(inquiryOrder.getId());
             inquiryItem.setAggregateItemIds(null);
@@ -1562,7 +1571,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
             inquiryItem.setProductCode(product.getProductCode());
             inquiryItem.setSpecification(product.getSpecification());
             inquiryItem.setUnit(product.getUnit());
-            inquiryItem.setQuantity(null);
+            inquiryItem.setQuantity(demandQuantity);
             inquiryOrderItemMapper.insert(inquiryItem);
 
             Set<Long> boundSupplierIds = boundSupplierIdsByProduct.getOrDefault(productId, Collections.emptySet());
@@ -1597,7 +1606,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 quoteItem.setProductCode(product.getProductCode());
                 quoteItem.setSpecification(product.getSpecification());
                 quoteItem.setUnit(product.getUnit());
-                quoteItem.setQuantity(null);
+                quoteItem.setQuantity(demandQuantity);
                 quoteItemMapper.insert(quoteItem);
                 quoteItemCount++;
             }

@@ -180,12 +180,12 @@ function statusTagClass(status) {
   if (cls === 'transit') return 'sc-tag-purple'
   return 'sc-tag-orange'
 }
-// 单据时间：优先显示后端返回的创建时间，无数据时回退到从单号解析日期
+// 单据时间：优先显示后端返回的创建时间
 function formatOrderTime(order) {
   if (order.createTime) {
     return order.createTime.replace('T', ' ').substring(0, 16)
   }
-  return getOrderDate(order.orderNo)
+  return ''
 }
 function formatAmount(amount) {
   return amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

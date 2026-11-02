@@ -54,6 +54,15 @@ public class AdminPurchaseOrderAbnormalController {
         return Result.success();
     }
 
+    @PostMapping("/close/{abnormalId}")
+    @Operation(summary = "管理员关闭异常工单")
+    @OperationLog(module = "异常管理", operationType = "关闭", description = "管理员关闭异常，异常ID: #{#abnormalId}")
+    public Result<Void> close(@PathVariable Long abnormalId,
+                              @RequestParam(required = false) String reason) {
+        abnormalService.closeAbnormal(abnormalId, reason);
+        return Result.success();
+    }
+
     @GetMapping("/page")
     @Operation(summary = "异常列表分页查询")
     public Result<PageResult<PurchaseOrderAbnormalDTO>> page(@Valid PageParam param,

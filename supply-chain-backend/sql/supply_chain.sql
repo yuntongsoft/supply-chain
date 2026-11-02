@@ -1002,6 +1002,7 @@ INSERT INTO `sys_dict_item` VALUES (10, 1, '包', 'PACK', 'PACK', 10, '0', NULL,
 INSERT INTO `sys_dict_item` VALUES (12, 7, '待审核', '0', 'PENDING_AUDIT', 1, '0', '', '2026-06-05 08:17:59', '2026-06-06 11:56:20', 0);
 INSERT INTO `sys_dict_item` VALUES (13, 7, '审核通过', '1', 'APPROVED', 2, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
 INSERT INTO `sys_dict_item` VALUES (14, 7, '审核驳回', '2', 'REJECTED', 3, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
+INSERT INTO `sys_dict_item` VALUES (136, 7, '已撤回', '3', 'WITHDRAWN', 4, '0', NULL, '2026-11-02 00:00:00', '2026-11-02 00:00:00', 0);
 INSERT INTO `sys_dict_item` VALUES (15, 8, '待报价', '0', 'PENDING_QUOTE', 1, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
 INSERT INTO `sys_dict_item` VALUES (16, 8, '已报价', '1', 'QUOTED', 2, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
 INSERT INTO `sys_dict_item` VALUES (17, 8, '评标中', '2', 'EVALUATING', 3, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
@@ -1026,6 +1027,7 @@ INSERT INTO `sys_dict_item` VALUES (35, 11, '禁用', '1', 'DISABLED', 2, '0', N
 INSERT INTO `sys_dict_item` VALUES (36, 12, '待审核', '0', 'PENDING', 1, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
 INSERT INTO `sys_dict_item` VALUES (37, 12, '已通过', '1', 'APPROVED', 2, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
 INSERT INTO `sys_dict_item` VALUES (38, 12, '已驳回', '2', 'REJECTED', 3, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
+INSERT INTO `sys_dict_item` VALUES (137, 12, '已撤回', '3', 'WITHDRAWN', 4, '0', NULL, '2026-11-02 00:00:00', '2026-11-02 00:00:00', 0);
 INSERT INTO `sys_dict_item` VALUES (39, 13, '启用', '0', '0', 1, '0', '', '2026-06-05 08:17:59', '2026-06-09 13:14:48', 0);
 INSERT INTO `sys_dict_item` VALUES (40, 13, '禁用', '1', '1', 2, '0', '', '2026-06-05 08:17:59', '2026-06-09 13:14:58', 0);
 INSERT INTO `sys_dict_item` VALUES (41, 14, '待处理', '0', 'PENDING', 1, '0', NULL, '2026-06-05 08:17:59', '2026-06-05 08:17:59', 0);
@@ -1094,6 +1096,7 @@ INSERT INTO `sys_dict_item` VALUES (107, 9, '部分中标', '6', '6', 7, '0', ''
 INSERT INTO `sys_dict_item` VALUES (108, 9, '已关闭', '7', '7', 8, '0', '', '2026-06-07 13:16:02', '2026-06-07 13:16:02', 0);
 INSERT INTO `sys_dict_item` VALUES (109, 28, '自动', '0', '0', 1, '0', '', '2026-06-07 16:55:53', '2026-06-07 16:55:53', 0);
 INSERT INTO `sys_dict_item` VALUES (110, 28, '手动', '1', '1', 2, '0', '', '2026-06-07 16:56:06', '2026-06-07 16:56:06', 0);
+INSERT INTO `sys_dict_item` VALUES (138, 28, '直接询价', '2', '2', 3, '0', '', '2026-11-02 12:35:00', '2026-11-02 12:35:00', 0);
 INSERT INTO `sys_dict_item` VALUES (111, 29, '未读', '0', '0', 1, '0', '', '2026-06-07 17:15:50', '2026-06-07 17:15:50', 0);
 INSERT INTO `sys_dict_item` VALUES (112, 29, '已读', '1', '1', 2, '0', '', '2026-06-07 17:16:07', '2026-06-07 17:16:07', 0);
 INSERT INTO `sys_dict_item` VALUES (113, 30, '门店', '0', '0', 1, '0', '', '2026-06-07 17:19:11', '2026-06-07 17:19:11', 0);

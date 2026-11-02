@@ -161,8 +161,8 @@ onLoad((options) => {
  * 按门店分组商品（直配模式按门店分组，集采集配统一显示总部仓）
  */
 const groupedItems = computed(() => {
-  const isDirect = orderInfo.value.deliveryMode === '0' || orderInfo.value.deliveryMode === 0
-  if (!isDirect) {
+  const mode = String(orderInfo.value.deliveryMode == null ? '0' : orderInfo.value.deliveryMode)
+  if (mode === '1') {
     // 集采集配模式：统一发往总部仓
     return [{
       key: 'hq',
@@ -190,15 +190,24 @@ async function loadOrderDetail() {
     const res = await getSupplierFulfillmentDetail(orderId.value)
     if (res && res.code === 200 && res.data) {
       orderInfo.value = res.data
-      // 初始化包装物信息
-      allItems.value = (res.data.allItems || []).map(item => ({
-        ...item,
-        actualShippedQuantity: item.actualShippedQuantity || '',
-        containerQuantity: item.containerQuantity || '',
-        containerDepositPrice: item.containerDepositPrice || '',
-        grossWeight: item.grossWeight || '',
-        netWeight: item.netWeight || ''
-      }))
+      // 后端按门店返回 storeShipments[].products，这里展平为配货明细并保留门店信息
+      const flatItems = []
+      ;(res.data.storeShipments || []).forEach(store => {
+        ;(store.products || []).forEach(product => {
+          flatItems.push({
+            ...product,
+            storeId: store.storeId,
+            storeName: store.storeName,
+            storeAddress: store.storeAddress,
+            actualShippedQuantity: product.actualShippedQuantity || '',
+            containerQuantity: '',
+            containerDepositPrice: '',
+            grossWeight: '',
+            netWeight: ''
+          })
+        })
+      })
+      allItems.value = flatItems
     } else {
       invalidContext.value = true
       uni.showToast({ title: res?.msg || '加载失败', icon: 'none' })

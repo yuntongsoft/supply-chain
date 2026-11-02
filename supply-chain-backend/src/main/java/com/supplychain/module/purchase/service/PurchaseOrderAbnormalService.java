@@ -49,6 +49,14 @@ public interface PurchaseOrderAbnormalService {
     void adminHandleAbnormal(Long abnormalId, AdminAbnormalHandleVO vo);
 
     /**
+     * 管理员关闭异常工单（不再跟进）
+     *
+     * @param abnormalId 异常ID
+     * @param reason     关闭原因
+     */
+    void closeAbnormal(Long abnormalId, String reason);
+
+    /**
      * 分页查询异常列表
      *
      * @param param        分页参数

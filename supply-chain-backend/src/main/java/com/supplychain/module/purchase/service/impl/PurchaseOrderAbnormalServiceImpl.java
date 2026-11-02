@@ -383,6 +383,31 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     }
 
     /**
+     * 管理员关闭异常工单：只做状态闭环，不再触发退款/赔偿等业务处理
+     *
+     * @param abnormalId 异常记录 ID
+     * @param reason     关闭原因
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void closeAbnormal(Long abnormalId, String reason) {
+        PurchaseOrderAbnormal abnormal = abnormalMapper.selectById(abnormalId);
+        if (abnormal == null) {
+            throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
+        }
+        if (StatusEnum.AbnormalStatus.CLOSED.getCode().equals(abnormal.getAbnormalStatus())) {
+            throw new BusinessException("ABNORMAL_ALREADY_CLOSED", "异常工单已关闭，请勿重复操作");
+        }
+
+        abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.CLOSED.getCode());
+        abnormal.setAdminRemark(reason != null && !reason.isEmpty() ? reason : "人工关闭，不再跟进");
+        abnormal.setAdminHandleTime(LocalDateTime.now());
+        abnormalMapper.updateById(abnormal);
+
+        log.info("[管理员关闭异常] 异常ID: {}, 原因: {}", abnormalId, abnormal.getAdminRemark());
+    }
+
+    /**
      * 管理端异常分页查询，支持按状态与关键字（异常描述、单号等）过滤
      *
      * @param param          分页参数

@@ -33,5 +33,11 @@ public class StoreReceivingConfirmVO {
 
         @Schema(description = "是否合格：QUALIFIED-合格，UNQUALIFIED-不合格")
         private String qualityStatus;
+
+        @Schema(description = "破损数量")
+        private BigDecimal damagedQuantity;
+
+        @Schema(description = "差异原因（短缺/破损/过期/质量不符/其他）")
+        private String diffReason;
     }
 }

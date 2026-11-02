@@ -488,7 +488,7 @@ public class StatusEnum {
          */
         public static String getLabel(Integer code) {
             for (AbnormalHandleMethod method : values()) {
-                if (method.getCode().equals(code)) {
+                if (method.getCode().equals(String.valueOf(code))) {
                     return method.getLabel();
                 }
             }
@@ -519,7 +519,7 @@ public class StatusEnum {
          */
         public static String getLabel(Integer code) {
             for (AbnormalStatus status : values()) {
-                if (status.getCode().equals(code)) {
+                if (status.getCode().equals(String.valueOf(code))) {
                     return status.getLabel();
                 }
             }

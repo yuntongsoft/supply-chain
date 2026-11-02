@@ -14,6 +14,7 @@ import com.supplychain.module.purchase.entity.DemandAggregateItem;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 询价单 Service 接口
@@ -101,7 +102,8 @@ public interface InquiryOrderService {
     /**
      * 直接发起供应商询价（不依赖门店要货汇总）
      */
-    void directCreate(List<Long> productIds, List<Long> supplierIds, LocalDateTime deadline,
+    void directCreate(List<Long> productIds, Map<Long, BigDecimal> productQuantities,
+                      List<Long> supplierIds, LocalDateTime deadline,
                       Integer validDays, String supplyRequirement);
 
     /**

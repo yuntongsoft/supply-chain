@@ -1,5 +1,6 @@
 package com.supplychain.common.config;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -70,6 +71,9 @@ public class JacksonConfig {
         
         // 禁用将日期写为时间戳
         objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+        // 前端会提交展示相关字段（如包装物、破损登记），忽略 VO 中未声明的字段，避免整个请求 500
+        objectMapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         
         return objectMapper;
     }

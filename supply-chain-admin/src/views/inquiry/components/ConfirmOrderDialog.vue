@@ -1,6 +1,6 @@
 <!--
-  确认生成采购单弹窗：配送模式/越库选择 + 直接询价模式下的门店要货数量补充 + 采购汇总。
-  纯展示组件：配送模式为内部状态，确认动作经 confirm 事件上抛，由父组件执行下单。
+  确认生成采购单弹窗：直配模式说明 + 直接询价模式下的门店要货数量补充 + 采购汇总。
+  纯展示组件：确认动作经 confirm 事件上抛，由父组件执行下单。
 -->
 <template>
   <el-dialog
@@ -10,37 +10,16 @@
       @update:model-value="emit('update:modelValue', $event)"
   >
     <el-alert
-        title="请选择配送模式"
-        description="配送模式将影响后续的仓储物流流程，请根据实际需求选择"
+        title="当前仅支持直配模式"
+        description="供应商直接发货到门店，无需经过总部仓；集采集配与越库暂未开放"
         type="info"
         :closable="false"
         style="margin-bottom: 16px"
     />
 
     <el-form label-width="120px">
-      <el-form-item label="配送模式" required>
-        <el-radio-group v-model="deliveryMode">
-          <el-radio :label="0">
-            <div class="radio-content">
-              <div class="radio-title">直配模式</div>
-              <div class="radio-desc">供应商直接发货到门店，无需经过总部仓</div>
-            </div>
-          </el-radio>
-          <el-radio :label="1">
-            <div class="radio-content">
-              <div class="radio-title">集采集配模式</div>
-              <div class="radio-desc">供应商发货到总部仓，由总部分拣配送到门店</div>
-            </div>
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
-
-      <!-- 越库选项（仅在集采集配模式下显示） -->
-      <el-form-item v-if="deliveryMode === 1" label="是否越库">
-        <el-switch v-model="enableCrossDock" active-text="是" inactive-text="否" />
-        <div class="form-tip">
-          越库模式：商品到达总部仓后不入库存储，直接分拣发往门店，提高流转效率
-        </div>
+      <el-form-item label="配送模式">
+        <span class="mode-value">直配模式（供应商直接发货到门店）</span>
       </el-form-item>
     </el-form>
 
@@ -126,7 +105,6 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
 import type { NoAllocationGroup, StoreOption } from '../types'
 
 const props = defineProps<{
@@ -148,48 +126,20 @@ const emit = defineEmits<{
   'remove-store': [itemId: number, index: number]
 }>()
 
-/** 配送模式（0 直配 / 1 集采集配），跨次打开保留上次选择 */
-const deliveryMode = ref<number>(0)
-const enableCrossDock = ref<boolean>(false)
-
 /** 某商品分组已填写的门店要货总数 */
 const filledTotal = (group: NoAllocationGroup) =>
     group.rows.reduce((sum, row) => sum + (row.quantity || 0), 0)
 
-/** 确认下单：把配送选择上抛给父组件执行 */
+/** 确认下单：固定直配模式，不启用越库 */
 const handleConfirm = () => {
-  emit('confirm', { deliveryMode: deliveryMode.value, crossDock: enableCrossDock.value })
+  emit('confirm', { deliveryMode: 0, crossDock: false })
 }
 </script>
 
 <style scoped>
-.radio-content .radio-title {
-  font-weight: bold;
-  margin-bottom: 4px;
-  font-size: 13px;
-}
-
-.radio-content .radio-desc {
-  font-size: 12px;
-  color: #8a94a6;
-  line-height: 1.5;
-}
-
-:deep(.el-radio) {
-  display: block;
-  margin-bottom: 12px;
-  height: auto;
-}
-
-:deep(.el-radio .el-radio__label) {
-  padding-left: 8px;
-  width: 100%;
-}
-
-.form-tip {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #8a94a6;
+.mode-value {
+  font-weight: 500;
+  color: #1b2233;
 }
 
 .group-header {

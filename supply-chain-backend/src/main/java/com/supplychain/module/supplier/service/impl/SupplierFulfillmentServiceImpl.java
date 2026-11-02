@@ -128,6 +128,15 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         Map<Long, List<PurchaseOrderItem>> itemsByStore = items.stream()
                 .collect(Collectors.groupingBy(item -> item.getStoreId() != null ? item.getStoreId() : 0L));
 
+        // 已发货的门店履约记录，用于回填门店发货状态与物流信息
+        Map<Long, PurchaseOrderFulfillment> shippedByStore = fulfillmentMapper.selectList(
+                        new LambdaQueryWrapper<PurchaseOrderFulfillment>()
+                                .eq(PurchaseOrderFulfillment::getOrderId, id)
+                                .eq(PurchaseOrderFulfillment::getStage, StatusEnum.StageStatus.SHIPPED.getValue())
+                                .isNotNull(PurchaseOrderFulfillment::getStoreId))
+                .stream()
+                .collect(Collectors.toMap(PurchaseOrderFulfillment::getStoreId, f -> f, (a, b) -> a));
+
         // 构建门店配送列表
         List<PurchaseOrderDetailDTO.StoreShipmentDTO> storeShipments = new ArrayList<>();
         for (Map.Entry<Long, List<PurchaseOrderItem>> entry : itemsByStore.entrySet()) {
@@ -154,18 +163,23 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                                         item.getQuantity().multiply(item.getUnitPrice()) : BigDecimal.ZERO)
                                 .pickingStatus(item.getPickingStatus() != null ? item.getPickingStatus() : StatusEnum.PickingStatus.UNPICKED.getValue())
                                 .pickedQuantity(item.getPickedQuantity())
+                                .actualShippedQuantity(item.getActualShippedQuantity())
                                 .build();
                         return product;
                     })
                     .collect(Collectors.toCollection(ArrayList::new));
 
+            PurchaseOrderFulfillment shipped = shippedByStore.get(storeId);
             // 构建门店配送信息
             PurchaseOrderDetailDTO.StoreShipmentDTO storeShipment = PurchaseOrderDetailDTO.StoreShipmentDTO.builder()
                     .storeId(storeId)
                     .storeName(storeName)
                     .storeAddress(storeAddress)
                     .products(products)
-                    .shipStatus(0) // 默认待发货
+                    .shipStatus(shipped != null ? 1 : 0)
+                    .trackingNo(shipped != null ? shipped.getTrackingNo() : null)
+                    .logisticsCompany(shipped != null ? shipped.getCourierCompany() : null)
+                    .deliveryType(shipped != null ? shipped.getDeliveryType() : null)
                     .build();
 
             storeShipments.add(storeShipment);
@@ -179,6 +193,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                 .createTime(order.getCreateTime() != null ? order.getCreateTime().toString() : "")
                 .storeShipments(storeShipments)
                 .quoteDeliveryMode(quoteDeliveryMode)
+                .deliveryMode(order.getDeliveryMode() != null ? String.valueOf(order.getDeliveryMode()) : null)
                 .build();
     }
 
@@ -208,11 +223,42 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         // 创建履约记录
         PurchaseOrderFulfillment fulfillment = new PurchaseOrderFulfillment();
         fulfillment.setOrderId(id);
-        fulfillment.setStage(StatusEnum.StageStatus.PICKING.getValue());
+        fulfillment.setStage(StatusEnum.StageStatus.PICKED.getValue());
         fulfillment.setStockoutRemark(vo.getRemark() != null ? vo.getRemark() : "");
         fulfillment.setOperatorId(StpUtil.getLoginIdAsLong());
         fulfillment.setOperatorName(account.getContactName());
         fulfillmentMapper.insert(fulfillment);
+
+        // 回写每条明细的实际发货数量与配货状态
+        if (vo.getItems() != null && !vo.getItems().isEmpty()) {
+            List<Long> itemIds = vo.getItems().stream()
+                    .map(SupplierPickingVO.PickingItemVO::getPurchaseOrderItemId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toList());
+            Map<Long, PurchaseOrderItem> itemMap = purchaseOrderItemMapper.selectList(
+                            new LambdaQueryWrapper<PurchaseOrderItem>()
+                                    .eq(PurchaseOrderItem::getOrderId, id)
+                                    .in(PurchaseOrderItem::getId, itemIds))
+                    .stream()
+                    .collect(Collectors.toMap(PurchaseOrderItem::getId, item -> item, (a, b) -> a));
+            for (SupplierPickingVO.PickingItemVO itemVO : vo.getItems()) {
+                PurchaseOrderItem orderItem = itemMap.get(itemVO.getPurchaseOrderItemId());
+                if (orderItem == null) {
+                    throw new RuntimeException("配货明细不属于当前采购单：" + itemVO.getPurchaseOrderItemId());
+                }
+                if (itemVO.getActualShippedQuantity() != null && itemVO.getActualShippedQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new RuntimeException("实际发货数量必须大于 0：" + orderItem.getProductName());
+                }
+                PurchaseOrderItem itemUpdate = new PurchaseOrderItem();
+                itemUpdate.setId(orderItem.getId());
+                itemUpdate.setPickingStatus(StatusEnum.PickingStatus.PICKED.getValue());
+                BigDecimal shippedQty = itemVO.getActualShippedQuantity() != null
+                        ? itemVO.getActualShippedQuantity() : orderItem.getQuantity();
+                itemUpdate.setPickedQuantity(shippedQty);
+                itemUpdate.setActualShippedQuantity(shippedQty);
+                purchaseOrderItemMapper.updateById(itemUpdate);
+            }
+        }
 
         // 更新采购单状态为配货完成(2)
         PurchaseOrder orderUpdate = new PurchaseOrder();

@@ -54,7 +54,7 @@
       <el-divider content-position="left" v-if="abnormal.adminRemark">管理员处理</el-divider>
       <el-descriptions v-if="abnormal.adminRemark" :column="2" border>
         <el-descriptions-item label="处理方式">
-          {{ getDictLabel("handle_method",abnormal.abnormalStatus)}}
+          {{ abnormal.resolveMethod || '关闭工单' }}
         </el-descriptions-item>
         <el-descriptions-item label="处理时间">{{ abnormal.adminHandleTime }}</el-descriptions-item>
         <el-descriptions-item label="退款金额" v-if="abnormal.refundAmount">
@@ -93,6 +93,13 @@
       >
         处理异常
       </el-button>
+      <el-button
+        v-if="abnormal && ['0', '1', '4'].includes(String(abnormal.abnormalStatus))"
+        type="warning"
+        @click="handleClose"
+      >
+        关闭工单
+      </el-button>
     </template>
   </BaseDialog>
 </template>
@@ -105,7 +112,7 @@
 import { ref, watch } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { abnormalApi, fileApi } from '@/api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/utils/dict'
 
 const { getDictLabel } = useDict()
@@ -128,6 +135,7 @@ interface AbnormalRecord {
   supplierResponseTime?: string
   adminRemark?: string
   adminHandleTime?: string
+  resolveMethod?: string
   refundAmount?: number
   compensationAmount?: number
   escalationCount?: number
@@ -143,6 +151,7 @@ const emit = defineEmits<{
   'update:visible': [value: boolean]
   'respond': [abnormal: AbnormalRecord]
   'process': [abnormal: AbnormalRecord]
+  'closed': []
 }>()
 
 const abnormal = ref<AbnormalRecord | null>(null)
@@ -216,6 +225,25 @@ const ABNORMAL_STATUS_TAGS: Record<string, TagType> = {
 
 const getStatusTag = (status?: string | number): TagType =>
   status !== undefined ? ABNORMAL_STATUS_TAGS[String(status)] || 'info' : 'info'
+
+/** 关闭工单：记录关闭原因并通知父页面刷新列表 */
+const handleClose = async () => {
+  if (!abnormal.value?.id) return
+
+  try {
+    const { value } = await ElMessageBox.prompt('请填写关闭原因（选填）', '关闭异常工单', {
+      confirmButtonText: '确认关闭',
+      cancelButtonText: '取消',
+      inputPlaceholder: '例如：门店已与供应商私下协商解决'
+    })
+    await abnormalApi.close(abnormal.value.id, value || undefined)
+    ElMessage.success('异常工单已关闭')
+    emit('closed')
+    emit('update:visible', false)
+  } catch {
+    // 用户取消或接口报错：接口错误已由拦截器提示
+  }
+}
 
 watch(() => props.visible, (newVal) => {
   if (newVal) {

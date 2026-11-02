@@ -395,7 +395,12 @@
 								icon: 'success'
 							})
 							setTimeout(() => {
-								uni.navigateBack()
+								// 直接打开/刷新表单页时没有历史栈，navigateBack 会原地重载，改为回到要货首页
+								if (getCurrentPages().length > 1) {
+									uni.navigateBack()
+								} else {
+									uni.reLaunch({ url: '/pages/store/index/index' })
+								}
 							}, 1500)
 						} else {
 							uni.showToast({
