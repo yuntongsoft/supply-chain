@@ -18,7 +18,7 @@
         <!-- 关联查询报价明细 -->
         <collection property="items" ofType="com.supplychain.module.inquiry.dto.QuoteItemDTO">
             <id column="item_id" property="id"/>
-            <result column="quote_id" property="quoteId"/>
+            <result column="item_quote_id" property="quoteId"/>
             <result column="inquiry_item_id" property="inquiryItemId"/>
             <result column="product_id" property="productId"/>
             <result column="product_name" property="productName"/>
@@ -55,7 +55,7 @@
             q.status,
             s.performance_score,
             qi.id AS item_id,
-            qi.quote_id,
+            qi.quote_id AS item_quote_id,
             qi.inquiry_item_id,
             qi.product_id,
             qi.product_name,
@@ -97,7 +97,7 @@
             q.status,
             s.performance_score,
             qi.id AS item_id,
-            qi.quote_id,
+            qi.quote_id AS item_quote_id,
             qi.inquiry_item_id,
             qi.product_id,
             qi.product_name,

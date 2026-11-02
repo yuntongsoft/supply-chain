@@ -20,7 +20,7 @@
           </div>
 
           <!-- 商品标签工具栏 -->
-          <div class="product-tabs-header">
+          <div v-if="productList.length > 0" class="product-tabs-header">
             <el-input
                 v-model="productSearchKey"
                 placeholder="搜索商品名称/编码"
@@ -51,7 +51,7 @@
             </el-button>
           </div>
           <!-- 商品标签（横向滚动） -->
-          <div class="product-tabs">
+          <div v-if="productList.length > 0" class="product-tabs">
             <template v-if="filteredProductList.length > 0">
               <el-button
                   v-for="product in filteredProductList"
@@ -68,7 +68,7 @@
           </div>
 
           <!-- 当前商品信息 -->
-          <div class="product-info">
+          <div v-if="currentProduct" class="product-info">
             <el-icon class="product-icon"><Goods /></el-icon>
             <span>{{ currentProduct?.name }}<template v-if="!isDirectInquiry">，需求总量 {{ formatQuantityWithUnit(currentProduct?.totalQuantity, currentProduct?.unit) }}</template></span>
             <span v-if="!isDirectInquiry && getProductPurchasedQuantity(currentProductId) > 0" class="purchased-hint">
@@ -77,7 +77,13 @@
           </div>
 
           <!-- 报价对比表格 -->
-          <div class="compare-table-wrapper">
+          <el-empty
+              v-if="productList.length === 0"
+              class="compare-empty"
+              description="该询价单暂无可对比的商品，请等待供应商报价"
+              :image-size="80"
+          />
+          <div v-else class="compare-table-wrapper">
             <table class="compare-table">
               <thead>
               <tr>
@@ -336,7 +342,7 @@
           </div>
 
           <!-- 底部操作栏 -->
-          <div class="bottom-bar">
+          <div v-if="productList.length > 0" class="bottom-bar">
             <div class="selected-summary">
               已选 {{ selectedItems.length }}/{{ productList.length }} 个商品，涉及 {{ selectedSuppliers.length }} 家供应商，合计采购 {{ totalPurchasedQuantity }} 件
             </div>
@@ -362,6 +368,12 @@
       :product-name="currentProduct?.name || ''"
     />
     </div>
+
+    <el-empty
+        v-else-if="inquiry"
+        description="该询价单暂无供应商报价，无法对比"
+        :image-size="80"
+    />
 
     <SelectedSummaryDialog
       v-model="showSelectedSummary"
@@ -589,9 +601,12 @@ const productList = computed<ProductInfo[]>(() => {
   const products = new Map<number, ProductInfo>()
   quoteList.value.forEach(quote => {
     quote.items?.forEach(item => {
+      // 过滤联表产生的空明细（供应商尚未报价时无商品信息）
+      if (!item || item.productId == null) return
       const existing = products.get(item.productId)
       if (existing) {
-        existing.totalQuantity += item.quantity
+        // 各供应商明细承载同一份需求，总量取单份而非累加
+        existing.totalQuantity = Math.max(existing.totalQuantity, item.quantity || 0)
       } else {
         products.set(item.productId, {
           id: item.productId,
@@ -1690,7 +1705,11 @@ const fetchQuoteComparison = async () => {
   try {
     selectedItems.value = []
     const res:any = await inquiryApi.getQuoteComparison(props.inquiry.id)
-    quoteList.value = res || []
+    // 丢弃没有商品信息的空明细，避免生成无名商品标签和空供应商列
+    quoteList.value = (res || []).map((quote: any) => ({
+      ...quote,
+      items: (quote.items || []).filter((item: any) => item && item.productId != null)
+    }))
 
     // 初始化实际供货量（默认等于最大供货量）
     quoteList.value.forEach(quote => {
@@ -1768,6 +1787,8 @@ const fetchQuoteComparison = async () => {
 
     if (productList.value.length > 0) {
       currentProductId.value = productList.value[0].id
+    } else {
+      currentProductId.value = null
     }
   } catch (error) {
     quoteList.value = []
@@ -1924,6 +1945,10 @@ watch(showConfirmDialog, (val) => {
 .compare-table-wrapper {
   overflow-x: auto;
   margin-bottom: 16px;
+}
+
+.compare-empty {
+  padding: 24px 0 40px;
 }
 
 .compare-table {

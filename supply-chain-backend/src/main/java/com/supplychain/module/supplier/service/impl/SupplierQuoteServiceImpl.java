@@ -329,6 +329,7 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             }
 
             deleteOldQuoteItems(existingQuote.getId());
+            restorePendingQuoteItems(inquiryId, supplierId, existingQuote.getId());
 
             int updated = quoteMapper.update(null, new LambdaUpdateWrapper<Quote>()
                     .eq(Quote::getId, existingQuote.getId())
@@ -360,6 +361,56 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         } finally {
             distributedLock.unlock(lockKey);
         }
+    }
+
+    /**
+     * 撤回后按供应商绑定的询价商品重建待报价明细。
+     * 询价单创建时即为每个供应商生成商品骨架行，撤回时一并删除会导致总部报价对比
+     * 无法展示商品与供应商列；这里恢复骨架行，仅保留商品与数量，不含价格。
+     *
+     * @param inquiryId  询价单 ID
+     * @param supplierId 供应商 ID
+     * @param quoteId    报价单 ID
+     */
+    private void restorePendingQuoteItems(Long inquiryId, Long supplierId, Long quoteId) {
+        List<InquiryOrderItem> inquiryItems = inquiryOrderItemMapper.selectList(
+                new LambdaQueryWrapper<InquiryOrderItem>()
+                        .eq(InquiryOrderItem::getInquiryId, inquiryId));
+        if (inquiryItems.isEmpty()) {
+            return;
+        }
+
+        List<Long> productIds = inquiryItems.stream()
+                .map(InquiryOrderItem::getProductId)
+                .distinct()
+                .collect(Collectors.toList());
+        Set<Long> boundProductIds = productSupplierBindingMapper.selectList(
+                        new LambdaQueryWrapper<ProductSupplierBinding>()
+                                .in(ProductSupplierBinding::getProductId, productIds)
+                                .eq(ProductSupplierBinding::getSupplierId, supplierId)
+                                .eq(ProductSupplierBinding::getStatus, 0))
+                .stream()
+                .map(ProductSupplierBinding::getProductId)
+                .collect(Collectors.toSet());
+
+        int restored = 0;
+        for (InquiryOrderItem inquiryItem : inquiryItems) {
+            if (!boundProductIds.contains(inquiryItem.getProductId())) {
+                continue;
+            }
+            QuoteItem quoteItem = new QuoteItem();
+            quoteItem.setQuoteId(quoteId);
+            quoteItem.setInquiryItemId(inquiryItem.getId());
+            quoteItem.setProductId(inquiryItem.getProductId());
+            quoteItem.setProductName(inquiryItem.getProductName());
+            quoteItem.setProductCode(inquiryItem.getProductCode());
+            quoteItem.setSpecification(inquiryItem.getSpecification());
+            quoteItem.setUnit(inquiryItem.getUnit());
+            quoteItem.setQuantity(inquiryItem.getQuantity());
+            quoteItemMapper.insert(quoteItem);
+            restored++;
+        }
+        log.info("[报价撤回] 重建待报价明细 {} 条，quoteId={}", restored, quoteId);
     }
 
     /**

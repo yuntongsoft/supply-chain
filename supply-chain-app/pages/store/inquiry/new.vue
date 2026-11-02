@@ -47,7 +47,6 @@
 				<text class="empty-text">暂无可选商品</text>
 			</view>
 			<view v-for="goods in filteredGoods" :key="goods.id" class="goods-card">
-				<image class="goods-img" :src="goods.imageUrl || '/static/icon/goods.png'" mode="aspectFill"></image>
 				<view class="goods-info">
 					<text class="goods-name">{{ goods.productName }}</text>
 					<text class="goods-spec">规格: {{ goods.specification || '-' }}</text>
@@ -569,14 +568,6 @@
 		gap: 20rpx;
 		box-sizing: border-box;
 		box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
-	}
-
-	.goods-img {
-		width: 160rpx;
-		height: 160rpx;
-		border-radius: 18rpx;
-		background-color: #f2f4f8;
-		flex-shrink: 0;
 	}
 
 	.goods-info {
