@@ -7,6 +7,9 @@ import lombok.Data;
 
 /**
  * 修改密码请求 VO
+ *
+ * @author supply-chain
+ * @since 2026-05-29
  */
 @Data
 @Schema(description = "修改密码请求")

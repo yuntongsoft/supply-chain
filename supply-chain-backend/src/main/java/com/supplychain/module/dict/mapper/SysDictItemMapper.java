@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 数据字典项 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-05-13
  */
 @Mapper
 public interface SysDictItemMapper extends BaseMapper<SysDictItem> {

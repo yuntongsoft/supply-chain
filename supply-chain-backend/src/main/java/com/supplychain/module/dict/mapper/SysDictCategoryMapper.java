@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 数据字典分类 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-05-19
  */
 @Mapper
 public interface SysDictCategoryMapper extends BaseMapper<SysDictCategory> {

@@ -8,6 +8,9 @@ import java.util.List;
 
 /**
  * 供应商履约单 DTO（用于小程序端列表展示）
+ *
+ * @author supply-chain
+ * @since 2026-06-18
  */
 @Data
 @Schema(description = "供应商履约单")

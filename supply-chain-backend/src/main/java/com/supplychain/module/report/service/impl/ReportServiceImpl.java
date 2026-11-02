@@ -40,22 +40,43 @@ import java.util.stream.Collectors;
 
 /**
  * 报表统计 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-07-23
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReportServiceImpl implements ReportService {
 
+    /** 门店 Mapper，用于统计门店数量与门店明细 */
     private final StoreMapper storeMapper;
+    /** 要货单 Mapper，用于统计要货单数量 */
     private final PurchaseRequestMapper purchaseRequestMapper;
+    /** 采购单 Mapper，用于统计采购金额与履约情况 */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /** 采购单明细 Mapper，用于按门店、商品、分类拆分统计 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /** 供应商 Mapper，用于统计供应商数量与明细 */
     private final SupplierMapper supplierMapper;
+    /** 报价单 Mapper，用于统计供应商报价与中标情况 */
     private final QuoteMapper quoteMapper;
+    /** 报价明细 Mapper，用于按商品统计报价数据 */
     private final QuoteItemMapper quoteItemMapper;
+    /** 商品分类 Mapper，用于采购品类分析 */
     private final ProductCategoryMapper productCategoryMapper;
+    /** 商品 Mapper，用于采购品类与商品维度统计 */
     private final ProductMapper productMapper;
 
+    /**
+     * 统计门店维度数据
+     * 汇总活跃门店数、要货单量、已完结采购金额与订单履约率，并按采购金额降序输出各门店明细
+     * 日期为空时默认统计近 1 个月
+     *
+     * @param startDate 统计起始日期，可为空
+     * @param endDate   统计结束日期，可为空
+     * @return 门店统计汇总与明细
+     */
     @Override
     public StoreStatsDTO getStoreStats(LocalDate startDate, LocalDate endDate) {
         LocalDateTime start = startDate != null ? startDate.atStartOfDay() : LocalDate.now().minusMonths(1).atStartOfDay();
@@ -173,6 +194,15 @@ public class ReportServiceImpl implements ReportService {
                 .build();
     }
 
+    /**
+     * 统计采购维度数据
+     * 汇总已完结采购单总额与单量、在用品类数、异常单占比，并按一级品类输出采购金额、订单数与供应商数明细
+     * 日期为空时默认统计近 6 个月
+     *
+     * @param startDate 统计起始日期，可为空
+     * @param endDate   统计结束日期，可为空
+     * @return 采购统计汇总与品类明细
+     */
     @Override
     public PurchaseStatsDTO getPurchaseStats(LocalDate startDate, LocalDate endDate) {
         LocalDateTime start = startDate != null ? startDate.atStartOfDay() : LocalDate.now().minusMonths(6).atStartOfDay();
@@ -314,6 +344,15 @@ public class ReportServiceImpl implements ReportService {
                 .build();
     }
 
+    /**
+     * 统计供应商维度数据
+     * 汇总活跃供应商数、新增供应商数、平均履约评分、报价总数与准时交付率，并按中标率降序输出各供应商明细
+     * 日期为空时默认统计近 3 个月
+     *
+     * @param startDate 统计起始日期，可为空
+     * @param endDate   统计结束日期，可为空
+     * @return 供应商统计汇总与明细
+     */
     @Override
     public SupplierStatsDTO getSupplierStats(LocalDate startDate, LocalDate endDate) {
         LocalDateTime start = startDate != null ? startDate.atStartOfDay() : LocalDate.now().minusMonths(3).atStartOfDay();
@@ -450,6 +489,15 @@ public class ReportServiceImpl implements ReportService {
                 .build();
     }
 
+    /**
+     * 按报表类型生成 Excel 并写入输出流
+     * 使用流式工作簿避免大报表占用过多内存，未知类型仅记录告警而不生成数据
+     *
+     * @param reportType   报表类型：store-门店、purchase-采购品类、supplier-供应商绩效
+     * @param startDate    统计起始日期，可为空
+     * @param endDate      统计结束日期，可为空
+     * @param outputStream 报表输出流
+     */
     @Override
     public void exportReport(String reportType, LocalDate startDate, LocalDate endDate, OutputStream outputStream) {
         log.info("导出报表, type: {}, start: {}, end: {}", reportType, startDate, endDate);
@@ -471,6 +519,9 @@ public class ReportServiceImpl implements ReportService {
 
     // ==================== Excel 生成辅助方法 ====================
 
+    /**
+     * 创建表头样式：加粗、浅蓝底色、细边框、居中
+     */
     private CellStyle createHeaderStyle(Workbook wb) {
         CellStyle style = wb.createCellStyle();
         Font font = wb.createFont();
@@ -488,6 +539,9 @@ public class ReportServiceImpl implements ReportService {
         return style;
     }
 
+    /**
+     * 创建报表标题样式：加粗、14 号字、居中
+     */
     private CellStyle createTitleStyle(Workbook wb) {
         CellStyle style = wb.createCellStyle();
         Font font = wb.createFont();
@@ -499,6 +553,9 @@ public class ReportServiceImpl implements ReportService {
         return style;
     }
 
+    /**
+     * 创建数据单元格样式：细边框、垂直居中
+     */
     private CellStyle createDataStyle(Workbook wb) {
         CellStyle style = wb.createCellStyle();
         style.setBorderBottom(BorderStyle.THIN);
@@ -509,6 +566,9 @@ public class ReportServiceImpl implements ReportService {
         return style;
     }
 
+    /**
+     * 生成门店报表工作表：标题、汇总指标、门店排名明细
+     */
     private void buildStoreExcel(Workbook workbook, LocalDate startDate, LocalDate endDate) {
         StoreStatsDTO data = getStoreStats(startDate, endDate);
         StoreStatsDTO.Stats stats = data.getStats();
@@ -574,6 +634,9 @@ public class ReportServiceImpl implements ReportService {
         }
     }
 
+    /**
+     * 生成采购品类报表工作表：标题、汇总指标、各品类采购明细
+     */
     private void buildPurchaseExcel(Workbook workbook, LocalDate startDate, LocalDate endDate) {
         PurchaseStatsDTO data = getPurchaseStats(startDate, endDate);
         PurchaseStatsDTO.Stats stats = data.getStats();
@@ -632,6 +695,9 @@ public class ReportServiceImpl implements ReportService {
         }
     }
 
+    /**
+     * 生成供应商绩效报表工作表：标题、汇总指标、各供应商报价与中标明细
+     */
     private void buildSupplierExcel(Workbook workbook, LocalDate startDate, LocalDate endDate) {
         SupplierStatsDTO data = getSupplierStats(startDate, endDate);
         SupplierStatsDTO.Stats stats = data.getStats();

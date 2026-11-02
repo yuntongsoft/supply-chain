@@ -18,12 +18,15 @@ import java.util.Map;
 
 /**
  * 供应商小程序端 - 询价单接收与查看 Controller
- * 
+ *
  * <p>业务说明：
  * 1. 采购方创建询价单后，系统自动为关联供应商初始化报价记录（status = "0" 待报价）
  * 2. 供应商登录后查看分配给自己的询价单列表
  * 3. 供应商可以查看询价单详情、提交报价、查看报价状态
  * </p>
+ *
+ * @author supply-chain
+ * @since 2026-07-08
  */
 @Slf4j
 @RestController
@@ -32,6 +35,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SupplierInquiryController {
 
+    /** 供应商询价服务，负责分配给当前供应商的询价单查询与统计 */
     private final SupplierInquiryService supplierInquiryService;
 
     /**

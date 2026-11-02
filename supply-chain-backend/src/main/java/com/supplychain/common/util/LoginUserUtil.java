@@ -6,6 +6,9 @@ import com.supplychain.module.system.entity.SysUser;
 /**
  * 当前登录用户工具类
  * 封装 Sa-Token 常用操作，方便获取当前登录用户信息
+ *
+ * @author supply-chain
+ * @since 2026-05-13
  */
 public class LoginUserUtil {
 

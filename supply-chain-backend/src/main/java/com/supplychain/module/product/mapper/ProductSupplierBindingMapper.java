@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Delete;
 
 /**
  * 商品-供应商绑定关系 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-24
  */
 @Mapper
 public interface ProductSupplierBindingMapper extends BaseMapper<ProductSupplierBinding> {

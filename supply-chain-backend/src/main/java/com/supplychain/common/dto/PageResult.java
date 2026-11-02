@@ -10,6 +10,9 @@ import java.util.List;
  * 分页响应结果类
  *
  * @param <T> 数据类型
+ *
+ * @author supply-chain
+ * @since 2026-05-22
  */
 @Data
 @NoArgsConstructor

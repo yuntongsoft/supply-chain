@@ -8,6 +8,9 @@ import com.supplychain.module.system.entity.SysUser;
 
 /**
  * 系统用户 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-05
  */
 public interface SysUserService {
 

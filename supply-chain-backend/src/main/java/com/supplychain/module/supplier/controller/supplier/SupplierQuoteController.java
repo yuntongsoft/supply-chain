@@ -22,12 +22,15 @@ import java.io.IOException;
 
 /**
  * 供应商小程序端 - 商品报价管理 Controller
- * 
+ *
  * <p>业务说明：
  * 1. 询价单创建时，系统已为所有关联供应商初始化报价记录（quote.status = "0" 待报价）
  * 2. 供应商登录后可查看自己的报价记录，填写价格信息后提交
  * 3. 提交报价后状态变更为 "1"（平台比价中），等待采购方评标
  * </p>
+ *
+ * @author supply-chain
+ * @since 2026-07-13
  */
 @Slf4j
 @RestController
@@ -36,8 +39,10 @@ import java.io.IOException;
 @RequiredArgsConstructor
 public class SupplierQuoteController {
 
+    /** 供应商报价服务，负责报价查询、提交与撤回 */
     private final SupplierQuoteService supplierQuoteService;
 
+    /** 文件上传服务，用于报价素材上传与预览地址获取 */
     private final FileUploadInfoService uploadService;
 
     /**

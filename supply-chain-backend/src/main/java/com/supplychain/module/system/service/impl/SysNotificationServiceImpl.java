@@ -40,19 +40,40 @@ import java.util.stream.Collectors;
 
 /**
  * 系统通知 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-11
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SysNotificationServiceImpl implements SysNotificationService {
 
+    /** 消息 Mapper，操作 sys_notification 表 */
     private final SysNotificationMapper sysNotificationMapper;
+    /** 通知配置 Mapper，用于按通知编码读取渠道开关 */
     private final SysNoticeConfigMapper sysNoticeConfigMapper;
+    /** 门店账号 Mapper，用于按门店查账号、按账号ID反查门店 */
     private final StoreAccountMapper storeAccountMapper;
+    /** 供应商账号 Mapper，用于按供应商查账号、按账号ID反查供应商 */
     private final SupplierAccountMapper supplierAccountMapper;
+    /** 门店 Mapper，用于补全消息中的门店名称 */
     private final StoreMapper storeMapper;
+    /** 供应商 Mapper，用于补全消息中的供应商名称 */
     private final SupplierMapper supplierMapper;
 
+    /**
+     * 分页查询消息，可按接收者、通知类型、已读状态过滤，关键字匹配标题或正文
+     *
+     * @param param 分页参数
+     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员
+     * @param receiverId 接收者账号ID
+     * @param notifyType 通知类型：business、warning、system
+     * @param unreadOnly 为 true 时只查未读
+     * @param keyword 关键字，模糊匹配标题与正文
+     * @param isRead 已读标记：0 未读、1 已读
+     * @return 消息分页结果，按创建时间倒序
+     */
     @Override
     public PageResult<SysNotification> page(PageParam param, Integer receiverType, Long receiverId, String notifyType, 
                                             Boolean unreadOnly, String keyword, String isRead) {
@@ -72,6 +93,11 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 批量写入消息，统一置为未读，推送渠道未指定时默认站内信
+     *
+     * @param notifications 待发送的消息列表
+     */
     @Override
     public void sendBatch(List<SysNotification> notifications) {
         for (SysNotification notification : notifications) {
@@ -84,6 +110,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         log.info("批量发送消息, 共{}条", notifications.size());
     }
 
+    /**
+     * 把单条消息标记为已读并记录阅读时间，消息不存在时静默返回
+     *
+     * @param id 消息ID
+     * @param receiverId 接收者账号ID，当前未参与校验
+     */
     @Override
     public void markRead(Long id, Long receiverId) {
         SysNotification notification = sysNotificationMapper.selectById(id);
@@ -96,6 +128,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         }
     }
 
+    /**
+     * 把指定接收者的全部未读消息逐条标记为已读
+     *
+     * @param receiverId 接收者账号ID
+     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员，为空时不限制
+     */
     @Override
     public void markAllRead(Long receiverId, Integer receiverType) {
         List<SysNotification> unreadList = sysNotificationMapper.selectList(
@@ -114,6 +152,13 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         log.info("全部标记已读, receiverId: {}, count: {}", receiverId, unreadList.size());
     }
 
+    /**
+     * 按筛选条件一条 UPDATE 批量置为已读，适用于管理后台的“全部已读”
+     *
+     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员，为空时不限制
+     * @param notifyType 通知类型，为空时不限制
+     * @param keyword 关键字，模糊匹配标题与正文，为空时不限制
+     */
     @Override
     public void markAllReadByFilter(Integer receiverType, String notifyType, String keyword) {
         LambdaUpdateWrapper<SysNotification> wrapper = new LambdaUpdateWrapper<SysNotification>()
@@ -131,6 +176,14 @@ public class SysNotificationServiceImpl implements SysNotificationService {
 
     // ==================== 业务通知便捷方法 ====================
 
+    /**
+     * 门店提交要货申请后，通知平台管理员审核
+     *
+     * @param storeId 门店ID
+     * @param storeName 门店名称
+     * @param requestNo 要货单号
+     * @param itemCount 商品项数
+     */
     @Override
     public void notifyRequestSubmitted(Long storeId, String storeName, String requestNo, int itemCount) {
         sendToAdmin( NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_REQUEST",
@@ -138,6 +191,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("%s 提交了要货申请【%s】，共%d项商品，请及时审核", storeName, requestNo, itemCount));
     }
 
+    /**
+     * 要货申请审核通过后，通知提交申请的门店
+     *
+     * @param storeId 门店ID
+     * @param requestNo 要货单号
+     */
     @Override
     public void notifyRequestApproved(Long storeId, String requestNo) {
         sendToStore(storeId,  NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_REQUEST",
@@ -145,6 +204,13 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("您的要货申请【%s】已审核通过，将进入采购流程", requestNo));
     }
 
+    /**
+     * 要货申请被驳回后，通知提交申请的门店并附上驳回原因
+     *
+     * @param storeId 门店ID
+     * @param requestNo 要货单号
+     * @param rejectReason 驳回原因
+     */
     @Override
     public void notifyRequestRejected(Long storeId, String requestNo, String rejectReason) {
         sendToStore(storeId,  NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_REQUEST",
@@ -152,6 +218,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("您的要货申请【%s】已被驳回，原因：%s", requestNo, rejectReason));
     }
 
+    /**
+     * 询价单发出后，通知被邀请的供应商报价
+     *
+     * @param supplierId 供应商ID
+     * @param inquiryNo 询价单号
+     */
     @Override
     public void notifyInquiryInvite(Long supplierId, String inquiryNo) {
         sendToSupplier(supplierId,  NotifyTypeEnum.BUSINESS.getCode(), "INQUIRY",
@@ -159,6 +231,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("您有一笔新的询价【%s】，请及时报价", inquiryNo));
     }
 
+    /**
+     * 供应商提交报价后，通知平台管理员进行比价
+     *
+     * @param supplierName 供应商名称
+     * @param inquiryNo 询价单号
+     */
     @Override
     public void notifyQuoteSubmit(String supplierName, String inquiryNo) {
         sendToAdmin( NotifyTypeEnum.BUSINESS.getCode(), "INQUIRY",
@@ -166,6 +244,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("%s 已完成询价【%s】的报价", supplierName, inquiryNo));
     }
 
+    /**
+     * 询价定标后，通知中标供应商查看采购单
+     *
+     * @param supplierId 供应商ID
+     * @param inquiryNo 询价单号
+     */
     @Override
     public void notifyBidWon(Long supplierId, String inquiryNo) {
         sendToSupplier(supplierId,  NotifyTypeEnum.BUSINESS.getCode(),"INQUIRY",
@@ -173,6 +257,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("恭喜！您在询价【%s】中中标，请查看采购单", inquiryNo));
     }
 
+    /**
+     * 询价定标后，通知未中标供应商
+     *
+     * @param supplierId 供应商ID
+     * @param inquiryNo 询价单号
+     */
     @Override
     public void notifyBidLost(Long supplierId, String inquiryNo) {
         sendToSupplier(supplierId,  NotifyTypeEnum.BUSINESS.getCode(), "INQUIRY",
@@ -180,6 +270,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("很遗憾，您在询价【%s】中未中标", inquiryNo));
     }
 
+    /**
+     * 采购单生成后，通知供应商及时配货
+     *
+     * @param supplierId 供应商ID
+     * @param orderNo 采购单号
+     */
     @Override
     public void notifyPoCreated(Long supplierId, String orderNo) {
         sendToSupplier(supplierId,  NotifyTypeEnum.BUSINESS.getCode(),"PURCHASE_ORDER",
@@ -187,6 +283,13 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("您有一笔新的采购单【%s】，请及时配货", orderNo));
     }
 
+    /**
+     * 供应商发货后，通知门店注意收货
+     *
+     * @param storeId 门店ID
+     * @param orderNo 采购单号
+     * @param supplierName 供应商名称
+     */
     @Override
     public void notifyShipped(Long storeId, String orderNo, String supplierName) {
         sendToStore(storeId,  NotifyTypeEnum.BUSINESS.getCode(),"PURCHASE_ORDER",
@@ -194,6 +297,13 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("供应商%s已发货，采购单【%s】，请注意收货", supplierName, orderNo));
     }
 
+    /**
+     * 门店确认收货后，通知供应商
+     *
+     * @param supplierId 供应商ID
+     * @param orderNo 采购单号
+     * @param storeName 门店名称
+     */
     @Override
     public void notifyReceived(Long supplierId, String orderNo, String storeName) {
         sendToSupplier(supplierId,  NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_ORDER",
@@ -201,6 +311,12 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("门店%s已确认收货，采购单【%s】", storeName, orderNo));
     }
 
+    /**
+     * 采购单出现履约异常时，同时通知供应商与平台管理员
+     *
+     * @param supplierId 供应商ID
+     * @param orderNo 采购单号
+     */
     @Override
     public void notifyAbnormal(Long supplierId, String orderNo) {
         // 通知供应商
@@ -234,6 +350,13 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("采购单【%s】被管理员标记为异常", orderNo));
     }
 
+    /**
+     * 采购单因异常终止后，提醒门店按原需求重新发起要货申请
+     *
+     * @param storeId 门店ID
+     * @param orderNo 原采购单号
+     * @param reason 终止原因
+     */
     @Override
     public void notifyStoreReorderRequest(Long storeId, String orderNo, String reason) {
         sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_ORDER",
@@ -245,6 +368,11 @@ public class SysNotificationServiceImpl implements SysNotificationService {
 
     // ==================== 管理后台便捷方法实现 ====================
 
+    /**
+     * 管理后台发送通知：按通知编码校验配置与站内信开关后，向全部、指定类型或指定账号批量投递
+     *
+     * @param dto 发送通知请求，包含通知编码、标题、内容、接收者类型与接收者ID列表
+     */
     @Override
     public void sendNotice(AdminSendNoticeDTO dto) {
         if (dto.getTitle() == null || dto.getContent() == null) {
@@ -323,6 +451,11 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         return n;
     }
 
+    /**
+     * 批量补全消息的接收人账号与名称，按门店、供应商账号分别批量查询，避免逐条查库
+     *
+     * @param notifications 待补全的消息列表，管理员消息固定显示为“平台管理员”
+     */
     @Override
     public void enrichWithReceiverInfo(List<SysNotification> notifications) {
         if (notifications == null || notifications.isEmpty()) return;
@@ -456,10 +589,28 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         }
     }
 
+    /**
+     * 向平台管理员发一条站内通知，管理员以 receiverId=0 的广播形式接收
+     *
+     * @param notifyType 通知类型编码
+     * @param notifyCode 通知配置编码，如 PURCHASE_ORDER
+     * @param title 消息标题
+     * @param content 消息正文
+     */
     private void sendToAdmin(String notifyType, String notifyCode, String title, String content) {
         doSend(ReceiverTypeEnum.ADMIN.getCode(), 0L, notifyType, notifyCode, title, content);
     }
 
+    /**
+     * 单条消息落库：先校验通知配置的站内信开关与接收人的通知偏好，通过后以未读状态插入
+     *
+     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员
+     * @param receiverId 接收者账号ID，0 表示广播
+     * @param notifyType 通知类型编码
+     * @param notifyCode 通知配置编码
+     * @param title 消息标题
+     * @param content 消息正文
+     */
     private void doSend(String receiverType, Long receiverId, String notifyType, String notifyCode, String title, String content) {
         // 检查通知配置：是否启用该类型通知 + 站内信渠道是否开启
         if (!isNotificationEnabled(notifyCode, "sys")) {

@@ -20,6 +20,9 @@ import java.util.List;
 
 /**
  * 管理端 - 采购单异常管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-03
  */
 @Slf4j
 @RestController
@@ -28,6 +31,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AdminPurchaseOrderAbnormalController {
 
+    /**
+     * 采购单异常服务，提供异常标记、处理、分页查询与统计
+     */
     private final PurchaseOrderAbnormalService abnormalService;
 
     @PostMapping("/mark/{orderId}")

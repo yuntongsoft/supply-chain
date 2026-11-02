@@ -20,13 +20,16 @@ import java.util.List;
  * </p>
  *
  * @author supply-chain
- * @since 2024-01-01
+ * @since 2026-07-10
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileDetailRecorderHandler implements FileRecorder {
 
+    /**
+     * 文件上传记录 Mapper，负责记录的新增、按 URL 查询与逻辑删除
+     */
     private final FileUploadInfoMapper fileUploadInfoMapper;
 
     /**

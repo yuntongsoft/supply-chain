@@ -8,6 +8,9 @@ import java.util.List;
 
 /**
  * 收货记录 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-11
  */
 @Data
 @Schema(description = "收货记录")

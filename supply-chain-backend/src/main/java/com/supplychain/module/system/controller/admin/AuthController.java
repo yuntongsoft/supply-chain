@@ -17,7 +17,10 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 认证 Controller
- * 处理登录、登出、获取当前用户信息 */
+ *
+ * @author supply-chain
+ * @since 2026-06-17
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/auth")
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AuthController {
 
+    /** 用户服务，提供登录校验、当前用户信息与密码修改 */
     private final SysUserService sysUserService;
 
     @PostMapping("/login")

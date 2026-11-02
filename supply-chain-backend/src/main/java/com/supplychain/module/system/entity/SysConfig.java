@@ -9,6 +9,9 @@ import lombok.EqualsAndHashCode;
 /**
  * 系统参数配置实体类
  * 对应 sys_config 表，自定义配置报价有效期、审核时效、单据自动过期时间等全局参数
+ *
+ * @author supply-chain
+ * @since 2026-05-29
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

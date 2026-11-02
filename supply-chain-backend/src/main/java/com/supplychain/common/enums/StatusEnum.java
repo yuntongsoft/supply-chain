@@ -5,6 +5,9 @@ import lombok.Getter;
 
 /**
  * 通用状态枚举
+ *
+ * @author supply-chain
+ * @since 2026-05-22
  */
 public class StatusEnum {
 
@@ -23,6 +26,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (AuditStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -50,6 +59,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (InquiryStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -84,6 +99,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (QuoteStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -114,6 +135,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (PurchaseOrderStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -149,6 +176,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (PickingStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -184,6 +217,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (ReceivingStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -220,6 +259,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (StageStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -254,6 +299,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (CommontStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -276,6 +327,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (VisibleStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -298,6 +355,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (SuccessStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -323,6 +386,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (DemandAggregateStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -346,6 +415,12 @@ public class StatusEnum {
         private final String value;
         private final String label;
 
+        /**
+         * 按状态值取中文标签，未匹配时原样返回
+         *
+         * @param value 状态值
+         * @return 状态中文名称
+         */
         public static String getLabel(String value) {
             for (AggregatedStatus status : values()) {
                 if (status.getValue().equals(value)) {
@@ -374,6 +449,12 @@ public class StatusEnum {
         private final String code;
         private final String label;
 
+        /**
+         * 按异常类型编码取中文标签，未匹配时原样返回编码
+         *
+         * @param code 异常类型编码
+         * @return 异常类型中文名称
+         */
         public static String getLabel(String code) {
             for (AbnormalType type : values()) {
                 if (type.getCode().equals(code)) {
@@ -399,6 +480,12 @@ public class StatusEnum {
         private final String code;
         private final String label;
 
+        /**
+         * 按处理方式编码取中文标签，未匹配时返回编码的字符串形式
+         *
+         * @param code 处理方式编码
+         * @return 处理方式中文名称
+         */
         public static String getLabel(Integer code) {
             for (AbnormalHandleMethod method : values()) {
                 if (method.getCode().equals(code)) {
@@ -424,6 +511,12 @@ public class StatusEnum {
         private final String code;
         private final String label;
 
+        /**
+         * 按处理状态编码取中文标签，未匹配时返回编码的字符串形式
+         *
+         * @param code 处理状态编码
+         * @return 处理状态中文名称
+         */
         public static String getLabel(Integer code) {
             for (AbnormalStatus status : values()) {
                 if (status.getCode().equals(code)) {

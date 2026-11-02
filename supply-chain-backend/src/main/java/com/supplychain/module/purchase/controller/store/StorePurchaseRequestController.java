@@ -25,6 +25,9 @@ import java.util.List;
 
 /**
  * 门店小程序端 - 要货单管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-30
  */
 @Slf4j
 @RestController
@@ -33,8 +36,17 @@ import java.util.List;
 @RequiredArgsConstructor
 public class StorePurchaseRequestController {
 
+    /**
+     * 门店要货单服务，提供新建、列表、详情与撤回
+     */
     private final StorePurchaseRequestService storePurchaseRequestService;
+    /**
+     * 商品服务，提供门店端选品列表
+     */
     private final ProductService productService;
+    /**
+     * 商品分类服务，提供门店端分类下拉数据
+     */
     private final ProductCategoryService productCategoryService;
 
     @PostMapping("/create")

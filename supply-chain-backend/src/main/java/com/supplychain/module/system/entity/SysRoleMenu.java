@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 /**
  * 角色菜单关联 Entity
+ *
+ * @author supply-chain
+ * @since 2026-05-25
  */
 @Data
 @Builder

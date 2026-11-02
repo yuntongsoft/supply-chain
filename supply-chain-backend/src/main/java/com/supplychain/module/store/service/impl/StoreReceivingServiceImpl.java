@@ -46,21 +46,39 @@ import java.util.stream.Collectors;
 
 /**
  * 门店收货 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class StoreReceivingServiceImpl implements StoreReceivingService {
 
+    /** 采购单 Mapper，含门店待收货联表分页及采购单状态回写 */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /** 采购单明细 Mapper，读取明细并按收货结果回写配货状态与数量 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /** 收货记录 Mapper，一次收货对应一条记录，兼作重复收货校验 */
     private final ReceivingRecordMapper receivingRecordMapper;
+    /** 收货明细 Mapper，保存每条采购明细的实收数量与验收结果 */
     private final ReceivingItemMapper receivingItemMapper;
+    /** 采购异常工单 Mapper，门店上报异常时写入 */
     private final PurchaseOrderAbnormalMapper abnormalMapper;
+    /** 门店 Mapper，用于取门店名称 */
     private final StoreMapper storeMapper;
+    /** 供应商管理服务，收货或异常后重算供应商履约统计 */
     private final SupplierManagementService supplierManagementService;
+    /** 系统通知服务，向供应商推送收货完成或异常提醒 */
     private final SysNotificationService sysNotificationService;
 
+    /**
+     * 分页查询当前门店的待收货采购单，状态由联表 SQL 一并过滤
+     *
+     * @param param 分页参数
+     * @param status 采购单状态过滤，为空时不过滤
+     * @return 待收货列表分页结果
+     */
     @Override
     public PageResult<StorePendingReceivingDTO> getPendingList(PageParam param, String status) {
         Long storeId = getCurrentStoreId();
@@ -71,6 +89,14 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
 
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
+    /**
+     * 分页查询当前门店的收货历史，按创建时间倒序，支持时间区间过滤，并批量带出收货明细
+     *
+     * @param param 分页参数
+     * @param startTime 收货时间起，格式 yyyy-MM-dd'T'HH:mm:ss
+     * @param endTime 收货时间止，格式 yyyy-MM-dd'T'HH:mm:ss
+     * @return 收货记录分页结果
+     */
     @Override
     public PageResult<ReceivingRecordDTO> getHistoryList(PageParam param, String startTime, String endTime) {
         Long storeId = getCurrentStoreId();
@@ -381,6 +407,9 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         log.info("[更新采购单状态] 订单ID: {}, 新状态: {}", orderId, orderUpdate.getStatus());
     }
 
+    /**
+     * 从登录 Session 取当前门店账号所属的门店 ID，未登录时抛出异常
+     */
     private Long getCurrentStoreId() {
         StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
         if (account == null) {
@@ -447,6 +476,12 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         return dto;
     }
 
+    /**
+     * 查询指定采购单的全部收货记录及明细，并回填每条明细的发货数量
+     *
+     * @param orderId 采购单 ID，为空时返回空列表
+     * @return 收货记录列表，按收货时间倒序
+     */
     @Override
     public List<ReceivingRecordDTO> listByOrder(Long orderId) {
         if (orderId == null) {

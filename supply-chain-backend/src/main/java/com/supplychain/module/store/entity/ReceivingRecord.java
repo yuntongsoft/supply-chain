@@ -12,6 +12,9 @@ import java.util.List;
 /**
  * 收货记录实体类
  * 对应 receiving_record 表，门店确认收货的主记录
+ *
+ * @author supply-chain
+ * @since 2026-06-02
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

@@ -11,6 +11,9 @@ import java.time.LocalDateTime;
 /**
  * 系统日志实体类
  * 对应 sys_log 表，记录所有审核、报价、下单、发货等操作日志
+ *
+ * @author supply-chain
+ * @since 2026-06-01
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

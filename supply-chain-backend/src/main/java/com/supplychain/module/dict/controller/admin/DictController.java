@@ -19,6 +19,9 @@ import java.util.Map;
 
 /**
  * 数据字典管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-04
  */
 @Slf4j
 @RestController
@@ -27,6 +30,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class DictController {
 
+    /** 字典服务，负责分类与字典项的查询和维护 */
     private final DictService dictService;
 
     @GetMapping("/category/list")

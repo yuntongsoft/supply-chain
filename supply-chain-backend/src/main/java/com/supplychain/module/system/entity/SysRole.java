@@ -9,6 +9,9 @@ import lombok.EqualsAndHashCode;
 /**
  * 系统角色实体类
  * 对应 sys_role 表，定义系统角色及权限标识
+ *
+ * @author supply-chain
+ * @since 2026-05-25
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

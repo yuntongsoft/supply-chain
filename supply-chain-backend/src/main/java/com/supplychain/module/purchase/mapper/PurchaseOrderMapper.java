@@ -12,6 +12,9 @@ import java.util.Map;
 
 /**
  * 采购单 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-05
  */
 @Mapper
 public interface PurchaseOrderMapper extends BaseMapper<PurchaseOrder> {

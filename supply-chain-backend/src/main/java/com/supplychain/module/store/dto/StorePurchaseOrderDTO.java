@@ -9,6 +9,12 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.util.List;
 
+/**
+ * 门店采购单 DTO，向门店端输出采购单概要、供应商信息与履约状态
+ *
+ * @author supply-chain
+ * @since 2026-06-12
+ */
 @Data
 @Builder
 @NoArgsConstructor

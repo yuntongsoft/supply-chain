@@ -8,13 +8,19 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 /**
  * 供应链协同采购平台-主启动类
  *
- * @author supplychain
+ * @author supply-chain
+ * @since 2026-05-06
  */
 @SpringBootApplication
 @EnableFileStorage
 @MapperScan("com.supplychain.module.*.mapper")
 public class SupplyChainApplication {
 
+    /**
+     * 启动供应链协同采购平台服务
+     *
+     * @param args 启动参数
+     */
     public static void main(String[] args) {
         SpringApplication.run(SupplyChainApplication.class, args);
     }

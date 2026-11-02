@@ -7,6 +7,9 @@ import java.math.BigDecimal;
 
 /**
  * 门店要货单明细项 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Data
 @Schema(description = "门店要货单明细项")

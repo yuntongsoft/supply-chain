@@ -8,14 +8,20 @@ import lombok.NoArgsConstructor;
  * 统一响应结果类
  *
  * @param <T> 数据类型
+ *
+ * @author supply-chain
+ * @since 2026-05-08
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class Result<T> {
 
+    /** 业务状态码，200 表示成功，500 为默认失败码 */
     private int code;
+    /** 提示消息，成功时固定为 success */
     private String msg;
+    /** 业务数据，失败时为空 */
     private T data;
 
     /**

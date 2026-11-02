@@ -39,21 +39,38 @@ import java.util.stream.Collectors;
 
 /**
  * 供应商管理 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-25
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SupplierManagementServiceImpl implements SupplierManagementService {
 
+    /** 供应商 Mapper，负责档案读写与资质状态更新 */
     private final SupplierMapper supplierMapper;
+    /** 商品供应商绑定 Mapper，维护供货关系与绑定商品列表 */
     private final ProductSupplierBindingMapper productSupplierBindingMapper;
+    /** 商品 Mapper，用于补全绑定商品的名称、编码、规格与单位 */
     private final ProductMapper productMapper;
+    /** 报价单 Mapper，用于报价记录与中标数量统计 */
     private final QuoteMapper quoteMapper;
+    /** 报价明细 Mapper，按明细粒度分页返回报价记录 */
     private final QuoteItemMapper quoteItemMapper;
+    /** 询价单 Mapper，用于把询价单号回填到报价记录 */
     private final InquiryOrderMapper inquiryOrderMapper;
+    /** 采购单 Mapper，用于订单记录与履约完成/异常数量统计 */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /** 采购单明细 Mapper，用于生成订单的商品摘要与明细条数 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
 
+    /**
+     * 按逗号分隔的商品 ID 查询启用供货的供应商，仅返回状态正常的供应商
+     *
+     * @param productIds 商品 ID 字符串，多个以逗号分隔
+     * @return 可供货的供应商列表
+     */
     @Override
     public List<Supplier> getSuppliersByProducts(String productIds) {
         if (productIds == null || productIds.isEmpty()) {
@@ -88,6 +105,12 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         return suppliers;
     }
 
+    /**
+     * 切换供应商可用状态，不做额外校验，直接更新状态字段
+     *
+     * @param id 供应商 ID
+     * @param status 状态值：0-正常，1-禁用
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void toggleStatus(Long id, String status) {
@@ -98,6 +121,12 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
     }
 
 
+    /**
+     * 查询供应商绑定的全部商品，合并供货关系数据与商品档案信息
+     *
+     * @param supplierId 供应商 ID
+     * @return 绑定商品列表，无绑定时返回空列表
+     */
     @Override
     public List<SupplierBoundProductDTO> getBoundProducts(Long supplierId) {
         List<ProductSupplierBinding> bindings = productSupplierBindingMapper.selectList(
@@ -138,6 +167,13 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         return result;
     }
 
+    /**
+     * 按绑定创建时间倒序分页查询供应商绑定的商品，并批量补全商品档案字段
+     *
+     * @param supplierId 供应商 ID
+     * @param param 分页参数
+     * @return 绑定商品分页结果
+     */
     @Override
     public PageResult<SupplierBoundProductDTO> getBoundProductsPaged(Long supplierId, PageParam param) {
         log.info("[供应商绑定商品-分页] 供应商ID: {}, 页码: {}, 每页: {}", supplierId, param.getPageNum(), param.getPageSize());
@@ -181,6 +217,12 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 汇总供应商的报价次数、中标次数、绑定商品数与履约评分
+     *
+     * @param supplierId 供应商 ID
+     * @return 供应商统计结果
+     */
     @Override
     public SupplierStatisticsDTO getStatistics(Long supplierId) {
         log.info("[供应商统计] 查询供应商ID: {} 的统计数据", supplierId);
@@ -203,6 +245,13 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
                 .build();
     }
 
+    /**
+     * 分页查询供应商的报价记录，按报价明细粒度返回，并回填询价单号与提交时间
+     *
+     * @param supplierId 供应商 ID
+     * @param param 分页参数
+     * @return 报价记录分页结果
+     */
     @Override
     public PageResult<SupplierQuoteRecordDTO> getQuoteRecords(Long supplierId, PageParam param) {
         log.info("[供应商报价记录] 查询供应商ID: {}, 页码: {}, 每页: {}", supplierId, param.getPageNum(), param.getPageSize());
@@ -268,6 +317,13 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 分页查询供应商的采购单记录，按创建时间倒序并生成商品摘要与明细条数
+     *
+     * @param supplierId 供应商 ID
+     * @param param 分页参数
+     * @return 订单记录分页结果
+     */
     @Override
     public PageResult<SupplierOrderRecordDTO> getOrderRecords(Long supplierId, PageParam param) {
         log.info("[供应商订单记录] 查询供应商ID: {}, 页码: {}, 每页: {}", supplierId, param.getPageNum(), param.getPageSize());

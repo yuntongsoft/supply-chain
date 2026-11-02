@@ -8,6 +8,9 @@ import java.math.BigDecimal;
 
 /**
  * 管理员处理异常 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-11
  */
 @Data
 @Schema(description = "管理员处理异常")

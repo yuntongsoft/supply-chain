@@ -8,6 +8,9 @@ import jakarta.validation.constraints.NotNull;
 
 /**
  * 门店账号保存请求 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-09
  */
 @Data
 @Schema(description = "门店账号保存请求")

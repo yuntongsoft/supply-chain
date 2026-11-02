@@ -38,19 +38,41 @@ import java.util.Objects;
 
 /**
  * 文件上传信息服务实现类
+ *
+ * @author supply-chain
+ * @since 2026-07-08
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileUploadInfoServiceImpl implements FileUploadInfoService {
 
+    /**
+     * x-file-storage 存储服务，负责实际的上传、下载与删除动作
+     */
     private final FileStorageService fileStorageService;
+    /**
+     * 文件上传记录 Mapper
+     */
     private final FileUploadInfoMapper fileUploadInfoMapper;
+    /**
+     * 文件存储配置 Mapper，用于取出当前主配置确定上传平台
+     */
     private final FileStorageConfigMapper fileStorageConfigMapper;
 
+    /**
+     * 后端服务访问地址，用于拼接预览与下载地址
+     */
     @Value("${file.server-url:http://localhost:8080}")
     private String serverUrl;
 
+    /**
+     * 分页查询文件记录，仅返回启用状态数据，支持按文件名、时间区间、扩展名与内容类型过滤
+     *
+     * @param pageParam         分页参数
+     * @param uploadFilePageVO  查询条件，可为空
+     * @return 文件记录分页结果
+     */
     @Override
     public PageResult<UploadFileDto> page(PageParam pageParam, UploadFilePageVO uploadFilePageVO) {
         Page<FileUploadInfo> page = new Page<>(pageParam.getPageNum(), pageParam.getPageSize());
@@ -89,6 +111,12 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
         return pageResult;
     }
 
+    /**
+     * 按 ID 查询文件记录，附带预览地址与下载地址
+     *
+     * @param id 文件记录 ID
+     * @return 文件详情
+     */
     @Override
     public UploadFileDto findById(Long id) {
         FileUploadInfo uploadInfo = fileUploadInfoMapper.selectById(id);
@@ -98,6 +126,11 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
         return convertToDto(uploadInfo);
     }
 
+    /**
+     * 批量删除文件，逐个删除存储平台上的物理文件及对应数据库记录
+     *
+     * @param fileIdVOList 待删除的文件 ID 列表
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(List<FileIdVO> fileIdVOList) {
@@ -112,6 +145,13 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
         }
     }
 
+    /**
+     * 上传文件，使用当前主配置对应的存储平台，成功后返回文件记录
+     *
+     * @param file 上传的文件
+     * @return 上传后的文件信息；记录未落库时直接由存储返回信息转换
+     * @throws IOException 读取上传流失败时抛出
+     */
     @Override
     public UploadFileDto upload(MultipartFile file) throws IOException {
         try {
@@ -142,16 +182,33 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
         }
     }
 
+    /**
+     * 拼接文件预览地址，流量经后端转发
+     *
+     * @param id 文件记录 ID
+     * @return 完整预览地址
+     */
     @Override
     public String getFilePreviewUrl(Long id) {
         return serverUrl + "/api/admin/file/preview/" + id;
     }
 
+    /**
+     * 获取预览地址前缀，前端可自行拼接文件 ID
+     *
+     * @return 预览地址前缀，以斜杠结尾
+     */
     @Override
     public String getFilePreviewUrlPrefix() {
         return serverUrl + "/api/admin/file/preview/";
     }
 
+    /**
+     * 拼接文件下载地址，流量经后端转发
+     *
+     * @param id 文件记录 ID
+     * @return 完整下载地址
+     */
     @Override
     public String getFileDownloadUrl(Long id) {
         return serverUrl + "/api/admin/file/download/" + id;
@@ -207,6 +264,12 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
         }
     }
 
+    /**
+     * 将文件字节流写入响应完成下载，文件名按 UTF-8 编码处理以兼容中文
+     *
+     * @param id       文件记录 ID
+     * @param response HTTP 响应，文件不存在时返回 404
+     */
     @Override
     public void download(Long id, HttpServletResponse response) {
         try {

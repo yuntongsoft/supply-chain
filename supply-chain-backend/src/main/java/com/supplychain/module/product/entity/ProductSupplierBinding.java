@@ -9,6 +9,9 @@ import lombok.EqualsAndHashCode;
 /**
  * 商品-供应商绑定关系实体类
  * 对应 product_supplier_binding 表，建立商品与供应商的供货关系，支持主供/备选设置
+ *
+ * @author supply-chain
+ * @since 2026-07-20
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

@@ -40,18 +40,42 @@ import java.util.stream.Collectors;
 
 /**
  * 采购单异常 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-22
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalService {
 
+    /**
+     * 采购单异常 Mapper
+     */
     private final PurchaseOrderAbnormalMapper abnormalMapper;
+    /**
+     * 采购单 Mapper
+     */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /**
+     * 采购单明细 Mapper，异常时按门店维度更新明细的配货状态
+     */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /**
+     * 收货记录 Mapper，异常与正常收货情况共同决定采购单状态
+     */
     private final ReceivingRecordMapper receivingRecordMapper;
+    /**
+     * 供应商管理服务，异常处理或新增后重新计算供应商评分
+     */
     private final SupplierManagementService supplierManagementService;
+    /**
+     * 系统通知服务，异常发生时通知供应商与门店
+     */
     private final SysNotificationService sysNotificationService;
+    /**
+     * 分布式锁，避免定时任务在多实例下重复执行
+     */
     private final DistributedLock distributedLock; // 分布式锁
 
     /**
@@ -91,6 +115,13 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         return new Object[]{operatorId, operatorName};
     }
 
+    /**
+     * 门店提报异常：校验采购单状态与重复异常，写入异常记录和异常收货记录，
+     * 再同步更新采购单状态、通知供应商并重算供应商评分
+     *
+     * @param orderId 采购单 ID
+     * @param vo      异常提交参数，含异常类型、描述与佐证材料
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void submitAbnormal(Long orderId, StoreAbnormalSubmitVO vo) {
@@ -169,6 +200,13 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[门店提交异常] 完成，异常ID: {}", abnormal.getId());
     }
     
+    /**
+     * 管理员主动标记整单异常：为采购单涉及的每个门店各生成一条异常收货记录，
+     * 同时通知门店与供应商，并将采购单置为异常相关状态
+     *
+     * @param orderId 采购单 ID
+     * @param vo      异常提交参数
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void adminMarkAbnormal(Long orderId, StoreAbnormalSubmitVO vo) {
@@ -252,6 +290,12 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[管理员标记异常] 完成，异常ID: {}", abnormal.getId());
     }
 
+    /**
+     * 供应商响应异常：仅待处理的异常可响应，响应后状态置为处理中并记录响应内容与时间
+     *
+     * @param abnormalId 异常记录 ID
+     * @param vo         供应商响应内容
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void supplierRespond(Long abnormalId, SupplierAbnormalResponseVO vo) {
@@ -276,6 +320,13 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[供应商响应异常] 完成");
     }
 
+    /**
+     * 管理员处理异常：按处理方式（0-线上沟通 1-终止重采 2-部分退款 3-全额退款 4-赔偿）
+     * 执行对应业务逻辑，随后将异常置为已解决并记录退款、赔偿与处理备注
+     *
+     * @param abnormalId 异常记录 ID
+     * @param vo         处理参数，含处理方式、退款金额、赔偿金额与备注
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void adminHandleAbnormal(Long abnormalId, AdminAbnormalHandleVO vo) {
@@ -331,6 +382,14 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[管理员处理异常] 完成");
     }
 
+    /**
+     * 管理端异常分页查询，支持按状态与关键字（异常描述、单号等）过滤
+     *
+     * @param param          分页参数
+     * @param abnormalStatus 异常状态，可为空
+     * @param keyword        查询关键字，可为空
+     * @return 异常分页结果
+     */
     @Override
     public PageResult<PurchaseOrderAbnormalDTO> page(PageParam param, Integer abnormalStatus, String keyword) {
         log.info("[异常列表查询] 页码: {}, 每页数量: {}, 状态: {}, 关键词: {}",
@@ -346,6 +405,14 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 供应商端异常分页查询，供应商 ID 取自当前登录会话
+     *
+     * @param param          分页参数
+     * @param abnormalStatus 异常状态，可为空
+     * @param keyword        查询关键字，可为空
+     * @return 当前供应商的异常分页结果
+     */
     @Override
     public PageResult<PurchaseOrderAbnormalDTO> pageBySupplier(PageParam param, Integer abnormalStatus, String keyword) {
         log.info("[供应商异常列表查询] 页码: {}, 每页数量: {}, 状态: {}, 关键词: {}",
@@ -369,6 +436,13 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 门店端异常分页查询，门店 ID 取自当前登录会话
+     *
+     * @param param          分页参数
+     * @param abnormalStatus 异常状态，可为空
+     * @return 当前门店的异常分页结果
+     */
     @Override
     public PageResult<PurchaseOrderAbnormalDTO> pageByStore(PageParam param, Integer abnormalStatus) {
         log.info("[门店异常列表查询] 页码: {}, 每页数量: {}, 状态: {}",
@@ -392,6 +466,12 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询异常详情，异常不存在时抛出业务异常
+     *
+     * @param id 异常记录 ID
+     * @return 异常详情，含关联采购单的单号与供应商名称
+     */
     @Override
     public PurchaseOrderAbnormalDTO getById(Long id) {
         PurchaseOrderAbnormal abnormal = abnormalMapper.selectById(id);
@@ -401,6 +481,12 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         return convertToDTO(abnormal);
     }
 
+    /**
+     * 查询指定采购单下的全部异常记录，按创建时间倒序，批量预加载采购单信息避免 N+1
+     *
+     * @param orderId 采购单 ID
+     * @return 异常列表，无记录时返回空列表
+     */
     @Override
     public List<PurchaseOrderAbnormalDTO> getByOrderId(Long orderId) {
         // 批量预加载采购单信息，避免 N+1 查询
@@ -436,6 +522,12 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 .collect(Collectors.toList());
     }
 
+    /**
+     * 定时检测逾期订单（每日 2 点）：配货超 24 小时、发货超 48 小时的订单自动标记异常
+     * <p>
+     * 执行前获取分布式锁，避免多实例重复处理
+     * </p>
+     */
     @Override
     @Scheduled(cron = "0 0 2 * * ?")
     public void checkOverdueOrders() {
@@ -485,6 +577,12 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         }
     }
 
+    /**
+     * 定时升级异常（每 4 小时）：超过 48 小时仍待处理的异常置为升级状态并累加升级次数
+     * <p>
+     * 执行前获取分布式锁，避免多实例重复处理
+     * </p>
+     */
     @Override
     @Scheduled(cron = "0 0 */4 * * ?")
     public void escalateAbnormals() {
@@ -978,6 +1076,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 .build();
     }
 
+    /**
+     * 统计当前供应商的异常数量，按待处理、处理中、已解决三个状态返回
+     *
+     * @return 状态到数量的映射
+     */
     @Override
     public Object getSupplierStats() {
         log.info("[获取供应商异常统计数据]");
@@ -1010,6 +1113,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         return result;
     }
 
+    /**
+     * 统计当前门店的异常数量，按待处理、处理中、已解决三个状态返回
+     *
+     * @return 状态到数量的映射
+     */
     @Override
     public Object getStoreStats() {
         log.info("[获取门店异常统计数据]");
@@ -1042,6 +1150,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         return result;
     }
 
+    /**
+     * 管理端异常统计：汇总总数、各状态数量与今日新增数量
+     *
+     * @return 异常统计数据
+     */
     @Override
     public PurchaseOrderAbnormalStatisticsDTO getAdminStats() {
         log.info("[获取管理员端异常统计数据]");

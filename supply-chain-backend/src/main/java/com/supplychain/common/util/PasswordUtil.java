@@ -11,6 +11,9 @@ import java.util.regex.Pattern;
  *
  * <p>新密码统一使用 BCrypt 加盐哈希存储；同时兼容历史数据：
  * 32 位十六进制视为旧版无盐 MD5，登录校验成功后由调用方升级为 BCrypt。</p>
+ *
+ * @author supply-chain
+ * @since 2026-05-12
  */
 public final class PasswordUtil {
 
@@ -19,6 +22,12 @@ public final class PasswordUtil {
     private PasswordUtil() {
     }
 
+    /**
+     * 对明文密码做 BCrypt 加盐哈希，每次结果均不相同
+     *
+     * @param rawPassword 明文密码
+     * @return BCrypt 哈希串
+     */
     public static String encode(String rawPassword) {
         return BCrypt.hashpw(rawPassword, BCrypt.gensalt());
     }
@@ -41,6 +50,12 @@ public final class PasswordUtil {
         }
     }
 
+    /**
+     * 判断是否为旧版无盐 MD5 哈希，依据是 32 位十六进制格式
+     *
+     * @param storedPassword 库中存储的密码串或前端上送的密码
+     * @return 符合 32 位十六进制格式时为 true
+     */
     public static boolean isLegacyMd5(String storedPassword) {
         return storedPassword != null && LEGACY_MD5_PATTERN.matcher(storedPassword).matches();
     }

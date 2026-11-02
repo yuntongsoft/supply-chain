@@ -23,6 +23,9 @@ import java.util.Map;
 
 /**
  * 商品管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-22
  */
 @Slf4j
 @RestController
@@ -31,8 +34,17 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ProductController {
 
+    /**
+     * 商品服务，负责商品的分页、详情、增删改与上下架
+     */
     private final ProductService productService;
+    /**
+     * 商品分类服务，负责分类树、分页与分类维护
+     */
     private final ProductCategoryService productCategoryService;
+    /**
+     * 商品供应商绑定服务，维护商品与供应商的供货关系
+     */
     private final ProductSupplierBindingService productSupplierBindingService;
 
     // ========== 分类管理 ==========

@@ -8,6 +8,9 @@ import java.math.BigDecimal;
 
 /**
  * 需求汇总商品统计 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-10
  */
 @Data
 @Schema(description = "需求汇总商品统计")

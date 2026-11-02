@@ -12,6 +12,9 @@ import java.util.Map;
 /**
  * 文件上传记录实体类
  * 记录所有文件上传操作，便于追踪和管理
+ *
+ * @author supply-chain
+ * @since 2026-06-29
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

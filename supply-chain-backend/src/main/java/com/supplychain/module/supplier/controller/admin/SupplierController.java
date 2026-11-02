@@ -24,6 +24,9 @@ import java.util.List;
 
 /**
  * 供应商管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-15
  */
 @Slf4j
 @RestController
@@ -32,8 +35,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SupplierController {
 
+    /** 供应商主档服务，负责档案分页、维护、审核与删除 */
     private final SupplierService supplierService;
+    /** 供应商账号服务，负责登录账号的维护与密码重置 */
     private final SupplierAccountService supplierAccountService;
+    /** 供应商运营服务，负责商品绑定、状态切换与报价、订单、统计等经营数据 */
     private final SupplierManagementService supplierManagementService;
 
     @GetMapping("/list")

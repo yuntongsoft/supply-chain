@@ -17,6 +17,12 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
 
+/**
+ * 门店小程序端 - 采购单 Controller，提供门店采购单查询、统计与详情接口
+ *
+ * @author supply-chain
+ * @since 2026-07-03
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/store/purchase-order")
@@ -25,6 +31,9 @@ import java.util.ArrayList;
 public class StorePurchaseOrderController {
 
 
+    /**
+     * 门店采购单服务，按当前门店维度提供列表、详情与统计
+     */
     private final StorePurchaseOrderService storePurchaseOrderService;
 
     @GetMapping("/list")
@@ -59,6 +68,11 @@ public class StorePurchaseOrderController {
         return Result.success(statistics);
     }
 
+    /**
+     * 从 Sa-Token 会话中取出当前登录门店账号的所属门店 ID
+     *
+     * @return 门店 ID，未登录或无门店时返回 null
+     */
     private Long getCurrentStoreId() {
         StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
         if (account == null) {

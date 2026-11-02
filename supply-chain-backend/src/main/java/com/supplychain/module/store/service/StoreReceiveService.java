@@ -6,6 +6,9 @@ import com.supplychain.module.store.dto.StorePurchaseOrderDTO;
 
 /**
  * 门店收货记录 Service
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 public interface StoreReceiveService {
     

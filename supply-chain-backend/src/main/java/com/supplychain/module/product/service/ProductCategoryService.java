@@ -9,6 +9,9 @@ import java.util.List;
 
 /**
  * 商品分类 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-30
  */
 public interface ProductCategoryService {
 

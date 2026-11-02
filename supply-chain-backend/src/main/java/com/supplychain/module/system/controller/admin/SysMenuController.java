@@ -14,6 +14,9 @@ import java.util.List;
 
 /**
  * 管理后台 - 系统菜单管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Slf4j
 @RestController
@@ -22,6 +25,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SysMenuController {
 
+    /** 菜单服务，负责菜单树、权限点与菜单维护 */
     private final SysMenuService sysMenuService;
 
     @GetMapping("/tree")

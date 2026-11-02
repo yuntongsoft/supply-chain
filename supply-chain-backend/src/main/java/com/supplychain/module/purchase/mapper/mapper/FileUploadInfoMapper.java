@@ -11,6 +11,9 @@ import java.util.List;
 
 /**
  * 文件上传记录Mapper接口
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Mapper
 public interface FileUploadInfoMapper extends BaseMapper<FileUploadInfo> {

@@ -31,7 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SupplierAuthServiceImpl implements SupplierAuthService {
 
+    /** 供应商账号 Mapper，用于按登录名查账号、升级密码哈希 */
     private final SupplierAccountMapper supplierAccountMapper;
+    /** 供应商 Mapper，用于校验供应商是否存在且未禁用并写入会话 */
     private final SupplierMapper supplierMapper;
 
     /**

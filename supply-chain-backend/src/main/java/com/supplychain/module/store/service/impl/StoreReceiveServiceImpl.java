@@ -14,14 +14,25 @@ import java.util.List;
 
 /**
  * 门店收货记录 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class StoreReceiveServiceImpl implements StoreReceiveService {
 
+    /** 采购单明细 Mapper，含门店收货记录的分页与计数 SQL */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
 
+    /**
+     * 分页查询门店收货记录，按明细统计商品数量，超过 3 个商品时摘要追加"等"
+     *
+     * @param storeId 门店 ID
+     * @param param 分页参数
+     * @return 门店收货记录分页结果
+     */
     @Override
     public PageResult<StorePurchaseOrderDTO> getReceiveList(Long storeId, PageParam param) {
         log.info("[门店收货记录] 查询门店ID: {}, 页码: {}, 每页数量: {}", storeId, param.getPageNum(), param.getPageSize());

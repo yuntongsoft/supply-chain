@@ -5,12 +5,15 @@ import java.lang.annotation.*;
 /**
  * 操作日志注解
  * 用于标记需要记录操作日志的方法
- * 
+ *
  * 使用示例：
  * <pre>
  * {@code @OperationLog(module = "用户管理", operationType = "新增", description = "创建新用户")}
  * public Result<Void> createUser(@RequestBody UserDTO dto) { ... }
  * </pre>
+ *
+ * @author supply-chain
+ * @since 2026-05-25
  */
 @Target({ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)

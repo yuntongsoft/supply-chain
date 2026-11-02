@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 询价单明细 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-05
  */
 @Mapper
 public interface InquiryOrderItemMapper extends BaseMapper<InquiryOrderItem> {

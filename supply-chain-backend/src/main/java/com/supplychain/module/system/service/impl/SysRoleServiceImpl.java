@@ -21,15 +21,28 @@ import java.util.List;
 
 /**
  * 系统角色 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SysRoleServiceImpl implements SysRoleService {
 
+    /** 角色 Mapper，操作 sys_role 表 */
     private final SysRoleMapper sysRoleMapper;
+    /** 角色菜单关联 Mapper，维护 sys_role_menu 关联记录 */
     private final SysRoleMenuMapper sysRoleMenuMapper;
 
+    /**
+     * 分页查询角色，关键字匹配角色名称或编码，按排序号升序、创建时间倒序
+     *
+     * @param param 分页参数
+     * @param keyword 关键字，模糊匹配角色名称与角色编码
+     * @param status 状态，0 启用、1 禁用，为空不过滤
+     * @return 角色分页结果
+     */
     @Override
     public PageResult<SysRole> page(PageParam param, String keyword,String status) {
         Page<SysRole> page = new Page<>(param.getPageNum(), param.getPageSize());
@@ -45,6 +58,11 @@ public class SysRoleServiceImpl implements SysRoleService {
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询所有启用的角色，按排序号升序，供下拉选择使用
+     *
+     * @return 启用角色列表
+     */
     @Override
     public List<SysRole> listAll() {
         return sysRoleMapper.selectList(
@@ -53,11 +71,22 @@ public class SysRoleServiceImpl implements SysRoleService {
                         .orderByAsc(SysRole::getSortOrder));
     }
 
+    /**
+     * 按ID查询角色，不存在时返回 null
+     *
+     * @param id 角色ID
+     * @return 角色实体
+     */
     @Override
     public SysRole getById(Long id) {
         return sysRoleMapper.selectById(id);
     }
 
+    /**
+     * 新增角色，未指定状态时默认启用
+     *
+     * @param role 角色实体
+     */
     @Override
     public void save(SysRole role) {
         if (role.getStatus() == null) {
@@ -67,6 +96,11 @@ public class SysRoleServiceImpl implements SysRoleService {
         log.info("新增角色: {}", role.getRoleName());
     }
 
+    /**
+     * 更新角色，先校验角色存在再按非空字段覆盖
+     *
+     * @param role 角色实体，需携带ID
+     */
     @Override
     public void update(SysRole role) {
         SysRole existing = sysRoleMapper.selectById(role.getId());
@@ -77,12 +111,22 @@ public class SysRoleServiceImpl implements SysRoleService {
         log.info("更新角色: {}", role.getRoleName());
     }
 
+    /**
+     * 按ID删除角色（逻辑删除），角色下的菜单关联不在此处清理
+     *
+     * @param id 角色ID
+     */
     @Override
     public void delete(Long id) {
         sysRoleMapper.deleteById(id);
         log.info("删除角色ID: {}", id);
     }
 
+    /**
+     * 在启用与禁用之间切换角色状态，角色不存在时抛出异常
+     *
+     * @param id 角色ID
+     */
     @Override
     public void toggleStatus(Long id) {
         SysRole role = sysRoleMapper.selectById(id);
@@ -96,6 +140,12 @@ public class SysRoleServiceImpl implements SysRoleService {
         log.info("切换角色状态: id={}, newStatus={}", id, update.getStatus());
     }
 
+    /**
+     * 重新分配角色菜单：先清空旧关联，再批量写入新关联，传空列表即清空全部权限
+     *
+     * @param roleId 角色ID
+     * @param permissionIds 菜单ID列表
+     */
     @Override
     public void assignPermissions(Long roleId, List<Long> permissionIds) {
         SysRole role = sysRoleMapper.selectById(roleId);
@@ -118,6 +168,12 @@ public class SysRoleServiceImpl implements SysRoleService {
                 permissionIds != null ? permissionIds.size() : 0);
     }
 
+    /**
+     * 查询角色已分配的菜单ID列表，角色不存在时返回空列表
+     *
+     * @param roleId 角色ID
+     * @return 菜单ID列表
+     */
     @Override
     public List<Long> getAssignedMenuIds(Long roleId) {
         log.info("[查询角色已分配菜单] 开始查询，角色ID: {}", roleId);

@@ -54,18 +54,52 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PurchaseRequestServiceImpl implements PurchaseRequestService {
 
+    /**
+     * 要货单 Mapper
+     */
     private final PurchaseRequestMapper purchaseRequestMapper;
+    /**
+     * 要货单明细 Mapper
+     */
     private final PurchaseRequestItemMapper purchaseRequestItemMapper;
+    /**
+     * 审核日志 Mapper，记录每次审核的操作人、结果与驳回原因
+     */
     private final PurchaseRequestReviewLogMapper reviewLogMapper;
+    /**
+     * 需求汇总主表 Mapper
+     */
     private final DemandAggregateMapper demandAggregateMapper;
+    /**
+     * 需求汇总明细 Mapper
+     */
     private final DemandAggregateItemMapper demandAggregateItemMapper;
+    /**
+     * 商品供应商绑定 Mapper，汇总时用于查询商品的可供供应商
+     */
     private final ProductSupplierBindingMapper productSupplierBindingMapper;
+    /**
+     * 商品 Mapper，用于补齐汇总明细的分类等信息
+     */
     private final ProductMapper productMapper;
+    /**
+     * 门店 Mapper，用于回填要货单的门店名称
+     */
     private final StoreMapper storeMapper;
+    /**
+     * 系统通知服务，审核结果通知门店
+     */
     private final SysNotificationService sysNotificationService;
 
     // ==================== 分页查询 ====================
 
+    /**
+     * 要货单分页查询，支持按门店、单号关键字、状态、紧急程度与创建时间区间过滤，按创建时间倒序
+     *
+     * @param param   分页参数
+     * @param queryVO 查询条件，可为空
+     * @return 要货单分页结果
+     */
     @Override
     public PageResult<PurchaseRequest> page(PageParam param, PurchaseRequestQueryVO queryVO) {
         Page<PurchaseRequest> page = new Page<>(param.getPageNum(), param.getPageSize());
@@ -86,6 +120,12 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询要货单详情，同时装载其全部要货明细
+     *
+     * @param id 要货单 ID
+     * @return 要货单详情，不存在时返回 null
+     */
     @Override
     public PurchaseRequest getById(Long id) {
         PurchaseRequest request = purchaseRequestMapper.selectById(id);
@@ -175,6 +215,13 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         reviewLogMapper.insert(reviewLog);
     }
 
+    /**
+     * 批量审核要货单，逐条复用单条审核逻辑，任一单据审核失败则整体回滚
+     *
+     * @param ids          要货单 ID 列表
+     * @param result       审核结果，pass-通过，reject-驳回
+     * @param rejectReason 驳回原因，驳回时必填
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void batchReview(List<Long> ids, String result, String rejectReason) {
@@ -194,6 +241,12 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
 
     // ==================== 需求汇总 ====================
 
+    /**
+     * 智能需求汇总：把审核通过且未汇总的要货明细按商品聚合，生成需求汇总记录与明细，
+     * 并将参与汇总的要货单标记为已汇总
+     *
+     * @return 新生成的需求汇总明细列表，无可汇总数据时返回空列表
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<DemandAggregateItem> getAggregate() {
@@ -341,6 +394,14 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     }
 
     // ==================== 需求汇总列表查询 ====================
+    /**
+     * 需求汇总商品列表：按商品维度聚合汇总数量与涉及门店数，支持按商品名称与询价状态过滤
+     *
+     * @param param         分页参数
+     * @param productName   商品名称关键字，可为空
+     * @param inquiryStatus 询价状态，为空时默认待询价
+     * @return 汇总商品分页结果
+     */
     @Override
     public PageResult<AggregateProductDTO> getAggregateProductList(PageParam param, String productName, String inquiryStatus) {
         log.info("[需求汇总商品列表] 开始，询价状态: {}, 商品名称: {}", inquiryStatus, productName);
@@ -359,6 +420,12 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
 
     // ==================== 审核日志查询 ====================
 
+    /**
+     * 查询审核日志，传入要货单 ID 时只看该单据，否则返回全部，按审核时间倒序
+     *
+     * @param requestId 要货单 ID，可为空
+     * @return 审核日志列表
+     */
     @Override
     public List<PurchaseRequestReviewLog> getReviewLogs(Long requestId) {
         log.info("[审核日志查询] 开始查询，要货单ID: {}", requestId);
@@ -375,6 +442,17 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
 
     // ==================== 要货明细 Excel 导入 ====================
 
+    /**
+     * 导入要货明细 Excel 生成需求汇总
+     * <p>
+     * 校验文件格式、大小与表头列顺序（门店编码、门店名称、商品编码、商品名称、数量），
+     * 逐行校验门店与商品是否存在、数量是否大于 0，同一门店同一商品的数量合并后写入汇总明细；
+     * 存在任何错误行时整体不导入，返回错误明细
+     * </p>
+     *
+     * @param file 上传的 .xls 或 .xlsx 文件，大小不超过 10MB
+     * @return 导入结果，含总行数、成功行数、汇总编号与错误明细
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ImportAggregateResultVO importDemandAggregate(MultipartFile file) {
@@ -560,6 +638,13 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         return result;
     }
 
+    /**
+     * 按扩展名创建 Excel 工作簿，xlsx 走 XSSF，其余按 xls 处理
+     *
+     * @param file 上传文件
+     * @return 可读取的 Workbook
+     * @throws Exception 读取文件流失败时抛出
+     */
     private Workbook createWorkbook(MultipartFile file) throws Exception {
         String filename = file.getOriginalFilename();
         if (filename != null && filename.toLowerCase().endsWith(".xlsx")) {
@@ -568,6 +653,12 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         return new HSSFWorkbook(file.getInputStream());
     }
 
+    /**
+     * 读取单元格为字符串，数字型整数值去掉小数位，空单元格返回空字符串
+     *
+     * @param cell 单元格
+     * @return 单元格文本
+     */
     private String getCellStringValue(Cell cell) {
         if (cell == null) return "";
         return switch (cell.getCellType()) {
@@ -594,8 +685,17 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     private record ImportRow(int rowNum, String storeCode, String storeName, String productCode, String productName, String quantityStr) {}
 
     private static class MergedImportItem {
+        /**
+         * 匹配到的门店
+         */
         Store store;
+        /**
+         * 匹配到的商品
+         */
         Product product;
+        /**
+         * 合并后的要货数量
+         */
         java.math.BigDecimal quantity;
     }
 }

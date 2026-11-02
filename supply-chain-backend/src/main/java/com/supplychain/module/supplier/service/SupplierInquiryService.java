@@ -8,6 +8,9 @@ import java.util.Map;
 
 /**
  * 供应商询价 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-25
  */
 public interface SupplierInquiryService {
 

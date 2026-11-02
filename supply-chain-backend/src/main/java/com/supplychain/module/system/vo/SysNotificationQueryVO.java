@@ -4,6 +4,9 @@ import lombok.Data;
 
 /**
  * 系统通知查询条件 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-01
  */
 @Data
 public class SysNotificationQueryVO {

@@ -9,6 +9,9 @@ import lombok.EqualsAndHashCode;
 /**
  * 要货单审核日志实体类
  * 对应 purchase_request_review_log 表，记录门店要货单的审核操作历史
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

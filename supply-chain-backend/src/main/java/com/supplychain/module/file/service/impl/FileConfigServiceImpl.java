@@ -35,14 +35,23 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 文件配置服务实现类
+ *
+ * @author supply-chain
+ * @since 2026-07-09
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileConfigServiceImpl implements FileConfigService {
 
+    /**
+     * 文件存储配置 Mapper，负责配置的增删改查与主配置标记维护
+     */
     private final FileStorageConfigMapper fileStorageConfigMapper;
 
+    /**
+     * x-file-storage 存储服务，运行时按配置动态注册各云厂商存储平台
+     */
     @Autowired
     private FileStorageService fileStorageService;
 
@@ -59,6 +68,14 @@ public class FileConfigServiceImpl implements FileConfigService {
         }
     }
 
+    /**
+     * 新增文件存储配置，配置内容以 JSON 字符串落库
+     * <p>
+     * 若标记为主配置则先清除其他配置的主配置状态；编号 code 由随机字符串生成
+     * </p>
+     *
+     * @param fileConfigAddVO 配置新增参数，含名称、存储类型、配置项与备注
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void createFileConfig(FileConfigAddVO fileConfigAddVO) {
@@ -84,6 +101,14 @@ public class FileConfigServiceImpl implements FileConfigService {
         log.info("创建文件配置成功: id={}, name={}", config.getId(), config.getName());
     }
 
+    /**
+     * 修改文件存储配置
+     * <p>
+     * 设为主配置时会先清除其他配置的主配置标记；明确传 false 时取消当前主配置
+     * </p>
+     *
+     * @param fileConfigEditVO 配置编辑参数
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateFileConfig(FileConfigEditVO fileConfigEditVO) {
@@ -111,6 +136,11 @@ public class FileConfigServiceImpl implements FileConfigService {
         log.info("更新文件配置成功: id={}, name={}", config.getId(), config.getName());
     }
 
+    /**
+     * 将指定配置设为主配置，同时取消其他配置的主配置标记
+     *
+     * @param id 配置 ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateFileConfigMaster(Long id) {
@@ -129,6 +159,11 @@ public class FileConfigServiceImpl implements FileConfigService {
         log.info("设置文件配置为主配置: id={}", id);
     }
 
+    /**
+     * 删除文件存储配置，主配置不允许删除
+     *
+     * @param id 配置 ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteFileConfig(Long id) {
@@ -144,6 +179,12 @@ public class FileConfigServiceImpl implements FileConfigService {
         log.info("删除文件配置成功: id={}", id);
     }
 
+    /**
+     * 按 ID 查询文件配置详情，配置项以 JSON 对象形式返回
+     *
+     * @param id 配置 ID
+     * @return 配置详情，含名称、存储类型、配置项、是否主配置与创建时间
+     */
     @Override
     public FileConfigDto getFileConfig(Long id) {
         FileStorageConfig config = fileStorageConfigMapper.selectById(id);
@@ -154,6 +195,13 @@ public class FileConfigServiceImpl implements FileConfigService {
         return convertToDto(config);
     }
 
+    /**
+     * 分页查询文件配置，支持按名称模糊搜索与存储类型过滤，按创建时间倒序
+     *
+     * @param pageParam        分页参数
+     * @param fileConfigPageVO 查询条件，可为空
+     * @return 配置分页结果
+     */
     @Override
     public PageResult<FileConfigDto> page(PageParam pageParam, FileConfigPageVO fileConfigPageVO) {
         Page<FileStorageConfig> page = new Page<>(pageParam.getPageNum(), pageParam.getPageSize());

@@ -11,6 +11,9 @@ import java.time.LocalDateTime;
 /**
  * 系统通知实体类
  * 对应 sys_notification 表，记录站内消息和小程序模板消息
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

@@ -5,6 +5,9 @@ import lombok.Data;
 
 /**
  * 供应商配货请求 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Data
 @Schema(description = "供应商配货请求")

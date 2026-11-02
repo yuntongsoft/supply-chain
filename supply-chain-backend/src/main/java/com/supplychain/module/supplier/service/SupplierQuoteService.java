@@ -6,6 +6,9 @@ import com.supplychain.module.supplier.vo.SupplierQuoteSubmitVO;
 
 /**
  * 供应商报价 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-22
  */
 public interface SupplierQuoteService {
 

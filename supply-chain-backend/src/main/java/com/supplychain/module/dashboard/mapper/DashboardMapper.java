@@ -12,6 +12,9 @@ import java.util.Map;
 /**
  * 首页看板 Mapper 接口
  * 复杂统计查询集中在 XML 中实现
+ *
+ * @author supply-chain
+ * @since 2026-06-19
  */
 @Mapper
 public interface DashboardMapper {

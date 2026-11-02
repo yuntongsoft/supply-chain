@@ -7,6 +7,9 @@ import java.time.LocalDateTime;
 
 /**
  * 要货单查询条件 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Data
 public class PurchaseRequestQueryVO {

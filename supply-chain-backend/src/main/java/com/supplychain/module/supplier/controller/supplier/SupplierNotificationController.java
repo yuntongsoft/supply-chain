@@ -22,6 +22,9 @@ import java.util.Map;
 
 /**
  * 供应商小程序端 - 消息通知 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-08
  */
 @Slf4j
 @RestController
@@ -30,7 +33,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SupplierNotificationController {
 
+    /** 系统通知服务，负责通知分页查询与已读状态维护 */
     private final SysNotificationService sysNotificationService;
+    /** 供应商账号 Mapper，用于读取和更新当前账号的通知偏好 */
     private final SupplierAccountMapper supplierAccountMapper;
 
     @GetMapping("/list")
@@ -89,6 +94,11 @@ public class SupplierNotificationController {
         return Result.success();
     }
 
+    /**
+     * 从登录 Session 中取当前供应商账号 ID，未登录时抛出异常
+     *
+     * @return 当前登录的供应商账号 ID
+     */
     private Long getCurrentAccountId() {
         SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
         if (account == null) {

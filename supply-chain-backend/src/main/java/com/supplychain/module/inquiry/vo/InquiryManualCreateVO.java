@@ -9,6 +9,9 @@ import java.util.List;
 
 /**
  * 手动创建询价单请求 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @Schema(description = "手动创建询价单请求")

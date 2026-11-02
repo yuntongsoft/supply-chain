@@ -13,6 +13,9 @@ import java.util.List;
 /**
  * 直接发起供应商询价请求 VO
  * 不依赖门店要货汇总，直接选择商品和供应商发起询价
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @Schema(description = "直接发起供应商询价请求")

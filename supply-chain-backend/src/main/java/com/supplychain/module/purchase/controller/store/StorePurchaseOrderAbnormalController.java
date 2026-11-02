@@ -22,6 +22,9 @@ import java.util.List;
 
 /**
  * 门店小程序 - 采购单异常管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-03
  */
 @Slf4j
 @RestController
@@ -30,8 +33,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class StorePurchaseOrderAbnormalController {
 
+    /**
+     * 采购单异常服务，提供异常提交、查询与门店统计
+     */
     private final PurchaseOrderAbnormalService abnormalService;
 
+    /**
+     * 文件上传服务，用于上传异常佐证素材
+     */
     private final FileUploadInfoService uploadService;
 
     @PostMapping("/submit/{orderId}")

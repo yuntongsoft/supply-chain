@@ -11,6 +11,9 @@ import java.util.List;
 
 /**
  * 询价单详情 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Data
 @Builder

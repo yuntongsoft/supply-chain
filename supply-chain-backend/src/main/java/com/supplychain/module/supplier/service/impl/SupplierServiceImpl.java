@@ -15,14 +15,27 @@ import org.springframework.stereotype.Service;
 
 /**
  * 供应商 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-22
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SupplierServiceImpl implements SupplierService {
 
+    /** 供应商 Mapper，负责供应商档案的增删改查 */
     private final SupplierMapper supplierMapper;
 
+    /**
+     * 分页查询供应商，支持名称模糊、等级与状态过滤，按创建时间倒序
+     *
+     * @param param 分页参数
+     * @param keyword 供应商名称关键词，模糊匹配
+     * @param level 供应商等级
+     * @param status 供应商状态，为空时不过滤
+     * @return 供应商分页结果
+     */
     @Override
     public PageResult<Supplier> page(PageParam param, String keyword, String level, Integer status) {
         Page<Supplier> page = new Page<>(param.getPageNum(), param.getPageSize());
@@ -35,11 +48,22 @@ public class SupplierServiceImpl implements SupplierService {
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 按主键查询供应商档案
+     *
+     * @param id 供应商 ID
+     * @return 供应商信息，不存在时返回 null
+     */
     @Override
     public Supplier getById(Long id) {
         return supplierMapper.selectById(id);
     }
 
+    /**
+     * 新增供应商，编码为空时自动生成，入驻审核状态置为待审核，报价与中标次数清零
+     *
+     * @param supplier 供应商信息
+     */
     @Override
     public void save(Supplier supplier) {
         // 如果前端没有提供供应商编码，自动生成
@@ -72,11 +96,22 @@ public class SupplierServiceImpl implements SupplierService {
         return code;
     }
 
+    /**
+     * 按主键更新供应商档案，仅更新非空字段
+     *
+     * @param supplier 供应商信息，需携带 ID
+     */
     @Override
     public void update(Supplier supplier) {
         supplierMapper.updateById(supplier);
     }
 
+    /**
+     * 入驻审核：写入审核状态，审核结果为禁用（即驳回）时同步把供应商置为启用前的正常状态
+     *
+     * @param id 供应商 ID
+     * @param status 审核结果，取 StatusEnum.CommontStatus
+     */
     @Override
     public void audit(Long id, String status) {
         Supplier supplier = new Supplier();
@@ -88,6 +123,12 @@ public class SupplierServiceImpl implements SupplierService {
         supplierMapper.updateById(supplier);
     }
 
+    /**
+     * 切换供应商启用状态
+     *
+     * @param id 供应商 ID
+     * @param status 状态值：0-正常，1-禁用
+     */
     @Override
     public void updateStatus(Long id, String status) {
         Supplier supplier = new Supplier();
@@ -96,6 +137,11 @@ public class SupplierServiceImpl implements SupplierService {
         supplierMapper.updateById(supplier);
     }
 
+    /**
+     * 删除供应商，存在时执行逻辑删除
+     *
+     * @param id 供应商 ID
+     */
     @Override
     public void delete(Long id) {
         log.info("[供应商删除] 删除供应商ID: {}", id);

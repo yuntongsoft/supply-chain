@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 文件存储配置
+ *
+ * @author supply-chain
+ * @since 2026-07-20
  */
 @Slf4j
 @RestController
@@ -28,6 +31,9 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class FileConfigController {
 
+    /**
+     * 文件存储配置服务，提供配置的新增、修改、删除与查询
+     */
     private final FileConfigService fileConfigService;
 
     /**

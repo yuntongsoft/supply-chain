@@ -22,14 +22,25 @@ import java.util.stream.Collectors;
 
 /**
  * 系统日志 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-04
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SysLogServiceImpl implements SysLogService {
 
+    /** 系统日志 Mapper，操作 sys_log 表 */
     private final SysLogMapper sysLogMapper;
 
+    /**
+     * 分页查询操作日志，各查询条件为空时不过滤，结果按操作时间倒序
+     *
+     * @param param 分页参数
+     * @param queryVO 查询条件：来源、模块、操作人、操作类型与时间区间
+     * @return 日志分页结果
+     */
     @Override
     public PageResult<SysLogDTO> page(PageParam param, SysLogQueryVO queryVO) {
         log.info("[日志查询] source={}, module={}, operator={}, operationType={}, startTime={}, endTime={}", 

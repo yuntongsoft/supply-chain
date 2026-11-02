@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 要货单审核日志 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Mapper
 public interface PurchaseRequestReviewLogMapper extends BaseMapper<PurchaseRequestReviewLog> {

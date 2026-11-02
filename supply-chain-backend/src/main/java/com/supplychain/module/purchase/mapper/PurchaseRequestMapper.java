@@ -11,6 +11,9 @@ import java.util.Map;
 
 /**
  * 要货单 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-04
  */
 @Mapper
 public interface PurchaseRequestMapper extends BaseMapper<PurchaseRequest> {

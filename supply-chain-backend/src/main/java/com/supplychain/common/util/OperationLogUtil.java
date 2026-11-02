@@ -15,24 +15,33 @@ import java.time.LocalDateTime;
 /**
  * 操作日志工具类
  * 提供便捷的方法记录操作日志
- * 
+ *
  * 使用示例：
  * <pre>
  * {@code
  * // 简单用法
  * OperationLogUtil.log("用户管理", "新增", "创建用户: admin");
- * 
+ *
  * // 详细用法
  * OperationLogUtil.log("用户管理", "修改", "修改用户信息", businessId, true);
  * }
  * </pre>
+ *
+ * @author supply-chain
+ * @since 2026-05-18
  */
 @Slf4j
 @Component
 public class OperationLogUtil {
     
+    /** 日志服务实例，通过 setter 注入到静态字段，供静态方法内部使用 */
     private static SysLogService sysLogService;
     
+    /**
+     * 注入日志服务，静态方法无法直接依赖注入，故在此转存到静态字段
+     *
+     * @param service 日志服务
+     */
     @Autowired
     public void setSysLogService(SysLogService service) {
         sysLogService = service;

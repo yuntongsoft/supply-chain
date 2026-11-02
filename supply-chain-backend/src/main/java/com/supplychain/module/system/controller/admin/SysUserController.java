@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 管理后台 - 系统用户管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Slf4j
 @RestController
@@ -30,6 +33,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class SysUserController {
 
+    /** 用户服务，负责后台账号的增删改查与密码处理 */
     private final SysUserService sysUserService;
 
     @GetMapping("/list")

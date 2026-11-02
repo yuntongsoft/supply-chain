@@ -6,6 +6,9 @@ import java.util.List;
 
 /**
  * 系统菜单 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-04
  */
 public interface SysMenuService {
 

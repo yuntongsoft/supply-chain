@@ -9,6 +9,9 @@ import lombok.EqualsAndHashCode;
 /**
  * 供应商账号实体类
  * 对应 supplier_account 表，存储供应商操作员登录账号信息
+ *
+ * @author supply-chain
+ * @since 2026-07-07
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

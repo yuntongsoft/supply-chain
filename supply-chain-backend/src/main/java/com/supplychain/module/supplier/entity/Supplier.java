@@ -11,6 +11,9 @@ import java.math.BigDecimal;
 /**
  * 供应商实体类
  * 对应 supplier 表，管理供应商基本信息
+ *
+ * @author supply-chain
+ * @since 2026-06-18
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

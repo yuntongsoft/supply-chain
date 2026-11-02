@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 供应商小程序端-采购单履约管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-07
  */
 @Slf4j
 @RestController
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class SupplierFulfillmentController {
 
+    /** 供应商履约服务，负责履约单列表、配货、发货登记与台账 */
     private final SupplierFulfillmentService supplierFulfillmentService;
 
     @GetMapping("/list")

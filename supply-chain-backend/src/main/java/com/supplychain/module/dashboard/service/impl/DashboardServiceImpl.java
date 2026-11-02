@@ -27,21 +27,32 @@ import java.util.*;
 @RequiredArgsConstructor
 public class DashboardServiceImpl implements DashboardService {
 
+    /** 看板统计查询 Mapper */
     private final DashboardMapper dashboardMapper;
 
     // 常量定义 - 避免魔法数字
+    /** 待处理事项中待审核要货单的最大返回条数 */
     private static final int PENDING_REQUEST_LIMIT = 3;
+    /** 待处理事项中询价单的最大返回条数 */
     private static final int INQUIRING_ORDER_LIMIT = 2;
+    /** 待处理事项中待履约采购单的最大返回条数 */
     private static final int PENDING_ORDER_LIMIT = 2;
+    /** 采购趋势统计的天数（近 7 天） */
     private static final int TREND_DAYS = 7;
 
     // 日期格式化器 - 线程安全且可复用
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("MM-dd");
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    // 分类颜色配置
+    /** 商品分类图表配色（按顺序循环取用，十六进制色值） */
     private static final String[] CATEGORY_COLORS = {"#1a365d", "#2c5282", "#3a6da0", "#5a8dc0", "#7ab0e0", "#9ac5f0"};
 
+    /**
+     * 获取首页看板统计数据，汇总统计卡片、待处理事项、采购趋势和商品分类四部分
+     * 任一部分查询异常时整体降级为空数据结构，保证首页仍可正常展示
+     *
+     * @return 首页看板统计数据
+     */
     @Override
     public DashboardDTO getStatistics() {
         log.info("开始获取首页看板统计数据");

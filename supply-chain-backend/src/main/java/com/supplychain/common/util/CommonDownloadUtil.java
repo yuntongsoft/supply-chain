@@ -12,6 +12,9 @@ import java.io.IOException;
 
 /**
  * 文件下载工具类，使用本类前，对参数校验的异常使用CommonResponseUtil.renderError()方法进行渲染
+ *
+ * @author supply-chain
+ * @since 2026-05-08
  */
 @Slf4j
 public class CommonDownloadUtil {

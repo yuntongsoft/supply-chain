@@ -8,6 +8,12 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+/**
+ * 供应商订单记录 DTO，用于供应商端查询历史采购单及中选商品明细
+ *
+ * @author supply-chain
+ * @since 2026-06-11
+ */
 @Data
 @Builder
 @NoArgsConstructor

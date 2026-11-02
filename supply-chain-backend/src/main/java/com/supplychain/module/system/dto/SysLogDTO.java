@@ -10,6 +10,9 @@ import java.time.LocalDateTime;
 
 /**
  * 系统日志 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-01
  */
 @Data
 @Builder

@@ -11,6 +11,9 @@ import java.math.BigDecimal;
 /**
  * 商品实体类
  * 对应 product 表，统一管理商品档案，作为全平台唯一数据源
+ *
+ * @author supply-chain
+ * @since 2026-06-19
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

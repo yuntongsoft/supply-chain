@@ -39,23 +39,41 @@ import java.util.stream.Collectors;
 
 /**
  * 供应商报价 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-24
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SupplierQuoteServiceImpl implements SupplierQuoteService {
 
+    /** 报价单 Mapper，含按询价单与供应商联表查询报价及明细的自定义 SQL */
     private final QuoteMapper quoteMapper;
+    /** 报价明细 Mapper，负责明细的写入与清理 */
     private final QuoteItemMapper quoteItemMapper;
+    /** 询价单 Mapper，用于校验询价单状态与截止时间 */
     private final InquiryOrderMapper inquiryOrderMapper;
+    /** 询价单明细 Mapper，用于校验商品绑定关系 */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
+    /** 供应商 Mapper，用于取供应商名称等基础信息 */
     private final SupplierMapper supplierMapper;
+    /** 供应商管理服务，报价提交或撤回后重算统计指标 */
     private final SupplierManagementService supplierManagementService;
+    /** 系统通知服务，报价提交后通知管理员 */
     private final SysNotificationService sysNotificationService;
+    /** 文件服务，清理被替换明细关联的图片与视频素材 */
     private final FileUploadInfoService fileUploadInfoService;
     private final ProductSupplierBindingMapper productSupplierBindingMapper; // 添加供应商绑定校验
     private final DistributedLock distributedLock; // 分布式锁防止并发报价
 
+    /**
+     * 查询指定供应商在某询价单下的报价，联表一次取回报价单与明细
+     *
+     * @param inquiryId 询价单 ID
+     * @param supplierId 供应商 ID
+     * @return 报价单及其明细，无报价记录时返回 null
+     */
     @Override
     public QuoteDTO getMyQuote(Long inquiryId, Long supplierId) {
         log.info("========== 开始查询报价 ==========");
@@ -77,6 +95,13 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         return quote;
     }
 
+    /**
+     * 提交报价：以分布式锁按询价单与供应商串行化，校验询价单有效性、供应商商品绑定关系与重复报价，
+     * 重建明细并汇总总金额，将报价置为已报价、询价单置为已报价，最后重算供应商统计并通知管理员。
+     *
+     * @param vo 报价参数，含询价单 ID、供货周期、配送方式与明细价格
+     * @param supplierId 当前登录供应商 ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void submit(SupplierQuoteSubmitVO vo, Long supplierId) {
@@ -253,6 +278,13 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         log.debug("报价单基本信息更新完成");
     }
 
+    /**
+     * 撤回报价：仅已报价或比价中且未中标、未截止时可撤回，
+     * 清理明细并将金额与提交时间归零，若该询价单无有效报价则回退为待报价。
+     *
+     * @param inquiryId 询价单 ID
+     * @param supplierId 当前登录供应商 ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void withdraw(Long inquiryId, Long supplierId) {

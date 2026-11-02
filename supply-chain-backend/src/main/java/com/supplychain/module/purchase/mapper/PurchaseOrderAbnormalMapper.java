@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Param;
 
 /**
  * 采购单异常 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-11
  */
 @Mapper
 public interface PurchaseOrderAbnormalMapper extends BaseMapper<PurchaseOrderAbnormal> {

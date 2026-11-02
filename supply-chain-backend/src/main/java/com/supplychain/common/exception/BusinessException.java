@@ -5,6 +5,9 @@ import lombok.Getter;
 /**
  * 业务异常类
  * 用于处理业务逻辑中的异常情况，提供明确的错误码和错误信息
+ *
+ * @author supply-chain
+ * @since 2026-05-20
  */
 @Getter
 public class BusinessException extends RuntimeException {

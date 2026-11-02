@@ -10,6 +10,9 @@ import java.time.LocalDateTime;
 
 /**
  * 系统日志 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-03
  */
 public interface SysLogService {
 

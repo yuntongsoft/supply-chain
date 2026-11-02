@@ -7,6 +7,9 @@ import jakarta.validation.constraints.NotBlank;
 
 /**
  * 门店登录请求 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @Schema(description = "门店登录请求")

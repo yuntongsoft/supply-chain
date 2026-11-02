@@ -21,6 +21,9 @@ import java.time.format.DateTimeFormatter;
 /**
  * Jackson 序列化配置
  * 统一处理 Java 8 时间类型的序列化和反序列化格式
+ *
+ * @author supply-chain
+ * @since 2026-05-25
  */
 @Configuration
 public class JacksonConfig {
@@ -29,7 +32,9 @@ public class JacksonConfig {
      * 日期时间格式化器
      */
     private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
+    /** 日期格式，如 2026-05-12 */
     private static final String DATE_PATTERN = "yyyy-MM-dd";
+    /** 时间格式，如 14:30:00 */
     private static final String TIME_PATTERN = "HH:mm:ss";
 
     /**

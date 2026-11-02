@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 门店账号管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-29
  */
 @Slf4j
 @RestController
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class StoreAccountController {
 
+    /** 门店账号业务服务，负责账号分页、维护及密码重置 */
     private final StoreAccountService storeAccountService;
 
     @GetMapping("/list")

@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 商品 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-22
  */
 @Mapper
 public interface ProductMapper extends BaseMapper<Product> {

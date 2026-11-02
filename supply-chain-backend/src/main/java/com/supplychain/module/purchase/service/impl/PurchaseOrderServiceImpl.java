@@ -60,24 +60,82 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
+    /**
+     * 采购单 Mapper
+     */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /**
+     * 采购单明细 Mapper，按订单与门店维度维护商品明细
+     */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /**
+     * 采购单履约记录 Mapper
+     */
     private final PurchaseOrderFulfillmentMapper fulfillmentMapper;
+    /**
+     * 采购单异常 Mapper
+     */
     private final PurchaseOrderAbnormalMapper abnormalMapper;
+    /**
+     * 报价单 Mapper
+     */
     private final QuoteMapper quoteMapper;
+    /**
+     * 报价明细 Mapper，择优下单时按报价明细创建采购明细
+     */
     private final QuoteItemMapper quoteItemMapper;
+    /**
+     * 询价单 Mapper
+     */
     private final InquiryOrderMapper inquiryOrderMapper;
+    /**
+     * 询价单明细 Mapper
+     */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
+    /**
+     * 要货单 Mapper
+     */
     private final PurchaseRequestMapper purchaseRequestMapper;
+    /**
+     * 要货单明细 Mapper，追溯采购明细的门店来源
+     */
     private final PurchaseRequestItemMapper purchaseRequestItemMapper;
+    /**
+     * 门店 Mapper，用于回填门店名称与地址
+     */
     private final StoreMapper storeMapper;
+    /**
+     * 需求汇总明细 Mapper，无门店分配信息时按需求比例分摊
+     */
     private final DemandAggregateItemMapper demandAggregateItemMapper;
+    /**
+     * 供应商管理服务，下单或异常后重算供应商统计指标
+     */
     private final SupplierManagementService supplierManagementService;
+    /**
+     * 系统通知服务，发送中标、未中标与采购单下达通知
+     */
     private final SysNotificationService sysNotificationService;
+    /**
+     * 分布式锁，防止同一询价单重复生成采购单
+     */
     private final DistributedLock distributedLock;
 
     // ==================== 分页查询 ====================
 
+    /**
+     * 采购单分页查询，支持单状态、多状态、单号关键字、时间区间与是否包含已完成过滤，
+     * 并批量加载明细后转换为管理端 DTO
+     *
+     * @param param           分页参数
+     * @param status          单个状态值，可为空
+     * @param statuses        逗号分隔的多个状态值，可为空
+     * @param keyword         采购单号关键字，可为空
+     * @param includeCompleted 是否包含已完结订单，可为空
+     * @param createTimeStart 创建时间起（yyyy-MM-dd），可为空
+     * @param createTimeEnd   创建时间止（yyyy-MM-dd），可为空
+     * @return 采购单分页结果
+     */
     @Override
     public PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, Boolean includeCompleted, String createTimeStart, String createTimeEnd) {
         log.info("[采购单分页查询] 开始查询，参数: pageNum={}, pageSize={}, status={}, statuses={}, keyword={}",
@@ -112,6 +170,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询采购单详情，连同全部明细一起转换为管理端 DTO
+     *
+     * @param id 采购单 ID
+     * @return 采购单详情，不存在时抛出业务异常
+     */
     @Override
     public PurchaseOrderAdminDTO getById(Long id) {
         log.info("[采购单详情查询] 开始查询，ID: {}", id);
@@ -132,6 +196,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     // ==================== 择优下单 ====================
 
+    /**
+     * 按选中的报价明细下单：依次完成参数校验、数据准备、创建采购单与明细、
+     * 生成履约记录并回写询价单和报价单状态
+     *
+     * @param quoteItemIds 选中的报价明细 ID 列表
+     */
     @Override
     @Transactional(rollbackFor = Exception.class, timeout = 30)
     public void createFromQuotes(List<Long> quoteItemIds) {
@@ -183,6 +253,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     // ==================== 异常标记 ====================
 
+    /**
+     * 手动标记采购单异常：已完结订单不允许标记，写入异常记录并将订单状态改为异常，
+     * 同时生成履约异常记录、重算供应商指标并发送通知
+     *
+     * @param id          采购单 ID
+     * @param type        异常类型
+     * @param description 异常描述
+     * @param action      处理动作，等于终止重采时记为终止重采，否则记为线上沟通
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void markAbnormal(Long id, String type, String description, String action) {
@@ -238,6 +317,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     // ==================== 履约进度 ====================
 
+    /**
+     * 查询采购单履约进度，按阶段升序返回并批量回填门店名称
+     *
+     * @param id 采购单 ID
+     * @return 履约记录列表，无记录时返回空列表
+     */
     @Override
     public List<PurchaseOrderFulfillmentDTO> getFulfillmentProgress(Long id) {
         // 查询履约记录
@@ -280,6 +365,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     // ==================== 履约看板 ====================
 
+    /**
+     * 履约看板数据：取待配货、配货中、配货完成、已发货、门店待收货等履约中订单，
+     * 批量加载明细后转换为管理端 DTO，按创建时间倒序
+     *
+     * @return 履约中采购单列表
+     */
     @Override
     public List<PurchaseOrderAdminDTO> getFulfillmentDashboard() {
         log.info("[履约看板查询] 开始查询履约中的订单");
@@ -327,6 +418,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     // ==================== 采购单统计 ====================
 
+    /**
+     * 采购单统计：用一条聚合 SQL 统计各状态数量，再归并为待配货、配货、已发货、
+     * 待收货、已完成、异常六类指标
+     *
+     * @return 采购单统计数据
+     */
     @Override
     public PurchaseOrderStatisticsDTO getStatistics() {
         log.info("[采购单统计查询] 开始查询");
@@ -602,10 +699,25 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @lombok.Data
     @lombok.AllArgsConstructor
     private static class QuoteData {
+        /**
+         * 选中的报价明细
+         */
         private List<QuoteItem> selectedItems;
+        /**
+         * 报价单
+         */
         private Quote quote;
+        /**
+         * 报价所属询价单
+         */
         private InquiryOrder inquiry;
+        /**
+         * 询价单明细
+         */
         private List<InquiryOrderItem> inquiryItems;
+        /**
+         * 采购总金额（元），为选中报价明细小计之和
+         */
         private BigDecimal totalAmount;
     }
 
@@ -1068,14 +1180,32 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
      */
     @lombok.Data
     private static class StoreAllocationInfo {
+        /**
+         * 门店 ID
+         */
         private Long storeId;
+        /**
+         * 门店名称
+         */
         private String storeName;
+        /**
+         * 门店地址
+         */
         private String storeAddress;
+        /**
+         * 分配给该门店的数量
+         */
         private BigDecimal quantity;
     }
 
     // ==================== 预编辑更新 ====================
 
+    /**
+     * 采购单预编辑：仅待配货、配货中、配货完成状态可用，更新预计到货时间与备注，
+     * 并按新单价重算对应明细的小计
+     *
+     * @param vo 预编辑参数，含订单 ID、预计到货时间、备注与明细单价
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void preEditUpdate(PurchaseOrderPreEditVO vo) {
@@ -1167,6 +1297,14 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     // ==================== 直接询价下单 ====================
 
+    /**
+     * 直接询价模式下按门店要货数量生成采购单
+     * <p>
+     * 以询价单 ID 加分布式锁，防止重复点击或并发下重复下单
+     * </p>
+     *
+     * @param vo 直接下单参数，含询价单 ID、门店要货数量、配送模式与越库标记
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void createFromDirectInquiry(DirectPurchaseOrderCreateVO vo) {
@@ -1185,6 +1323,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
     }
 
+    /**
+     * 直接询价下单的实际执行逻辑：校验询价模式、重复下单与门店数量，
+     * 按供应商分别建单、回写报价与询价状态、回填询价明细数量并发送通知
+     *
+     * @param vo 直接下单参数
+     */
     private void doCreateFromDirectInquiry(DirectPurchaseOrderCreateVO vo) {
         InquiryOrder inquiry = validateInquiryExists(vo.getInquiryId());
         if (!InquiryModeEnum.DIRECT.getCode().equals(inquiry.getInquiryMode())) {
@@ -1348,6 +1492,18 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         log.info("[直接询价下单] 完成，询价单ID: {}, 生成采购单数: {}", vo.getInquiryId(), createdOrderNos.size());
     }
 
+    /**
+     * 按门店要货明细为单个供应商生成采购单，并把协商单价、门店分配回写到报价明细
+     *
+     * @param inquiry                询价单
+     * @param quote                  供应商报价单
+     * @param wonItems               该供应商中标的报价明细
+     * @param storeQtyByQuoteItemId  报价明细到门店要货数量的映射
+     * @param storeMap               门店 ID 到门店信息的映射
+     * @param deliveryMode           配送模式
+     * @param crossDock              是否越库，0-否 1-是
+     * @return 生成的采购单号
+     */
     private String createPurchaseOrderFromDirectInquiryItems(
             InquiryOrder inquiry, QuoteDTO quote, List<QuoteItemDTO> wonItems,
             Map<Long, List<DirectPurchaseOrderCreateVO.StoreQuantityItem>> storeQtyByQuoteItemId,
@@ -1487,6 +1643,13 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return purchaseOrder.getOrderNo();
     }
 
+    /**
+     * 取第一个非空文本，两者都为空时返回空字符串
+     *
+     * @param primary  首选文本
+     * @param fallback 备用文本
+     * @return 非空文本或空字符串
+     */
     private static String preferText(String primary, String fallback) {
         if (primary != null && !primary.isBlank()) {
             return primary;

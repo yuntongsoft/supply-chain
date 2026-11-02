@@ -7,6 +7,9 @@ import lombok.experimental.Accessors;
 
 /**
  * 文件配置编号参数
+ *
+ * @author supply-chain
+ * @since 2026-06-30
  */
 @Data
 @Accessors(chain = true)

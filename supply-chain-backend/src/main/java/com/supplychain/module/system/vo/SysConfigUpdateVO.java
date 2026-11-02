@@ -5,6 +5,9 @@ import lombok.Data;
 
 /**
  * 系统配置修改
+ *
+ * @author supply-chain
+ * @since 2026-06-03
  */
 @Data
 @Schema(description = "系统配置修改")

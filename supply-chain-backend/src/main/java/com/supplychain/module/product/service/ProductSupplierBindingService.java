@@ -9,6 +9,9 @@ import java.util.List;
 
 /**
  * 商品-供应商绑定 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-07-06
  */
 public interface ProductSupplierBindingService {
 

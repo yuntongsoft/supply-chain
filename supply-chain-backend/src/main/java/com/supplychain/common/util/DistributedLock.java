@@ -9,10 +9,10 @@ import java.util.UUID;
 
 /**
  * 基于 MySQL 的分布式锁工具类
- * 
+ *
  * 使用场景：定时任务、多实例部署时的并发控制
  * 实现原理：通过数据库唯一索引 + SELECT FOR UPDATE 实现互斥锁
- * 
+ *
  * @author supply-chain
  * @since 2026-06-06
  */
@@ -20,6 +20,7 @@ import java.util.UUID;
 @Component
 public class DistributedLock {
 
+    /** JDBC 模板，用于读写 sys_distributed_lock 锁表 */
     private final JdbcTemplate jdbcTemplate;
 
     public DistributedLock(JdbcTemplate jdbcTemplate) {

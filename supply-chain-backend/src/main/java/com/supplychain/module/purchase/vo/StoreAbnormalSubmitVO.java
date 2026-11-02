@@ -6,6 +6,9 @@ import lombok.Data;
 
 /**
  * 门店提交异常工单 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-18
  */
 @Data
 @Schema(description = "门店提交异常工单")

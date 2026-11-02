@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 首页看板 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-20
  */
 @Slf4j
 @RestController
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class DashboardController {
 
+    /** 首页看板业务服务 */
     private final DashboardService dashboardService;
 
     @GetMapping("/statistics")

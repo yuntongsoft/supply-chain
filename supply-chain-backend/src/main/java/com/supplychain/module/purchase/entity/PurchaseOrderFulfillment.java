@@ -11,6 +11,9 @@ import java.time.LocalDateTime;
 /**
  * 采购单履约记录实体类
  * 对应 purchase_order_fulfillment 表，记录供应商配货、发货等履约操作
+ *
+ * @author supply-chain
+ * @since 2026-06-30
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

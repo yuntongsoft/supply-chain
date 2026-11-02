@@ -16,6 +16,9 @@ import java.util.List;
 
 /**
  * 管理后台 - 采购单收货记录 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-01
  */
 @Slf4j
 @RestController
@@ -24,6 +27,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ReceivingAdminController {
 
+    /**
+     * 门店收货服务，提供按采购单查询收货记录
+     */
     private final StoreReceivingService storeReceivingService;
 
     @GetMapping("/{id}/receivings")

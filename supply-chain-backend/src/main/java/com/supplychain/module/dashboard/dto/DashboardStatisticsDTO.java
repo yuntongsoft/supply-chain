@@ -10,6 +10,9 @@ import java.math.BigDecimal;
 
 /**
  * 首页统计数据 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Data
 @Builder

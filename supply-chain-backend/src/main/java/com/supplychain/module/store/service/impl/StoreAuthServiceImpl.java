@@ -20,15 +20,27 @@ import org.springframework.stereotype.Service;
 
 /**
  * 门店认证 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-18
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class StoreAuthServiceImpl implements StoreAuthService {
 
+    /** 门店账号 Mapper，用于按登录名查账号及更新密码 */
     private final StoreAccountMapper storeAccountMapper;
+    /** 门店 Mapper，用于校验账号所属门店是否存在且未被禁用 */
     private final StoreMapper storeMapper;
 
+    /**
+     * 门店账号登录：校验账号状态与密码（兼容旧版 MD5 并自动升级为 BCrypt），
+     * 再校验门店可用性、登录 Sa-Token（loginType 为 store）并写入会话。
+     *
+     * @param vo 登录参数，含登录名与明文密码
+     * @return 登录结果，含令牌、账号信息与所属门店信息
+     */
     @Override
     public StoreLoginDTO login(StoreLoginVO vo) {
         // 查询门店账号
@@ -80,11 +92,17 @@ public class StoreAuthServiceImpl implements StoreAuthService {
                 .build();
     }
 
+    /** 注销当前门店登录会话 */
     @Override
     public void logout() {
         StpUtil.logout();
     }
 
+    /**
+     * 修改当前登录门店账号的密码，校验旧密码与两次新密码一致性后以 BCrypt 存储
+     *
+     * @param vo 修改密码参数，含旧密码、新密码与确认密码
+     */
     @Override
     public void changePassword(StoreChangePasswordVO vo) {
         // 获取当前登录的门店账号ID

@@ -24,16 +24,32 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 系统用户 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-03
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SysUserServiceImpl implements SysUserService {
 
+    /** 用户 Mapper，操作 sys_user 表 */
     private final SysUserMapper sysUserMapper;
+    /** 业务配置，重置密码时读取默认密码 */
     private final BusinessConfig businessConfig;
+    /** 角色服务，用户信息转换时补全角色编码 */
     private final SysRoleService sysRoleService;
 
+    /**
+     * 分页查询后台用户，关键字匹配用户名或真实姓名，可按手机号、角色、状态过滤
+     *
+     * @param param 分页参数
+     * @param keyword 关键字，模糊匹配用户名与真实姓名
+     * @param phone 手机号，精确匹配
+     * @param roleId 角色ID
+     * @param status 状态，0 启用、1 禁用
+     * @return 用户分页结果，按创建时间倒序
+     */
     @Override
     public PageResult<AdminUserDTO> page(PageParam param, String keyword, String phone, Long roleId, Integer status) {
         log.info("[系统用户分页查询] 开始查询，参数: pageNum={}, pageSize={}, keyword={}, phone={}, roleId={}, status={}", 
@@ -57,6 +73,12 @@ public class SysUserServiceImpl implements SysUserService {
         return dtoResult;
     }
 
+    /**
+     * 按ID查询用户详情，不存在时抛出业务异常
+     *
+     * @param id 用户ID
+     * @return 用户信息，含角色编码
+     */
     @Override
     public AdminUserDTO getById(Long id) {
         log.info("[系统用户详情查询] 开始查询，ID: {}", id);
@@ -71,6 +93,11 @@ public class SysUserServiceImpl implements SysUserService {
         return dto;
     }
 
+    /**
+     * 新增用户，校验用户名唯一后对密码加密存储
+     *
+     * @param user 用户实体，password 为明文
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void save(SysUser user) {
@@ -86,6 +113,11 @@ public class SysUserServiceImpl implements SysUserService {
         log.info("[系统用户新增] 新增成功，用户ID: {}", user.getId());
     }
 
+    /**
+     * 更新用户信息，用户名被修改时校验唯一性，密码字段一律不在此接口修改
+     *
+     * @param user 用户实体，需携带ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(SysUser user) {
@@ -109,6 +141,12 @@ public class SysUserServiceImpl implements SysUserService {
         log.info("[系统用户更新] 更新成功，用户ID: {}", user.getId());
     }
 
+    /**
+     * 只更新用户状态，用于启用/禁用账号
+     *
+     * @param id 用户ID
+     * @param status 目标状态：0 启用、1 禁用
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateStatus(Long id, String status) {
@@ -127,6 +165,11 @@ public class SysUserServiceImpl implements SysUserService {
         log.info("[系统用户状态更新] 更新成功，用户ID: {}", id);
     }
 
+    /**
+     * 将密码重置为配置中的默认密码（businessConfig.user.defaultPassword），并按 BCrypt 存储
+     *
+     * @param id 用户ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void resetPassword(Long id) {
@@ -150,6 +193,11 @@ public class SysUserServiceImpl implements SysUserService {
         log.info("[系统用户密码重置] 重置成功，用户ID: {}", id);
     }
 
+    /**
+     * 按ID删除用户（逻辑删除），用户不存在或删除失败时抛出业务异常
+     *
+     * @param id 用户ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
@@ -170,6 +218,14 @@ public class SysUserServiceImpl implements SysUserService {
         log.info("[系统用户删除] 删除成功，用户ID: {}", id);
     }
 
+    /**
+     * 管理后台登录：校验账号状态与密码，旧版 MD5 密码校验通过后自动升级为 BCrypt，
+     * 再用 Sa-Token 建立会话（source 标记为 admin）并返回 Token 与用户信息
+     *
+     * @param username 用户名
+     * @param password 登录密码，明文
+     * @return 登录结果，含 Token 与用户信息
+     */
     @Override
     public AdminLoginDTO login(String username, String password) {
         log.info("[系统用户登录] 开始登录，用户名: {}", username);
@@ -210,6 +266,11 @@ public class SysUserServiceImpl implements SysUserService {
         return loginDTO;
     }
 
+    /**
+     * 按当前登录用户ID取用户信息，用于登录后刷新用户资料
+     *
+     * @return 当前用户信息
+     */
     @Override
     public AdminUserDTO getCurrentUserInfo() {
         log.info("[获取当前用户信息] 开始获取");
@@ -225,6 +286,13 @@ public class SysUserServiceImpl implements SysUserService {
         return dto;
     }
 
+    /**
+     * 修改当前用户密码，先校验原密码（兼容旧版 MD5），新密码以 BCrypt 存储
+     *
+     * @param userId 用户ID
+     * @param oldPassword 原密码，明文
+     * @param newPassword 新密码，明文
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void changePassword(Long userId, String oldPassword, String newPassword) {

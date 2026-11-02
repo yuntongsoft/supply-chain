@@ -12,6 +12,9 @@ import java.util.List;
 /**
  * 询价单实体类
  * 对应 inquiry_order 表，记录向供应商发起的询价单信息
+ *
+ * @author supply-chain
+ * @since 2026-06-05
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

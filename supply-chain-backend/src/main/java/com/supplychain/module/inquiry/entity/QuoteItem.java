@@ -13,6 +13,9 @@ import java.util.List;
 /**
  * 报价明细实体类
  * 对应 quote_item 表，供应商对询价单中每个单品的具体报价
+ *
+ * @author supply-chain
+ * @since 2026-06-16
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

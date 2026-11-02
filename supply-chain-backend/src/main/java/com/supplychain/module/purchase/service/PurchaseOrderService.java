@@ -13,6 +13,9 @@ import java.util.List;
 
 /**
  * 采购单 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-19
  */
 public interface PurchaseOrderService {
 

@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class SupplierAuthController {
 
+    /** 供应商认证服务，负责登录、登出、当前供应商读取与密码修改 */
     private final SupplierAuthService supplierAuthService;
 
     /**

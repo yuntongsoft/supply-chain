@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 门店小程序端 - 认证 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-26
  */
 @Slf4j
 @RestController
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class StoreAuthController {
 
+    /** 门店端认证服务，负责登录、登出与密码修改 */
     private final StoreAuthService storeAuthService;
 
     @PostMapping("/login")

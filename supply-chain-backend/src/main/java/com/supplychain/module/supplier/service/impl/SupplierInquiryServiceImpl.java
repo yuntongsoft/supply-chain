@@ -33,18 +33,34 @@ import java.util.stream.Collectors;
 
 /**
  * 供应商询价 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-23
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SupplierInquiryServiceImpl implements SupplierInquiryService {
 
+    /** 询价单 Mapper，按供应商关联的询价单分页查询 */
     private final InquiryOrderMapper inquiryOrderMapper;
+    /** 询价单明细 Mapper，保留用于询价明细相关查询 */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
+    /** 报价单 Mapper，按供应商过滤出可查看的询价单及报价状态 */
     private final QuoteMapper quoteMapper;
+    /** 系统通知 Mapper，统计未读的询价通知 */
     private final SysNotificationMapper sysNotificationMapper;
+    /** 报价明细 Mapper，用于组装询价单的商品明细与数量 */
     private final QuoteItemMapper quoteItemMapper;
 
+    /**
+     * 分页查询分配给该供应商的询价单，按创建时间倒序，并附截止倒计时与报价状态
+     *
+     * @param param 分页参数
+     * @param status 报价状态过滤（当前实现未参与查询条件）
+     * @param supplierId 供应商 ID
+     * @return 询价单分页结果
+     */
     @Override
     public PageResult<SupplierInquiryDTO> getList(PageParam param, String status, Long supplierId) {
         log.info("========== 开始查询询价单列表 ==========");
@@ -79,6 +95,14 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询询价单详情，先校验该供应商存在对应报价记录，
+     * 再以报价明细回填商品信息以贴合前端展示
+     *
+     * @param id 询价单 ID
+     * @param supplierId 供应商 ID
+     * @return 询价单详情，含商品明细
+     */
     @Override
     public SupplierInquiryDTO getDetail(Long id, Long supplierId) {
         // 校验该供应商是否有权查看此询价单
@@ -123,6 +147,12 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
         return dto;
     }
 
+    /**
+     * 统计该供应商未读的询价类通知数量
+     *
+     * @param supplierId 供应商 ID
+     * @return 未读通知条数
+     */
     @Override
     public Long getUnreadCount(Long supplierId) {
         return sysNotificationMapper.selectCount(
@@ -133,6 +163,12 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
                         .eq(SysNotification::getNotifyType, "inquiry"));
     }
 
+    /**
+     * 按报价状态统计数量，返回 pending（待报价）、quoted（已报价）、won（中标含部分中标）
+     *
+     * @param supplierId 供应商 ID
+     * @return 状态到数量的映射
+     */
     @Override
     public Map<String, Long> getStats(Long supplierId) {
         // 查询该供应商的所有报价记录

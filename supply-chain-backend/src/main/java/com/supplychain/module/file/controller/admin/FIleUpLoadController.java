@@ -22,6 +22,9 @@ import java.util.List;
 
 /**
  * 文件上传
+ *
+ * @author supply-chain
+ * @since 2026-07-17
  */
 @Tag(name = "文件上传")
 @RestController
@@ -29,6 +32,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class FIleUpLoadController {
 
+    /**
+     * 文件上传记录服务，负责上传、预览、下载与记录维护
+     */
     private final FileUploadInfoService uploadService;
 
     /**

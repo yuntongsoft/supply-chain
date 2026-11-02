@@ -17,6 +17,9 @@ import java.util.List;
 
 /**
  * 询价单 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-22
  */
 public interface InquiryOrderService {
 

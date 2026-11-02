@@ -26,16 +26,21 @@ import java.util.stream.Collectors;
 
 /**
  * 数据字典 Service 实现类
- * 
+ *
  * 提供字典分类和字典项的查询、新增、修改、删除功能
  * 支持按分类编码批量获取字典项，用于前端下拉框等场景
+ *
+ * @author supply-chain
+ * @since 2026-05-28
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DictServiceImpl implements DictService {
 
+    /** 字典分类 Mapper，操作 sys_dict_category 表 */
     private final SysDictCategoryMapper dictCategoryMapper;
+    /** 字典项 Mapper，操作 sys_dict_item 表 */
     private final SysDictItemMapper dictItemMapper;
 
     /**

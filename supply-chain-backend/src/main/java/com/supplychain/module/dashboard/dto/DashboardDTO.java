@@ -10,6 +10,9 @@ import java.util.List;
 
 /**
  * 首页看板完整数据 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-18
  */
 @Data
 @Builder

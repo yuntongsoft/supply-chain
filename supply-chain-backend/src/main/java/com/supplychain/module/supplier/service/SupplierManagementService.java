@@ -12,6 +12,9 @@ import java.util.List;
 
 /**
  * 供应商管理 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-17
  */
 public interface SupplierManagementService {
 

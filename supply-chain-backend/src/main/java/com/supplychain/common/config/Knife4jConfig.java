@@ -9,6 +9,9 @@ import org.springframework.context.annotation.Configuration;
 /**
  * Knife4j 接口文档配置
  * 配置 API 文档标题、描述、版本等信息
+ *
+ * @author supply-chain
+ * @since 2026-05-11
  */
 @Configuration
 public class Knife4jConfig {

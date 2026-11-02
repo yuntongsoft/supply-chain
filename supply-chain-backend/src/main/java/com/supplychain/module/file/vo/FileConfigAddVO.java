@@ -8,6 +8,9 @@ import lombok.experimental.Accessors;
 import java.util.Map;
 /**
  * 文件配置添加参数
+ *
+ * @author supply-chain
+ * @since 2026-06-30
  */
 @Data
 @Accessors(chain = true)

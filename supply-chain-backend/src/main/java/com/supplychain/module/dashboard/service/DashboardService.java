@@ -4,6 +4,9 @@ import com.supplychain.module.dashboard.dto.DashboardDTO;
 
 /**
  * 首页看板 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-23
  */
 public interface DashboardService {
 

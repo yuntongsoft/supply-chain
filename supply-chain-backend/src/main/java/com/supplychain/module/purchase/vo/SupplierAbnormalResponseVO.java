@@ -6,6 +6,9 @@ import lombok.Data;
 
 /**
  * 供应商响应异常 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Data
 @Schema(description = "供应商响应异常")

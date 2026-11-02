@@ -63,24 +63,42 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InquiryOrderServiceImpl implements InquiryOrderService {
 
+    /** 综合评分中价格得分权重 */
     private static final BigDecimal WEIGHT_PRICE = new BigDecimal("0.5");
+    /** 综合评分中履约评分权重 */
     private static final BigDecimal WEIGHT_PERFORMANCE = new BigDecimal("0.3");
+    /** 综合评分中供货周期得分权重 */
     private static final BigDecimal WEIGHT_CYCLE = new BigDecimal("0.2");
+    /** 供应商未提供供货周期时采用的交期中性分（0-100） */
     private static final int NEUTRAL_CYCLE_SCORE = 60;
+    /** 商品历史价格翻页查询允许的最大偏移量，防止深分页拖慢查询 */
     private static final int MAX_PRICE_HISTORY_OFFSET = 20000;
+    /** 日期时间格式化器，格式 yyyy-MM-dd HH:mm:ss */
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    /** 询价单 Mapper */
     private final InquiryOrderMapper inquiryOrderMapper;
+    /** 询价单明细 Mapper */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
+    /** 要货汇总明细 Mapper，用于按商品汇总门店要货量 */
     private final DemandAggregateItemMapper demandAggregateItemMapper;
+    /** 商品供应商绑定关系 Mapper */
     private final ProductSupplierBindingMapper productSupplierBindingMapper;
+    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
+    /** 供应商 Mapper */
     private final SupplierMapper supplierMapper;
+    /** 商品 Mapper */
     private final ProductMapper productMapper;
+    /** 报价明细 Mapper */
     private final QuoteItemMapper quoteItemMapper;
+    /** 采购单明细 Mapper，用于回写已下单数量与采购价 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /** 供应商管理服务，用于查询供应商等级与履约指标 */
     private final SupplierManagementService supplierManagementService;
+    /** 系统通知服务，用于询价单状态变更时推送消息 */
     private final SysNotificationService sysNotificationService;
+    /** 分布式锁，防止询价单并发创建与报价重复选中 */
     private final DistributedLock distributedLock; // 分布式锁
     // ==================== 分页查询 ====================
 
@@ -1596,6 +1614,15 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 inquiryOrder.getId(), productIds.size(), supplierIds.size(), quoteItemCount);
     }
 
+    /**
+     * 查询报价明细对应商品的待分配要货汇总明细，按门店合并数量
+     * 数据来源包含询价单明细已关联的要货汇总记录，以及同商品当前仍待询价的记录，可按创建日期过滤
+     *
+     * @param quoteItemId 报价明细ID
+     * @param startDate   要货记录创建日期起（yyyy-MM-dd），可为空
+     * @param endDate     要货记录创建日期止（yyyy-MM-dd），可为空
+     * @return 按门店合并后的要货汇总明细列表
+     */
     @Override
     public List<DemandAggregateItem> getDemandItemsForAllocation(Long quoteItemId, String startDate, String endDate) {
         log.info("[查询商品要货汇总] quoteItemId: {}, startDate: {}, endDate: {}", quoteItemId, startDate, endDate);
@@ -1702,6 +1729,12 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
 
     // ==================== 采购价 / 实际供货量 ====================
 
+    /**
+     * 更新报价明细的采购价，采购价须大于 0
+     *
+     * @param quoteItemId   报价明细ID
+     * @param purchasePrice 采购单价（元）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateQuoteItemPurchasePrice(Long quoteItemId, BigDecimal purchasePrice) {
@@ -1721,6 +1754,12 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         }
     }
 
+    /**
+     * 更新报价明细的实际供货量，允许为 0 但不能为负
+     *
+     * @param quoteItemId          报价明细ID
+     * @param actualSupplyQuantity 实际可供货数量
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateQuoteItemActualSupplyQuantity(Long quoteItemId, BigDecimal actualSupplyQuantity) {
@@ -1811,6 +1850,14 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
 
     // ==================== 多维比价报告 ====================
 
+    /**
+     * 生成询价单的多维比价报告
+     * 汇总各供应商报价与历史采购价，计算商品均价、最低/最高价、价格偏差与综合评分（价格 50%、履约 30%、交期 20%），
+     * 标记价格异常与无效报价，并按评分排名
+     *
+     * @param inquiryId 询价单ID
+     * @return 比价报告；询价单无报价时返回空报告
+     */
     @Override
     public QuoteComparisonReportDTO getQuoteComparisonReport(Long inquiryId) {
         log.info("[多维比价报告] 开始生成，询价单ID: {}", inquiryId);
@@ -2104,12 +2151,24 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 .build();
     }
 
+    /**
+     * 查询商品的历史成交价格参考，含上次采购价、历史高低价、近 6 个月均价与分页成交记录
+     *
+     * @param productId 商品ID
+     * @param page      页码，从 1 开始
+     * @param size      每页记录数，最大 100
+     * @return 商品历史价格信息
+     */
     @Override
     public ProductPriceHistoryDTO getProductPriceHistory(Long productId, int page, int size) {
         log.info("[历史价格参考] 查询商品ID: {}, page={}, size={}", productId, page, size);
         return buildProductPriceHistory(productId, page, size);
     }
 
+    /**
+     * 汇总商品历史价格统计并分页查询成交记录
+     * 翻页偏移超过上限时直接报错，避免深分页
+     */
     private ProductPriceHistoryDTO buildProductPriceHistory(Long productId, int page, int size) {
         Map<Long, ProductPriceHistoryDTO> stats = buildPriceHistoryMap(Collections.singletonList(productId));
         ProductPriceHistoryDTO stat = stats.get(productId);
@@ -2146,6 +2205,13 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 .build();
     }
 
+    /**
+     * 批量汇总多个商品的历史价格统计，一次性查询后按商品ID映射
+     * 无成交记录的商品会填入空统计对象，便于调用方直接使用
+     *
+     * @param productIds 商品ID列表
+     * @return 商品ID与其历史价格统计的映射
+     */
     private Map<Long, ProductPriceHistoryDTO> buildPriceHistoryMap(List<Long> productIds) {
         Map<Long, ProductPriceHistoryDTO> result = new HashMap<>();
         if (productIds == null || productIds.isEmpty()) {
@@ -2199,6 +2265,9 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         return result;
     }
 
+    /**
+     * 构建无历史成交记录时的空价格信息（成交次数为 0）
+     */
     private ProductPriceHistoryDTO emptyPriceHistory(Long productId) {
         return ProductPriceHistoryDTO.builder()
                 .productId(productId)
@@ -2207,6 +2276,9 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 .build();
     }
 
+    /**
+     * 将 Mapper 返回的数值或数字字符串转换为 Long，无法转换时返回 null
+     */
     private static Long toLong(Object value) {
         if (value == null) return null;
         if (value instanceof Number) return ((Number) value).longValue();
@@ -2217,11 +2289,17 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         }
     }
 
+    /**
+     * 将 Mapper 返回值转换为 int，空值或转换失败时返回 0
+     */
     private static int toInt(Object value) {
         Long num = toLong(value);
         return num != null ? num.intValue() : 0;
     }
 
+    /**
+     * 将 Mapper 返回的数值或字符串转换为 BigDecimal，无法转换时返回 null
+     */
     private static BigDecimal toDecimal(Object value) {
         if (value == null) return null;
         if (value instanceof BigDecimal) return (BigDecimal) value;
@@ -2233,6 +2311,9 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         }
     }
 
+    /**
+     * 将 Timestamp、Date 或日期字符串转换为 LocalDateTime，无法转换时返回 null
+     */
     private static LocalDateTime toLocalDateTime(Object value) {
         if (value == null) return null;
         if (value instanceof LocalDateTime) return (LocalDateTime) value;
@@ -2264,6 +2345,9 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         }
     }
 
+    /**
+     * 判断价格是否为有效值，即非空且大于 0
+     */
     private static boolean isValidPrice(BigDecimal price) {
         return price != null && price.signum() > 0;
     }

@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 /**
  * 要货单流程时间轴 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Data
 @Builder

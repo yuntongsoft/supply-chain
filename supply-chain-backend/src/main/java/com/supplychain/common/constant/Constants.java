@@ -2,6 +2,9 @@ package com.supplychain.common.constant;
 
 /**
  * 通用常量
+ *
+ * @author supply-chain
+ * @since 2026-05-11
  */
 public interface Constants {
 

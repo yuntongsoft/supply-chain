@@ -13,6 +13,8 @@ import java.util.Map;
 /**
  * 上传文件信息
  *
+ * @author supply-chain
+ * @since 2026-07-02
  */
 @Data
 @Accessors(chain = true)

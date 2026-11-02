@@ -11,6 +11,9 @@ import java.time.LocalDateTime;
 
 /**
  * 异常记录 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-09
  */
 @Data
 @Builder

@@ -9,6 +9,9 @@ import com.supplychain.module.file.vo.FileConfigPageVO;
 
 /**
  * 文件配置服务接口
+ *
+ * @author supply-chain
+ * @since 2026-07-07
  */
 public interface FileConfigService {
 

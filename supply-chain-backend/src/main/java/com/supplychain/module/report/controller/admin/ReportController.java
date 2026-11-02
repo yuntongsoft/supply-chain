@@ -19,6 +19,9 @@ import java.time.LocalDate;
 
 /**
  * 管理后台 - 数据统计报表 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-27
  */
 @Slf4j
 @RestController
@@ -27,6 +30,7 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class ReportController {
 
+    /** 报表统计业务服务 */
     private final ReportService reportService;
 
     @GetMapping("/store-stats")

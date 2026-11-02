@@ -35,6 +35,9 @@ import java.util.List;
 
 /**
  * 询价管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-06
  */
 @Slf4j
 @RestController
@@ -43,6 +46,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class InquiryController {
 
+    /** 询价单业务服务 */
     private final InquiryOrderService inquiryOrderService;
 
     @PostMapping("/auto-create")

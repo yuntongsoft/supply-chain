@@ -11,6 +11,9 @@ import java.util.List;
 /**
  * 多维比价报告 DTO
  * 聚合同一询价单下所有供应商的报价，并附带供应商历史数据、价格异常标记、综合评分
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @Builder
@@ -46,8 +49,11 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SupplierQuoteRow {
+        /** 报价单ID */
         private Long quoteId;
+        /** 供应商ID */
         private Long supplierId;
+        /** 供应商名称 */
         private String supplierName;
         /** 供应商等级（A/B/C 等） */
         private String supplierLevel;
@@ -98,9 +104,13 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ProductQuoteRow {
+        /** 商品ID */
         private Long productId;
+        /** 商品名称 */
         private String productName;
+        /** 规格型号 */
         private String specification;
+        /** 计量单位 */
         private String unit;
         /** 供应商对该商品的报价单价 */
         private BigDecimal unitPrice;
@@ -142,12 +152,19 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ProductCompareMatrix {
+        /** 商品ID */
         private Long productId;
+        /** 商品名称 */
         private String productName;
+        /** 规格型号 */
         private String specification;
+        /** 计量单位 */
         private String unit;
+        /** 该商品所有供应商均价 */
         private BigDecimal avgPrice;
+        /** 所有供应商最低报价 */
         private BigDecimal minPrice;
+        /** 所有供应商最高报价 */
         private BigDecimal maxPrice;
         /** 历史最低采购价 */
         private BigDecimal historicalLowestPrice;
@@ -167,10 +184,15 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SupplierPriceCell {
+        /** 供应商ID */
         private Long supplierId;
+        /** 供应商名称 */
         private String supplierName;
+        /** 该供应商对商品的报价单价 */
         private BigDecimal unitPrice;
+        /** 是否为该商品最低报价 */
         private Boolean isLowestPrice;
+        /** 报价单价是否异常 */
         private Boolean priceAbnormal;
         /** 异常说明（无效报价等需人工核实的场景） */
         private String abnormalRemark;

@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 管理后台 - 系统参数配置 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Slf4j
 @RestController
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class SysConfigController {
 
+    /** 系统参数服务，负责参数的增删改查 */
     private final SysConfigService sysConfigService;
 
     @GetMapping("/list")

@@ -18,6 +18,9 @@ import java.util.List;
 
 /**
  * 管理后台 - 系统角色管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-17
  */
 @Slf4j
 @RestController
@@ -26,6 +29,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SysRoleController {
 
+    /** 角色服务，负责角色维护及菜单权限分配 */
     private final SysRoleService sysRoleService;
 
     @GetMapping("/list")

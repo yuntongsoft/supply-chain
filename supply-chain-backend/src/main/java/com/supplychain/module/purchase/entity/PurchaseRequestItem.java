@@ -11,6 +11,9 @@ import java.math.BigDecimal;
 /**
  * 要货单明细实体类
  * 对应 purchase_request_item 表，记录要货单中的具体商品及数量
+ *
+ * @author supply-chain
+ * @since 2026-06-24
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

@@ -33,18 +33,37 @@ import java.util.stream.Collectors;
 
 /**
  * 门店 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class StoreServiceImpl implements StoreService {
 
+    /** 门店 Mapper，负责门店档案的增删改查 */
     private final StoreMapper storeMapper;
+    /** 要货单 Mapper，用于统计门店本月要货数及删除前的关联校验 */
     private final PurchaseRequestMapper purchaseRequestMapper;
+    /** 采购单明细 Mapper，按门店维度统计收货次数与采购金额 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /** 采购单 Mapper，门店统计时预留使用 */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /** 门店账号 Mapper，用于统计账号数量及删除前的关联校验 */
     private final StoreAccountMapper storeAccountMapper;
 
+    /**
+     * 分页查询门店，支持名称模糊、区域、等级与状态过滤，按创建时间倒序，
+     * 并回填各门店本月要货数。
+     *
+     * @param param 分页参数
+     * @param keyword 门店名称关键词，模糊匹配
+     * @param region 所属区域
+     * @param level 门店等级
+     * @param status 门店状态，为空时不过滤
+     * @return 门店分页结果
+     */
     @Override
     public PageResult<Store> page(PageParam param, String keyword, String region, String level, Integer status) {
         Page<Store> page = new Page<>(param.getPageNum(), param.getPageSize());
@@ -59,6 +78,12 @@ public class StoreServiceImpl implements StoreService {
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询门店详情，并回填本月要货数
+     *
+     * @param id 门店 ID
+     * @return 门店信息，不存在时返回 null
+     */
     @Override
     public Store getById(Long id) {
         Store store = storeMapper.selectById(id);
@@ -101,16 +126,32 @@ public class StoreServiceImpl implements StoreService {
         }
     }
 
+    /**
+     * 新增门店档案
+     *
+     * @param store 门店信息
+     */
     @Override
     public void save(Store store) {
         storeMapper.insert(store);
     }
 
+    /**
+     * 按主键更新门店档案，仅更新非空字段
+     *
+     * @param store 门店信息，需携带 ID
+     */
     @Override
     public void update(Store store) {
         storeMapper.updateById(store);
     }
 
+    /**
+     * 切换门店启用状态
+     *
+     * @param id 门店 ID
+     * @param status 状态值，取 StatusEnum.CommontStatus，ENABLED 为启用、DISABLED 为禁用
+     */
     @Override
     public void updateStatus(Long id, String status) {
         Store store = new Store();
@@ -119,6 +160,12 @@ public class StoreServiceImpl implements StoreService {
         storeMapper.updateById(store);
     }
 
+    /**
+     * 统计门店的要货单总数、收货次数、累计采购金额（按已收货明细的单价×数量汇总）与账号数量
+     *
+     * @param storeId 门店 ID
+     * @return 门店统计结果
+     */
     @Override
     public StoreStatisticsDTO getStatistics(Long storeId) {
         log.info("[门店统计] 查询门店ID: {} 的统计数据", storeId);
@@ -168,6 +215,11 @@ public class StoreServiceImpl implements StoreService {
                 .build();
     }
 
+    /**
+     * 删除门店，存在关联账号、要货单或采购明细时拒绝删除
+     *
+     * @param id 门店 ID
+     */
     @Override
     public void delete(Long id) {
         log.info("[门店删除] 删除门店ID: {}", id);

@@ -6,6 +6,9 @@ import com.supplychain.module.supplier.entity.Supplier;
 
 /**
  * 供应商 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-24
  */
 public interface SupplierService {
 

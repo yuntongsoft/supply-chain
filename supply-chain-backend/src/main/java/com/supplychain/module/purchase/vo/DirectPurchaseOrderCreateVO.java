@@ -14,6 +14,9 @@ import java.util.List;
 /**
  * 直接询价模式生成采购单请求 VO
  * 中标后手动填写各门店的要货数量，生成采购订单
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @Schema(description = "直接询价模式生成采购单请求")

@@ -18,6 +18,9 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * 系统日志管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Slf4j
 @RestController
@@ -26,6 +29,7 @@ import java.time.format.DateTimeFormatter;
 @RequiredArgsConstructor
 public class LogController {
 
+    /** 系统日志服务，提供操作日志的分页查询 */
     private final SysLogService sysLogService;
 
     @GetMapping("/list")

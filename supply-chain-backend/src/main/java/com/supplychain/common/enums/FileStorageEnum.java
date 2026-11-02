@@ -3,6 +3,12 @@ package com.supplychain.common.enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+/**
+ * 文件存储类型枚举，定义 x-file-storage 支持的存储平台编码与展示名称
+ *
+ * @author supply-chain
+ * @since 2026-05-28
+ */
 @Getter
 @AllArgsConstructor
 public enum FileStorageEnum {
@@ -33,8 +39,17 @@ public enum FileStorageEnum {
     // 本地
     LOCAL("LOCAL", "本地");
 
+    /** 存储平台编码，与 x-file-storage 配置文件中的 platform 名称一致 */
     private final String code;
+    /** 存储平台中文名称，用于后台下拉展示 */
     private final String name;
+
+    /**
+     * 按平台编码查找枚举，未匹配时返回 null
+     *
+     * @param code 存储平台编码，区分大小写
+     * @return 对应枚举，找不到则为 null
+     */
     public static FileStorageEnum getByCode(String code) {
         for (FileStorageEnum item : FileStorageEnum.values()) {
             if (item.getCode()==code){

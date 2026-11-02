@@ -21,16 +21,27 @@ import java.util.stream.Collectors;
 
 /**
  * 系统菜单 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SysMenuServiceImpl implements SysMenuService {
 
+    /** 菜单 Mapper，操作 sys_menu 表 */
     private final SysMenuMapper sysMenuMapper;
+    /** 用户 Mapper，用于按登录用户取角色ID */
     private final SysUserMapper sysUserMapper;
+    /** 角色菜单关联 Mapper，用于取角色已分配的菜单ID */
     private final SysRoleMenuMapper sysRoleMenuMapper;
 
+    /**
+     * 查询全部菜单并按 parentId 组装成树，按排序号、ID 升序
+     *
+     * @return 顶级菜单列表，children 中递归填充子菜单
+     */
     @Override
     public List<SysMenu> getMenuTree() {
         // MyBatis-Plus 自动添加 WHERE deleted = 0，无需手动指定
@@ -42,6 +53,13 @@ public class SysMenuServiceImpl implements SysMenuService {
         return buildMenuTree(allMenus, 0L);
     }
 
+    /**
+     * 递归找出指定父节点下的子菜单，并把结果写入各节点的 children
+     *
+     * @param menus 全量菜单列表
+     * @param parentId 当前层级的父菜单ID
+     * @return 该层级下的菜单列表
+     */
     private List<SysMenu> buildMenuTree(List<SysMenu> menus, Long parentId) {
         List<SysMenu> result = new ArrayList<>();
         for (SysMenu menu : menus) {
@@ -54,11 +72,22 @@ public class SysMenuServiceImpl implements SysMenuService {
         return result;
     }
 
+    /**
+     * 按ID查询单个菜单，不存在时返回 null
+     *
+     * @param id 菜单ID
+     * @return 菜单实体
+     */
     @Override
     public SysMenu getById(Long id) {
         return sysMenuMapper.selectById(id);
     }
 
+    /**
+     * 新增菜单，父菜单、排序号、状态、可见性、菜单类型未填时补默认值
+     *
+     * @param menu 菜单实体
+     */
     @Override
     public void save(SysMenu menu) {
         if (menu.getParentId() == null) {
@@ -81,12 +110,22 @@ public class SysMenuServiceImpl implements SysMenuService {
         log.info("新增菜单: {}", menu.getMenuName());
     }
 
+    /**
+     * 更新菜单，仅覆盖传入的非空字段
+     *
+     * @param menu 菜单实体，需携带ID
+     */
     @Override
     public void update(SysMenu menu) {
         sysMenuMapper.updateById(menu);
         log.info("更新菜单: {}", menu.getMenuName());
     }
 
+    /**
+     * 删除菜单，存在子菜单时拒绝删除，删除为逻辑删除
+     *
+     * @param id 菜单ID
+     */
     @Override
     public void delete(Long id) {
         // MyBatis-Plus 自动添加 WHERE deleted = 0，无需手动指定
@@ -102,6 +141,11 @@ public class SysMenuServiceImpl implements SysMenuService {
         log.info("删除菜单ID: {}", id);
     }
 
+    /**
+     * 在启用与禁用之间切换菜单状态，菜单不存在时抛出异常
+     *
+     * @param id 菜单ID
+     */
     @Override
     public void toggleStatus(Long id) {
         SysMenu menu = sysMenuMapper.selectById(id);
@@ -115,6 +159,11 @@ public class SysMenuServiceImpl implements SysMenuService {
         log.info("切换菜单状态: id={}, newStatus={}", id, update.getStatus());
     }
 
+    /**
+     * 按当前登录用户的角色取已分配菜单，过滤掉禁用与隐藏项后组装成树
+     *
+     * @return 当前用户可见的菜单树，未登录或无角色时返回空列表
+     */
     @Override
     public List<SysMenu> getUserMenuTree() {
         log.info("[获取用户菜单树] 开始查询");
@@ -155,6 +204,11 @@ public class SysMenuServiceImpl implements SysMenuService {
         return menuTree;
     }
 
+    /**
+     * 汇总当前登录用户角色下所有启用菜单的权限标识，去重后返回，供前端控制按钮权限
+     *
+     * @return 权限标识列表，如 system:user:view
+     */
     @Override
     public List<String> getUserPermissions() {
         log.info("[获取用户权限列表] 开始查询");

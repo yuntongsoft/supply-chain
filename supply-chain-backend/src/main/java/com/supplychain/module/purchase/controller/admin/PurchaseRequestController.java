@@ -24,6 +24,9 @@ import java.util.Map;
 
 /**
  * 要货单审核管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-01
  */
 @Slf4j
 @RestController
@@ -32,6 +35,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PurchaseRequestController {
 
+    /**
+     * 要货单服务，负责审核、详情查询、需求汇总与导入
+     */
     private final PurchaseRequestService purchaseRequestService;
 
     @GetMapping("/pending")

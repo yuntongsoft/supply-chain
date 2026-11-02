@@ -28,17 +28,40 @@ import java.util.stream.Collectors;
 
 /**
  * 商品-供应商绑定 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-07-13
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProductSupplierBindingServiceImpl implements ProductSupplierBindingService {
 
+    /**
+     * 商品供应商绑定 Mapper
+     */
     private final ProductSupplierBindingMapper bindingMapper;
+    /**
+     * 商品 Mapper，绑定列表以商品为主表分页
+     */
     private final ProductMapper productMapper;
+    /**
+     * 商品分类 Mapper，用于回填分类名称与递归查询子分类
+     */
     private final ProductCategoryMapper categoryMapper;
+    /**
+     * 供应商 Mapper，用于回填供应商名称与编码
+     */
     private final SupplierMapper supplierMapper;
 
+    /**
+     * 分页查询商品绑定概览，按商品维度汇总绑定数量及主、备用供应商名称
+     *
+     * @param param      分页参数
+     * @param categoryId 分类 ID（含子分类），可为空
+     * @param keyword    商品名称或编码关键字，可为空
+     * @return 商品绑定列表分页结果
+     */
     @Override
     public PageResult<ProductBindingListDTO> getBindingList(PageParam param, Long categoryId, String keyword) {
         Page<Product> productPage = new Page<>(param.getPageNum(), param.getPageSize());
@@ -129,6 +152,12 @@ public class ProductSupplierBindingServiceImpl implements ProductSupplierBinding
         return PageResult.of(result, resultPage.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询指定商品的全部绑定关系，按供应商类型升序排列并回填供应商名称与编码
+     *
+     * @param productId 商品 ID
+     * @return 绑定关系列表，无绑定时返回空列表
+     */
     @Override
     public List<ProductSupplierBindingDTO> getByProductId(Long productId) {
         List<ProductSupplierBinding> bindings = bindingMapper.selectList(
@@ -161,6 +190,12 @@ public class ProductSupplierBindingServiceImpl implements ProductSupplierBinding
         return result;
     }
 
+    /**
+     * 全量覆盖保存商品的供应商绑定：先清理历史记录（含已逻辑删除的，避免唯一约束冲突），再逐条插入新绑定
+     *
+     * @param productId 商品 ID
+     * @param bindings  新的绑定关系，为空表示仅解绑
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveBinding(Long productId, List<ProductSupplierBindingDTO> bindings) {
@@ -198,6 +233,11 @@ public class ProductSupplierBindingServiceImpl implements ProductSupplierBinding
         log.info("绑定保存完成");
     }
 
+    /**
+     * 解除指定商品的全部供应商绑定
+     *
+     * @param productId 商品 ID
+     */
     @Override
     public void unbindAll(Long productId) {
         bindingMapper.delete(

@@ -9,6 +9,9 @@ import java.util.List;
 
 /**
  * 文件存储配置Mapper接口
+ *
+ * @author supply-chain
+ * @since 2026-06-10
  */
 @Mapper
 public interface FileStorageConfigMapper extends BaseMapper<FileStorageConfig> {

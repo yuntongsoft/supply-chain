@@ -10,6 +10,9 @@ import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
 
 /**
  * 采购单异常 Service
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 public interface PurchaseOrderAbnormalService {
 

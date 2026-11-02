@@ -11,6 +11,9 @@ import java.math.BigDecimal;
 /**
  * 收货明细实体类
  * 对应 receiving_item 表，记录收货单中具体商品的实际到货数量及验收情况
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

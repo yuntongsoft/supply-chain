@@ -11,6 +11,9 @@ import java.util.List;
 /**
  * 需求汇总实体类
  * 对应 demand_aggregate 表，管理后台汇总多门店同款商品后的统一采购需求
+ *
+ * @author supply-chain
+ * @since 2026-06-24
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

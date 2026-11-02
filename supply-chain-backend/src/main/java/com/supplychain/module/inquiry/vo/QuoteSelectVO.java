@@ -5,6 +5,9 @@ import lombok.Data;
 
 /**
  * 报价选中/取消请求VO
+ *
+ * @author supply-chain
+ * @since 2026-06-11
  */
 @Data
 public class QuoteSelectVO {

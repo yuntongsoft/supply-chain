@@ -22,6 +22,9 @@ import java.util.Map;
 
 /**
  * 门店小程序端 - 消息通知 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-26
  */
 @Slf4j
 @RestController
@@ -30,7 +33,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class StoreNotificationController {
 
+    /** 系统通知服务，负责通知分页查询与已读状态维护 */
     private final SysNotificationService sysNotificationService;
+    /** 门店账号 Mapper，用于读取和更新当前账号的通知偏好 */
     private final StoreAccountMapper storeAccountMapper;
 
     @GetMapping("/list")
@@ -90,6 +95,11 @@ public class StoreNotificationController {
         return Result.success();
     }
 
+    /**
+     * 从登录 Session 中取当前门店账号 ID，未登录时抛出异常
+     *
+     * @return 当前登录的门店账号 ID
+     */
     private Long getCurrentAccountId() {
         StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
         if (account == null) {

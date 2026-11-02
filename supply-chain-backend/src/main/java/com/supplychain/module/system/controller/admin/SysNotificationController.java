@@ -20,6 +20,9 @@ import java.util.List;
 
 /**
  * 管理后台 - 系统消息管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Slf4j
 @RestController
@@ -28,6 +31,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SysNotificationController {
 
+    /** 消息服务，负责消息查询、已读标记与发送 */
     private final SysNotificationService sysNotificationService;
 
     @GetMapping("/list")

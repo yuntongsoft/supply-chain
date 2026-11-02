@@ -13,6 +13,9 @@ import java.util.List;
 /**
  * 要货单实体类
  * 对应 purchase_request 表，门店发起的要货需求单
+ *
+ * @author supply-chain
+ * @since 2026-07-01
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

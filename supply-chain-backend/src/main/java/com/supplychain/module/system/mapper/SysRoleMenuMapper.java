@@ -9,6 +9,9 @@ import java.util.List;
 
 /**
  * 角色菜单关联 Mapper
+ *
+ * @author supply-chain
+ * @since 2026-05-29
  */
 @Mapper
 public interface SysRoleMenuMapper extends BaseMapper<SysRoleMenu> {

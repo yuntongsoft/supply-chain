@@ -12,6 +12,9 @@ import java.math.BigDecimal;
 
 /**
  * 供应商登录响应 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @Builder

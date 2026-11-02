@@ -16,14 +16,25 @@ import org.springframework.stereotype.Service;
 
 /**
  * 门店账号 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class StoreAccountServiceImpl implements StoreAccountService {
 
+    /** 门店账号 Mapper，负责门店登录账号的读写 */
     private final StoreAccountMapper storeAccountMapper;
 
+    /**
+     * 分页查询门店账号，可按所属门店过滤，按创建时间倒序
+     *
+     * @param param 分页参数
+     * @param storeId 门店 ID，为空时查询全部门店
+     * @return 门店账号分页结果
+     */
     @Override
     public PageResult<StoreAccount> page(PageParam param, Long storeId) {
         Page<StoreAccount> page = new Page<>(param.getPageNum(), param.getPageSize());
@@ -34,11 +45,22 @@ public class StoreAccountServiceImpl implements StoreAccountService {
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 按主键查询门店账号
+     *
+     * @param id 门店账号 ID
+     * @return 门店账号，不存在时返回 null
+     */
     @Override
     public StoreAccount getById(Long id) {
         return storeAccountMapper.selectById(id);
     }
 
+    /**
+     * 新增门店账号，密码使用 BCrypt 加密后保存
+     *
+     * @param vo 门店账号新增参数，含所属门店、登录名、密码与联系人信息
+     */
     @Override
     public void save(StoreAccountSaveVO vo) {
         StoreAccount account = new StoreAccount();
@@ -52,6 +74,11 @@ public class StoreAccountServiceImpl implements StoreAccountService {
         storeAccountMapper.insert(account);
     }
 
+    /**
+     * 修改门店账号的联系人信息，不涉及登录名与密码
+     *
+     * @param vo 门店账号修改参数，需携带账号 ID
+     */
     @Override
     public void update(StoreAccountUpdateVO vo) {
         StoreAccount account = new StoreAccount();
@@ -62,6 +89,12 @@ public class StoreAccountServiceImpl implements StoreAccountService {
         storeAccountMapper.updateById(account);
     }
 
+    /**
+     * 切换账号启用状态
+     *
+     * @param id 门店账号 ID
+     * @param status 状态值，取 StatusEnum.CommontStatus，ENABLED 为启用、DISABLED 为禁用
+     */
     @Override
     public void updateStatus(Long id, String status) {
         StoreAccount account = new StoreAccount();
@@ -70,6 +103,11 @@ public class StoreAccountServiceImpl implements StoreAccountService {
         storeAccountMapper.updateById(account);
     }
 
+    /**
+     * 将账号密码重置为默认值 123456（BCrypt 加密存储）
+     *
+     * @param id 门店账号 ID
+     */
     @Override
     public void resetPassword(Long id) {
         StoreAccount account = new StoreAccount();

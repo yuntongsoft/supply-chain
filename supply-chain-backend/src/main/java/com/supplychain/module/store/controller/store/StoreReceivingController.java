@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 门店小程序端 - 收货确认管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-29
  */
 @Slf4j
 @RestController
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class StoreReceivingController {
 
+    /** 门店收货服务，负责待收货、收货历史、确认收货与异常上报 */
     private final StoreReceivingService storeReceivingService;
 
     @GetMapping("/pending-list")

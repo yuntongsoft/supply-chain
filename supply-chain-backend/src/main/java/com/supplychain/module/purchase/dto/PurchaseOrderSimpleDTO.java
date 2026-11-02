@@ -8,6 +8,9 @@ import java.time.LocalDateTime;
 
 /**
  * 采购单简单信息 DTO（用于列表展示）
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Data
 @Schema(description = "采购单简单信息")

@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 /**
  * 询价单统计数据 DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-12
  */
 @Data
 @Builder

@@ -9,6 +9,9 @@ import lombok.EqualsAndHashCode;
 /**
  * 数据字典分类实体类
  * 对应 sys_dict_category 表，管理字典分类，如单据状态、业务类型等
+ *
+ * @author supply-chain
+ * @since 2026-05-28
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

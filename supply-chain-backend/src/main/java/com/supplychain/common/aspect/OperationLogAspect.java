@@ -23,6 +23,9 @@ import java.time.LocalDateTime;
 /**
  * 操作日志切面
  * 自动拦截带有 @OperationLog 注解的方法，记录操作日志
+ *
+ * @author supply-chain
+ * @since 2026-05-27
  */
 @Slf4j
 @Aspect
@@ -30,7 +33,9 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class OperationLogAspect {
     
+    /** 日志服务，负责把切面采集到的操作日志异步落库 */
     private final SysLogService sysLogService;
+    /** JSON 序列化器，把请求参数对象转成文本写入日志内容 */
     private final ObjectMapper objectMapper;
     
     /**

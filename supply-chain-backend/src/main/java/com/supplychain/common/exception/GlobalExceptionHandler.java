@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * 全局异常处理器
  * 捕获系统运行时异常并返回统一格式的错误响应
+ *
+ * @author supply-chain
+ * @since 2026-05-15
  */
 @Slf4j
 @RestControllerAdvice

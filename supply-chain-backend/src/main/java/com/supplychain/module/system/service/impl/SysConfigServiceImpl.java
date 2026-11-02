@@ -22,14 +22,27 @@ import java.util.stream.Collectors;
 
 /**
  * 系统参数配置 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SysConfigServiceImpl implements SysConfigService {
 
+    /** 系统参数 Mapper，操作 sys_config 表 */
     private final SysConfigMapper sysConfigMapper;
 
+    /**
+     * 分页查询系统参数，支持按参数分组、状态精确过滤，关键字匹配参数名称或参数键
+     *
+     * @param param 分页参数
+     * @param configGroup 参数分组，为空不过滤
+     * @param keyword 关键字，模糊匹配参数名称与参数键
+     * @param status 状态，0 启用、1 禁用，为空不过滤
+     * @return 参数分页结果，按创建时间倒序
+     */
     @Override
     public PageResult<SysConfigDTO> page(PageParam param, String configGroup, String keyword,String status) {
         Page<SysConfig> page = new Page<>(param.getPageNum(), param.getPageSize());
@@ -45,6 +58,12 @@ public class SysConfigServiceImpl implements SysConfigService {
         return PageResult.of(result.getRecords().stream().map(config->{return BeanUtil.copyProperties(config, SysConfigDTO.class);}).collect(Collectors.toList()), result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 按主键查询参数，不存在时抛出业务异常
+     *
+     * @param id 参数ID
+     * @return 参数详情
+     */
     @Override
     public SysConfigDTO getById(Long id) {
         SysConfig config = sysConfigMapper.selectById(id);
@@ -54,6 +73,12 @@ public class SysConfigServiceImpl implements SysConfigService {
         return BeanUtil.copyProperties(config, SysConfigDTO.class);
     }
 
+    /**
+     * 按参数键（configKey）查询参数，供业务代码读取配置值，不存在时抛出业务异常
+     *
+     * @param code 参数键
+     * @return 参数详情
+     */
     @Override
     public SysConfigDTO getByCode(String code) {
         SysConfig config = sysConfigMapper.selectOne(
@@ -65,6 +90,11 @@ public class SysConfigServiceImpl implements SysConfigService {
         return BeanUtil.copyProperties(config, SysConfigDTO.class);
     }
 
+    /**
+     * 新增参数，先校验参数键唯一，未指定状态时默认启用
+     *
+     * @param config 新增参数请求对象
+     */
     @Override
     public void save(SysConfigAddVO config) {
         // 检查 config_key 是否已存在
@@ -81,6 +111,11 @@ public class SysConfigServiceImpl implements SysConfigService {
         log.info("新增系统参数: {}", config.getConfigKey());
     }
 
+    /**
+     * 更新参数，先确认参数存在再整条更新
+     *
+     * @param config 更新参数请求对象，需携带参数ID
+     */
     @Override
     public void update(SysConfigUpdateVO config) {
         SysConfig existing = sysConfigMapper.selectById(config.getId());
@@ -91,6 +126,11 @@ public class SysConfigServiceImpl implements SysConfigService {
         log.info("更新系统参数: {}", config.getConfigKey());
     }
 
+    /**
+     * 按ID删除参数（逻辑删除）
+     *
+     * @param id 参数ID
+     */
     @Override
     public void delete(Long id) {
         sysConfigMapper.deleteById(id);

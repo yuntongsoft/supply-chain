@@ -8,11 +8,14 @@ import java.time.LocalDateTime;
 
 /**
  * 基础实体类 - 所有数据库表的公共字段
- * 
+ *
  * 包含 MyBatis-Plus 全局逻辑删除配置：
  * - 查询时自动添加 WHERE deleted = 0
  * - 删除时自动执行 UPDATE SET deleted = 1
  * - 无需在代码中手动处理 deleted 字段
+ *
+ * @author supply-chain
+ * @since 2026-05-08
  */
 @Data
 public class BaseEntity {

@@ -9,6 +9,9 @@ import org.apache.ibatis.annotations.Param;
 
 /**
  * 需求汇总明细 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-09
  */
 @Mapper
 public interface DemandAggregateItemMapper extends BaseMapper<DemandAggregateItem> {

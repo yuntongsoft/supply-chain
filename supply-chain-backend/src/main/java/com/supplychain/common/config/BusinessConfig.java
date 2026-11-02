@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 /**
  * 业务配置类
  * 从 application.yml 中读取 business 开头的配置项
+ *
+ * @author supply-chain
+ * @since 2026-05-25
  */
 @Data
 @Component

@@ -25,15 +25,30 @@ import java.util.stream.Collectors;
 
 /**
  * 门店采购单 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-19
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService {
 
+    /** 采购单 Mapper，含门店采购单联表分页与统计的自定义 SQL */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /** 采购单明细 Mapper，按订单与门店读取明细 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
 
+    /**
+     * 分页查询指定门店的采购单，先查总数再按偏移量联表取明细，
+     * 并补充商品摘要、明细条数与门店维度的显示状态。
+     *
+     * @param storeId 门店 ID
+     * @param param 分页参数
+     * @param status 采购单状态过滤，为空时不过滤
+     * @param keyword 采购单号或商品名称等模糊关键词
+     * @return 门店采购单分页结果
+     */
     @Override
     public PageResult<StorePurchaseOrderDTO> getOrderList(Long storeId, PageParam param, String status, String keyword) {
         log.info("[门店采购单列表] 查询门店ID: {}, 页码: {}, 每页数量: {}, 状态: {}, 关键词: {}", 
@@ -65,6 +80,13 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         return PageResult.of(dtoList, total, param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询采购单详情，通过明细中的门店归属校验访问权限，仅返回该门店自己的明细
+     *
+     * @param orderId 采购单 ID
+     * @param storeId 当前门店 ID
+     * @return 采购单详情，含明细列表
+     */
     @Override
     public StorePurchaseOrderDTO getOrderDetail(Long orderId, Long storeId) {
         log.info("[采购单详情] 查询订单ID: {}, 门店ID: {}", orderId, storeId);
@@ -119,6 +141,12 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         return dto;
     }
 
+    /**
+     * 统计门店采购单的进行中、已完成、异常数量及各自占比（百分比整数）
+     *
+     * @param storeId 门店 ID，为空时返回全零统计
+     * @return 门店采购单统计结果
+     */
     @Override
     public StorePurchaseOrderStatisticsDTO getStatistics(Long storeId) {
         log.info("[门店采购单统计] 查询门店ID: {}", storeId);

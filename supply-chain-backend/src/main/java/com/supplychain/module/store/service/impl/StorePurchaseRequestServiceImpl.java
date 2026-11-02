@@ -51,30 +51,54 @@ import java.util.stream.Collectors;
  *
  * 时间轴按要货单状态和采购单状态两套枚举分别比较；流程链路里的 JSON 关联
  * 按明细 ID 精确匹配，避免字符串包含造成的误匹配。
+ *
+ * @author supply-chain
+ * @since 2026-06-22
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestService {
 
+    /** 要货单主表 Mapper，负责要货单的增查 */
     private final PurchaseRequestMapper purchaseRequestMapper;
+    /** 要货单明细 Mapper，按要货单读取商品需求明细 */
     private final PurchaseRequestItemMapper purchaseRequestItemMapper;
+    /** 要货单审核日志 Mapper，用于取最近一次驳回原因 */
     private final PurchaseRequestReviewLogMapper purchaseRequestReviewLogMapper;
+    /** 商品 Mapper，用于补全明细中的商品名称、规格与参考价 */
     private final ProductMapper productMapper;
+    /** 门店 Mapper，用于取门店名称 */
     private final StoreMapper storeMapper;
+    /** 商品供应商绑定 Mapper，用于统计商品的可供货供应商 */
     private final ProductSupplierBindingMapper productSupplierBindingMapper;
+    /** 供应商 Mapper，用于取供应商名称 */
     private final SupplierMapper supplierMapper;
+    /** 需求汇总明细 Mapper，通过要货明细 ID 关联到汇总记录 */
     private final DemandAggregateItemMapper demandAggregateItemMapper;
+    /** 询价单明细 Mapper，用于匹配与要货明细相关的询价条目 */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
+    /** 报价明细 Mapper，用于由询价明细追溯到报价 */
     private final QuoteItemMapper quoteItemMapper;
+    /** 采购单明细 Mapper，用于由报价明细追溯到采购单 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /** 询价单 Mapper，用于按需求汇总 ID 查询询价单 */
     private final InquiryOrderMapper inquiryOrderMapper;
+    /** 采购单 Mapper，用于构建时间轴中的采购与履约节点 */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /** 报价单 Mapper，用于构建时间轴中的报价节点 */
     private final QuoteMapper quoteMapper;
+    /** 系统通知服务，要货单提交后推送通知给总部 */
     private final SysNotificationService sysNotificationService;
 
     private static final DateTimeFormatter TIMELINE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
+    /**
+     * 门店提交要货单：生成 PR 前缀单号，状态置为待审核，逐条写入明细并快照商品信息，
+     * 最后向总部推送提交通知。
+     *
+     * @param vo 要货单创建参数，含期望到货时间、紧急程度、备注与商品明细
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void create(StorePurchaseRequestCreateVO vo) {
@@ -128,6 +152,17 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         log.info("门店新建要货单完成, id: {}, storeId: {}", request.getId(), storeId);
     }
 
+    /**
+     * 门店端分页查询本门店要货单，支持状态、单号关键词与创建时间区间过滤，
+     * 结果批量补全明细与供应商信息。
+     *
+     * @param param 分页参数
+     * @param status 要货单状态，为空时不过滤
+     * @param keyword 要货单号关键词，模糊匹配
+     * @param startTime 创建时间起，格式 yyyy-MM-dd'T'HH:mm:ss
+     * @param endTime 创建时间止，格式 yyyy-MM-dd'T'HH:mm:ss
+     * @return 要货单分页结果
+     */
     @Override
     public PageResult<PurchaseRequestDetailDTO> getList(PageParam param, String status, String keyword, String startTime, String endTime) {
         Long storeId = getCurrentStoreId();
@@ -176,6 +211,12 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 门店端查看要货单详情，校验单据归属当前门店，补充预估金额、供应商信息与流程时间轴
+     *
+     * @param id 要货单 ID
+     * @return 要货单详情，含明细、预估金额与时间轴
+     */
     @Override
     public PurchaseRequestDetailDTO getDetail(Long id) {
         PurchaseRequest request = purchaseRequestMapper.selectById(id);
@@ -230,6 +271,9 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         return dto;
     }
 
+    /**
+     * 要货单主表转详情 DTO，只搬运基础字段，明细与时间轴由调用方补充
+     */
     private PurchaseRequestDetailDTO convertToDetailDTO(PurchaseRequest request) {
         PurchaseRequestDetailDTO dto = new PurchaseRequestDetailDTO();
         dto.setId(request.getId());
@@ -262,6 +306,9 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         return dto;
     }
 
+    /**
+     * 要货明细实体转 DTO，供应商名称由后续填充逻辑补上
+     */
     private PurchaseRequestItemDTO convertToItemDTO(PurchaseRequestItem item) {
         PurchaseRequestItemDTO dto = new PurchaseRequestItemDTO();
         dto.setId(item.getId());
@@ -277,6 +324,10 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         return dto;
     }
 
+    /**
+     * 按商品查询启用的供货绑定（supplierType 为 0 的一级供货），
+     * 为明细填充首个绑定供应商名称，并统计去重后的供应商数量
+     */
     private void fillSupplierInfoForDTO(PurchaseRequestDetailDTO dto, List<PurchaseRequestItem> items) {
         if (items.isEmpty()) {
             dto.setSupplierCount(0);
@@ -330,6 +381,9 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         dto.setSupplierCount((int) supplierIds.stream().distinct().count());
     }
 
+    /**
+     * 从登录 Session 取当前门店账号所属的门店 ID，未登录时抛出业务异常
+     */
     private Long getCurrentStoreId() {
         StoreAccount account = (StoreAccount) StpUtil.getSession().get("account");
         if (account == null) {
@@ -673,6 +727,9 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         Map<Long, String> supplierNameMap = new HashMap<>();
     }
 
+    /**
+     * 统计指定询价单下的明细条数，无数据时返回 0
+     */
     private int countInquiryItemsForInquiry(Long inquiryId) {
         Long count = inquiryOrderItemMapper.selectCount(
                 new LambdaQueryWrapper<InquiryOrderItem>()
@@ -680,6 +737,9 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         return count != null ? count.intValue() : 0;
     }
 
+    /**
+     * 按 yyyy-MM-dd HH:mm 格式化时间轴时间，入参为空时返回空字符串
+     */
     private String formatDateTime(LocalDateTime dateTime) {
         if (dateTime == null) {
             return "";
@@ -700,6 +760,13 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         return latestLog != null ? latestLog.getRejectReason() : null;
     }
 
+    /**
+     * 管理后台按门店分页查询要货记录，不校验登录门店，额外补商品摘要与明细条数
+     *
+     * @param storeId 门店 ID
+     * @param param 分页参数
+     * @return 要货单分页结果
+     */
     @Override
     public PageResult<PurchaseRequestDetailDTO> getListForAdmin(Long storeId, PageParam param) {
         log.info("[管理后台-门店要货记录] 查询门店ID: {}, 页码: {}, 每页数量: {}", storeId, param.getPageNum(), param.getPageSize());
@@ -749,6 +816,12 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 管理后台查看要货单详情，不做门店归属校验，返回明细、商品摘要、供应商与流程时间轴
+     *
+     * @param id 要货单 ID
+     * @return 要货单详情
+     */
     @Override
     public PurchaseRequestDetailDTO getDetailForAdmin(Long id) {
         log.info("[管理后台-要货单详情] 查询要货单ID: {}", id);

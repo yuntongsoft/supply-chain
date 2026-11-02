@@ -35,19 +35,35 @@ import java.util.stream.Collectors;
 
 /**
  * 供应商履约 Service 实现
+ *
+ * @author supply-chain
+ * @since 2026-06-26
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentService {
 
+    /** 采购单 Mapper，按供应商查询履约单并更新采购单状态 */
     private final PurchaseOrderMapper purchaseOrderMapper;
+    /** 采购单明细 Mapper，用于按门店聚合商品并回写配货状态 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /** 履约记录 Mapper，登记配货与发货节点 */
     private final PurchaseOrderFulfillmentMapper fulfillmentMapper;
+    /** 供应商账号 Mapper，用于获取当前登录账号 */
     private final SupplierAccountMapper supplierAccountMapper;
+    /** 报价单 Mapper，用于取报价中的配送方式 */
     private final QuoteMapper quoteMapper;
+    /** 系统通知服务，发货后通知对应门店 */
     private final SysNotificationService sysNotificationService;
 
+    /**
+     * 分页查询当前供应商的履约单列表，按创建时间倒序，并批量带出明细生成门店与商品摘要
+     *
+     * @param param 分页参数
+     * @param status 采购单状态过滤，为空时不过滤
+     * @return 履约单分页结果
+     */
     @Override
     public PageResult<SupplierFulfillmentDTO> getOrderList(PageParam param, String status) {
         Long supplierId = getCurrentSupplierId();
@@ -81,6 +97,12 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    /**
+     * 查询采购单详情，按门店分组明细并附带报价中的配送方式
+     *
+     * @param id 采购单 ID
+     * @return 采购单详情，含各门店商品与配送状态
+     */
     @Override
     public PurchaseOrderDetailDTO getOrderDetail(Long id) {
         PurchaseOrder order = purchaseOrderMapper.selectById(id);
@@ -160,6 +182,12 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                 .build();
     }
 
+    /**
+     * 配货完成登记：仅待配送、待配货状态可操作，写入配货阶段履约记录并把采购单置为已配货
+     *
+     * @param id 采购单 ID
+     * @param vo 配货登记参数，含备注
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void picking(Long id, SupplierPickingVO vo) {
@@ -195,6 +223,13 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         log.info("供应商配货完成, orderId: {}, supplierId: {}", id, supplierId);
     }
 
+    /**
+     * 发货登记：仅已配货状态可操作，按门店逐条写入发货履约记录、
+     * 将明细置为待收货、采购单置为已发货，并通知各门店
+     *
+     * @param id 采购单 ID
+     * @param vo 发货参数，含各门店的物流单号、物流公司与配送方式
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void ship(Long id, SupplierShippingVO vo) {
@@ -272,6 +307,11 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         log.info("采购单发货完成, orderId: {}, totalStores: {}", id, shipDetails.size());
     }
 
+    /**
+     * 汇总当前供应商的台账：订单总数、已完结与未完结数量、累计销售额（元）
+     *
+     * @return 台账汇总数据
+     */
     @Override
     public SupplierLedgerDTO getLedger() {
         Long supplierId = getCurrentSupplierId();
@@ -302,6 +342,9 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                 .build();
     }
 
+    /**
+     * 从登录 Session 取当前供应商账号所属的供应商 ID，未登录时抛出异常
+     */
     private Long getCurrentSupplierId() {
         SupplierAccount account = (SupplierAccount) StpUtil.getSession().get("account");
         if (account == null) {

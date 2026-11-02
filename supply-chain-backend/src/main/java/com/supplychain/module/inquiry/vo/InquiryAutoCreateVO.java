@@ -8,6 +8,9 @@ import java.util.List;
 
 /**
  * 自动创建询价单请求 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Data
 @Schema(description = "自动创建询价单请求")

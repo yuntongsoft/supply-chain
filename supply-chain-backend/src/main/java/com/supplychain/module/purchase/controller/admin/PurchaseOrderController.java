@@ -24,6 +24,9 @@ import java.util.Map;
 
 /**
  * 采购单管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-02
  */
 @Slf4j
 @RestController
@@ -32,6 +35,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PurchaseOrderController {
 
+    /**
+     * 采购单服务，负责下单、查询、履约进度、异常标记与统计
+     */
     private final PurchaseOrderService purchaseOrderService;
 
     @PostMapping("/create")

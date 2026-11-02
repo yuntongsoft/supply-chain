@@ -6,6 +6,9 @@ import com.supplychain.module.store.vo.StoreLoginVO;
 
 /**
  * 门店认证 Service 接口
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 public interface StoreAuthService {
 

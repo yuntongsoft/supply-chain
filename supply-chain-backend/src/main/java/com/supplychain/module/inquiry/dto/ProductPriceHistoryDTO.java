@@ -12,6 +12,9 @@ import java.util.List;
 /**
  * 商品历史价格参考 DTO
  * 用于询价比价时展示同一商品的历史成交价信息
+ *
+ * @author supply-chain
+ * @since 2026-06-11
  */
 @Data
 @Builder
@@ -19,10 +22,19 @@ import java.util.List;
 @AllArgsConstructor
 public class ProductPriceHistoryDTO {
 
+    /** 商品ID */
     private Long productId;
+
+    /** 商品名称 */
     private String productName;
+
+    /** 商品编码 */
     private String productCode;
+
+    /** 规格型号 */
     private String specification;
+
+    /** 计量单位 */
     private String unit;
 
     /** 上次采购价 */

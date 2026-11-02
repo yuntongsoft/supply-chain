@@ -10,6 +10,9 @@ import java.util.List;
 
 /**
  * 供应商发货请求 VO
+ *
+ * @author supply-chain
+ * @since 2026-06-19
  */
 @Data
 @Schema(description = "供应商发货请求")

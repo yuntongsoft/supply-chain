@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 消息通知配置 Mapper
+ *
+ * @author supply-chain
+ * @since 2026-05-25
  */
 @Mapper
 public interface SysNoticeConfigMapper extends BaseMapper<SysNoticeConfig> {

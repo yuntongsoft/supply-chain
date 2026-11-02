@@ -17,6 +17,9 @@ import java.util.List;
 
 /**
  * 管理后台 - 消息通知配置 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-15
  */
 @Slf4j
 @RestController
@@ -25,6 +28,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SysNoticeConfigController {
 
+    /** 通知配置服务，维护通知模板及各推送渠道开关 */
     private final SysNoticeConfigService sysNoticeConfigService;
 
     @GetMapping("/list")

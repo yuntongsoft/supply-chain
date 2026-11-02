@@ -6,6 +6,9 @@ import java.util.List;
 
 /**
  * 管理后台 - 批量发送通知请求 DTO
+ *
+ * @author supply-chain
+ * @since 2026-05-29
  */
 @Data
 public class AdminSendNoticeDTO {

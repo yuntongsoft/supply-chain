@@ -8,6 +8,9 @@ import java.util.List;
 
 /**
  * 报价明细实DTO
+ *
+ * @author supply-chain
+ * @since 2026-06-08
  */
 @Data
 public class QuoteItemDTO {

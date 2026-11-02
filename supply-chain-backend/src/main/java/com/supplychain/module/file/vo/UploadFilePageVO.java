@@ -8,6 +8,9 @@ import java.time.LocalDateTime;
 
 /**
  * 上传文件查询参数
+ *
+ * @author supply-chain
+ * @since 2026-07-08
  */
 @Data
 @Accessors(chain = true)

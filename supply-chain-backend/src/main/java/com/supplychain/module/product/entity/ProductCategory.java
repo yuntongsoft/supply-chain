@@ -12,6 +12,9 @@ import java.util.List;
 /**
  * 商品分类实体类
  * 对应 product_category 表，定义多级商品分类体系
+ *
+ * @author supply-chain
+ * @since 2026-07-20
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

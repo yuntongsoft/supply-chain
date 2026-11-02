@@ -18,6 +18,9 @@ import java.util.List;
 
 /**
  * 供应商小程序 - 采购单异常管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-07-03
  */
 @Slf4j
 @RestController
@@ -26,6 +29,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SupplierPurchaseOrderAbnormalController {
 
+    /**
+     * 采购单异常服务，提供异常响应、查询与供应商统计
+     */
     private final PurchaseOrderAbnormalService abnormalService;
 
     @PostMapping("/respond/{abnormalId}")

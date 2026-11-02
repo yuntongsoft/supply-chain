@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * 门店管理 Controller
+ *
+ * @author supply-chain
+ * @since 2026-06-29
  */
 @Slf4j
 @RestController
@@ -28,7 +31,9 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class StoreController {
 
+    /** 门店业务服务，负责门店档案维护、状态切换与统计 */
     private final StoreService storeService;
+    /** 门店要货单服务，供管理后台按门店查询要货记录与详情 */
     private final StorePurchaseRequestService storePurchaseRequestService;
     private final StoreReceiveService storeReceiveService; // 注入Service而非Mapper
 
