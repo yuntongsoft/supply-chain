@@ -249,20 +249,20 @@ function getDictLabelStr(categoryCode, value){
  * @param {boolean} isLoadMore - 是否为加载更多
  */
 async function fetchPendingList(isLoadMore = false) {
-  const seq = ++listSeq
-
-  if (!isLoadMore) {
-    loading.value = true
-    pageNum.value = 1
-    hasMore.value = true
-  } else {
+  if (isLoadMore) {
     if (loadingMore.value || !hasMore.value) return
     loadingMore.value = true
+  } else {
+    loading.value = true
+    hasMore.value = true
   }
+
+  const seq = ++listSeq
+  const requestPage = isLoadMore ? pageNum.value + 1 : 1
 
   try {
     const params = {
-      pageNum: pageNum.value,
+      pageNum: requestPage,
       pageSize: pageSize
     }
     
@@ -321,6 +321,7 @@ async function fetchPendingList(isLoadMore = false) {
       }
       
       // 判断是否还有更多数据
+      pageNum.value = requestPage
       hasMore.value = receiveOrders.value.length < total
     }
   } catch (e) {
@@ -347,7 +348,6 @@ async function fetchPendingList(isLoadMore = false) {
  */
 function loadMore() {
   if (hasMore.value && !loadingMore.value && !loading.value) {
-    pageNum.value++
     fetchPendingList(true)
   }
 }

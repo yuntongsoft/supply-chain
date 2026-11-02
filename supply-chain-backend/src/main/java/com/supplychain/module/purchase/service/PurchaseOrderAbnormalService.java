@@ -102,6 +102,38 @@ public interface PurchaseOrderAbnormalService {
     java.util.List<PurchaseOrderAbnormalDTO> getByOrderId(Long orderId);
 
     /**
+     * 门店查看异常详情（校验归属）
+     *
+     * @param id 异常ID
+     * @return 异常详情
+     */
+    PurchaseOrderAbnormalDTO getStoreDetail(Long id);
+
+    /**
+     * 门店按采购单查询异常（校验归属并按门店过滤）
+     *
+     * @param orderId 采购单ID
+     * @return 异常记录列表
+     */
+    java.util.List<PurchaseOrderAbnormalDTO> getStoreByOrderId(Long orderId);
+
+    /**
+     * 供应商查看异常详情（校验归属）
+     *
+     * @param id 异常ID
+     * @return 异常详情
+     */
+    PurchaseOrderAbnormalDTO getSupplierDetail(Long id);
+
+    /**
+     * 供应商按采购单查询异常（校验归属）
+     *
+     * @param orderId 采购单ID
+     * @return 异常记录列表
+     */
+    java.util.List<PurchaseOrderAbnormalDTO> getSupplierByOrderId(Long orderId);
+
+    /**
      * 定时任务：检测逾期未配货/发货的订单
      */
     void checkOverdueOrders();

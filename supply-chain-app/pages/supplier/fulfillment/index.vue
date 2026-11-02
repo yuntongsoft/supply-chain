@@ -125,6 +125,8 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const hasMore = ref(true)
+// 请求序号：切换筛选时丢弃过期响应，避免旧列表覆盖新筛选结果
+let listSeq = 0
 
 // 状态映射：value -> label（与后端 StatusEnum 保持一致）
 // 状态流转: 0待配送 -> 1待配货 -> 2配货完成 -> 3已发货 -> 4门店待收货 -> 5已完结 -> 6履约异常
@@ -203,19 +205,20 @@ function goPickingDetail(id) {
  * @param {boolean} isLoadMore - 是否为加载更多
  */
 async function loadOrders(isRefresh = false, isLoadMore = false) {
-  if (isRefresh) {
-    if (loading.value) return
-    loading.value = true
-    pageNum.value = 1
-    hasMore.value = true
-  } else if (isLoadMore) {
+  if (isLoadMore) {
     if (loadingMore.value || !hasMore.value) return
     loadingMore.value = true
+  } else {
+    loading.value = true
+    hasMore.value = true
   }
+
+  const seq = ++listSeq
+  const requestPage = isLoadMore ? pageNum.value + 1 : 1
 
   try {
     const params = {
-      pageNum: pageNum.value,
+      pageNum: requestPage,
       pageSize: pageSize.value
     }
     
@@ -233,6 +236,8 @@ async function loadOrders(isRefresh = false, isLoadMore = false) {
     }
     
     const res = await getSupplierFulfillmentList(params)
+
+    if (seq !== listSeq) return
     
     if (res && res.code === 200 && res.data && res.data.records) {
       const records = res.data.records || []
@@ -245,9 +250,11 @@ async function loadOrders(isRefresh = false, isLoadMore = false) {
       }
       
       total.value = totalCount
+      pageNum.value = requestPage
       hasMore.value = orders.value.length < totalCount
     }
   } catch (error) {
+    if (seq !== listSeq) return
     console.error('加载履约单列表失败:', error)
     // request 层已弹后端 msg，这里只兜本地异常
     if (!error || !error.code) {
@@ -257,10 +264,10 @@ async function loadOrders(isRefresh = false, isLoadMore = false) {
       })
     }
   } finally {
-    if (isRefresh) {
-      loading.value = false
-    } else if (isLoadMore) {
+    if (isLoadMore) {
       loadingMore.value = false
+    } else if (seq === listSeq) {
+      loading.value = false
     }
   }
 }
@@ -308,7 +315,6 @@ function onPullDownRefresh() {
  */
 function onReachBottom() {
   if (!hasMore.value || loadingMore.value || loading.value) return
-  pageNum.value++
   loadOrders(false, true)
 }
 

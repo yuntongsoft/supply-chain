@@ -87,13 +87,13 @@ public class StorePurchaseOrderAbnormalController {
     @GetMapping("/{id}")
     @Operation(summary = "异常详情")
     public Result<PurchaseOrderAbnormalDTO> detail(@PathVariable Long id) {
-        return Result.success(abnormalService.getById(id));
+        return Result.success(abnormalService.getStoreDetail(id));
     }
 
     @GetMapping("/order/{orderId}")
     @Operation(summary = "查询采购单的异常记录")
     public Result<List<PurchaseOrderAbnormalDTO>> getByOrderId(@PathVariable Long orderId) {
-        return Result.success(abnormalService.getByOrderId(orderId));
+        return Result.success(abnormalService.getStoreByOrderId(orderId));
     }
 
     @GetMapping("/stats")

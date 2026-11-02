@@ -1,7 +1,6 @@
 package com.supplychain.module.purchase.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.module.store.dto.StorePurchaseOrderDTO;
 import com.supplychain.module.store.dto.StorePendingReceivingDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
@@ -58,15 +57,28 @@ public interface PurchaseOrderMapper extends BaseMapper<PurchaseOrder> {
             @Param("keyword") String keyword);
     
     /**
-     * 分页查询门店待收货列表（联表查询，根据门店明细状态过滤）
+     * 分页查询门店待收货列表（按采购单分页，避免明细行参与分页）
      *
-     * @param page 分页对象
      * @param storeId 门店ID
      * @param status 状态筛选（可选）
-     * @return 待收货DTO分页结果
+     * @param offset 偏移量
+     * @param pageSize 每页数量
+     * @return 待收货DTO列表
      */
-    Page<StorePendingReceivingDTO> selectStorePendingReceivingPage(
-            Page<StorePendingReceivingDTO> page,
+    List<StorePendingReceivingDTO> selectStorePendingReceivingPage(
+            @Param("storeId") Long storeId,
+            @Param("status") String status,
+            @Param("offset") Long offset,
+            @Param("pageSize") Integer pageSize);
+
+    /**
+     * 统计门店待收货采购单数量（去重后）
+     *
+     * @param storeId 门店ID
+     * @param status 状态筛选（可选）
+     * @return 采购单数量
+     */
+    long selectStorePendingReceivingCount(
             @Param("storeId") Long storeId,
             @Param("status") String status);
 

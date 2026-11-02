@@ -87,11 +87,16 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     public PageResult<StorePendingReceivingDTO> getPendingList(PageParam param, String status) {
         Long storeId = getCurrentStoreId();
 
-        // 使用XML联表查询，一次性完成过滤和分页
-        Page<StorePendingReceivingDTO> page = new Page<>(param.getPageNum(), param.getPageSize());
-        Page<StorePendingReceivingDTO> result = purchaseOrderMapper.selectStorePendingReceivingPage(page, storeId, status);
+        // 按采购单分页：明细行不参与分页，避免一单多明细被截断或重复
+        long total = purchaseOrderMapper.selectStorePendingReceivingCount(storeId, status);
+        List<StorePendingReceivingDTO> records = Collections.emptyList();
+        if (total > 0) {
+            long offset = (long) (param.getPageNum() - 1) * param.getPageSize();
+            records = purchaseOrderMapper.selectStorePendingReceivingPage(
+                    storeId, status, offset, param.getPageSize());
+        }
 
-        return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
+        return PageResult.of(records, total, param.getPageNum(), param.getPageSize());
     }
     /**
      * 分页查询当前门店的收货历史，按创建时间倒序，支持时间区间过滤，并批量带出收货明细

@@ -133,7 +133,7 @@ import { applyStatusBar, getHeaderActionsStyle } from '../../../utils/nav.js'
 const HERO_TOP_COLOR = '#062832'
 
 const tabBarRef = ref(null)
-// 统计与列表口径对齐，四项之和 = 全部询价单
+// 统计与列表筛选同源：total 含已过期/已关闭，四个分类只覆盖可筛选的四种状态
 const stats = ref({ pending: 0, quoted: 0, won: 0, lost: 0, total: 0 })
 // 列表筛选：与后端 status 参数口径一致
 const currentStatus = ref('all')
@@ -319,20 +319,20 @@ async function loadStats() {
 let listSeq = 0
 
 async function loadList(isLoadMore = false) {
-  if (!isLoadMore) {
-    loading.value = true
-    pageNum.value = 1
-    hasMore.value = true
-  } else {
+  if (isLoadMore) {
     if (loadingMore.value || !hasMore.value) return
     loadingMore.value = true
+  } else {
+    loading.value = true
+    hasMore.value = true
   }
 
   const seq = ++listSeq
+  const requestPage = isLoadMore ? pageNum.value + 1 : 1
 
   try {
     const params = {
-      pageNum: pageNum.value,
+      pageNum: requestPage,
       pageSize: pageSize.value
     }
     if (currentStatus.value !== 'all') {
@@ -378,6 +378,7 @@ async function loadList(isLoadMore = false) {
         list.value = formattedList
       }
 
+      pageNum.value = requestPage
       hasMore.value = list.value.length < total
     }
   } catch (e) {
@@ -404,7 +405,6 @@ watch(currentStatus, () => {
  */
 function loadMore() {
   if (hasMore.value && !loadingMore.value && !loading.value) {
-    pageNum.value++
     loadList(true)
   }
 }

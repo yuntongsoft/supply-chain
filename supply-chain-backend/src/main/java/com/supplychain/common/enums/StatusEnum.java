@@ -3,6 +3,8 @@ package com.supplychain.common.enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+import java.util.List;
+
 /**
  * 通用状态枚举
  *
@@ -524,6 +526,23 @@ public class StatusEnum {
                 }
             }
             return String.valueOf(code);
+        }
+
+        /**
+         * 列表筛选与统计共用的展示分桶：
+         * 0 待处理；1 处理中（含已升级）；2 已解决（含已关闭）。
+         * mapper 中 abnormalStatusFilter 片段必须与此保持一致。
+         *
+         * @param bucket 展示桶编码
+         * @return 该桶包含的真实状态编码
+         */
+        public static List<String> bucketMembers(int bucket) {
+            return switch (bucket) {
+                case 0 -> List.of(PENDING.getCode());
+                case 1 -> List.of(PROCESSING.getCode(), ESCALATED.getCode());
+                case 2 -> List.of(RESOLVED.getCode(), CLOSED.getCode());
+                default -> List.of(String.valueOf(bucket));
+            };
         }
     }
 }

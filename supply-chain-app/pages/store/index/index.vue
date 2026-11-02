@@ -80,7 +80,7 @@
 
       <!-- 订单列表 -->
       <view class="order-list">
-        <view v-for="order in filteredOrders" :key="order.id" class="card" @tap="viewOrderProgress(order)">
+        <view v-for="order in orders" :key="order.id" class="card" @tap="viewOrderProgress(order)">
           <view class="card-head">
             <text class="order-summary">{{ order.summary }}</text>
             <text class="tag" :class="tagClassOf(order.status)">{{ order.statusLabel }}</text>
@@ -104,10 +104,10 @@
 
         <!-- 加载状态 -->
         <view v-if="loadingMore" class="load-tip">加载中...</view>
-        <view v-else-if="!hasMore && filteredOrders.length > 0" class="load-tip">没有更多数据了</view>
+        <view v-else-if="!hasMore && orders.length > 0" class="load-tip">没有更多数据了</view>
 
         <!-- 空态 -->
-        <EmptyState v-if="filteredOrders.length === 0 && !loading && !loadingMore"
+        <EmptyState v-if="orders.length === 0 && !loading && !loadingMore"
           title="暂无要货记录" />
       </view>
     </view>
@@ -156,6 +156,8 @@ const orders = ref([])
 const pageNum = ref(1)
 const pageSize = 6
 const total = ref(0)
+// 请求序号：切换筛选时丢弃过期响应，避免旧列表覆盖新筛选结果
+let listSeq = 0
 
 // 各状态单数：0 待审核 / 1 审核通过 / 2 审核驳回
 const stats = ref({ pending: 0, approved: 0, rejected: 0 })
@@ -208,10 +210,6 @@ const statusTabs = [{
 	}))
 ]
 
-const filteredOrders = computed(() => {
-	if (currentStatus.value === 'all') return orders.value
-	return orders.value.filter(o => String(o.status) === currentStatus.value)
-})
 // 状态标签色调按 purchase_request_status 码值映射（0 待审核 / 1 审核通过 / 2 审核驳回 / 3 已撤回），
 // 不按中文文案匹配——字典改词即错色
 function tagClassOf(status) {
@@ -257,21 +255,22 @@ async function fetchStats() {
 }
 
 async function fetchOrders(isLoadMore = false) {
-	if (!isLoadMore) {
-		if (loading.value) return
-		loading.value = true
-		pageNum.value = 1
-		orders.value = []
-		total.value = 0
-	} else {
+	if (isLoadMore) {
 		if (loadingMore.value || !hasMore.value) return
 		loadingMore.value = true
+	} else {
+		loading.value = true
+		orders.value = []
+		total.value = 0
 	}
+
+	const seq = ++listSeq
+	const requestPage = isLoadMore ? pageNum.value + 1 : 1
 
 	try {
 		// 构建请求参数
 		const params = {
-			pageNum: pageNum.value,
+			pageNum: requestPage,
 			pageSize: pageSize,
 		}
 		// 只有非 'all' 时才添加 status 参数
@@ -280,6 +279,8 @@ async function fetchOrders(isLoadMore = false) {
 		}
 
 		const res = await getPurchaseRequestList(params)
+
+		if (seq !== listSeq) return
 
 		if (res.code === 200 && res.data) {
 			const records = res.data.records || []
@@ -314,8 +315,10 @@ async function fetchOrders(isLoadMore = false) {
 			} else {
 				orders.value = mappedOrders
 			}
+			pageNum.value = requestPage
 		}
 	} catch (e) {
+		if (seq !== listSeq) return
 		console.error('获取订单失败', e)
 		// request 层已弹后端 msg，这里只兜本地异常
 		if (!e || !e.code) {
@@ -325,23 +328,21 @@ async function fetchOrders(isLoadMore = false) {
 			})
 		}
 	} finally {
-		if (!isLoadMore) {
-			loading.value = false
-		} else {
+		if (isLoadMore) {
 			loadingMore.value = false
+		} else if (seq === listSeq) {
+			loading.value = false
 		}
 	}
 }
 
 function loadMore() {
 	if (hasMore.value && !loadingMore.value && !loading.value) {
-		pageNum.value++
 		fetchOrders(true)
 	}
 }
 
 function resetAndRefresh() {
-	if (loading.value) return
 	pageNum.value = 1
 	total.value = 0
 	fetchOrders(false)

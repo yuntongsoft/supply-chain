@@ -73,29 +73,34 @@ const messages = ref([])
 const pageNum = ref(1)
 const pageSize = ref(10)
 const hasMore = ref(true)
+// 请求序号：刷新/加载更多并发时丢弃过期响应
+let listSeq = 0
 
 /**
  * 获取消息列表
  * @param {boolean} isLoadMore - 是否为加载更多
  */
 async function fetchMessages(isLoadMore = false) {
-  if (!isLoadMore) {
-    if (loading.value) return
-    loading.value = true
-    pageNum.value = 1
-    hasMore.value = true
-  } else {
+  if (isLoadMore) {
     if (loadingMore.value || !hasMore.value) return
     loadingMore.value = true
+  } else {
+    loading.value = true
+    hasMore.value = true
   }
-  
+
+  const seq = ++listSeq
+  const requestPage = isLoadMore ? pageNum.value + 1 : 1
+
   try {
     const params = {
-      pageNum: pageNum.value,
+      pageNum: requestPage,
       pageSize: pageSize.value
     }
     const res = await getNotificationList(params)
-    
+
+    if (seq !== listSeq) return
+
     if (res.code === 200 && res.data) {
       const records = res.data.records || []
       const total = res.data.total || 0
@@ -106,19 +111,22 @@ async function fetchMessages(isLoadMore = false) {
         messages.value = records
       }
       
+      pageNum.value = requestPage
       hasMore.value = messages.value.length < total
     } else {
       if (!isLoadMore) messages.value = []
       hasMore.value = false
     }
   } catch (e) {
+    if (seq !== listSeq) return
     console.error('获取消息失败', e)
-    hasMore.value = false
+    // request 层已弹后端 msg，这里只兜本地异常；保留 hasMore 以便重试
+    if (!e || !e.code) uni.showToast({ title: '加载失败', icon: 'none' })
   } finally {
-    if (!isLoadMore) {
-      loading.value = false
-    } else {
+    if (isLoadMore) {
       loadingMore.value = false
+    } else if (seq === listSeq) {
+      loading.value = false
     }
   }
 }
@@ -128,7 +136,6 @@ async function fetchMessages(isLoadMore = false) {
  */
 function loadMore() {
   if (hasMore.value && !loadingMore.value && !loading.value) {
-    pageNum.value++
     fetchMessages(true)
   }
 }

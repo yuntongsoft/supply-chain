@@ -521,37 +521,157 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
      */
     @Override
     public List<PurchaseOrderAbnormalDTO> getByOrderId(Long orderId) {
-        // 批量预加载采购单信息，避免 N+1 查询
         List<PurchaseOrderAbnormal> abnormals = abnormalMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderAbnormal>()
                         .eq(PurchaseOrderAbnormal::getOrderId, orderId)
                         .orderByDesc(PurchaseOrderAbnormal::getCreateTime)
         );
+        return convertList(abnormals);
+    }
 
+    /**
+     * 门店查看异常详情：校验异常归属当前门店（订单级异常需订单含本门店明细）
+     *
+     * @param id 异常记录 ID
+     * @return 异常详情
+     */
+    @Override
+    public PurchaseOrderAbnormalDTO getStoreDetail(Long id) {
+        Long storeId = getCurrentStoreId();
+        PurchaseOrderAbnormal abnormal = abnormalMapper.selectById(id);
+        if (abnormal == null) {
+            throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
+        }
+        PurchaseOrder order = abnormal.getOrderId() == null ? null
+                : purchaseOrderMapper.selectById(abnormal.getOrderId());
+        if (order == null) {
+            throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
+        }
+        boolean owned = abnormal.getStoreId() != null
+                ? storeId.equals(abnormal.getStoreId())
+                : purchaseOrderItemMapper.selectCount(new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, order.getId())
+                        .eq(PurchaseOrderItem::getStoreId, storeId)) > 0;
+        if (!owned) {
+            throw new BusinessException("PERMISSION_DENIED", "无权查看该异常记录");
+        }
+        return convertToDTO(abnormal);
+    }
+
+    /**
+     * 门店按采购单查询异常：仅返回当前门店可见的异常记录
+     *
+     * @param orderId 采购单 ID
+     * @return 异常列表
+     */
+    @Override
+    public List<PurchaseOrderAbnormalDTO> getStoreByOrderId(Long orderId) {
+        Long storeId = getCurrentStoreId();
+        long owned = purchaseOrderItemMapper.selectCount(new LambdaQueryWrapper<PurchaseOrderItem>()
+                .eq(PurchaseOrderItem::getOrderId, orderId)
+                .eq(PurchaseOrderItem::getStoreId, storeId));
+        if (owned == 0) {
+            throw new BusinessException("PERMISSION_DENIED", "无权查看该采购单");
+        }
+        List<PurchaseOrderAbnormal> abnormals = abnormalMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderAbnormal>()
+                        .eq(PurchaseOrderAbnormal::getOrderId, orderId)
+                        .and(wrapper -> wrapper.eq(PurchaseOrderAbnormal::getStoreId, storeId)
+                                .or()
+                                .isNull(PurchaseOrderAbnormal::getStoreId))
+                        .orderByDesc(PurchaseOrderAbnormal::getCreateTime)
+        );
+        return convertList(abnormals);
+    }
+
+    /**
+     * 供应商查看异常详情：校验采购单归属当前供应商
+     *
+     * @param id 异常记录 ID
+     * @return 异常详情
+     */
+    @Override
+    public PurchaseOrderAbnormalDTO getSupplierDetail(Long id) {
+        Long supplierId = getCurrentSupplierId();
+        PurchaseOrderAbnormal abnormal = abnormalMapper.selectById(id);
+        if (abnormal == null) {
+            throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
+        }
+        PurchaseOrder order = abnormal.getOrderId() == null ? null
+                : purchaseOrderMapper.selectById(abnormal.getOrderId());
+        if (order == null || !supplierId.equals(order.getSupplierId())) {
+            throw new BusinessException("PERMISSION_DENIED", "无权查看该异常记录");
+        }
+        return convertToDTO(abnormal);
+    }
+
+    /**
+     * 供应商按采购单查询异常：先校验采购单归属
+     *
+     * @param orderId 采购单 ID
+     * @return 异常列表
+     */
+    @Override
+    public List<PurchaseOrderAbnormalDTO> getSupplierByOrderId(Long orderId) {
+        Long supplierId = getCurrentSupplierId();
+        PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
+        if (order == null || !supplierId.equals(order.getSupplierId())) {
+            throw new BusinessException("PERMISSION_DENIED", "无权查看该采购单");
+        }
+        return getByOrderId(orderId);
+    }
+
+    /**
+     * 批量转换异常记录，预加载采购单信息避免 N+1
+     *
+     * @param abnormals 异常记录
+     * @return 异常 DTO 列表
+     */
+    private List<PurchaseOrderAbnormalDTO> convertList(List<PurchaseOrderAbnormal> abnormals) {
         if (abnormals.isEmpty()) {
             return Collections.emptyList();
         }
-
-        // 提取所有订单ID并批量查询
         Set<Long> orderIds = abnormals.stream()
                 .map(PurchaseOrderAbnormal::getOrderId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-
         Map<Long, PurchaseOrder> orderMap;
         if (!orderIds.isEmpty()) {
-            List<PurchaseOrder> orders = purchaseOrderMapper.selectBatchIds(orderIds);
-            orderMap = orders.stream()
+            orderMap = purchaseOrderMapper.selectBatchIds(orderIds).stream()
                     .collect(Collectors.toMap(PurchaseOrder::getId, order -> order));
         } else {
             orderMap = Collections.emptyMap();
         }
-
-        // 使用缓存转换 DTO
         final Map<Long, PurchaseOrder> finalOrderMap = orderMap;
         return abnormals.stream()
                 .map(abnormal -> convertToDTOWithCache(abnormal, finalOrderMap))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * 从 Session 获取当前门店 ID
+     *
+     * @return 门店 ID
+     */
+    private Long getCurrentStoreId() {
+        Object account = StpUtil.getTokenSession().get("account");
+        if (!(account instanceof StoreAccount)) {
+            throw new BusinessException("PERMISSION_DENIED", "只有门店用户可以查看异常");
+        }
+        return ((StoreAccount) account).getStoreId();
+    }
+
+    /**
+     * 从 Session 获取当前供应商 ID
+     *
+     * @return 供应商 ID
+     */
+    private Long getCurrentSupplierId() {
+        Object account = StpUtil.getTokenSession().get("account");
+        if (!(account instanceof SupplierAccount)) {
+            throw new BusinessException("PERMISSION_DENIED", "只有供应商用户可以查看异常");
+        }
+        return ((SupplierAccount) account).getSupplierId();
     }
 
     /**
@@ -1123,11 +1243,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                         Collectors.counting()
                 ));
 
-        // 构建返回结果
+        // 构建返回结果：卡片三段需覆盖全部状态，已升级归入处理中，已关闭归入已解决
         Map<String, Integer> result = new HashMap<>();
-        result.put("pending", statsMap.getOrDefault(StatusEnum.AbnormalStatus.PENDING.getCode(), 0L).intValue());
-        result.put("processing", statsMap.getOrDefault(StatusEnum.AbnormalStatus.PROCESSING.getCode(), 0L).intValue());
-        result.put("resolved", statsMap.getOrDefault(StatusEnum.AbnormalStatus.RESOLVED.getCode(), 0L).intValue());
+        result.put("pending", countBucket(statsMap, 0));
+        result.put("processing", countBucket(statsMap, 1));
+        result.put("resolved", countBucket(statsMap, 2));
 
         log.info("[获取供应商异常统计数据] 完成: {}", result);
         return result;
@@ -1160,14 +1280,29 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                         Collectors.counting()
                 ));
 
-        // 构建返回结果
+        // 构建返回结果：与列表筛选口径一致，已升级归入处理中，已关闭归入已解决
         Map<String, Integer> result = new HashMap<>();
-        result.put("pending", statsMap.getOrDefault(StatusEnum.AbnormalStatus.PENDING.getCode(), 0L).intValue());
-        result.put("processing", statsMap.getOrDefault(StatusEnum.AbnormalStatus.PROCESSING.getCode(), 0L).intValue());
-        result.put("resolved", statsMap.getOrDefault(StatusEnum.AbnormalStatus.RESOLVED.getCode(), 0L).intValue());
+        result.put("pending", countBucket(statsMap, 0));
+        result.put("processing", countBucket(statsMap, 1));
+        result.put("resolved", countBucket(statsMap, 2));
 
         log.info("[获取门店异常统计数据] 完成: {}", result);
         return result;
+    }
+
+    /**
+     * 汇总指定展示桶的异常数量，桶成员与列表筛选共用枚举定义
+     *
+     * @param statsMap 状态到数量的映射
+     * @param bucket   展示桶编码（0 待处理 / 1 处理中 / 2 已解决）
+     * @return 合并后的数量
+     */
+    private int countBucket(Map<String, Long> statsMap, int bucket) {
+        long total = 0L;
+        for (String code : StatusEnum.AbnormalStatus.bucketMembers(bucket)) {
+            total += statsMap.getOrDefault(code, 0L);
+        }
+        return (int) total;
     }
 
     /**

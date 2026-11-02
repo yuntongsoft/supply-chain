@@ -57,7 +57,7 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
      * 分页查询分配给该供应商的询价单，按创建时间倒序，并附截止倒计时与报价状态
      *
      * @param param 分页参数
-     * @param status 报价状态过滤（当前实现未参与查询条件）
+     * @param status 报价状态过滤：pending 待报价 / quoted 已报价或比价中 / won 中标（含部分中标）/ lost 未中标；为空查全部
      * @param supplierId 供应商 ID
      * @return 询价单分页结果
      */
@@ -69,6 +69,11 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
         List<Quote> supplierQuotes = quoteMapper.selectList(
                 new LambdaQueryWrapper<Quote>()
                         .eq(Quote::getSupplierId, supplierId));
+        if (status != null && !status.isBlank()) {
+            supplierQuotes = supplierQuotes.stream()
+                    .filter(quote -> matchesStatusFilter(quote.getStatus(), status))
+                    .collect(Collectors.toList());
+        }
         List<Long> inquiryIds = supplierQuotes.stream()
                 .map(Quote::getInquiryId)
                 .distinct()
@@ -93,6 +98,28 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
         }
 
         return PageResult.of(dtoList, result.getTotal(), param.getPageNum(), param.getPageSize());
+    }
+
+    /**
+     * 判断报价状态是否命中列表筛选条件
+     *
+     * @param quoteStatus 报价单状态码
+     * @param filter 筛选值（pending / quoted / won / lost，其它值按状态码精确匹配）
+     * @return 是否命中
+     */
+    private boolean matchesStatusFilter(String quoteStatus, String filter) {
+        if (quoteStatus == null) {
+            return false;
+        }
+        return switch (filter) {
+            case "pending" -> StatusEnum.QuoteStatus.PENDING_QUOTE.getValue().equals(quoteStatus);
+            case "quoted" -> StatusEnum.QuoteStatus.QUOTED.getValue().equals(quoteStatus)
+                    || StatusEnum.QuoteStatus.COMPARING.getValue().equals(quoteStatus);
+            case "won" -> StatusEnum.QuoteStatus.WON.getValue().equals(quoteStatus)
+                    || StatusEnum.QuoteStatus.PARTIALLY_WON.getValue().equals(quoteStatus);
+            case "lost" -> StatusEnum.QuoteStatus.LOST.getValue().equals(quoteStatus);
+            default -> filter.equals(quoteStatus);
+        };
     }
 
     /**
@@ -164,7 +191,9 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
     }
 
     /**
-     * 按报价状态统计数量，返回 pending（待报价）、quoted（已报价）、won（中标含部分中标）
+     * 按报价状态统计询价单数量，返回 pending（待报价）、quoted（已报价含比价中）、
+     * won（中标含部分中标）、lost（未中标）与 total（全部，含已过期/已关闭）。
+     * 按询价单去重，口径与列表筛选完全一致。
      *
      * @param supplierId 供应商 ID
      * @return 状态到数量的映射
@@ -175,21 +204,33 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
         List<Quote> allQuotes = quoteMapper.selectList(
                 new LambdaQueryWrapper<Quote>()
                         .eq(Quote::getSupplierId, supplierId));
-        
-        // 统计各状态数量
-        long pending = allQuotes.stream().filter(q -> StatusEnum.QuoteStatus.PENDING_QUOTE.getValue().equals(q.getStatus())).count();
-        long quoted = allQuotes.stream().filter(q -> StatusEnum.QuoteStatus.QUOTED.getValue().equals(q.getStatus())).count();
-        long won = allQuotes.stream()
-                .filter(q -> StatusEnum.QuoteStatus.WON.getValue().equals(q.getStatus()) ||
-                        StatusEnum.QuoteStatus.PARTIALLY_WON.getValue().equals(q.getStatus()))
-                .count();
 
         Map<String, Long> stats = new HashMap<>();
-        stats.put("pending", pending);
-        stats.put("quoted", quoted);
-        stats.put("won", won);
+        stats.put("pending", countDistinctInquiry(allQuotes, "pending"));
+        stats.put("quoted", countDistinctInquiry(allQuotes, "quoted"));
+        stats.put("won", countDistinctInquiry(allQuotes, "won"));
+        stats.put("lost", countDistinctInquiry(allQuotes, "lost"));
+        stats.put("total", allQuotes.stream()
+                .map(Quote::getInquiryId)
+                .distinct()
+                .count());
 
         return stats;
+    }
+
+    /**
+     * 统计命中指定筛选口径的询价单数量（按询价单去重）
+     *
+     * @param quotes 供应商报价记录
+     * @param filter 筛选值（pending / quoted / won / lost）
+     * @return 命中的询价单数量
+     */
+    private long countDistinctInquiry(List<Quote> quotes, String filter) {
+        return quotes.stream()
+                .filter(quote -> matchesStatusFilter(quote.getStatus(), filter))
+                .map(Quote::getInquiryId)
+                .distinct()
+                .count();
     }
 
     /**

@@ -42,10 +42,10 @@
 			@refresherrefresh="onRefresh" @scrolltolower="loadMore" :lower-threshold="100">
 
 			<!-- 空状态 -->
-			<EmptyState v-if="filteredOrders.length === 0 && !loading" title="暂无采购单据" />
+			<EmptyState v-if="orders.length === 0 && !loading" title="暂无采购单据" />
 
 			<!-- 采购单卡片 -->
-			<view v-for="item in filteredOrders" :key="item.id" class="order-card" @tap="goToDetail(item)">
+			<view v-for="item in orders" :key="item.id" class="order-card" @tap="goToDetail(item)">
 				<!-- 头部信息 -->
 				<view class="card-header">
 					<text class="order-no">{{ item.orderNo }}</text>
@@ -83,7 +83,7 @@
 			<view v-if="loadingMore" class="load-more-tip">
 				<text>加载中...</text>
 			</view>
-			<view v-else-if="!hasMore && filteredOrders.length > 0 && !loading" class="load-more-tip">
+			<view v-else-if="!hasMore && orders.length > 0 && !loading" class="load-more-tip">
 				<text>没有更多数据了</text>
 			</view>
 		</scroll-view>
@@ -134,15 +134,8 @@ const statsData = computed(() => {
 	]
 })
 
-// 过滤后的订单（状态过滤由前端处理，关键词搜索由后端API处理）
-const filteredOrders = computed(() => {
-	let list = orders.value
-	if (currentTab.value !== 'all') {
-		list = list.filter(item => String(item.status) === currentTab.value)
-	}
-	// 关键词搜索已由后端API处理，无需前端过滤
-	return list
-})
+// 请求序号：切换筛选时丢弃过期响应，避免旧列表覆盖新筛选结果
+let listSeq = 0
 
 // 获取统计数据
 async function fetchStatistics() {
@@ -158,19 +151,20 @@ async function fetchStatistics() {
 
 // 获取采购单列表
 async function fetchOrders(isLoadMore = false) {
-	if (!isLoadMore) {
-		if (loading.value) return
-		loading.value = true
-		pageNum.value = 1
-		hasMore.value = true
-	} else {
+	if (isLoadMore) {
 		if (loadingMore.value || !hasMore.value) return
 		loadingMore.value = true
+	} else {
+		loading.value = true
+		hasMore.value = true
 	}
+
+	const seq = ++listSeq
+	const requestPage = isLoadMore ? pageNum.value + 1 : 1
 
 	try {
 		const params = {
-			pageNum: pageNum.value,
+			pageNum: requestPage,
 			pageSize: pageSize.value
 		}
 		if (currentTab.value !== 'all') {
@@ -181,6 +175,8 @@ async function fetchOrders(isLoadMore = false) {
 		}
 
 		const res = await getPurchaseOrderList(params)
+
+		if (seq !== listSeq) return
 
 		if (res.code === 200 && res.data) {
 			const records = res.data.records || []
@@ -202,23 +198,22 @@ async function fetchOrders(isLoadMore = false) {
 				orders.value = mappedOrders
 			}
 
+			pageNum.value = requestPage
 			hasMore.value = orders.value.length < total
-			if (hasMore.value && !isLoadMore) {
-				pageNum.value++
-			}
 		} else {
 			if (!isLoadMore) orders.value = []
 			hasMore.value = false
 		}
 	} catch (e) {
+		if (seq !== listSeq) return
 		console.error('获取采购单列表失败:', e)
 		// request 层已弹后端 msg，这里只兜本地异常
 		if (!e || !e.code) uni.showToast({ title: '网络错误', icon: 'none' })
 	} finally {
-		if (!isLoadMore) {
-			loading.value = false
-		} else {
+		if (isLoadMore) {
 			loadingMore.value = false
+		} else if (seq === listSeq) {
+			loading.value = false
 		}
 	}
 }

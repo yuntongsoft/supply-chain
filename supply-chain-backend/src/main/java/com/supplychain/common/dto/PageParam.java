@@ -39,4 +39,25 @@ public class PageParam {
             this.pageSize = size;
         }
     }
+
+    /**
+     * 页码兜底：非法值按第一页处理
+     *
+     * @return 有效页码
+     */
+    public Integer getPageNum() {
+        return pageNum == null || pageNum < 1 ? 1 : pageNum;
+    }
+
+    /**
+     * 每页数量兜底：限制在 1~100，防止超大分页拖垮查询
+     *
+     * @return 有效每页数量
+     */
+    public Integer getPageSize() {
+        if (pageSize == null || pageSize < 1) {
+            return 10;
+        }
+        return Math.min(pageSize, 100);
+    }
 }

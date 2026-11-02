@@ -107,12 +107,15 @@ let listSeq = 0
 const currentStatus = ref(null)
 const statusIndex = ref(0)
 
+// 与统计卡片、后端分桶一致：0 待处理 / 1 处理中（含已升级）/ 2 已解决（含已关闭）
 const statusOptions = [
   { value: null, label: '全部状态' },
-  ...getDictItems('abnormal_status').map(item => ({
-    value: item.itemValue,
-    label: item.itemLabel
-  }))
+  ...getDictItems('abnormal_status')
+    .filter(item => ['0', '1', '2'].includes(String(item.itemValue)))
+    .map(item => ({
+      value: String(item.itemValue),
+      label: item.itemLabel
+    }))
 ]
 
 const stats = ref({
@@ -136,21 +139,21 @@ const formatTime = (time) => {
  * @param {boolean} isLoadMore - 是否为加载更多
  */
 const loadData = async (isLoadMore = false) => {
-  const seq = ++listSeq
-
-  if (!isLoadMore) {
-    loading.value = true
-    pageNum.value = 1
-    hasMore.value = true
-  } else {
+  if (isLoadMore) {
     if (loadingMore.value || !hasMore.value) return
     loadingMore.value = true
+  } else {
+    loading.value = true
+    hasMore.value = true
   }
+
+  const seq = ++listSeq
+  const requestPage = isLoadMore ? pageNum.value + 1 : 1
 
   try {
     // 构建请求参数，过滤掉 null 值
     const params = {
-      pageNum: pageNum.value,
+      pageNum: requestPage,
       pageSize: pageSize.value
     }
 
@@ -175,6 +178,7 @@ const loadData = async (isLoadMore = false) => {
       }
 
       total.value = totalCount
+      pageNum.value = requestPage
       hasMore.value = abnormalList.value.length < total.value
     }
   } catch (error) {
@@ -196,7 +200,6 @@ const loadData = async (isLoadMore = false) => {
  */
 const loadMore = () => {
   if (hasMore.value && !loadingMore.value && !loading.value) {
-    pageNum.value++
     loadData(true)
   }
 }
