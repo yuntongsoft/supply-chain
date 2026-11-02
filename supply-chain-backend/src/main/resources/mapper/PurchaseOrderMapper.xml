@@ -88,41 +88,30 @@
         </if>
     </select>
 
-    <!-- 统计门店采购单各状态数量 -->
+    <!-- 统计门店采购单各状态数量：异常优先，其次已收货（含部分收货），其余计入进行中 -->
     <select id="selectStoreOrderStatistics" resultType="java.util.Map">
         SELECT
-            SUM(inProgress) AS inProgress,
-            SUM(completed) AS completed,
-            SUM(exception) AS exception,
+            SUM(CASE WHEN isException = 1 OR isCompleted = 1 THEN 0 ELSE 1 END) AS inProgress,
+            SUM(CASE WHEN isException = 1 THEN 0 ELSE isCompleted END) AS completed,
+            SUM(isException) AS exception,
             COUNT(*) AS total
         FROM (
             SELECT
                 po.id,
                 CASE
-                    WHEN (po.status IN ('0','1','2','3','4')) OR
-                         (po.status IN ('7','8') AND
-                          NOT EXISTS (SELECT 1 FROM purchase_order_item poi2
-                                     WHERE poi2.order_id = po.id AND poi2.store_id = #{storeId} AND poi2.deleted = 0
-                                       AND poi2.picking_status = 'RECEIVED') AND NOT EXISTS (SELECT 1 FROM purchase_order_item poi3
-                                                                                               WHERE poi3.order_id = po.id AND poi3.store_id = #{storeId} AND poi3.deleted = 0
-                                                                                                 AND poi3.picking_status = 'EXCEPTION'))
-                    THEN 1 ELSE 0 END AS inProgress,
-                CASE
-                    WHEN po.status = '5' OR
-                         (po.status IN ('7','8') AND
-                          EXISTS (SELECT 1 FROM purchase_order_item poi2
-                                  WHERE poi2.order_id = po.id AND poi2.store_id = #{storeId} AND poi2.deleted = 0
-                                    AND poi2.picking_status = 'RECEIVED') AND NOT EXISTS (SELECT 1 FROM purchase_order_item poi3
-                                                                                            WHERE poi3.order_id = po.id AND poi3.store_id = #{storeId} AND poi3.deleted = 0
-                                                                                              AND poi3.picking_status = 'EXCEPTION'))
-                    THEN 1 ELSE 0 END AS completed,
-                CASE
                     WHEN po.status = '6' OR
                          (po.status IN ('7','8') AND
                           EXISTS (SELECT 1 FROM purchase_order_item poi2
                                   WHERE poi2.order_id = po.id AND poi2.store_id = #{storeId} AND poi2.deleted = 0
-                                    AND poi2.picking_status = 'EXCEPTION'))
-                    THEN 1 ELSE 0 END AS exception
+                                    AND poi2.picking_status = '3'))
+                    THEN 1 ELSE 0 END AS isException,
+                CASE
+                    WHEN po.status = '5' OR
+                         (po.status IN ('7','8') AND
+                          NOT EXISTS (SELECT 1 FROM purchase_order_item poi3
+                                      WHERE poi3.order_id = po.id AND poi3.store_id = #{storeId} AND poi3.deleted = 0
+                                        AND poi3.picking_status NOT IN ('1','2','3')))
+                    THEN 1 ELSE 0 END AS isCompleted
             FROM purchase_order po
             INNER JOIN purchase_order_item poi ON po.id = poi.order_id
             WHERE po.deleted = 0
@@ -189,8 +178,8 @@
                             WHERE poi2.order_id = po.id
                             AND poi2.store_id = #{storeId}
                             AND poi2.deleted = 0
-                            AND poi2.picking_status NOT IN ('1', '3')
-                        ) THEN '5' -- 全部收货完成，显示已完结
+                            AND poi2.picking_status NOT IN ('1', '2', '3')
+                        ) THEN '5' -- 全部收货完成（含数量不足的部分收货），显示已完结
                         ELSE '4' -- 还有未收货的，显示门店待收货
                     END
                 ELSE po.status
@@ -246,7 +235,7 @@
                           WHERE poi2.order_id = po.id
                           AND poi2.store_id = #{storeId}
                           AND poi2.deleted = 0
-                          AND poi2.picking_status NOT IN ('1', '3')
+                          AND poi2.picking_status NOT IN ('1', '2', '3')
                       )
                   </otherwise>
               </choose>
@@ -295,7 +284,7 @@
                       WHERE poi2.order_id = po.id
                       AND poi2.store_id = #{storeId}
                       AND poi2.deleted = 0
-                      AND poi2.picking_status NOT IN ('1', '3')
+                      AND poi2.picking_status NOT IN ('1', '2', '3')
                   )
               </otherwise>
           </choose>

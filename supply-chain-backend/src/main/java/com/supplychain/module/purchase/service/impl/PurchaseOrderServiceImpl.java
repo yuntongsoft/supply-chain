@@ -233,7 +233,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw e;
         } catch (Exception e) {
             log.error("[采购单创建-择优下单] 系统异常: {}", e.getMessage(), e);
-            throw new BusinessException("CREATE_PURCHASE_ORDER_FAILED", "创建采购单失败: " + e.getMessage(), e);
+            throw new BusinessException("CREATE_PURCHASE_ORDER_FAILED", "创建采购单失败，请稍后重试", e);
         }
     }
 
@@ -1264,14 +1264,23 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         // 4. 更新商品明细单价
         if (vo.getItems() != null && !vo.getItems().isEmpty()) {
+            // 批量查询明细，避免循环内逐条查询，并校验明细归属
+            List<Long> itemIds = vo.getItems().stream()
+                    .map(PurchaseOrderPreEditVO.ItemVO::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toList());
+            Map<Long, PurchaseOrderItem> existingItemMap = itemIds.isEmpty() ? Collections.emptyMap()
+                    : purchaseOrderItemMapper.selectBatchIds(itemIds).stream()
+                            .collect(Collectors.toMap(PurchaseOrderItem::getId, item -> item, (a, b) -> a));
+
             for (PurchaseOrderPreEditVO.ItemVO itemVO : vo.getItems()) {
                 if (itemVO.getId() == null) {
                     continue;
                 }
                 
-                PurchaseOrderItem existItem = purchaseOrderItemMapper.selectById(itemVO.getId());
-                if (existItem == null) {
-                    log.warn("[采购单预编辑] 明细不存在，跳过，明细ID: {}", itemVO.getId());
+                PurchaseOrderItem existItem = existingItemMap.get(itemVO.getId());
+                if (existItem == null || !vo.getOrderId().equals(existItem.getOrderId())) {
+                    log.warn("[采购单预编辑] 明细不存在或不属于当前订单，跳过，明细ID: {}", itemVO.getId());
                     continue;
                 }
                 

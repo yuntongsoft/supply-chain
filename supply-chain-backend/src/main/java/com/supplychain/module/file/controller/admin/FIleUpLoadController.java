@@ -126,8 +126,11 @@ public class FIleUpLoadController {
      */
     @Operation(summary = "预览文件(流量会经过后端)")
     @GetMapping("/file/preview/{filename}")
-    public void previewByfilename(@PathVariable String filename, HttpServletResponse response) {
-        uploadService.previewByfilename(filename, response);
+    public void previewByfilename(@PathVariable String filename,
+                                  @RequestParam(required = false) Long expires,
+                                  @RequestParam(required = false) String sign,
+                                  HttpServletResponse response) {
+        uploadService.previewByfilename(filename, expires, sign, response);
     }
 
     /**
@@ -137,8 +140,11 @@ public class FIleUpLoadController {
      */
     @Operation(summary = "预览文件(流量会经过后端)")
     @GetMapping("/preview/{id}")
-    public void preview(@PathVariable Long id, HttpServletResponse response) {
-        uploadService.preview(id, response);
+    public void preview(@PathVariable Long id,
+                        @RequestParam(required = false) Long expires,
+                        @RequestParam(required = false) String sign,
+                        HttpServletResponse response) {
+        uploadService.preview(id, expires, sign, response);
     }
 
     /**
@@ -148,8 +154,11 @@ public class FIleUpLoadController {
      */
     @Operation(summary = "下载文件(流量会经过后端)")
     @GetMapping("/download/{id}")
-    public void download(@PathVariable Long id, HttpServletResponse response) {
-        uploadService.download(id,response);
+    public void download(@PathVariable Long id,
+                         @RequestParam(required = false) Long expires,
+                         @RequestParam(required = false) String sign,
+                         HttpServletResponse response) {
+        uploadService.download(id, expires, sign, response);
     }
 
 }

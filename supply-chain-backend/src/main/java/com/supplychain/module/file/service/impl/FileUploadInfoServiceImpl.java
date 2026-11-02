@@ -9,6 +9,7 @@ import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.util.FileAccessSigner;
 import com.supplychain.module.file.dto.UploadFileDto;
 import com.supplychain.module.file.entity.FileStorageConfig;
 import com.supplychain.module.file.entity.FileUploadInfo;
@@ -34,7 +35,9 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 文件上传信息服务实现类
@@ -46,6 +49,14 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class FileUploadInfoServiceImpl implements FileUploadInfoService {
+
+    /** 单个文件大小上限：20MB */
+    private static final long MAX_UPLOAD_SIZE = 20L * 1024 * 1024;
+
+    /** 允许上传的扩展名 */
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
+            "jpg", "jpeg", "png", "gif", "bmp", "webp",
+            "pdf", "doc", "docx", "xls", "xlsx", "txt", "zip", "rar");
 
     /**
      * x-file-storage 存储服务，负责实际的上传、下载与删除动作
@@ -59,11 +70,15 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
      * 文件存储配置 Mapper，用于取出当前主配置确定上传平台
      */
     private final FileStorageConfigMapper fileStorageConfigMapper;
+    /**
+     * 文件访问签名器，为预览与下载地址生成短期签名
+     */
+    private final FileAccessSigner fileAccessSigner;
 
     /**
      * 后端服务访问地址，用于拼接预览与下载地址
      */
-    @Value("${file.server-url:http://localhost:8080}")
+    @Value("${file.server-url:http://localhost:8081}")
     private String serverUrl;
 
     /**
@@ -121,7 +136,7 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
     public UploadFileDto findById(Long id) {
         FileUploadInfo uploadInfo = fileUploadInfoMapper.selectById(id);
         if (uploadInfo == null) {
-            throw new RuntimeException("文件不存在");
+            throw new BusinessException("文件不存在");
         }
         return convertToDto(uploadInfo);
     }
@@ -154,16 +169,27 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
      */
     @Override
     public UploadFileDto upload(MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("FILE_EMPTY", "上传文件不能为空");
+        }
+        if (file.getSize() > MAX_UPLOAD_SIZE) {
+            throw new BusinessException("FILE_TOO_LARGE", "文件大小不能超过 20MB");
+        }
+        String originalFilename = file.getOriginalFilename();
+        String ext = StrUtil.subAfter(StrUtil.nullToEmpty(originalFilename), ".", true).toLowerCase(Locale.ROOT);
+        if (!ALLOWED_EXTENSIONS.contains(ext)) {
+            throw new BusinessException("FILE_TYPE_NOT_ALLOWED", "不支持的文件类型");
+        }
         try {
             UploadPretreatment uploadPretreatment = fileStorageService.of(file);
-            if (StrUtil.isNotBlank(file.getOriginalFilename())){
-                uploadPretreatment.setOriginalFilename(file.getOriginalFilename());
+            if (StrUtil.isNotBlank(originalFilename)){
+                uploadPretreatment.setOriginalFilename(originalFilename);
             }
             uploadPretreatment.setPlatform(this.getFileConfig().getStorage());
             FileInfo fileInfo  =uploadPretreatment.upload();
 
             if (fileInfo == null) {
-                throw new RuntimeException("文件上传失败");
+                throw new BusinessException("文件上传失败");
             }
 
             log.info("文件上传成功: id={}, filename={}", fileInfo.getId(), fileInfo.getOriginalFilename());
@@ -177,7 +203,7 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
             // 如果数据库没有记录，直接从FileInfo构建DTO
             return convertFileInfoToDto(fileInfo);
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("文件上传失败", e);
             throw new BusinessException("UPLOAD-FAIL", "文件上传失败");
         }
     }
@@ -190,7 +216,7 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
      */
     @Override
     public String getFilePreviewUrl(Long id) {
-        return serverUrl + "/api/admin/file/preview/" + id;
+        return fileAccessSigner.buildSignedUrl(serverUrl, "/api/admin/file/preview/", id);
     }
 
     /**
@@ -211,95 +237,142 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
      */
     @Override
     public String getFileDownloadUrl(Long id) {
-        return serverUrl + "/api/admin/file/download/" + id;
+        return fileAccessSigner.buildSignedUrl(serverUrl, "/api/admin/file/download/", id);
     }
 
     /**
      * 预览文件
      *
      * @param filename       文件名称
+     * @param expires        签名过期时间
+     * @param sign           访问签名
      * @param response HTTP响应
      */
     @Override
-    public  void previewByfilename(String filename, HttpServletResponse response){
-        FileUploadInfo info =  fileUploadInfoMapper.selectByFilename(filename);
-        if(info != null){
-            preview(info.getId(), response);
+    public void previewByfilename(String filename, Long expires, String sign, HttpServletResponse response) {
+        FileUploadInfo info = fileUploadInfoMapper.selectByFilename(filename);
+        if (info == null) {
+            response.setStatus(HttpStatus.NOT_FOUND.value());
+            return;
         }
+        if (!fileAccessSigner.verify(info.getId(), expires, sign)) {
+            response.setStatus(HttpStatus.FORBIDDEN.value());
+            return;
+        }
+        writeFile(info, response, false);
     }
 
     /**
      * 预览文件
      *
      * @param id 文件ID
+     * @param expires 签名过期时间
+     * @param sign 访问签名
      * @param response HTTP响应
      */
     @Override
-    public void preview(Long id, HttpServletResponse response) {
-        try {
-            FileInfo fileInfo = fileStorageService.getFileInfoByUrl(String.valueOf(id));
-            if (fileInfo == null) {
-                response.setStatus(HttpStatus.NOT_FOUND.value());
-                return;
-            }
+    public void preview(Long id, Long expires, String sign, HttpServletResponse response) {
+        if (!fileAccessSigner.verify(id, expires, sign)) {
+            response.setStatus(HttpStatus.FORBIDDEN.value());
+            return;
+        }
+        FileUploadInfo record = fileUploadInfoMapper.selectById(id);
+        if (record == null) {
+            response.setStatus(HttpStatus.NOT_FOUND.value());
+            return;
+        }
+        writeFile(record, response, false);
+    }
 
+    /**
+     * 下载文件
+     *
+     * @param id 文件记录 ID
+     * @param expires 签名过期时间
+     * @param sign 访问签名
+     * @param response HTTP 响应
+     */
+    @Override
+    public void download(Long id, Long expires, String sign, HttpServletResponse response) {
+        // 下载接口本身要求登录，签名仅在提供时校验，兼容管理端带 Token 的流式下载
+        if (sign != null && !fileAccessSigner.verify(id, expires, sign)) {
+            response.setStatus(HttpStatus.FORBIDDEN.value());
+            return;
+        }
+        FileUploadInfo record = fileUploadInfoMapper.selectById(id);
+        if (record == null) {
+            response.setStatus(HttpStatus.NOT_FOUND.value());
+            return;
+        }
+        writeFile(record, response, true);
+    }
+
+    /**
+     * 将文件字节流写入响应
+     */
+    private void writeFile(FileUploadInfo record, HttpServletResponse response, boolean download) {
+        try {
+            FileInfo fileInfo = buildFileInfo(record);
             byte[] bytes = fileStorageService.download(fileInfo).bytes();
             if (bytes == null || bytes.length == 0) {
                 response.setStatus(HttpStatus.NOT_FOUND.value());
                 return;
             }
 
-            String contentType = StrUtil.blankToDefault(fileInfo.getContentType(), getContentType(fileInfo.getExt()));
-            response.setContentType(contentType);
+            response.setHeader("X-Content-Type-Options", "nosniff");
             response.setContentLength(bytes.length);
+            if (download) {
+                String originalFilename = StrUtil.blankToDefault(record.getOriginalFilename(), record.getFilename());
+                String filename = URLEncoder.encode(originalFilename, StandardCharsets.UTF_8).replace("+", "%20");
+                response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+                response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+            } else {
+                response.setContentType(resolvePreviewContentType(record.getExt()));
+            }
 
             response.getOutputStream().write(bytes);
             response.getOutputStream().flush();
-
-            log.debug("文件预览成功: id={}", id);
-
+            log.debug("文件{}成功: id={}", download ? "下载" : "预览", record.getId());
         } catch (IOException e) {
-            log.error("文件预览失败: id={}, error={}", id, e.getMessage());
+            log.error("文件读取失败: id={}, error={}", record.getId(), e.getMessage());
             response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
         }
     }
 
     /**
-     * 将文件字节流写入响应完成下载，文件名按 UTF-8 编码处理以兼容中文
-     *
-     * @param id       文件记录 ID
-     * @param response HTTP 响应，文件不存在时返回 404
+     * 从文件记录还原存储信息，避免按数字 ID 解析 URL
      */
-    @Override
-    public void download(Long id, HttpServletResponse response) {
-        try {
-            FileInfo fileInfo = fileStorageService.getFileInfoByUrl(String.valueOf(id));
-            if (fileInfo == null) {
-                response.setStatus(HttpStatus.NOT_FOUND.value());
-                return;
-            }
+    private FileInfo buildFileInfo(FileUploadInfo record) {
+        FileInfo fileInfo = new FileInfo();
+        fileInfo.setPlatform(StrUtil.blankToDefault(record.getPlatform(), getFileConfig().getStorage()));
+        fileInfo.setBasePath(record.getBasePath());
+        fileInfo.setPath(record.getPath());
+        fileInfo.setFilename(record.getFilename());
+        fileInfo.setOriginalFilename(record.getOriginalFilename());
+        fileInfo.setExt(record.getExt());
+        fileInfo.setContentType(record.getContentType());
+        fileInfo.setSize(record.getSize());
+        fileInfo.setUrl(record.getUrl());
+        return fileInfo;
+    }
 
-            byte[] bytes = fileStorageService.download(fileInfo).bytes();
-            if (bytes == null || bytes.length == 0) {
-                response.setStatus(HttpStatus.NOT_FOUND.value());
-                return;
-            }
-
-            String filename = URLEncoder.encode(fileInfo.getOriginalFilename(), StandardCharsets.UTF_8).replace("+", "%20");
-
-            response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
-            response.setContentLength(bytes.length);
-
-            response.getOutputStream().write(bytes);
-            response.getOutputStream().flush();
-
-            log.debug("文件下载成功: id={}", id);
-
-        } catch (IOException e) {
-            log.error("文件下载失败: id={}, error={}", id, e.getMessage());
-            response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+    /**
+     * 预览只允许浏览器内联展示的安全类型，其余按二进制下载，防止 HTML/SVG 被渲染
+     */
+    private String resolvePreviewContentType(String ext) {
+        if (StrUtil.isBlank(ext)) {
+            return MediaType.APPLICATION_OCTET_STREAM_VALUE;
         }
+        return switch (ext.toLowerCase(Locale.ROOT)) {
+            case "jpg", "jpeg" -> MediaType.IMAGE_JPEG_VALUE;
+            case "png" -> MediaType.IMAGE_PNG_VALUE;
+            case "gif" -> MediaType.IMAGE_GIF_VALUE;
+            case "bmp" -> "image/bmp";
+            case "webp" -> "image/webp";
+            case "pdf" -> MediaType.APPLICATION_PDF_VALUE;
+            case "txt" -> MediaType.TEXT_PLAIN_VALUE;
+            default -> MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        };
     }
 
     /**
@@ -363,36 +436,6 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
         dto.setDownloadPath(getFileDownloadUrl(Long.parseLong(fileInfo.getId())));
         return dto;
     }
-
-    /**
-     * 根据扩展名获取Content-Type
-     */
-    private String getContentType(String ext) {
-        if (StrUtil.isBlank(ext)) {
-            return MediaType.APPLICATION_OCTET_STREAM_VALUE;
-        }
-        ext = ext.toLowerCase();
-        return switch (ext) {
-            case "jpg", "jpeg" -> MediaType.IMAGE_JPEG_VALUE;
-            case "png" -> MediaType.IMAGE_PNG_VALUE;
-            case "gif" -> MediaType.IMAGE_GIF_VALUE;
-            case "bmp" -> "image/bmp";
-            case "svg" -> "image/svg+xml";
-            case "pdf" -> MediaType.APPLICATION_PDF_VALUE;
-            case "txt" -> MediaType.TEXT_PLAIN_VALUE;
-            case "html" -> MediaType.TEXT_HTML_VALUE;
-            case "json" -> MediaType.APPLICATION_JSON_VALUE;
-            case "xml" -> MediaType.APPLICATION_XML_VALUE;
-            case "doc" -> "application/msword";
-            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-            case "xls" -> "application/vnd.ms-excel";
-            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-            case "zip" -> "application/zip";
-            case "rar" -> "application/x-rar-compressed";
-            default -> MediaType.APPLICATION_OCTET_STREAM_VALUE;
-        };
-    }
-
 
     /**
      * 获取主配置

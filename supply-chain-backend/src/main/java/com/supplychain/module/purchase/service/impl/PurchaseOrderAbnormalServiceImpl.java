@@ -17,9 +17,12 @@ import com.supplychain.module.purchase.entity.PurchaseOrderItem;
 import com.supplychain.module.purchase.mapper.PurchaseOrderAbnormalMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
+import com.supplychain.module.purchase.support.PurchaseOrderReceivingStatusUpdater;
 import com.supplychain.module.store.entity.ReceivingRecord;
+import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.store.mapper.ReceivingRecordMapper;
+import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.supplier.entity.SupplierAccount;
 import com.supplychain.module.purchase.service.PurchaseOrderAbnormalService;
 import com.supplychain.module.supplier.service.SupplierManagementService;
@@ -66,6 +69,10 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
      */
     private final ReceivingRecordMapper receivingRecordMapper;
     /**
+     * 门店 Mapper，用于补全收货记录与校验订单归属
+     */
+    private final StoreMapper storeMapper;
+    /**
      * 供应商管理服务，异常处理或新增后重新计算供应商评分
      */
     private final SupplierManagementService supplierManagementService;
@@ -77,6 +84,10 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
      * 分布式锁，避免定时任务在多实例下重复执行
      */
     private final DistributedLock distributedLock; // 分布式锁
+    /**
+     * 采购单收货状态推进器，与门店收货链路共用同一套状态规则
+     */
+    private final PurchaseOrderReceivingStatusUpdater receivingStatusUpdater;
 
     /**
      * 从 Session 中安全获取当前用户信息（支持管理员、供应商、门店）
@@ -163,6 +174,15 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
             throw new BusinessException("STORE_ID_NULL", "门店ID为空，无法提交异常");
         }
 
+        // 校验采购单是否属于当前门店，避免越权提交其他门店的异常
+        Long storeItemCount = purchaseOrderItemMapper.selectCount(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, orderId)
+                        .eq(PurchaseOrderItem::getStoreId, storeId));
+        if (storeItemCount == 0) {
+            throw new BusinessException("ORDER_NOT_BELONG_TO_STORE", "该采购单不属于当前门店");
+        }
+
         // 4. 创建异常记录
         PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
         abnormal.setOrderId(orderId);
@@ -177,10 +197,11 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         abnormalMapper.insert(abnormal);
 
         // 5. 创建异常收货记录（用于状态判断）
+        Store store = storeMapper.selectById(storeId);
         ReceivingRecord record = new ReceivingRecord();
         record.setOrderId(orderId);
         record.setStoreId(storeId);
-        record.setStoreName(order.getSupplierName());
+        record.setStoreName(store != null ? store.getStoreName() : null);
         record.setReceivingTime(LocalDateTime.now());
         record.setRemark(vo.getDescription() != null ? vo.getDescription() : "门店上报异常");
         record.setOperatorId(operatorId);
@@ -259,11 +280,14 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 .collect(Collectors.toSet());
 
         // 6. 为每个门店创建异常收货记录（管理员标记整单异常）
+        Map<Long, String> storeNameMap = storeIds.isEmpty() ? Collections.emptyMap()
+                : storeMapper.selectBatchIds(storeIds).stream()
+                        .collect(Collectors.toMap(Store::getId, Store::getStoreName, (a, b) -> a));
         for (Long storeId : storeIds) {
             ReceivingRecord record = new ReceivingRecord();
             record.setOrderId(orderId);
             record.setStoreId(storeId);
-            record.setStoreName(order.getSupplierName());
+            record.setStoreName(storeNameMap.get(storeId));
             record.setReceivingTime(LocalDateTime.now());
             record.setRemark("[管理员标记] " + vo.getDescription());
             record.setOperatorId(operatorId);
@@ -821,53 +845,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         }
         
         // 综合所有门店情况更新采购单状态（使用统一逻辑）
-        updateOrderStatusByReceiving(orderId);
-    }
-
-    /**
-     * 根据收货情况更新采购单状态
-     * 以“门店是否已提交收货记录”判定完成度，避免依赖明细上混用的配货状态
-     */
-    private void updateOrderStatusByReceiving(Long orderId) {
-        Set<Long> orderStoreIds = purchaseOrderItemMapper.selectList(
-                        new LambdaQueryWrapper<PurchaseOrderItem>()
-                                .eq(PurchaseOrderItem::getOrderId, orderId))
-                .stream()
-                .map(PurchaseOrderItem::getStoreId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        List<ReceivingRecord> records = receivingRecordMapper.selectList(
-                new LambdaQueryWrapper<ReceivingRecord>()
-                        .eq(ReceivingRecord::getOrderId, orderId));
-        Set<Long> receivedStoreIds = records.stream()
-                .map(ReceivingRecord::getStoreId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        boolean allStoresReceived = !orderStoreIds.isEmpty() && receivedStoreIds.containsAll(orderStoreIds);
-
-        long abnormalCount = records.stream()
-                .filter(r -> StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(r.getStatus()))
-                .count();
-
-        PurchaseOrder orderUpdate = new PurchaseOrder();
-        orderUpdate.setId(orderId);
-        if (allStoresReceived) {
-            if (abnormalCount > 0) {
-                orderUpdate.setStatus(abnormalCount == records.size()
-                        ? StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()
-                        : StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
-            } else {
-                orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.RECEIVED.getValue());
-            }
-        } else {
-            orderUpdate.setStatus(abnormalCount > 0
-                    ? StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue()
-                    : StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue());
-        }
-
-        purchaseOrderMapper.updateById(orderUpdate);
-        log.info("[更新采购单状态] 订单ID: {}, 新状态: {}", orderId, orderUpdate.getStatus());
+        receivingStatusUpdater.update(orderId);
     }
 
     /**
@@ -910,11 +888,14 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 .collect(Collectors.toSet());
 
         // 为每个门店创建异常收货记录（系统自动创建整单异常）
+        Map<Long, String> storeNameMap = storeIds.isEmpty() ? Collections.emptyMap()
+                : storeMapper.selectBatchIds(storeIds).stream()
+                        .collect(Collectors.toMap(Store::getId, Store::getStoreName, (a, b) -> a));
         for (Long storeId : storeIds) {
             ReceivingRecord record = new ReceivingRecord();
             record.setOrderId(order.getId());
             record.setStoreId(storeId);
-            record.setStoreName(order.getSupplierName());
+            record.setStoreName(storeNameMap.get(storeId));
             record.setReceivingTime(LocalDateTime.now());
             record.setRemark("[系统自动] " + description);
             record.setOperatorId(0L);
@@ -981,7 +962,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         abnormalMapper.updateById(abnormal);
         
         // 4. 重新计算采购单状态
-        updateOrderStatusByReceiving(order.getId());
+        receivingStatusUpdater.update(order.getId());
     
         log.info("[线上沟通解决] 采购单{}恢复正常状态", order.getId());
     }
@@ -1091,7 +1072,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         purchaseOrderMapper.updateById(orderUpdate);
         
         // 重新计算采购单状态
-        updateOrderStatusByReceiving(order.getId());
+        receivingStatusUpdater.update(order.getId());
 
         log.info("[全额退款] 采购单{}，退款金额: {}（订单总金额），备注: {}",
                 order.getId(), order.getTotalAmount(), vo.getAdminRemark());
@@ -1315,27 +1296,21 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         log.info("[获取管理员端异常统计数据]");
 
         // 使用 COUNT + GROUP BY 统计，避免全量加载到内存
-        List<PurchaseOrderAbnormal> allAbnormals = abnormalMapper.selectList(
-                new LambdaQueryWrapper<PurchaseOrderAbnormal>()
-                        .eq(PurchaseOrderAbnormal::getDeleted, 0)
-                        .select(PurchaseOrderAbnormal::getAbnormalStatus, PurchaseOrderAbnormal::getCreateTime));
-
-        // 按状态分组统计
-        Map<String, Long> statsMap = allAbnormals.stream()
-                .collect(Collectors.groupingBy(
-                        a -> a.getAbnormalStatus() != null ? a.getAbnormalStatus() : "",
-                        Collectors.counting()
-                ));
+        Map<String, Long> statsMap = new HashMap<>();
+        long total = 0L;
+        for (Map<String, Object> row : abnormalMapper.countGroupByStatus()) {
+            String status = Objects.toString(row.get("abnormalStatus"), "");
+            long count = ((Number) row.get("total")).longValue();
+            statsMap.put(status, count);
+            total += count;
+        }
 
         // 统计今日新增
         LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
-        long todayNew = allAbnormals.stream()
-                .filter(abnormal -> abnormal.getCreateTime() != null 
-                        && abnormal.getCreateTime().isAfter(todayStart))
-                .count();
+        long todayNew = abnormalMapper.countCreatedSince(todayStart);
 
         PurchaseOrderAbnormalStatisticsDTO statistics = PurchaseOrderAbnormalStatisticsDTO.builder()
-                .total((long) allAbnormals.size())
+                .total(total)
                 .pending(statsMap.getOrDefault(StatusEnum.AbnormalStatus.PENDING.getCode(), 0L))
                 .processing(statsMap.getOrDefault(StatusEnum.AbnormalStatus.PROCESSING.getCode(), 0L))
                 .resolved(statsMap.getOrDefault(StatusEnum.AbnormalStatus.RESOLVED.getCode(), 0L))

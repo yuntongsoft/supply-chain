@@ -1,6 +1,7 @@
 package com.supplychain.module.supplier.controller.supplier;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
@@ -70,7 +71,7 @@ public class SupplierNotificationController {
     @Operation(summary = "获取通知偏好")
     public Result<Map<String, Object>> getPreference() {
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
-        if (account == null) throw new RuntimeException("未登录或登录已过期");
+        if (account == null) throw new BusinessException("未登录或登录已过期");
         SupplierAccount db = supplierAccountMapper.selectById(account.getId());
         String enabled = db != null && db.getNotificationEnabled() != null ? db.getNotificationEnabled() : StatusEnum.CommontStatus.DISABLED.getValue();
         return Result.success(Map.of("notificationEnabled", enabled));
@@ -80,7 +81,7 @@ public class SupplierNotificationController {
     @Operation(summary = "更新通知偏好")
     public Result<Void> updatePreference(@RequestBody Map<String, Object> body) {
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
-        if (account == null) throw new RuntimeException("未登录或登录已过期");
+        if (account == null) throw new BusinessException("未登录或登录已过期");
         Object val = body.get("notificationEnabled");
         if (val == null) return Result.error("参数缺失");
         SupplierAccount update = new SupplierAccount();
@@ -102,7 +103,7 @@ public class SupplierNotificationController {
     private Long getCurrentAccountId() {
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
-            throw new RuntimeException("未登录或登录已过期");
+            throw new BusinessException("未登录或登录已过期");
         }
         return account.getId();
     }

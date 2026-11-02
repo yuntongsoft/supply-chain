@@ -7,6 +7,7 @@ import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.FileStorageEnum;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -114,7 +115,7 @@ public class FileConfigServiceImpl implements FileConfigService {
     public void updateFileConfig(FileConfigEditVO fileConfigEditVO) {
         FileStorageConfig config = fileStorageConfigMapper.selectById(fileConfigEditVO.getId());
         if (config == null) {
-            throw new RuntimeException("文件配置不存在");
+            throw new BusinessException("文件配置不存在");
         }
 
         config.setName(fileConfigEditVO.getName());
@@ -146,7 +147,7 @@ public class FileConfigServiceImpl implements FileConfigService {
     public void updateFileConfigMaster(Long id) {
         FileStorageConfig config = fileStorageConfigMapper.selectById(id);
         if (config == null) {
-            throw new RuntimeException("文件配置不存在");
+            throw new BusinessException("文件配置不存在");
         }
 
         // 先取消所有主配置
@@ -169,11 +170,11 @@ public class FileConfigServiceImpl implements FileConfigService {
     public void deleteFileConfig(Long id) {
         FileStorageConfig config = fileStorageConfigMapper.selectById(id);
         if (config == null) {
-            throw new RuntimeException("文件配置不存在");
+            throw new BusinessException("文件配置不存在");
         }
 
         if (Boolean.TRUE.equals(config.getMaster())) {
-            throw new RuntimeException("不能删除主配置");
+            throw new BusinessException("不能删除主配置");
         }
         fileStorageConfigMapper.deleteById(config);
         log.info("删除文件配置成功: id={}", id);
@@ -189,7 +190,7 @@ public class FileConfigServiceImpl implements FileConfigService {
     public FileConfigDto getFileConfig(Long id) {
         FileStorageConfig config = fileStorageConfigMapper.selectById(id);
         if (config == null) {
-            throw new RuntimeException("文件配置不存在");
+            throw new BusinessException("文件配置不存在");
         }
 
         return convertToDto(config);

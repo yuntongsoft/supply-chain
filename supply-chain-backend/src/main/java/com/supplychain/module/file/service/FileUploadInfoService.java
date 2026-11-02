@@ -79,23 +79,29 @@ public interface FileUploadInfoService {
      * 预览文件
      *
      * @param filename       文件名称
+     * @param expires        签名过期时间
+     * @param sign           访问签名
      * @param response HTTP响应
      */
-    void previewByfilename(String filename, HttpServletResponse response);
+    void previewByfilename(String filename, Long expires, String sign, HttpServletResponse response);
 
     /**
      * 预览文件
      *
      * @param id       文件ID
+     * @param expires  签名过期时间
+     * @param sign     访问签名
      * @param response HTTP响应
      */
-    void preview(Long id, HttpServletResponse response);
+    void preview(Long id, Long expires, String sign, HttpServletResponse response);
 
     /**
      * 下载文件
      *
      * @param id       文件ID
+     * @param expires  签名过期时间
+     * @param sign     访问签名
      * @param response HTTP响应
      */
-    void download(Long id, HttpServletResponse response);
+    void download(Long id, Long expires, String sign, HttpServletResponse response);
 }

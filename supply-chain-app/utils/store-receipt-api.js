@@ -55,7 +55,7 @@ export function reportAbnormal(id, data) {
  */
 export function getPurchaseOrderDetail(id) {
   return request({
-    url: `/api/admin/purchase-order/${id}`,
+    url: `/api/store/purchase-order/${id}`,
     method: 'GET'
   })
 }

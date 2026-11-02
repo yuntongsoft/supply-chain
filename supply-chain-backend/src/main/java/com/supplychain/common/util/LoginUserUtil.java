@@ -1,6 +1,8 @@
 package com.supplychain.common.util;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.supplychain.module.store.entity.StoreAccount;
+import com.supplychain.module.supplier.entity.SupplierAccount;
 import com.supplychain.module.system.entity.SysUser;
 
 /**
@@ -99,34 +101,25 @@ public class LoginUserUtil {
      * @return 用户名/账号，未登录返回 null
      */
     public static String getUsername() {
-        try {
-            String source = getSource();
-            
-            if ("admin".equals(source)) {
-                // 管理后台：从 SysUser 获取 username
-                SysUser user = getUser();
-                return user != null ? user.getUsername() : null;
-                
-            } else if ("store".equals(source)) {
-                // 门店小程序：从 StoreAccount 获取 account
-                Object account = StpUtil.getTokenSession().get("account");
-                if (account != null) {
-                    java.lang.reflect.Method method = account.getClass().getMethod("getAccount");
-                    return (String) method.invoke(account);
-                }
-                
-            } else if ("supplier".equals(source)) {
-                // 供应商小程序：从 SupplierAccount 获取 account
-                Object account = StpUtil.getTokenSession().get("account");
-                if (account != null) {
-                    java.lang.reflect.Method method = account.getClass().getMethod("getAccount");
-                    return (String) method.invoke(account);
-                }
-            }
-        } catch (Exception e) {
-            // 静默失败，返回 null
+        if (!StpUtil.isLogin()) {
+            return null;
         }
-        
+
+        String source = getSource();
+
+        if ("admin".equals(source)) {
+            SysUser user = getUser();
+            return user != null ? user.getUsername() : null;
+        }
+
+        Object account = StpUtil.getTokenSession().get("account");
+        if ("store".equals(source) && account instanceof StoreAccount storeAccount) {
+            return storeAccount.getAccount();
+        }
+        if ("supplier".equals(source) && account instanceof SupplierAccount supplierAccount) {
+            return supplierAccount.getAccount();
+        }
+
         return null;
     }
 }

@@ -1,6 +1,7 @@
 package com.supplychain.common.util;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -61,22 +62,18 @@ public class DistributedLock {
                 log.debug("[分布式锁] 成功获取锁，lockKey: {}, lockId: {}", lockKey, lockId);
                 return true;
             }
-        } catch (Exception e) {
-            // 插入失败（唯一索引冲突），说明锁已被占用
+        } catch (DuplicateKeyException e) {
+            // 唯一索引冲突，说明锁已被其他实例占用
             log.debug("[分布式锁] 锁已被占用，lockKey: {}", lockKey);
         }
 
         // 检查锁是否过期，如果过期则更新
         String updateSql = "UPDATE sys_distributed_lock SET lock_id = ?, expire_time = ? WHERE lock_key = ? AND expire_time < ?";
-        try {
-            int rows = jdbcTemplate.update(updateSql, lockId, expireTime, lockKey, now);
-            if (rows > 0) {
-                held.put(lockKey, lockId);
-                log.info("[分布式锁] 锁已过期，重新获取，lockKey: {}", lockKey);
-                return true;
-            }
-        } catch (Exception e) {
-            log.error("[分布式锁] 更新锁失败，lockKey: {}", lockKey, e);
+        int rows = jdbcTemplate.update(updateSql, lockId, expireTime, lockKey, now);
+        if (rows > 0) {
+            held.put(lockKey, lockId);
+            log.info("[分布式锁] 锁已过期，重新获取，lockKey: {}", lockKey);
+            return true;
         }
 
         log.debug("[分布式锁] 获取锁失败，lockKey: {}", lockKey);
@@ -92,7 +89,11 @@ public class DistributedLock {
         if (lockKey == null) {
             return;
         }
-        String lockId = heldLocks.get().remove(lockKey);
+        Map<String, String> held = heldLocks.get();
+        String lockId = held.remove(lockKey);
+        if (held.isEmpty()) {
+            heldLocks.remove();
+        }
         if (lockId == null) {
             return;
         }

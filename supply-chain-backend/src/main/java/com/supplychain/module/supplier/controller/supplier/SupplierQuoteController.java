@@ -1,6 +1,7 @@
 package com.supplychain.module.supplier.controller.supplier;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.file.dto.UploadFileDto;
@@ -130,7 +131,7 @@ public class SupplierQuoteController {
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             log.error("用户未登录或登录已过期");
-            throw new RuntimeException("未登录或登录已过期");
+            throw new BusinessException("未登录或登录已过期");
         }
         return account.getSupplierId();
     }

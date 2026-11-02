@@ -474,7 +474,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 log.error("[手动创建询价单] 商品 {} 添加到询价单失败: {}", productId, e.getMessage(), e);
                 // 抛出异常让事务回滚，避免数据不一致（孤儿询价单）
                 throw new BusinessException("ADD_PRODUCT_TO_INQUIRY_FAILED",
-                        String.format("商品 %d 添加到询价单失败: %s", productId, e.getMessage()), e);
+                        String.format("商品 %d 添加到询价单失败，请稍后重试", productId), e);
             }
         }
 
@@ -1109,10 +1109,10 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
             throw new BusinessException("QUOTE_NOT_FOUND", "报价单不存在");
         }
         
-        // 2. 更新报价明细状态为"待评标"（商品级别）
+        // 2. 更新报价明细状态为"待评标"（商品级别，0-待评标）
         int updated = quoteItemMapper.update(null,
                 new LambdaUpdateWrapper<QuoteItem>()
-                        .set(QuoteItem::getStatus, null)
+                        .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.PENDING_QUOTE.getValue())
                         .set(QuoteItem::getPurchaseQuantity, null)
                         .eq(QuoteItem::getQuoteId, quoteId)
                         .eq(QuoteItem::getProductId, productId));
@@ -1170,18 +1170,15 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         if (pendingCount > 0) {
             // 还有商品待评标，保持"平台比价中"
             newStatus = StatusEnum.QuoteStatus.COMPARING.getValue();
-        } else if (wonCount == totalCount) {
-            // 所有商品都中标
-            newStatus = StatusEnum.QuoteStatus.WON.getValue();
-        } else if (lostCount == totalCount) {
-            // 所有商品都未中标
-            newStatus = StatusEnum.QuoteStatus.LOST.getValue();
         } else if (wonCount > 0 && lostCount > 0) {
             // 部分中标、部分未中标
             newStatus = StatusEnum.QuoteStatus.PARTIALLY_WON.getValue();
+        } else if (wonCount == totalCount) {
+            // 所有商品都中标
+            newStatus = StatusEnum.QuoteStatus.WON.getValue();
         } else {
-            // 默认保持"已报价"
-            newStatus = StatusEnum.QuoteStatus.QUOTED.getValue();
+            // 所有商品都未中标
+            newStatus = StatusEnum.QuoteStatus.LOST.getValue();
         }
             
         // 4. 更新报价单状态

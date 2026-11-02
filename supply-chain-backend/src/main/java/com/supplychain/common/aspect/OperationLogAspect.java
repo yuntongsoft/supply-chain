@@ -19,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
+import java.util.regex.Pattern;
 
 /**
  * 操作日志切面
@@ -32,6 +33,11 @@ import java.time.LocalDateTime;
 @Component
 @RequiredArgsConstructor
 public class OperationLogAspect {
+    
+    /** 敏感字段，写入日志前统一脱敏 */
+    private static final Pattern SENSITIVE_FIELD_PATTERN = Pattern.compile(
+            "(\"(?:password|oldPassword|newPassword|confirmPassword|token|accessToken|refreshToken|secret|clientSecret)\"\\s*:\\s*)\"[^\"]*\"",
+            Pattern.CASE_INSENSITIVE);
     
     /** 日志服务，负责把切面采集到的操作日志异步落库 */
     private final SysLogService sysLogService;
@@ -235,7 +241,7 @@ public class OperationLogAspect {
             }
             
             // 限制长度，避免日志过大
-            String params = sb.toString();
+            String params = SENSITIVE_FIELD_PATTERN.matcher(sb.toString()).replaceAll("$1\"***\"");
             return params.length() > 500 ? params.substring(0, 500) + "..." : params;
             
         } catch (Exception e) {

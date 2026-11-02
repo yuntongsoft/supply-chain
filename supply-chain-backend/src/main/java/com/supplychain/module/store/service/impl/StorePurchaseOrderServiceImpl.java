@@ -227,6 +227,7 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         
         boolean allReceived = dto.getItems().stream()
                 .allMatch(item -> StatusEnum.ReceivingStatus.RECEIVED.getValue().equals(item.getPickingStatus()) ||
+                                 StatusEnum.ReceivingStatus.PARTIALLY_RECEIVED.getValue().equals(item.getPickingStatus()) ||
                                  StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(item.getPickingStatus()));
         
         if (hasException) {

@@ -19,6 +19,7 @@ import com.supplychain.module.purchase.entity.PurchaseOrderItem;
 import com.supplychain.module.purchase.mapper.PurchaseOrderAbnormalMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
+import com.supplychain.module.purchase.support.PurchaseOrderReceivingStatusUpdater;
 import com.supplychain.module.store.entity.ReceivingItem;
 import com.supplychain.module.store.entity.ReceivingRecord;
 import com.supplychain.module.store.entity.Store;
@@ -44,8 +45,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -75,6 +74,8 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     private final SupplierManagementService supplierManagementService;
     /** 系统通知服务，向供应商推送收货完成或异常提醒 */
     private final SysNotificationService sysNotificationService;
+    /** 采购单收货状态推进器，与异常处理链路共用同一套状态规则 */
+    private final PurchaseOrderReceivingStatusUpdater receivingStatusUpdater;
 
     /**
      * 分页查询当前门店的待收货采购单，状态由联表 SQL 一并过滤
@@ -343,7 +344,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         }
 
         // 综合所有门店情况更新采购单状态
-        updateOrderStatusByReceiving(id);
+        receivingStatusUpdater.update(id);
 
         // 重新计算供应商统计指标（履约评分等）
         if (order.getSupplierId() != null) {
@@ -426,7 +427,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         abnormalMapper.insert(abnormal);
 
         // 采购单状态需综合所有门店的收货与异常结果
-        updateOrderStatusByReceiving(id);
+        receivingStatusUpdater.update(id);
 
         // 异常会拉低供应商履约评分，同时推送履约异常通知
         if (order.getSupplierId() != null) {
@@ -435,53 +436,6 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         }
 
         log.info("门店提交异常工单完成, orderId: {}, type: {}", id, abnormal.getAbnormalType());
-    }
-
-    /**
-     * 根据收货情况更新采购单状态
-     * 以“门店是否已提交收货记录”判定完成度，避免依赖明细上混用的配货状态
-     */
-    private void updateOrderStatusByReceiving(Long orderId) {
-        // 订单涉及的门店（以采购明细上的门店归属为准）
-        Set<Long> orderStoreIds = purchaseOrderItemMapper.selectList(
-                        new LambdaQueryWrapper<PurchaseOrderItem>()
-                                .eq(PurchaseOrderItem::getOrderId, orderId))
-                .stream()
-                .map(PurchaseOrderItem::getStoreId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        List<ReceivingRecord> records = receivingRecordMapper.selectList(
-                new LambdaQueryWrapper<ReceivingRecord>()
-                        .eq(ReceivingRecord::getOrderId, orderId));
-        Set<Long> receivedStoreIds = records.stream()
-                .map(ReceivingRecord::getStoreId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        boolean allStoresReceived = !orderStoreIds.isEmpty() && receivedStoreIds.containsAll(orderStoreIds);
-
-        long abnormalCount = records.stream()
-                .filter(r -> StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(r.getStatus()))
-                .count();
-
-        PurchaseOrder orderUpdate = new PurchaseOrder();
-        orderUpdate.setId(orderId);
-        if (allStoresReceived) {
-            if (abnormalCount > 0) {
-                orderUpdate.setStatus(abnormalCount == records.size()
-                        ? StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()
-                        : StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue());
-            } else {
-                orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.RECEIVED.getValue());
-            }
-        } else {
-            orderUpdate.setStatus(abnormalCount > 0
-                    ? StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue()
-                    : StatusEnum.PurchaseOrderStatus.PARTIALLY_RECEIVED.getValue());
-        }
-
-        purchaseOrderMapper.updateById(orderUpdate);
-        log.info("[更新采购单状态] 订单ID: {}, 新状态: {}", orderId, orderUpdate.getStatus());
     }
 
     /**

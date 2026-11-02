@@ -3,6 +3,7 @@ package com.supplychain.module.system.service.impl;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
@@ -136,7 +137,7 @@ public class SysNoticeConfigServiceImpl implements SysNoticeConfigService {
     public void toggleChannel(Long id, String channel, String enabled) {
         SysNoticeConfig config = sysNoticeConfigMapper.selectById(id);
         if (config == null) {
-            throw new RuntimeException("配置不存在");
+            throw new BusinessException("配置不存在");
         }
         SysNoticeConfig update = new SysNoticeConfig();
         update.setId(id);
@@ -144,7 +145,7 @@ public class SysNoticeConfigServiceImpl implements SysNoticeConfigService {
             case "sms" -> update.setSmsEnabled(enabled);
             case "sys" -> update.setSysEnabled(enabled);
             case "email" -> update.setEmailEnabled(enabled);
-            default -> throw new RuntimeException("无效的渠道");
+            default -> throw new BusinessException("无效的渠道");
         }
         sysNoticeConfigMapper.updateById(update);
         log.info("切换消息通知渠道: id={}, channel={}, enabled={}", id, channel, enabled);
@@ -159,7 +160,7 @@ public class SysNoticeConfigServiceImpl implements SysNoticeConfigService {
     public void toggleStatus(Long id) {
         SysNoticeConfig config = sysNoticeConfigMapper.selectById(id);
         if (config == null) {
-            throw new RuntimeException("配置不存在");
+            throw new BusinessException("配置不存在");
         }
         SysNoticeConfig update = new SysNoticeConfig();
         update.setId(id);

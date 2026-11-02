@@ -3,6 +3,7 @@ package com.supplychain.module.system.service.impl;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.system.entity.SysMenu;
 import com.supplychain.module.system.entity.SysUser;
@@ -134,7 +135,7 @@ public class SysMenuServiceImpl implements SysMenuService {
                         .eq(SysMenu::getParentId, id)
         );
         if (!children.isEmpty()) {
-            throw new RuntimeException("存在子菜单，无法删除");
+            throw new BusinessException("存在子菜单，无法删除");
         }
         // MyBatis-Plus 自动执行逻辑删除：UPDATE SET deleted = 1 WHERE id = ?
         sysMenuMapper.deleteById(id);
@@ -150,7 +151,7 @@ public class SysMenuServiceImpl implements SysMenuService {
     public void toggleStatus(Long id) {
         SysMenu menu = sysMenuMapper.selectById(id);
         if (menu == null) {
-            throw new RuntimeException("菜单不存在");
+            throw new BusinessException("菜单不存在");
         }
         SysMenu update = new SysMenu();
         update.setId(id);

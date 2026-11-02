@@ -11,9 +11,7 @@ import com.supplychain.module.purchase.vo.PurchaseRequestQueryVO;
 import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.product.entity.Product;
-import com.supplychain.module.product.entity.ProductSupplierBinding;
 import com.supplychain.module.product.mapper.ProductMapper;
-import com.supplychain.module.product.mapper.ProductSupplierBindingMapper;
 import com.supplychain.module.purchase.entity.*;
 import com.supplychain.module.purchase.mapper.*;
 import com.supplychain.module.system.service.SysNotificationService;
@@ -74,10 +72,6 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
      * 需求汇总明细 Mapper
      */
     private final DemandAggregateItemMapper demandAggregateItemMapper;
-    /**
-     * 商品供应商绑定 Mapper，汇总时用于查询商品的可供供应商
-     */
-    private final ProductSupplierBindingMapper productSupplierBindingMapper;
     /**
      * 商品 Mapper，用于补齐汇总明细的分类等信息
      */
@@ -278,15 +272,8 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         }
 
         // 3. 预查询所有要货单信息，建立映射
-        Map<Long, PurchaseRequest> requestMap = new HashMap<>();
-        for (PurchaseRequestItem item : allItems) {
-            if (!requestMap.containsKey(item.getRequestId())) {
-                PurchaseRequest request = purchaseRequestMapper.selectById(item.getRequestId());
-                if (request != null) {
-                    requestMap.put(item.getRequestId(), request);
-                }
-            }
-        }
+        Map<Long, PurchaseRequest> requestMap = requests.stream()
+                .collect(Collectors.toMap(PurchaseRequest::getId, request -> request, (a, b) -> a));
 
         // 4. 按商品分组
         Map<Long, List<PurchaseRequestItem>> grouped = allItems.stream()
@@ -339,6 +326,11 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                                                                 Map<Long, PurchaseRequest> requestMap) {
         List<DemandAggregateItem> aggregateItems = new ArrayList<>();
 
+        // 批量查询商品，避免在循环内逐条查询分类
+        Map<Long, Product> productMap = grouped.isEmpty() ? Collections.emptyMap()
+                : productMapper.selectBatchIds(grouped.keySet()).stream()
+                        .collect(Collectors.toMap(Product::getId, product -> product, (a, b) -> a));
+
         for (Map.Entry<Long, List<PurchaseRequestItem>> entry : grouped.entrySet()) {
             PurchaseRequestItem first = entry.getValue().get(0);
             Long productId = entry.getKey();
@@ -351,12 +343,6 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                     .filter(r -> r != null && r.getStoreId() != null)
                     .map(PurchaseRequest::getStoreId)
                     .collect(Collectors.toSet());
-
-            // 查询供应商绑定关系
-            List<ProductSupplierBinding> bindings = productSupplierBindingMapper.selectList(
-                    new LambdaQueryWrapper<ProductSupplierBinding>()
-                            .eq(ProductSupplierBinding::getProductId, productId)
-                            .eq(ProductSupplierBinding::getStatus, 0));
 
             // 按要货单分组，为每个要货单明细创建汇总记录
             for (PurchaseRequestItem item : entry.getValue()) {
@@ -375,7 +361,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                 aggregateItem.setStoreCount(storeIds.size());
 
                 // 获取商品分类
-                Product product = productMapper.selectById(item.getProductId());
+                Product product = productMap.get(item.getProductId());
                 aggregateItem.setCategoryName(product != null && product.getCategoryName() != null
                         ? product.getCategoryName() : "未分类");
 
@@ -516,7 +502,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             }
         } catch (Exception e) {
             log.error("[要货导入] Excel文件解析失败", e);
-            errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "Excel文件解析失败：" + e.getMessage()));
+            errors.add(new ImportAggregateResultVO.ImportError(0, "", "", "Excel文件解析失败，请检查文件格式后重试"));
             result.setSuccess(false);
             result.setErrors(errors);
             return result;

@@ -1,6 +1,7 @@
 package com.supplychain.module.supplier.controller.supplier;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
@@ -85,7 +86,7 @@ public class SupplierInquiryController {
     private Long getCurrentSupplierId() {
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
-            throw new RuntimeException("未登录或登录已过期");
+            throw new BusinessException("未登录或登录已过期");
         }
         return account.getSupplierId();
     }

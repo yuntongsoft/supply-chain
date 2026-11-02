@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.inquiry.dto.SupplierInquiryDTO;
 import com.supplychain.module.inquiry.entity.InquiryOrder;
 import com.supplychain.module.inquiry.entity.InquiryOrderItem;
@@ -138,13 +139,13 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
                         .eq(Quote::getInquiryId, id)
                         .eq(Quote::getSupplierId, supplierId));
         if (quote == null) {
-            throw new RuntimeException("无权查看此询价单");
+            throw new BusinessException("NO_PERMISSION", "无权查看此询价单");
         }
 
         // 查询询价单基本信息
         InquiryOrder inquiry = inquiryOrderMapper.selectById(id);
         if (inquiry == null) {
-            throw new RuntimeException("询价单不存在");
+            throw new BusinessException("INQUIRY_NOT_FOUND", "询价单不存在");
         }
         
         // 转换为DTO

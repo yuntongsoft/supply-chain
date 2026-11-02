@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.module.purchase.entity.PurchaseOrderAbnormal;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 /**
  * 采购单异常 Mapper 接口
@@ -52,4 +53,17 @@ public interface PurchaseOrderAbnormalMapper extends BaseMapper<PurchaseOrderAbn
      * 统计门店异常数量（防SQL注入）
      */
     java.util.List<PurchaseOrderAbnormal> countByStoreId(@Param("storeId") Long storeId);
+
+    /**
+     * 按异常状态分组统计数量
+     */
+    @Select("SELECT abnormal_status AS abnormalStatus, COUNT(*) AS total "
+            + "FROM purchase_order_abnormal WHERE deleted = 0 GROUP BY abnormal_status")
+    java.util.List<java.util.Map<String, Object>> countGroupByStatus();
+
+    /**
+     * 统计指定时间之后新增的异常数量
+     */
+    @Select("SELECT COUNT(*) FROM purchase_order_abnormal WHERE deleted = 0 AND create_time >= #{start}")
+    long countCreatedSince(@Param("start") java.time.LocalDateTime start);
 }

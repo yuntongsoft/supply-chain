@@ -3,6 +3,7 @@ package com.supplychain.module.system.service.impl;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
@@ -105,7 +106,7 @@ public class SysRoleServiceImpl implements SysRoleService {
     public void update(SysRole role) {
         SysRole existing = sysRoleMapper.selectById(role.getId());
         if (existing == null) {
-            throw new RuntimeException("角色不存在");
+            throw new BusinessException("角色不存在");
         }
         sysRoleMapper.updateById(role);
         log.info("更新角色: {}", role.getRoleName());
@@ -131,7 +132,7 @@ public class SysRoleServiceImpl implements SysRoleService {
     public void toggleStatus(Long id) {
         SysRole role = sysRoleMapper.selectById(id);
         if (role == null) {
-            throw new RuntimeException("角色不存在");
+            throw new BusinessException("角色不存在");
         }
         SysRole update = new SysRole();
         update.setId(id);
@@ -150,7 +151,7 @@ public class SysRoleServiceImpl implements SysRoleService {
     public void assignPermissions(Long roleId, List<Long> permissionIds) {
         SysRole role = sysRoleMapper.selectById(roleId);
         if (role == null) {
-            throw new RuntimeException("角色不存在");
+            throw new BusinessException("角色不存在");
         }
 
         // 1. 删除该角色的所有旧关联

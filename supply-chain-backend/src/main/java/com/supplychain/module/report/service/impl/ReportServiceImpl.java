@@ -2,6 +2,7 @@ package com.supplychain.module.report.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.inquiry.entity.Quote;
 import com.supplychain.module.inquiry.entity.QuoteItem;
 import com.supplychain.module.inquiry.mapper.QuoteItemMapper;
@@ -99,19 +100,13 @@ public class ReportServiceImpl implements ReportService {
                 .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 计算门店订单履约率
-        List<PurchaseOrder> allOrders = purchaseOrderMapper.selectList(
+        // 计算门店订单履约率，仅统计数量，避免把整表订单加载进内存
+        Long allOrderCount = purchaseOrderMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrder>()
                         .between(PurchaseOrder::getCreateTime, start, end));
         double fulfillmentRate = 0;
-        if (!allOrders.isEmpty()) {
-            int completedCount = 0;
-            for (PurchaseOrder order : allOrders) {
-                if (StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(order.getStatus())) {
-                    completedCount++;
-                }
-            }
-            fulfillmentRate = Math.round((double) completedCount / allOrders.size() * 1000.0) / 10.0;
+        if (allOrderCount > 0) {
+            fulfillmentRate = Math.round((double) orders.size() / allOrderCount * 1000.0) / 10.0;
         }
 
         StoreStatsDTO.Stats stats = StoreStatsDTO.Stats.builder()
@@ -221,15 +216,15 @@ public class ReportServiceImpl implements ReportService {
                 new LambdaQueryWrapper<ProductCategory>()
                         .eq(ProductCategory::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
 
-        // 异常率计算
-        List<PurchaseOrder> allOrders = purchaseOrderMapper.selectList(
+        // 异常率计算，仅统计数量，避免把整表订单加载进内存
+        Long allOrderCount = purchaseOrderMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrder>()
                         .between(PurchaseOrder::getCreateTime, start, end));
         Long abnormalCount = purchaseOrderMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrder>()
                         .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue())
                         .between(PurchaseOrder::getCreateTime, start, end));
-        double abnormalRate = allOrders.size() > 0 ? (abnormalCount * 100.0 / allOrders.size()) : 0.0;
+        double abnormalRate = allOrderCount > 0 ? (abnormalCount * 100.0 / allOrderCount) : 0.0;
 
         PurchaseStatsDTO.Stats stats = PurchaseStatsDTO.Stats.builder()
                 .totalAmount(totalAmount)
@@ -248,6 +243,8 @@ public class ReportServiceImpl implements ReportService {
             
             List<PurchaseOrderItem> allItems = purchaseOrderItemMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrderItem>()
+                            .select(PurchaseOrderItem::getOrderId, PurchaseOrderItem::getProductId,
+                                    PurchaseOrderItem::getSubtotal)
                             .in(PurchaseOrderItem::getOrderId, completedOrderIds));
             
             Map<Long, List<PurchaseOrderItem>> orderItemsMap = allItems.stream()
@@ -257,7 +254,9 @@ public class ReportServiceImpl implements ReportService {
             Set<Long> involvedProductIds = allItems.stream()
                     .map(PurchaseOrderItem::getProductId).filter(Objects::nonNull).collect(Collectors.toSet());
             List<Product> allProducts = involvedProductIds.isEmpty() ? new ArrayList<>() :
-                    productMapper.selectBatchIds(involvedProductIds);
+                    productMapper.selectList(new LambdaQueryWrapper<Product>()
+                            .select(Product::getId, Product::getCategoryId)
+                            .in(Product::getId, involvedProductIds));
             
             List<ProductCategory> categories = productCategoryMapper.selectList(
                     new LambdaQueryWrapper<ProductCategory>()
@@ -365,7 +364,8 @@ public class ReportServiceImpl implements ReportService {
         Long newSupplierCount = supplierMapper.selectCount(
                 new LambdaQueryWrapper<Supplier>().between(Supplier::getCreateTime, start, end));
 
-        List<Supplier> allSuppliers = supplierMapper.selectList(new LambdaQueryWrapper<Supplier>());
+        List<Supplier> allSuppliers = supplierMapper.selectList(
+                new LambdaQueryWrapper<Supplier>().select(Supplier::getPerformanceScore));
         double avgScore = allSuppliers.stream()
                 .filter(s -> s.getPerformanceScore() != null)
                 .mapToDouble(s -> s.getPerformanceScore().doubleValue())
@@ -400,6 +400,7 @@ public class ReportServiceImpl implements ReportService {
         // 批量查询所有报价单
         List<Quote> allQuotes = quoteMapper.selectList(
                 new LambdaQueryWrapper<Quote>()
+                        .select(Quote::getId, Quote::getSupplierId)
                         .in(Quote::getSupplierId, supplierIds)
                         .between(Quote::getCreateTime, start, end));
 
@@ -415,6 +416,7 @@ public class ReportServiceImpl implements ReportService {
         if (!allQuoteIds.isEmpty()) {
             List<QuoteItem> allQuoteItems = quoteItemMapper.selectList(
                     new LambdaQueryWrapper<QuoteItem>()
+                            .select(QuoteItem::getQuoteId, QuoteItem::getStatus)
                             .in(QuoteItem::getQuoteId, allQuoteIds));
             quoteItemsByQuoteId = allQuoteItems.stream()
                     .collect(Collectors.groupingBy(QuoteItem::getQuoteId));
@@ -423,6 +425,7 @@ public class ReportServiceImpl implements ReportService {
         // 批量查询所有采购单
         List<PurchaseOrder> allOrders = purchaseOrderMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrder>()
+                        .select(PurchaseOrder::getSupplierId, PurchaseOrder::getTotalAmount)
                         .in(PurchaseOrder::getSupplierId, supplierIds)
                         .between(PurchaseOrder::getCreateTime, start, end));
 
@@ -513,7 +516,7 @@ public class ReportServiceImpl implements ReportService {
             workbook.dispose();
         } catch (Exception e) {
             log.error("导出报表失败", e);
-            throw new RuntimeException("导出报表失败: " + e.getMessage());
+            throw new BusinessException("EXPORT_REPORT_FAILED", "导出报表失败，请稍后重试", e);
         }
     }
 
