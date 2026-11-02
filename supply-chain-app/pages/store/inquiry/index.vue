@@ -1,35 +1,40 @@
 <template>
 	<view class="progress-page">
-		<!-- 搜索框 -->
-		<view class="search-section">
-			<view class="search-input-wrap">
-				<image class="search-icon" src="/static/icon/search.png" mode="aspectFill"></image>
-				<input class="search-input" v-model="searchKeyword" placeholder="请输入采购单号" confirm-type="search"
-					@confirm="onSearch" />
-				<image v-if="searchKeyword" class="clear-icon" src="/static/icon/close.png" mode="aspectFit" @tap="clearSearch" />
+		<!-- 顶部：搜索 + 概览 + 筛选 -->
+		<view class="top-panel">
+			<view class="search-section">
+				<view class="search-input-wrap">
+					<image class="search-icon" src="/static/icon/search.png" mode="aspectFit"></image>
+					<input class="search-input" v-model="searchKeyword" placeholder="请输入采购单号" confirm-type="search"
+						@confirm="onSearch" />
+					<image v-if="searchKeyword" class="clear-icon" src="/static/icon/close.png" mode="aspectFit" @tap="clearSearch" />
+				</view>
 			</view>
-		</view>
 
-		<!-- 采购进度概览 -->
-		<view class="stats-card">
-			<template v-for="(stat, idx) in statsData" :key="stat.label">
-				<view class="stat">
-					<text class="stat-num" :class="{ zero: !stat.count }">{{ stat.count }}</text>
-					<text class="stat-label">{{ stat.label }}</text>
-				</view>
-				<view v-if="idx < statsData.length - 1" class="stat-line"></view>
-			</template>
-		</view>
+			<!-- 采购进度概览 -->
+			<view class="stats-row">
+				<template v-for="(stat, idx) in statsData" :key="stat.label">
+					<view class="stat">
+						<text class="stat-num" :class="stat.count ? stat.tone : 'zero'">{{ stat.count }}</text>
+						<text class="stat-label">{{ stat.label }}</text>
+					</view>
+					<view v-if="idx < statsData.length - 1" class="stat-line"></view>
+				</template>
+			</view>
 
-		<!-- Tab 筛选 -->
-		<view class="tabs-wrap">
-			<scroll-view class="tabs-scroll" scroll-x enhanced show-scrollbar="false">
-				<view v-for="tab in orderTabs" :key="tab.value" class="tab-item"
-					:class="{ active: currentTab === tab.value }" @tap="switchTab(tab.value)">
-					<text class="tab-text">{{ tab.label }}</text>
-					<text v-if="getTabCount(tab.value)" class="tab-count">{{ getTabCount(tab.value) }}</text>
+			<!-- Tab 筛选 -->
+			<view class="tabs-wrap">
+				<view class="tabs-shell">
+					<scroll-view class="tabs-scroll" scroll-x enhanced show-scrollbar="false">
+						<view class="tabs-inner">
+							<view v-for="tab in orderTabs" :key="tab.value" class="tab-item"
+								:class="{ active: currentTab === tab.value }" @tap="switchTab(tab.value)">
+								<text class="tab-text">{{ tab.label }}</text>
+							</view>
+						</view>
+					</scroll-view>
 				</view>
-			</scroll-view>
+			</view>
 		</view>
 
 		<!-- 采购单列表 -->
@@ -43,43 +48,34 @@
 			<view v-for="item in filteredOrders" :key="item.id" class="order-card" @tap="goToDetail(item)">
 				<!-- 头部信息 -->
 				<view class="card-header">
-					<view class="header-left">
-						<text class="order-no">{{ item.orderNo }}</text>
-						<view class="status-tag" :style="getStatusStyle(item.status)">
-							{{ getDictLabelStr('purchase_order_status', item.status) }}
-						</view>
-					</view>
-					<view class="header-right">
-						<view class="sc-arrow"></view>
-					</view>
+					<text class="order-no">{{ item.orderNo }}</text>
+					<view class="sc-arrow"></view>
 				</view>
 
-				<!-- 进度条 -->
-				<view class="card-progress">
-					<view class="progress-track">
-						<view class="progress-fill" :style="{ width: getProgressPercent(item.status) + '%' }"></view>
-					</view>
-					<text class="progress-text">{{ getProgressPercent(item.status) }}%</text>
-				</view>
-
-				<!-- 商品信息 -->
+				<!-- 商品 + 进度 -->
 				<view class="card-body">
 					<view class="goods-info">
 						<text class="goods-name">{{ item.productSummary || '查看详情' }}</text>
-						<text class="goods-qty">{{ item.itemCount || 0 }}项商品</text>
+						<text class="goods-qty">{{ item.itemCount || 0 }} 项商品</text>
 					</view>
-					<view class="supplier-info">
-						<text class="supplier-name">{{ getStatusDesc(item.status) }}</text>
+					<view class="card-progress">
+						<view class="progress-track">
+							<view class="progress-fill" :class="getProgressClass(item.status)"
+								:style="{ width: getProgressPercent(item.status) + '%' }"></view>
+						</view>
+						<text class="progress-text" :class="getProgressClass(item.status)">
+							{{ getProgressPercent(item.status) }}%
+						</text>
 					</view>
 				</view>
 
 				<!-- 底部信息 -->
 				<view class="card-footer">
 					<view class="footer-left">
-						<image class="node-icon" :src="getStatusIcon(item.status)" mode="aspectFill"></image>
-						<text class="current-node">{{ getCurrentNode(item.status) }}</text>
+						<image class="node-icon" :src="getStatusIcon(item.status)" mode="aspectFit"></image>
+						<text class="current-node" :class="getProgressClass(item.status)">{{ getCurrentNode(item.status) }}</text>
 					</view>
-					<text class="update-time">{{ formatTime(item.createTime) }}</text>
+					<text class="update-time">更新 {{ getDisplayTime(item) }}</text>
 				</view>
 			</view>
 
@@ -103,7 +99,7 @@ import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getPurchaseOrderList, getPurchaseOrderStatistics } from '../../../utils/store-api'
-import { getDictLabel, getDictItems } from '../../../utils/dict'
+import { getDictItems } from '../../../utils/dict'
 
 const tabBarRef = ref(null)
 
@@ -132,9 +128,9 @@ const orderTabs = [
 // 统计数据
 const statsData = computed(() => {
 	return [
-		{ label: '进行中', count: statistics.value.inProgress || 0 },
-		{ label: '已完成', count: statistics.value.completed || 0 },
-		{ label: '异常', count: statistics.value.exception || 0 }
+		{ label: '进行中', count: statistics.value.inProgress || 0, tone: 'ongoing' },
+		{ label: '已完成', count: statistics.value.completed || 0, tone: 'completed' },
+		{ label: '异常', count: statistics.value.exception || 0, tone: 'exception' }
 	]
 })
 
@@ -147,20 +143,6 @@ const filteredOrders = computed(() => {
 	// 关键词搜索已由后端API处理，无需前端过滤
 	return list
 })
-
-// 获取 Tab 数量
-function getTabCount(tabValue) {
-	if (tabValue === 'all') {
-		return orders.value.length || null
-	}
-	const count = orders.value.filter(item => String(item.status) === tabValue).length
-	return count > 0 ? count : null
-}
-
-// 获取字典标签
-function getDictLabelStr(categoryCode, value) {
-	return getDictLabel(categoryCode, value, value)
-}
 
 // 获取统计数据
 async function fetchStatistics() {
@@ -285,29 +267,17 @@ function goToDetail(item) {
 // 获取状态图标
 function getStatusIcon(status) {
 	const map = {
-		'0': '/static/icon/daiqueren.png',
-		'1': '/static/icon/peihuozhong.png',
-		'2': '/static/icon/peihuowancheng.png',
-		'3': '/static/icon/yunshuzhong.png',
-		'4': '/static/icon/daiqiansh.png',
-		'5': '/static/icon/caigouwancheng.png',
-		'6': '/static/icon/caigouyichang.png'
+		'0': '/static/icon/daiqueren_blue.png',
+		'1': '/static/icon/peihuozhong_blue.png',
+		'2': '/static/icon/peihuowancheng_blue.png',
+		'3': '/static/icon/yunshuzhong_blue.png',
+		'4': '/static/icon/daiqiansh_blue.png',
+		'5': '/static/icon/caigouwancheng_green.png',
+		'6': '/static/icon/caigouyichang_red.png',
+		'7': '/static/icon/caigouwancheng_blue.png',
+		'8': '/static/icon/caigouyichang_red.png'
 	}
-	return map[status] || '/static/icon/daiqueren.png'
-}
-
-// 获取状态描述
-function getStatusDesc(status) {
-	const map = {
-		'0': '等待供应商确认',
-		'1': '供应商配货中',
-		'2': '配货已完成',
-		'3': '物流运输中',
-		'4': '等待门店签收',
-		'5': '采购已完成',
-		'6': '异常处理中'
-	}
-	return map[status] || '处理中'
+	return map[status] || '/static/icon/daiqueren_blue.png'
 }
 
 // 获取当前环节
@@ -319,7 +289,9 @@ function getCurrentNode(status) {
 		'3': '已发货',
 		'4': '待收货',
 		'5': '已完成',
-		'6': '异常'
+		'6': '异常',
+		'7': '部分收货',
+		'8': '部分异常'
 	}
 	return map[status] || '处理中'
 }
@@ -333,23 +305,23 @@ function getProgressPercent(status) {
 		'3': 60,
 		'4': 80,
 		'5': 100,
-		'6': 50
+		'6': 50,
+		'7': 90,
+		'8': 50
 	}
 	return map[status] || 0
 }
 
-// 获取状态样式
-function getStatusStyle(status) {
-	const styleMap = {
-		'0': 'background-color: #fff4e5; color: #b45309;',
-		'1': 'background-color: #e8edff; color: #3b5bdb;',
-		'2': 'background-color: #e9f9f1; color: #0e9f6e;',
-		'3': 'background-color: #fff4e5; color: #b45309;',
-		'4': 'background-color: #e8edff; color: #3b5bdb;',
-		'5': 'background-color: #e9f9f1; color: #0e9f6e;',
-		'6': 'background-color: #fdeceb; color: #e5484d;'
-	}
-	return styleMap[status] || 'background-color: #f3f4f6; color: #8a94a6;'
+// 进度配色：完成绿、异常红，其余品牌蓝
+function getProgressClass(status) {
+	if (status === '5') return 'done'
+	if (status === '6' || status === '8') return 'exception'
+	return ''
+}
+
+// 底部时间取最近更新时间，缺失时退回创建时间
+function getDisplayTime(item) {
+	return formatTime(item.updateTime || item.createTime)
 }
 
 // 格式化时间（兼容 iOS）
@@ -406,18 +378,28 @@ onShow(onPageShow)
 
 <style scoped>
 .progress-page {
+	display: flex;
+	flex-direction: column;
 	height: 100vh;
 	overflow: hidden;
 	background-color: #f5f6f8;
 	box-sizing: border-box;
 	width: 100%;
-	padding-bottom: 120rpx;
+	padding-bottom: calc(120rpx + env(safe-area-inset-bottom));
+}
+
+/* 顶部面板：搜索 + 概览 + 筛选 */
+.top-panel {
+	flex-shrink: 0;
+	background: #ffffff;
+	border-radius: 0 0 28rpx 28rpx;
+	box-shadow: 0 6rpx 20rpx rgba(17, 24, 39, 0.04);
+	padding-bottom: 18rpx;
 }
 
 /* 搜索框 */
 .search-section {
-	padding: 20rpx 24rpx;
-	background-color: #ffffff;
+	padding: 16rpx 24rpx 8rpx;
 	box-sizing: border-box;
 	width: 100%;
 }
@@ -428,14 +410,14 @@ onShow(onPageShow)
 	background-color: #f2f4f8;
 	border-radius: 999rpx;
 	padding: 0 24rpx;
-	height: 68rpx;
+	height: 72rpx;
 	box-sizing: border-box;
 	width: 100%;
 }
 
 .search-icon {
-	width: 36rpx;
-	height: 36rpx;
+	width: 34rpx;
+	height: 34rpx;
 	margin-right: 12rpx;
 	flex-shrink: 0;
 	opacity: 0.45;
@@ -445,7 +427,7 @@ onShow(onPageShow)
 	flex: 1;
 	font-size: 25rpx;
 	color: #1f2937;
-	height: 68rpx;
+	height: 72rpx;
 	min-width: 0;
 }
 
@@ -457,14 +439,11 @@ onShow(onPageShow)
 }
 
 /* 采购进度概览 */
-.stats-card {
+.stats-row {
 	display: flex;
 	align-items: center;
-	margin: 20rpx 24rpx 0;
-	background: #ffffff;
-	border-radius: 24rpx;
-	padding: 26rpx 0;
-	box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
+	margin: 4rpx 24rpx 0;
+	padding: 12rpx 0 18rpx;
 }
 
 .stat {
@@ -475,11 +454,23 @@ onShow(onPageShow)
 }
 
 .stat-num {
-	font-size: 40rpx;
-	font-weight: 800;
+	font-size: 42rpx;
+	font-weight: 700;
 	color: #1f2937;
-	line-height: 1.15;
+	line-height: 1.1;
 	font-variant-numeric: tabular-nums;
+}
+
+.stat-num.ongoing {
+	color: #3b5bdb;
+}
+
+.stat-num.completed {
+	color: #0e9f6e;
+}
+
+.stat-num.exception {
+	color: #e5484d;
 }
 
 .stat-num.zero {
@@ -489,55 +480,59 @@ onShow(onPageShow)
 .stat-label {
 	font-size: 22rpx;
 	color: #8a94a6;
-	margin-top: 6rpx;
+	margin-top: 8rpx;
 }
 
 .stat-line {
 	width: 1rpx;
-	height: 48rpx;
+	height: 44rpx;
 	background: #eef0f4;
 	flex-shrink: 0;
 }
 
 /* Tab 筛选（胶囊滚动） */
 .tabs-wrap {
-	padding: 16rpx 24rpx 8rpx;
+	padding: 0 24rpx;
+}
+
+.tabs-shell {
+	background: #f2f4f8;
+	border-radius: 999rpx;
+	padding: 6rpx;
 }
 
 .tabs-scroll {
-	display: flex;
 	white-space: nowrap;
-	gap: 12rpx;
+}
+
+.tabs-scroll ::-webkit-scrollbar {
+	display: none;
+	width: 0;
+	height: 0;
+}
+
+.tabs-inner {
+	display: inline-flex;
+	gap: 6rpx;
 }
 
 .tab-item {
-	display: inline-flex;
-	align-items: center;
-	gap: 8rpx;
-	padding: 12rpx 24rpx;
+	flex-shrink: 0;
+	padding: 11rpx 24rpx;
 	border-radius: 999rpx;
-	background: #eceff4;
+	background: transparent;
+	transition: all 0.15s ease;
 }
 
 .tab-text {
 	font-size: 24rpx;
 	color: #6b7280;
-	font-weight: 500;
-}
-
-.tab-count {
-	font-size: 18rpx;
-	color: #6b7280;
-	background: #dde1ea;
-	padding: 2rpx 10rpx;
-	border-radius: 15rpx;
-	min-width: 28rpx;
-	text-align: center;
+	white-space: nowrap;
 }
 
 .tab-item.active {
-	background: #fff;
-	box-shadow: 0 2rpx 10rpx rgba(17, 24, 39, 0.08);
+	background: #ffffff;
+	box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.10);
 }
 
 .tab-item.active .tab-text {
@@ -545,15 +540,11 @@ onShow(onPageShow)
 	font-weight: 600;
 }
 
-.tab-item.active .tab-count {
-	background: #e8edff;
-	color: #3b5bdb;
-}
-
 /* 采购单列表 */
 .order-list {
-	padding: 8rpx 0 60rpx;
-	height: calc(100vh - 580rpx);
+	flex: 1;
+	min-height: 0;
+	padding: 20rpx 0 40rpx;
 	box-sizing: border-box;
 }
 
@@ -574,110 +565,98 @@ onShow(onPageShow)
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 24rpx 28rpx;
-	border-bottom: 1rpx solid #f3f5f9;
-}
-
-.header-left {
-	display: flex;
-	align-items: center;
 	gap: 16rpx;
-	flex-wrap: wrap;
-	flex: 1;
+	padding: 24rpx 26rpx 18rpx;
+	border-bottom: 1rpx solid #f5f6f9;
 }
 
 .order-no {
+	flex: 1;
+	min-width: 0;
 	font-size: 27rpx;
 	font-weight: 600;
 	color: #1f2937;
 	letter-spacing: 0.5rpx;
-}
-
-.status-tag {
-	font-size: 22rpx;
-	padding: 6rpx 16rpx;
-	border-radius: 999rpx;
-	font-weight: 500;
-}
-
-.header-right {
-	display: flex;
-	align-items: center;
-}
-
-.arrow-icon {
-	font-size: 36rpx;
-	color: #d1d5db;
-}
-
-/* 进度条 */
-.card-progress {
-	display: flex;
-	align-items: center;
-	gap: 16rpx;
-	padding: 20rpx 28rpx 0;
-}
-
-.progress-track {
-	flex: 1;
-	height: 8rpx;
-	background-color: #f2f4f8;
-	border-radius: 4rpx;
 	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.progress-fill {
-	height: 100%;
-	background: linear-gradient(90deg, #4f6ef7, #3b5bdb);
-	border-radius: 4rpx;
-	transition: width 0.3s ease;
-}
-
-.progress-text {
-	font-size: 24rpx;
-	color: #3b5bdb;
-	font-weight: 600;
-	min-width: 70rpx;
-	text-align: right;
-}
-
-/* 商品信息 */
+/* 商品 + 进度 */
 .card-body {
-	padding: 16rpx 28rpx;
+	padding: 18rpx 26rpx;
 }
 
 .goods-info {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin-bottom: 12rpx;
+	gap: 16rpx;
 }
 
 .goods-name {
-	font-size: 25rpx;
-	color: #1f2937;
 	flex: 1;
+	min-width: 0;
+	font-size: 26rpx;
+	font-weight: 500;
+	color: #1f2937;
+	line-height: 1.4;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .goods-qty {
-	font-size: 24rpx;
-	color: #9aa3b2;
-	margin-left: 16rpx;
 	flex-shrink: 0;
+	font-size: 21rpx;
+	color: #9aa3b2;
 }
 
-.supplier-info {
+.card-progress {
 	display: flex;
 	align-items: center;
-	gap: 8rpx;
+	gap: 14rpx;
+	margin-top: 16rpx;
 }
 
-.supplier-name {
-	font-size: 24rpx;
-	color: #8a94a6;
+.progress-track {
+	flex: 1;
+	height: 10rpx;
+	background-color: #eef1f6;
+	border-radius: 999rpx;
+	overflow: hidden;
+}
+
+.progress-fill {
+	height: 100%;
+	background: linear-gradient(90deg, #6d8bfb, #3b5bdb);
+	border-radius: 999rpx;
+	transition: width 0.3s ease;
+}
+
+.progress-fill.done {
+	background: linear-gradient(90deg, #34d399, #0e9f6e);
+}
+
+.progress-fill.exception {
+	background: linear-gradient(90deg, #fb8a8a, #e5484d);
+}
+
+.progress-text {
+	min-width: 64rpx;
+	text-align: right;
+	font-size: 23rpx;
+	font-weight: 600;
+	color: #3b5bdb;
+	font-variant-numeric: tabular-nums;
+}
+
+.progress-text.done {
+	color: #0e9f6e;
+}
+
+.progress-text.exception {
+	color: #e5484d;
 }
 
 /* 底部信息 */
@@ -685,29 +664,42 @@ onShow(onPageShow)
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 16rpx 28rpx 20rpx;
-	border-top: 1rpx solid #f3f5f9;
+	gap: 16rpx;
+	padding: 14rpx 26rpx 18rpx;
+	background: #fbfcfd;
+	border-top: 1rpx solid #f5f6f9;
 }
 
 .footer-left {
 	display: flex;
 	align-items: center;
 	gap: 8rpx;
+	min-width: 0;
 }
 
 .node-icon {
-	width: 36rpx;
-	height: 36rpx;
+	width: 32rpx;
+	height: 32rpx;
+	flex-shrink: 0;
 }
 
 .current-node {
-	font-size: 24rpx;
+	font-size: 23rpx;
 	color: #3b5bdb;
 	font-weight: 500;
 }
 
+.current-node.done {
+	color: #0e9f6e;
+}
+
+.current-node.exception {
+	color: #e5484d;
+}
+
 .update-time {
-	font-size: 22rpx;
+	flex-shrink: 0;
+	font-size: 21rpx;
 	color: #9aa3b2;
 }
 

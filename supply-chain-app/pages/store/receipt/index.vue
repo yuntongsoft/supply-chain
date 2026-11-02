@@ -11,7 +11,6 @@
             @tap="switchTab(index)"
         >
           <text class="tab-label">{{ tab.label }}</text>
-          <text v-if="tab.count > 0" class="tab-count">{{ tab.count }}</text>
         </view>
       </view>
     </view>
@@ -229,13 +228,13 @@ const currentTab = ref(0)
 const pageNum = ref(1)
 const pageSize = 10
 const hasMore = ref(true)
-const lastFetchTimestamp = ref(0)
+let listSeq = 0
 
 // Tab配置
 const tabs = ref([
-  { label: '全部', status: null, count: 0 },    // 不传status查询全部
-  { label: '待收货', status: '4', count: 0 },  // 门店待收货
-  { label: '已收货', status: '5', count: 0 }  // 已完结
+  { label: '全部', status: null },    // 不传status查询全部
+  { label: '待收货', status: '4' },  // 门店待收货
+  { label: '已收货', status: '5' }  // 已完结
 ])
 
 // 待收货订单列表
@@ -250,12 +249,10 @@ function getDictLabelStr(categoryCode, value){
  * @param {boolean} isLoadMore - 是否为加载更多
  */
 async function fetchPendingList(isLoadMore = false) {
-  const fetchTimestamp = Date.now()
+  const seq = ++listSeq
 
   if (!isLoadMore) {
-    // 允许最新请求覆盖进行中的旧请求
     loading.value = true
-    lastFetchTimestamp.value = fetchTimestamp
     pageNum.value = 1
     hasMore.value = true
   } else {
@@ -277,10 +274,8 @@ async function fetchPendingList(isLoadMore = false) {
     
     const res = await getPendingReceivingList(params)
     
-    // 忽略被覆盖的旧请求结果
-    if (!isLoadMore && fetchTimestamp !== lastFetchTimestamp.value) {
-      return
-    }
+    // 忽略被覆盖的旧请求结果（如加载更多期间切换标签）
+    if (seq !== listSeq) return
     
     if (res.code === 200 && res.data) {
       const records = res.data.records || []
@@ -327,16 +322,9 @@ async function fetchPendingList(isLoadMore = false) {
       
       // 判断是否还有更多数据
       hasMore.value = receiveOrders.value.length < total
-
-      // 更新当前 Tab 的计数
-      updateTabCounts(total)
-      
-      // 只有在非加载更多模式下才递增页码（加载更多时已在前面递增）
-      if (hasMore.value && !isLoadMore) {
-        pageNum.value++
-      }
     }
   } catch (e) {
+    if (seq !== listSeq) return
     console.error('获取待收货列表失败', e)
     // request 层已弹后端 msg，这里只兜本地异常
     if (!e || !e.code) {
@@ -346,10 +334,10 @@ async function fetchPendingList(isLoadMore = false) {
       })
     }
   } finally {
-    if (!isLoadMore) {
-      loading.value = false
-    } else {
+    if (isLoadMore) {
       loadingMore.value = false
+    } else if (seq === listSeq) {
+      loading.value = false
     }
   }
 }
@@ -362,17 +350,6 @@ function loadMore() {
     pageNum.value++
     fetchPendingList(true)
   }
-}
-
-/**
- * 更新Tab计数
- */
-function updateTabCounts(total) {
-  tabs.value.forEach((tab, index) => {
-    if (index === currentTab.value) {
-      tab.count = total
-    }
-  })
 }
 
 /**
@@ -642,7 +619,6 @@ onShow(onPageShow)
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8rpx;
   border-radius: 16rpx;
   transition: background 0.2s;
 }
@@ -660,23 +636,6 @@ onShow(onPageShow)
 .tab.active .tab-label {
   color: #3b5bdb;
   font-weight: 600;
-}
-
-.tab-count {
-  min-width: 28rpx;
-  height: 28rpx;
-  padding: 0 8rpx;
-  border-radius: 15rpx;
-  background: #e2e6ee;
-  color: #6b7280;
-  font-size: 20rpx;
-  line-height: 28rpx;
-  text-align: center;
-}
-
-.tab.active .tab-count {
-  background: #e8edff;
-  color: #3b5bdb;
 }
 
 /* ========== 列表 ========== */

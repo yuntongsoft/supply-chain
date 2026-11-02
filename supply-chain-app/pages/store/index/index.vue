@@ -52,23 +52,31 @@
 
     <!-- ========== 我的要货单 ========== -->
     <view class="section list-section">
-      <view class="sec-head">
-        <text class="sec-title">我的要货单</text>
-        <view class="sec-more" @tap="goProgress">
-          <text>全部记录</text>
-          <view class="go-caret"></view>
-        </view>
-      </view>
-
-      <!-- 状态筛选 -->
-      <scroll-view class="filter-bar" scroll-x enhanced show-scrollbar="false">
-        <view class="filter-inner">
-          <view v-for="tab in statusTabs" :key="tab.value" class="filter-chip"
-            :class="{ active: currentStatus === tab.value }" @tap="changeStatus(tab.value)">
-            {{ tab.label }}
+      <view class="list-head">
+        <view class="sec-head">
+          <view class="sec-title-wrap">
+            <view class="sec-accent"></view>
+            <text class="sec-title">我的要货单</text>
+            <text v-if="total > 0" class="sec-count">{{ total }} 笔</text>
+          </view>
+          <view class="sec-more" @tap="goProgress">
+            <text>全部记录</text>
+            <view class="go-caret"></view>
           </view>
         </view>
-      </scroll-view>
+
+        <!-- 状态筛选 -->
+        <view class="filter-shell">
+          <scroll-view class="filter-bar" scroll-x enhanced show-scrollbar="false">
+            <view class="filter-inner">
+              <view v-for="tab in statusTabs" :key="tab.value" class="filter-chip"
+                :class="{ active: currentStatus === tab.value }" @tap="changeStatus(tab.value)">
+                {{ tab.label }}
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+      </view>
 
       <!-- 订单列表 -->
       <view class="order-list">
@@ -83,8 +91,8 @@
           </view>
           <view class="card-foot">
             <view class="qty">
+              <text class="qty-label">数量：</text>
               <text class="qty-num">{{ order.totalQty }}</text>
-              <text class="qty-unit">{{ getDictLabelStr('product_unit', order.unit) }}</text>
             </view>
             <view class="foot-right">
               <text class="items-count">{{ order.itemsCount }} 项商品</text>
@@ -254,6 +262,7 @@ async function fetchOrders(isLoadMore = false) {
 		loading.value = true
 		pageNum.value = 1
 		orders.value = []
+		total.value = 0
 	} else {
 		if (loadingMore.value || !hasMore.value) return
 		loadingMore.value = true
@@ -278,14 +287,12 @@ async function fetchOrders(isLoadMore = false) {
 
 			const mappedOrders = records.map(item => {
 				let totalQty = 0
-				let firstUnit = ''
 				let itemsCount = item.items?.length || 0  // 添加商品种类数量
 
 				if (item.items && item.items.length > 0) {
 					totalQty = item.items.reduce((sum, detail) => {
 						return sum + (parseFloat(detail.quantity) || 0)
 					}, 0)
-					firstUnit = item.items[0].unit || '件'
 				}
 
 				return {
@@ -297,7 +304,6 @@ async function fetchOrders(isLoadMore = false) {
 					status: item.status,
 					statusLabel: getDictLabelStr('purchase_request_status', item.status),
 					totalQty: totalQty,
-					unit: firstUnit,
 					rejectReason: item.rejectReason || '',
 					itemsCount: itemsCount  // 添加商品种类数量
 				}
@@ -685,31 +691,60 @@ onShow(onPageShow)
 
 .sec-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  padding: 0 4rpx 18rpx;
+  padding: 0 2rpx 18rpx;
+}
+
+.sec-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.sec-accent {
+  width: 6rpx;
+  height: 30rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(180deg, #6d8bfb, #3b5bdb);
+  flex-shrink: 0;
 }
 
 .sec-title {
-  font-size: 30rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1f2937;
+  letter-spacing: 0.5rpx;
+}
+
+.sec-count {
+  font-size: 20rpx;
   font-weight: 600;
-  color: #111827;
+  color: #3b5bdb;
+  background: #e8edff;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
 }
 
 .sec-more {
   display: flex;
   align-items: center;
-  gap: 6rpx;
+  gap: 4rpx;
+  padding: 8rpx 14rpx 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: #f4f6fa;
+  flex-shrink: 0;
 }
 
 .sec-more text {
-  font-size: 24rpx;
-  color: #9aa3b2;
+  font-size: 22rpx;
+  color: #6b7280;
 }
 
 .go-caret {
-  width: 12rpx;
-  height: 12rpx;
+  width: 10rpx;
+  height: 10rpx;
   border-top: 2rpx solid #9aa3b2;
   border-right: 2rpx solid #9aa3b2;
   transform: rotate(45deg);
@@ -720,32 +755,45 @@ onShow(onPageShow)
   padding-bottom: 8rpx;
 }
 
+.list-head {
+  background: #ffffff;
+  border-radius: 20rpx;
+  border: 1rpx solid #eef0f4;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.04);
+  padding: 24rpx 22rpx 20rpx;
+  margin-bottom: 20rpx;
+}
+
+.filter-shell {
+  background: #f2f4f8;
+  border-radius: 999rpx;
+  padding: 6rpx;
+}
+
 .filter-bar {
   white-space: nowrap;
-  margin-bottom: 8rpx;
 }
 
 .filter-inner {
   display: inline-flex;
-  gap: 16rpx;
-  padding: 0 4rpx;
+  gap: 6rpx;
 }
 
 .filter-chip {
-  padding: 12rpx 28rpx;
+  padding: 12rpx 26rpx;
   border-radius: 999rpx;
-  background: #ffffff;
+  background: transparent;
   color: #6b7280;
   font-size: 24rpx;
-  border: 1rpx solid #eef0f4;
+  line-height: 1;
   transition: all 0.15s ease;
 }
 
 .filter-chip.active {
-  background: #e8edff;
+  background: #ffffff;
   color: #3b5bdb;
-  border-color: #d6e2ff;
   font-weight: 600;
+  box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.10);
 }
 
 .order-list {
@@ -829,19 +877,19 @@ onShow(onPageShow)
 .qty {
   display: flex;
   align-items: baseline;
-  gap:6rpx;
+  gap: 2rpx;
+}
+
+.qty-label {
+  font-size: 22rpx;
+  color: #9aa3b2;
 }
 
 .qty-num {
-  font-size: 34rpx;
+  font-size: 32rpx;
   font-weight: 700;
   color: #1f2937;
   font-variant-numeric: tabular-nums;
-}
-
-.qty-unit {
-  font-size: 22rpx;
-  color: #9aa3b2;
 }
 
 .foot-right {

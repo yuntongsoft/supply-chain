@@ -81,11 +81,6 @@ async function fetchMessages(isRefresh = false, isLoadMore = false) {
       }
 
       hasMore.value = messages.value.length < total
-
-      // 只有在非加载更多模式下才递增页码
-      if (hasMore.value && !isLoadMore && !isRefresh) {
-        pageNum.value++
-      }
     } else {
       if (!isLoadMore) messages.value = []
       hasMore.value = false

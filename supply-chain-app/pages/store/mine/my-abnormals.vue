@@ -103,6 +103,7 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 const hasMore = ref(true)
+let listSeq = 0
 const currentStatus = ref(null)
 const statusIndex = ref(0)
 
@@ -135,8 +136,9 @@ const formatTime = (time) => {
  * @param {boolean} isLoadMore - 是否为加载更多
  */
 const loadData = async (isLoadMore = false) => {
+  const seq = ++listSeq
+
   if (!isLoadMore) {
-    if (loading.value) return
     loading.value = true
     pageNum.value = 1
     hasMore.value = true
@@ -159,6 +161,9 @@ const loadData = async (isLoadMore = false) => {
 
     const res = await getStoreAbnormalList(params)
 
+    // 忽略被覆盖的旧请求结果（如加载更多期间切换筛选）
+    if (seq !== listSeq) return
+
     if (res.code === 200 && res.data) {
       const records = res.data.records || []
       const totalCount = res.data.total || 0
@@ -171,21 +176,17 @@ const loadData = async (isLoadMore = false) => {
 
       total.value = totalCount
       hasMore.value = abnormalList.value.length < total.value
-
-      // 只有在非加载更多模式下才递增页码（加载更多时已在调用前递增）
-      if (hasMore.value && !isLoadMore) {
-        pageNum.value++
-      }
     }
   } catch (error) {
+    if (seq !== listSeq) return
     console.error('加载异常列表失败:', error)
     // 业务错误已由 request.js 统一 toast，这里只兜网络异常
     if (!error || !error.code) uni.showToast({ title: '加载失败', icon: 'none' })
   } finally {
-    if (!isLoadMore) {
-      loading.value = false
-    } else {
+    if (isLoadMore) {
       loadingMore.value = false
+    } else if (seq === listSeq) {
+      loading.value = false
     }
   }
 }
@@ -222,9 +223,11 @@ const loadStats = async () => {
  * 按状态筛选（点击统计卡片）
  */
 const filterByStatus = (status) => {
-  if (currentStatus.value === status) return
-  currentStatus.value = status
-  statusIndex.value = statusOptions.findIndex(opt => opt.value === status)
+  const target = String(status)
+  if (currentStatus.value === target) return
+  currentStatus.value = target
+  const index = statusOptions.findIndex(opt => opt.value === target)
+  statusIndex.value = index >= 0 ? index : 0
   pageNum.value = 1
   hasMore.value = true
   loadData(false)

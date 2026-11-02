@@ -1,19 +1,19 @@
 <template>
   <view class="page">
     <!-- 状态筛选 -->
-    <scroll-view class="tabs-scroll" scroll-x :show-scrollbar="false">
+    <view class="tabs-wrap">
       <view class="tabs">
         <view
             v-for="tab in tabs"
             :key="tab"
-            class="tab-chip"
+            class="tab"
             :class="{ active: currentTab === tab }"
             @tap="handleTabChange(tab)"
         >
-          {{ tab }}
+          <text class="tab-label">{{ tab }}</text>
         </view>
       </view>
-    </scroll-view>
+    </view>
 
     <!-- 履约单列表 -->
     <scroll-view class="list" scroll-y
@@ -80,21 +80,11 @@
             <view class="foot-btn btn-line" @tap="goPickingDetail(order.id)">查看配货</view>
             <view class="foot-btn btn-primary" @tap="goShip(order.id)">登记发货</view>
           </template>
-          <!-- 已发货 -->
-          <template v-if="order.status === '3'">
-            <view class="foot-btn btn-line" @tap="goPickingDetail(order.id)">查看配货</view>
-            <view class="state-pill state-blue">已发货</view>
-          </template>
-          <!-- 门店待收货 -->
-          <template v-if="order.status === '4' || order.status === '7'">
-            <view class="foot-btn btn-line" @tap="goPickingDetail(order.id)">查看配货</view>
-            <view class="state-pill state-orange">门店签收中</view>
-          </template>
-          <!-- 已完结 -->
-          <template v-if="order.status === '5'">
-            <view class="foot-btn btn-line" @tap="goPickingDetail(order.id)">查看配货</view>
-            <view class="state-pill state-green">已完成</view>
-          </template>
+          <!-- 已发货 / 门店签收中 / 已完结：状态已在卡头展示，底部只保留查看入口 -->
+          <view v-if="order.status === '3' || order.status === '4' || order.status === '5' || order.status === '7'"
+                class="foot-btn btn-line" @tap="goPickingDetail(order.id)">
+            查看配货
+          </view>
           <!-- 履约异常 -->
           <view v-if="order.status === '6' || order.status === '8'" class="foot-btn btn-danger" @tap="goAbnormalDetail(order.orderNo)">
             查看异常
@@ -256,11 +246,6 @@ async function loadOrders(isRefresh = false, isLoadMore = false) {
       
       total.value = totalCount
       hasMore.value = orders.value.length < totalCount
-      
-      // 只有在非加载更多模式下才递增页码
-      if (hasMore.value && !isLoadMore && !isRefresh) {
-        pageNum.value++
-      }
     }
   } catch (error) {
     console.error('加载履约单列表失败:', error)
@@ -359,30 +344,41 @@ onShow(onPageShow)
 }
 
 /* ========== 状态筛选 ========== */
-.tabs-scroll {
+.tabs-wrap {
   flex-shrink: 0;
-  white-space: nowrap;
-  padding: 16rpx 24rpx 0;
-  box-sizing: border-box;
+  padding: 16rpx 24rpx 12rpx;
 }
 
 .tabs {
-  display: inline-flex;
-  gap: 16rpx;
+  display: flex;
+  gap: 6rpx;
+  padding: 6rpx;
+  background: #eceff4;
+  border-radius: 20rpx;
 }
 
-.tab-chip {
-  padding: 10rpx 28rpx;
+.tab {
+  flex: 1;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16rpx;
+  transition: background 0.2s;
+}
+
+.tab.active {
   background: #ffffff;
-  border-radius: 32rpx;
-  font-size: 26rpx;
-  color: #6b7280;
-  box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.03);
-  transition: all 0.2s;
+  box-shadow: 0 2rpx 10rpx rgba(17, 24, 39, 0.08);
 }
 
-.tab-chip.active {
-  background: #eef3ff;
+.tab-label {
+  font-size: 24rpx;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.tab.active .tab-label {
   color: #3b5bdb;
   font-weight: 600;
 }
@@ -391,24 +387,26 @@ onShow(onPageShow)
 .list {
   flex: 1;
   min-height: 0;
-  padding: 20rpx 24rpx 0;
+  padding: 0;
   box-sizing: border-box;
 }
 
 .card {
-  padding: 28rpx;
-  margin-bottom: 24rpx;
+  padding: 26rpx 28rpx;
+  margin: 0 24rpx 20rpx;
   background: #ffffff;
-  border-radius: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.04);
+  border-radius: 24rpx;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
 /* 卡头 */
 .card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16rpx;
+  padding-bottom: 16rpx;
+  border-bottom: 1rpx solid #f3f5f9;
 }
 
 .head-left {
@@ -416,11 +414,18 @@ onShow(onPageShow)
   min-width: 0;
 }
 
+.sc-tag {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+}
+
 .order-no {
   display: block;
-  font-size: 30rpx;
+  font-size: 27rpx;
   font-weight: 600;
-  color: #111827;
+  color: #1f2937;
+  letter-spacing: 0.5rpx;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -430,7 +435,7 @@ onShow(onPageShow)
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #98a2b3;
+  color: #9aa3b2;
 }
 
 /* 商品 + 金额 */
@@ -439,7 +444,7 @@ onShow(onPageShow)
   align-items: flex-start;
   justify-content: space-between;
   gap: 20rpx;
-  margin-top: 20rpx;
+  margin-top: 18rpx;
 }
 
 .product-info {
@@ -448,7 +453,8 @@ onShow(onPageShow)
 }
 
 .product-name {
-  font-size: 28rpx;
+  font-size: 29rpx;
+  font-weight: 600;
   color: #1f2937;
   line-height: 1.4;
 }
@@ -456,15 +462,15 @@ onShow(onPageShow)
 .store-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 10rpx;
+  gap: 8rpx;
   margin-top: 10rpx;
 }
 
 .store-tag {
   padding: 4rpx 14rpx;
-  background: #f3f4f6;
+  background: #f3f5f9;
   border-radius: 8rpx;
-  font-size: 22rpx;
+  font-size: 21rpx;
   color: #6b7280;
 }
 
@@ -480,16 +486,17 @@ onShow(onPageShow)
 
 .amount-label {
   display: block;
-  font-size: 22rpx;
-  color: #98a2b3;
+  font-size: 21rpx;
+  color: #9aa3b2;
 }
 
 .amount {
   display: block;
   margin-top: 4rpx;
-  font-size: 32rpx;
+  font-size: 34rpx;
   font-weight: 700;
   color: #3b5bdb;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 配送明细 */
@@ -497,28 +504,39 @@ onShow(onPageShow)
   margin-top: 20rpx;
   padding: 20rpx;
   background: #f8f9fb;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
 }
 
 .detail-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-bottom: 12rpx;
+  border-bottom: 1rpx dashed #e7eaf0;
 }
 
 .detail-title {
   font-size: 24rpx;
   font-weight: 600;
-  color: #5b6472;
+  color: #374151;
 }
 
 .detail-count {
-  font-size: 22rpx;
-  color: #98a2b3;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #eef1f6;
+  font-size: 20rpx;
+  color: #6b7280;
 }
 
 .store-block {
   margin-top: 16rpx;
+}
+
+.store-block + .store-block {
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx dashed #e7eaf0;
 }
 
 .store-line {
@@ -528,8 +546,8 @@ onShow(onPageShow)
 }
 
 .store-bullet {
-  width: 10rpx;
-  height: 10rpx;
+  width: 8rpx;
+  height: 8rpx;
   border-radius: 50%;
   background: #3b5bdb;
   flex-shrink: 0;
@@ -539,7 +557,7 @@ onShow(onPageShow)
   flex: 1;
   min-width: 0;
   font-size: 24rpx;
-  font-weight: 500;
+  font-weight: 600;
   color: #1f2937;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -548,8 +566,11 @@ onShow(onPageShow)
 
 .store-qty {
   flex-shrink: 0;
-  font-size: 22rpx;
-  color: #6b7280;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #eaeef5;
+  font-size: 20rpx;
+  color: #5b6472;
 }
 
 .prod-line {
@@ -557,8 +578,8 @@ onShow(onPageShow)
   align-items: baseline;
   justify-content: space-between;
   gap: 16rpx;
-  margin-top: 8rpx;
-  padding-left: 20rpx;
+  margin-top: 10rpx;
+  padding-left: 18rpx;
 }
 
 .prod-name-box {
@@ -576,12 +597,13 @@ onShow(onPageShow)
 
 .prod-spec {
   font-size: 22rpx;
-  color: #98a2b3;
+  color: #9aa3b2;
 }
 
 .prod-qty {
   flex-shrink: 0;
   font-size: 22rpx;
+  font-weight: 500;
   color: #1f2937;
 }
 
@@ -589,23 +611,28 @@ onShow(onPageShow)
 .card-foot {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 16rpx;
   margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #f3f5f9;
 }
 
 .foot-btn {
-  flex: 1;
-  height: 68rpx;
+  height: 62rpx;
+  padding: 0 34rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12rpx;
-  font-size: 26rpx;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  font-weight: 500;
 }
 
 .btn-line {
-  border: 1rpx solid #e5e7eb;
-  color: #6b7280;
+  border: 1rpx solid #e3e7ee;
+  background: #ffffff;
+  color: #5b6472;
 }
 
 .btn-line:active {
@@ -624,38 +651,12 @@ onShow(onPageShow)
 
 .btn-danger {
   background: #feecec;
-  color: #e5484d;
-  font-weight: 500;
+  color: #dc2626;
+  font-weight: 600;
 }
 
 .btn-danger:active {
   background: #fddcdc;
-}
-
-.state-pill {
-  flex-shrink: 0;
-  height: 68rpx;
-  padding: 0 28rpx;
-  display: flex;
-  align-items: center;
-  border-radius: 12rpx;
-  font-size: 24rpx;
-  font-weight: 500;
-}
-
-.state-blue {
-  background: #eef3ff;
-  color: #3b5bdb;
-}
-
-.state-orange {
-  background: #fff4e5;
-  color: #d97706;
-}
-
-.state-green {
-  background: #e9f9f1;
-  color: #0e9f6e;
 }
 
 /* 加载提示 */

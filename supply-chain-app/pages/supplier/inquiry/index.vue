@@ -42,8 +42,22 @@
 
     <!-- ========== 询价单列表 ========== -->
     <view class="section">
-      <view class="sec-head">
-        <text class="sec-title">询价单</text>
+      <view class="list-head">
+        <view class="sec-title-wrap">
+          <view class="sec-accent"></view>
+          <text class="sec-title">询价单</text>
+          <text v-if="stats.total > 0" class="sec-count">{{ stats.total }} 单</text>
+        </view>
+        <view class="filter-shell">
+          <scroll-view class="filter-bar" scroll-x enhanced show-scrollbar="false">
+            <view class="filter-inner">
+              <view v-for="tab in statusTabs" :key="tab.value" class="filter-chip"
+                :class="{ active: currentStatus === tab.value }" @tap="currentStatus = tab.value">
+                {{ tab.label }}
+              </view>
+            </view>
+          </scroll-view>
+        </view>
       </view>
 
       <view class="order-list">
@@ -108,7 +122,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
@@ -121,6 +135,15 @@ const HERO_TOP_COLOR = '#062832'
 const tabBarRef = ref(null)
 // 统计与列表口径对齐，四项之和 = 全部询价单
 const stats = ref({ pending: 0, quoted: 0, won: 0, lost: 0, total: 0 })
+// 列表筛选：与后端 status 参数口径一致
+const currentStatus = ref('all')
+const statusTabs = [
+  { value: 'all', label: '全部' },
+  { value: 'pending', label: '待报价' },
+  { value: 'quoted', label: '已报价' },
+  { value: 'won', label: '已中标' },
+  { value: 'lost', label: '未中标' }
+]
 const list = ref([])
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -292,9 +315,11 @@ async function loadStats() {
 /**
  * 加载询价单列表
  */
+// 请求序号：切换筛选时丢弃过期响应，避免旧列表覆盖新筛选结果
+let listSeq = 0
+
 async function loadList(isLoadMore = false) {
   if (!isLoadMore) {
-    if (loading.value) return
     loading.value = true
     pageNum.value = 1
     hasMore.value = true
@@ -303,11 +328,20 @@ async function loadList(isLoadMore = false) {
     loadingMore.value = true
   }
 
+  const seq = ++listSeq
+
   try {
-    const res = await getSupplierInquiryList({ 
-      pageNum: pageNum.value, 
-      pageSize: pageSize.value 
-    })
+    const params = {
+      pageNum: pageNum.value,
+      pageSize: pageSize.value
+    }
+    if (currentStatus.value !== 'all') {
+      params.status = currentStatus.value
+    }
+
+    const res = await getSupplierInquiryList(params)
+
+    if (seq !== listSeq) return
 
     if (res.code === 200) {
       const rawList = res.data.records || []
@@ -345,23 +379,25 @@ async function loadList(isLoadMore = false) {
       }
 
       hasMore.value = list.value.length < total
-
-      if (hasMore.value && !isLoadMore) {
-        pageNum.value++
-      }
     }
   } catch (e) {
+    if (seq !== listSeq) return
     console.error('加载询价数据失败', e)
     // request 层已弹后端 msg，这里只兜本地异常
     if (!e || !e.code) uni.showToast({ title: '加载失败', icon: 'none' })
   } finally {
-    if (!isLoadMore) {
-      loading.value = false
-    } else {
+    if (isLoadMore) {
       loadingMore.value = false
+    } else if (seq === listSeq) {
+      loading.value = false
     }
   }
 }
+
+// 筛选变化：回到第一页重新查询
+watch(currentStatus, () => {
+  loadList(false)
+})
 
 /**
  * 加载更多
@@ -616,17 +652,79 @@ onShow(onPageShow)
   padding: 0 24rpx;
 }
 
-.sec-head {
+.list-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0 4rpx 18rpx;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 20rpx;
+  border: 1rpx solid #eef0f4;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.04);
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+}
+
+.sec-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.sec-accent {
+  width: 6rpx;
+  height: 30rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(180deg, #6d8bfb, #3b5bdb);
+  flex-shrink: 0;
 }
 
 .sec-title {
-  font-size: 30rpx;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1f2937;
+  letter-spacing: 0.5rpx;
+}
+
+.sec-count {
+  font-size: 20rpx;
   font-weight: 600;
-  color: #111827;
+  color: #3b5bdb;
+  background: #e8edff;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+}
+
+.filter-shell {
+  margin-top: 18rpx;
+  background: #f2f4f8;
+  border-radius: 999rpx;
+  padding: 6rpx;
+}
+
+.filter-bar {
+  white-space: nowrap;
+}
+
+.filter-inner {
+  display: inline-flex;
+  gap: 6rpx;
+}
+
+.filter-chip {
+  padding: 12rpx 26rpx;
+  border-radius: 999rpx;
+  background: transparent;
+  color: #6b7280;
+  font-size: 24rpx;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+
+.filter-chip.active {
+  background: #ffffff;
+  color: #3b5bdb;
+  font-weight: 600;
+  box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.10);
 }
 
 .card {
