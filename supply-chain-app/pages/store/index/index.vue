@@ -4,11 +4,11 @@
     <view class="hero">
       <image class="hero-bg" src="/static/images/hero-store.jpg" mode="aspectFill" />
       <view class="hero-mask"></view>
-      <view class="status-pad"></view>
+      <view class="status-pad" :style="statusPadStyle"></view>
 
       <view class="hero-content">
         <!-- 顶部：门店名 + 消息 -->
-        <view class="hero-top">
+        <view class="hero-top" :style="heroRowStyle">
           <view class="wh-pill">
             <image class="wh-ic" src="/static/icon/store_white.png" mode="aspectFit" />
             <text class="wh-name">{{ currentStore }}</text>
@@ -141,7 +141,7 @@ import {
 	getDictLabel,
 	getDictItems
 } from '../../../utils/dict'
-import { applyStatusBar, getHeaderActionsStyle } from '../../../utils/nav.js'
+import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
 
 // hero 顶部主色：状态栏底色与之一致，避免系统色与页面色拼接
 const HERO_TOP_COLOR = '#2a1408'
@@ -164,6 +164,10 @@ const stats = ref({ pending: 0, approved: 0, rejected: 0 })
 
 // 右上按钮避让小程序原生胶囊（App/H5 返回空串，布局不变）
 const heroActionsStyle = ref(getHeaderActionsStyle())
+// 状态栏占位用真实高度，避免固定 25px 把头部基准顶偏
+const statusPadStyle = ref(getStatusPadStyle())
+// 顶部行高与胶囊一致，铃铛与胶囊同高
+const heroRowStyle = ref(getHeaderRowStyle())
 
 // 问候语
 const greeting = computed(() => {
@@ -504,6 +508,13 @@ onShow(onPageShow)
   z-index: 1;
   padding: 16rpx 32rpx 0;
 }
+
+/* #ifdef MP-WEIXIN */
+/* 顶部行高由胶囊决定，去掉这里的上内边距，避免把整行压低 */
+.hero-content {
+  padding-top: 0;
+}
+/* #endif */
 
 /* 顶部行 */
 .hero-top {

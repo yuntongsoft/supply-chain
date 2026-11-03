@@ -6,9 +6,9 @@
       <view class="head-tint"></view>
       <view class="head-fade"></view>
       <view class="head-glow"></view>
-      <view class="status-pad"></view>
+      <view class="status-pad" :style="statusPadStyle"></view>
 
-      <view class="head-bar">
+      <view class="head-bar" :style="headBarRowStyle">
         <text class="head-title">我的</text>
         <view class="gear" :style="gearStyle" hover-class="gear-hover" :hover-stay-time="60" @tap="goSettings">
           <image src="/static/icon/shezhi.png" mode="aspectFit" />
@@ -60,13 +60,17 @@ import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import { getStoreInfo, storeLogout } from '../../../utils/store-api'
-import { applyStatusBar, getHeaderActionsStyle } from '../../../utils/nav.js'
+import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
 
 // 头部顶端实际渲染色（插图 + head-tint 叠加后的结果），
 // 状态栏底色必须取这个值，直接取插图原色会重新出现一条浅色拼接带
 const HEAD_TOP_COLOR = '#f0dabf'
 // 右上角齿轮避让小程序胶囊
 const gearStyle = ref(getHeaderActionsStyle())
+// 状态栏占位用真实高度，避免固定 25px 把头部基准顶偏
+const statusPadStyle = ref(getStatusPadStyle())
+// 头部行高与胶囊一致，齿轮与胶囊同高
+const headBarRowStyle = ref(getHeaderRowStyle())
 
 const tabBarRef = ref(null)
 const storeInfo = ref({
@@ -265,6 +269,13 @@ onShow(() => {
   justify-content: space-between;
   padding: 20rpx 32rpx 0;
 }
+
+/* #ifdef MP-WEIXIN */
+/* 头部行高由胶囊决定，去掉上内边距，齿轮与胶囊同高 */
+.head-bar {
+  padding-top: 0;
+}
+/* #endif */
 
 .head-title {
   font-size: 40rpx;

@@ -12,33 +12,41 @@ let cached = null
 
 /**
  * 一次性取齐导航栏相关度量（px）
- * @returns {{ statusBarHeight:number, capsuleRight:number, capsuleHeight:number }}
+ * @returns {{ statusBarHeight:number, windowWidth:number, capsuleLeft:number,
+ *   capsuleTop:number, capsuleHeight:number, navBarHeight:number }}
  */
 export function getNavMetrics(force = false) {
 	if (cached && !force) return cached
 
 	let statusBarHeight = 0
-	let capsuleRight = 0
-	let capsuleHeight = 32
+	let windowWidth = 375
+	let capsuleLeft = 0
+	let capsuleTop = 0
+	let capsuleHeight = 0
 
 	try {
 		const sys = uni.getSystemInfoSync() || {}
 		statusBarHeight = sys.statusBarHeight || 0
+		windowWidth = sys.windowWidth || 375
 	} catch (e) {}
 
 	// #ifdef MP-WEIXIN
 	try {
 		const rect = uni.getMenuButtonBoundingClientRect()
-		const winW = (uni.getSystemInfoSync() || {}).windowWidth || 375
-		if (rect && rect.left) {
-			// 距屏幕右边 = 窗口宽 - 胶囊左边界；额外留 10px 呼吸位
-			capsuleRight = Math.max(0, winW - rect.left + 10)
-			capsuleHeight = rect.height || capsuleHeight
+		if (rect && rect.width) {
+			capsuleLeft = rect.left
+			capsuleTop = rect.top
+			capsuleHeight = rect.height || 32
 		}
 	} catch (e) {}
 	// #endif
 
-	cached = { statusBarHeight, capsuleRight, capsuleHeight }
+	// 胶囊上下留白对称，标准自定义导航条高度；无胶囊（App/H5）时为 0
+	const navBarHeight = capsuleHeight > 0
+		? Math.max(capsuleHeight, (capsuleTop - statusBarHeight) * 2 + capsuleHeight)
+		: 0
+
+	cached = { statusBarHeight, windowWidth, capsuleLeft, capsuleTop, capsuleHeight, navBarHeight }
 	return cached
 }
 
@@ -47,18 +55,57 @@ export function getStatusBarHeight() {
 	return getNavMetrics().statusBarHeight
 }
 
-/** 右侧需为小程序胶囊预留的边距（px），非小程序恒为 0 */
+/** 胶囊左边缘到屏幕右边的距离（px），非小程序恒为 0 */
 export function getCapsuleRight() {
-	return getNavMetrics().capsuleRight
+	const m = getNavMetrics()
+	return m.capsuleHeight ? m.windowWidth - m.capsuleLeft : 0
 }
+
+/** 右上角操作区与胶囊之间保留的间距（px） */
+const HEADER_GAP_PX = 8
+/** 页面头部左右内边距（rpx），预留宽度时要扣掉，避免与本页 padding 叠加 */
+const HEADER_PADDING_RPX = 32
 
 /**
  * 头部右上角操作区的内联样式
- * 小程序下自动给胶囊让位，App/H5 返回空串（不影响原有布局）
+ *
+ * 小程序下把操作区右边缘固定在胶囊左边缘左侧 8px。
+ * 头部行本身已有 32rpx 右内边距，先换算成 px 从预留宽度里扣除，
+ * 否则「胶囊宽度 + 页面 padding」会叠加成 20 多 px 的空档。
+ * App/H5 返回空串（不影响原有布局）。
  */
 export function getHeaderActionsStyle() {
-	const right = getCapsuleRight()
-	return right ? `margin-right:${right}px` : ''
+	const m = getNavMetrics()
+	if (!m.capsuleHeight) return ''
+	const paddingPx = (HEADER_PADDING_RPX * m.windowWidth) / 750
+	const right = Math.max(0, m.windowWidth - m.capsuleLeft + HEADER_GAP_PX - paddingPx)
+	return `margin-right:${right.toFixed(1)}px`
+}
+
+/**
+ * 状态栏占位高度：小程序下用运行时真实值
+ *
+ * 微信小程序的 --status-bar-height 固定为 25px，刘海屏/高状态栏机型
+ * 与真实高度（如 44-47px）不一致，头部整体基准会偏，右上图标对不上胶囊。
+ * App/H5 返回空串，沿用 CSS 变量。
+ */
+export function getStatusPadStyle() {
+	const m = getNavMetrics()
+	if (!m.capsuleHeight || !m.statusBarHeight) return ''
+	return `height:${m.statusBarHeight}px`
+}
+
+/**
+ * 顶部行高度：小程序下取胶囊导航条高度
+ *
+ * 行内条目本身垂直居中，行高与胶囊导航条一致后，
+ * 铃铛/齿轮的中心就和胶囊中心严格在同一条水平线上。
+ * App/H5 返回空串，沿用各页面原有 padding。
+ */
+export function getHeaderRowStyle() {
+	const m = getNavMetrics()
+	if (!m.navBarHeight) return ''
+	return `height:${m.navBarHeight.toFixed(1)}px;box-sizing:border-box`
 }
 
 /**
