@@ -28,10 +28,14 @@ import org.dromara.x.file.storage.core.platform.FileStorage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -58,15 +62,99 @@ public class FileConfigServiceImpl implements FileConfigService {
 
     /**
      * 初始化文件存储配置
-     * @throws IOException
      */
     @PostConstruct
-    public void init() throws IOException {
-        List<FileStorageConfig> fileConfigs = fileStorageConfigMapper.selectAllEnabled();
-        CopyOnWriteArrayList<FileStorage> list = fileStorageService.getFileStorageList();
-        for (FileStorageConfig fileConfig : fileConfigs) {
-            addStorageAll(fileConfig,list);
+    public void init() {
+        refreshStorages();
+    }
+
+    /**
+     * 按数据库中的启用配置重建运行时存储平台
+     * <p>
+     * 平台实例只在启动时注册过一次，配置增删改后不重建就一直用旧参数，
+     * 表现为「改了文件配置必须重启服务才生效」。这里先构建新实例再从头部插入，
+     * 保证切换期间上传仍能按平台名命中新配置；旧实例最后移出并关闭。
+     * </p>
+     * <p>
+     * 构建失败时保留原有平台，避免一条错误配置导致所有上传不可用。
+     * </p>
+     */
+    private synchronized void refreshStorages() {
+        List<FileStorage> fresh = new ArrayList<>();
+        Set<String> freshPlatforms = new HashSet<>();
+        for (FileStorageConfig fileConfig : fileStorageConfigMapper.selectAllEnabled()) {
+            try {
+                List<FileStorage> built = buildStorages(fileConfig);
+                fresh.addAll(built);
+                for (FileStorage storage : built) {
+                    if (storage.getPlatform() != null) freshPlatforms.add(storage.getPlatform());
+                }
+            } catch (Exception e) {
+                // 单条脏配置不影响其他平台加载
+                log.error("加载文件存储配置失败: id={}, storage={}", fileConfig.getId(), fileConfig.getStorage(), e);
+            }
         }
+
+        // 主配置平台没构建出来时保留旧平台，避免把还能用的上传链路清空
+        FileStorageConfig master = fileStorageConfigMapper.selectMasterConfig();
+        if (master != null && !freshPlatforms.contains(master.getStorage())) {
+            log.error("主配置平台构建失败，保留原有平台: masterId={}, storage={}", master.getId(), master.getStorage());
+            fresh.forEach(this::closeQuietly);
+            return;
+        }
+
+        CopyOnWriteArrayList<FileStorage> list = fileStorageService.getFileStorageList();
+        List<FileStorage> stale = new ArrayList<>();
+        for (FileStorage storage : list) {
+            if (isManagedPlatform(storage.getPlatform())) {
+                stale.add(storage);
+            }
+        }
+
+        // 新实例排在前面，平台名相同时优先命中新配置
+        list.addAll(0, fresh);
+        list.removeAll(stale);
+        for (FileStorage storage : stale) {
+            closeQuietly(storage);
+        }
+        log.info("文件存储配置已刷新: 平台={}", freshPlatforms);
+    }
+
+    /**
+     * 关闭不再使用的存储平台，释放连接与句柄
+     */
+    private void closeQuietly(FileStorage storage) {
+        try {
+            storage.close();
+        } catch (Exception e) {
+            log.warn("关闭文件存储平台失败: platform={}", storage.getPlatform(), e);
+        }
+    }
+
+    /**
+     * 事务提交后再刷新，避免回滚时运行时平台与数据库不一致
+     */
+    private void refreshStoragesAfterCommit() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            refreshStorages();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                refreshStorages();
+            }
+        });
+    }
+
+    /**
+     * 判断平台是否由数据库配置托管（刷新时只清理这些实例）
+     */
+    private boolean isManagedPlatform(String platform) {
+        for (FileStorageEnum item : FileStorageEnum.values()) {
+            if (item.getCode().equals(platform)) return true;
+        }
+        return false;
     }
 
     /**
@@ -100,6 +188,7 @@ public class FileConfigServiceImpl implements FileConfigService {
 
         fileStorageConfigMapper.insert(config);
         log.info("创建文件配置成功: id={}, name={}", config.getId(), config.getName());
+        refreshStoragesAfterCommit();
     }
 
     /**
@@ -135,6 +224,7 @@ public class FileConfigServiceImpl implements FileConfigService {
 
         fileStorageConfigMapper.updateById(config);
         log.info("更新文件配置成功: id={}, name={}", config.getId(), config.getName());
+        refreshStoragesAfterCommit();
     }
 
     /**
@@ -158,6 +248,7 @@ public class FileConfigServiceImpl implements FileConfigService {
         fileStorageConfigMapper.updateById(config);
 
         log.info("设置文件配置为主配置: id={}", id);
+        refreshStoragesAfterCommit();
     }
 
     /**
@@ -178,6 +269,7 @@ public class FileConfigServiceImpl implements FileConfigService {
         }
         fileStorageConfigMapper.deleteById(config);
         log.info("删除文件配置成功: id={}", id);
+        refreshStoragesAfterCommit();
     }
 
     /**
@@ -245,6 +337,15 @@ public class FileConfigServiceImpl implements FileConfigService {
         dto.setCreateTime(config.getCreateTime());
         dto.setCode(config.getCode());
         return dto;
+    }
+
+    /**
+     * 按单条配置构建存储平台实例，未匹配到存储类型时返回空列表
+     */
+    private List<FileStorage> buildStorages(FileStorageConfig fileConfig) {
+        CopyOnWriteArrayList<FileStorage> list = new CopyOnWriteArrayList<>();
+        addStorageAll(fileConfig, list);
+        return list;
     }
 
     /**
