@@ -28,8 +28,8 @@ public class DirectPurchaseOrderCreateVO {
 
     @Min(value = 0, message = "配送模式仅支持0-直配/1-集采集配")
     @Max(value = 1, message = "配送模式仅支持0-直配/1-集采集配")
-    @Schema(description = "配送模式: 0-直配 1-集采集配", example = "1")
-    private Integer deliveryMode = 1;
+    @Schema(description = "配送模式: 0-直配 1-集采集配", example = "0")
+    private Integer deliveryMode = 0;
 
     @Min(value = 0, message = "越库标识仅支持0-否/1-是")
     @Max(value = 1, message = "越库标识仅支持0-否/1-是")

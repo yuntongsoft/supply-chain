@@ -1075,8 +1075,9 @@ const getPurchaseTotal = (quoteId: number, productId: number | null) => {
 
 const isProductWon = (quoteId: number, productId: number | null) => {
   const quote = quoteList.value.find(q => q.id === quoteId)
+  // 报价明细中标状态为 3-已中标（与后端 StatusEnum.QuoteStatus.WON 一致）
   return quote?.items?.some(item =>
-      item.productId === productId && item.status === '1'
+      item.productId === productId && item.status === '3'
   )
 }
 
@@ -1387,6 +1388,8 @@ const selectQuote = async (quoteId: number) => {
         productId: currentProductId.value!,
         purchaseQuantity: purchaseQty
       })
+      // 后端已置为中标，本地同步状态，否则按钮会停留在“取消选择”（只改前端）
+      item.status = '3'
     } catch (error) {
       ElMessage.warning('更新报价状态失败，将在下单时同步')
     }

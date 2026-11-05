@@ -17,105 +17,72 @@
       </view>
 
       <!-- 配送模式说明 -->
-      <view class="mode-card" :class="isCollectionMode ? 'mode-collection' : 'mode-direct'">
-        <text class="mode-title">{{ isCollectionMode ? '集采集配模式' : '直配模式' }}</text>
-        <text class="mode-desc">{{ isCollectionMode ? '请将货物发往总部仓，由总部分拣配送到各门店' : '请为每家门店分别填写发货信息，货物将直接送达门店' }}</text>
+      <view class="mode-card mode-direct">
+        <text class="mode-title">直配模式</text>
+        <text class="mode-desc">请为每家门店分别填写发货信息，货物将直接送达门店</text>
       </view>
 
-      <!-- 集采集配：总部仓发货信息 -->
-      <view v-if="isCollectionMode" class="card">
-        <text class="card-title">总部仓发货信息</text>
+      <!-- 每家门店发货表单 -->
+      <view class="sec-title"><text>门店发货明细</text></view>
+      <view class="card" v-for="(store, index) in orderDetail.storeShipments" :key="index">
+        <view class="store-head">
+          <view class="store-info">
+            <text class="store-name">{{ store.storeName }}</text>
+            <text class="store-addr">{{ store.storeAddress }}</text>
+          </view>
+          <text class="sc-tag" :class="store.shipStatus === 1 ? 'tag-green' : 'tag-orange'">{{ store.shipStatus === 1 ? '已发货' : '待发货' }}</text>
+        </view>
+        <text class="prod-count">共 {{ (store.products || []).length }} 种商品</text>
 
-        <view class="fixed-row">
-          <text class="fixed-label">配送方式</text>
-          <text class="fixed-value">{{ getDeliveryModeText(orderDetail.quoteDeliveryMode) }}</text>
-          <text class="fixed-badge">报价承诺</text>
+        <view class="form" v-if="store.shipStatus !== 1">
+          <view class="field">
+            <text class="field-label">配送方式</text>
+            <picker mode="selector" :range="deliveryOptions" range-key="label"
+                    :value="deliveryOptions.findIndex(o => o.value === storeDeliveryType[index])"
+                    @change="(e) => onDeliveryTypeChange(e, index)">
+              <view class="picker-display">
+                <text class="picker-value">{{ getDeliveryModeText(storeDeliveryType[index]) }}</text>
+                <view class="picker-caret"></view>
+              </view>
+            </picker>
+          </view>
+
+          <view class="field" v-if="storeDeliveryType[index] === 'EXPRESS' || storeDeliveryType[index] === 'LOGISTICS'">
+            <text class="field-label">物流公司</text>
+            <picker mode="selector" :range="couriers" @change="(e) => onCourierChange(e, index)">
+              <view class="picker-display">
+                <text :class="storeCouriers[index] ? 'picker-value' : 'picker-placeholder'">{{ storeCouriers[index] || '请选择物流公司' }}</text>
+                <view class="picker-caret"></view>
+              </view>
+            </picker>
+          </view>
+
+          <view class="field" v-if="storeDeliveryType[index] === 'EXPRESS' || storeDeliveryType[index] === 'LOGISTICS'">
+            <text class="field-label">物流单号</text>
+            <input class="field-input" v-model="storeTrackingNos[index]" placeholder="请输入运单号" />
+          </view>
+
+          <view class="field" v-if="storeDeliveryType[index] !== 'EXPRESS' && storeDeliveryType[index] !== 'LOGISTICS'">
+            <text class="field-label">配送备注</text>
+            <textarea class="field-textarea" v-model="storeRemarks[index]" placeholder="请输入配送备注（如预计送达时间等）" />
+          </view>
         </view>
 
-        <view class="field" v-if="orderDetail.quoteDeliveryMode === 'EXPRESS' || orderDetail.quoteDeliveryMode === 'LOGISTICS'">
-          <text class="field-label">物流公司</text>
-          <picker mode="selector" :range="couriers" @change="onHqCourierChange">
-            <view class="picker-display">
-              <text :class="hqCourier ? 'picker-value' : 'picker-placeholder'">{{ hqCourier || '请选择物流公司' }}</text>
-              <view class="picker-caret"></view>
-            </view>
-          </picker>
-        </view>
-
-        <view class="field" v-if="orderDetail.quoteDeliveryMode === 'EXPRESS' || orderDetail.quoteDeliveryMode === 'LOGISTICS'">
-          <text class="field-label">物流单号</text>
-          <input class="field-input" v-model="hqTrackingNo" placeholder="请输入运单号" />
-        </view>
-
-        <view class="field" v-if="orderDetail.quoteDeliveryMode !== 'EXPRESS' && orderDetail.quoteDeliveryMode !== 'LOGISTICS'">
-          <text class="field-label">发货备注</text>
-          <textarea class="field-textarea" v-model="hqRemark" placeholder="请输入发货备注（如预计到达时间等）" />
+        <view class="shipped-box" v-else>
+          <view class="kv-row">
+            <text class="kv-k">配送方式</text>
+            <text class="kv-v">{{ getDeliveryModeText(store.deliveryType || '') }}</text>
+          </view>
+          <view class="kv-row" v-if="store.deliveryType === 'EXPRESS' || store.deliveryType === 'LOGISTICS'">
+            <text class="kv-k">物流公司</text>
+            <text class="kv-v">{{ store.logisticsCompany }}</text>
+          </view>
+          <view class="kv-row" v-if="store.deliveryType === 'EXPRESS' || store.deliveryType === 'LOGISTICS'">
+            <text class="kv-k">物流单号</text>
+            <text class="kv-v">{{ store.trackingNo }}</text>
+          </view>
         </view>
       </view>
-
-      <!-- 直配：每家门店发货表单 -->
-      <template v-else>
-        <view class="sec-title"><text>门店发货明细</text></view>
-        <view class="card" v-for="(store, index) in orderDetail.storeShipments" :key="index">
-          <view class="store-head">
-            <view class="store-info">
-              <text class="store-name">{{ store.storeName }}</text>
-              <text class="store-addr">{{ store.storeAddress }}</text>
-            </view>
-            <text class="sc-tag" :class="store.shipStatus === 1 ? 'tag-green' : 'tag-orange'">{{ store.shipStatus === 1 ? '已发货' : '待发货' }}</text>
-          </view>
-          <text class="prod-count">共 {{ (store.products || []).length }} 种商品</text>
-
-          <view class="form" v-if="store.shipStatus !== 1">
-            <view class="field">
-              <text class="field-label">配送方式</text>
-              <picker mode="selector" :range="deliveryOptions" range-key="label"
-                      :value="deliveryOptions.findIndex(o => o.value === storeDeliveryType[index])"
-                      @change="(e) => onDeliveryTypeChange(e, index)">
-                <view class="picker-display">
-                  <text class="picker-value">{{ getDeliveryModeText(storeDeliveryType[index]) }}</text>
-                  <view class="picker-caret"></view>
-                </view>
-              </picker>
-            </view>
-
-            <view class="field" v-if="storeDeliveryType[index] === 'EXPRESS' || storeDeliveryType[index] === 'LOGISTICS'">
-              <text class="field-label">物流公司</text>
-              <picker mode="selector" :range="couriers" @change="(e) => onCourierChange(e, index)">
-                <view class="picker-display">
-                  <text :class="storeCouriers[index] ? 'picker-value' : 'picker-placeholder'">{{ storeCouriers[index] || '请选择物流公司' }}</text>
-                  <view class="picker-caret"></view>
-                </view>
-              </picker>
-            </view>
-
-            <view class="field" v-if="storeDeliveryType[index] === 'EXPRESS' || storeDeliveryType[index] === 'LOGISTICS'">
-              <text class="field-label">物流单号</text>
-              <input class="field-input" v-model="storeTrackingNos[index]" placeholder="请输入运单号" />
-            </view>
-
-            <view class="field" v-if="storeDeliveryType[index] !== 'EXPRESS' && storeDeliveryType[index] !== 'LOGISTICS'">
-              <text class="field-label">配送备注</text>
-              <textarea class="field-textarea" v-model="storeRemarks[index]" placeholder="请输入配送备注（如预计送达时间等）" />
-            </view>
-          </view>
-
-          <view class="shipped-box" v-else>
-            <view class="kv-row">
-              <text class="kv-k">配送方式</text>
-              <text class="kv-v">{{ getDeliveryModeText(store.deliveryType || '') }}</text>
-            </view>
-            <view class="kv-row" v-if="store.deliveryType === 'EXPRESS' || store.deliveryType === 'LOGISTICS'">
-              <text class="kv-k">物流公司</text>
-              <text class="kv-v">{{ store.logisticsCompany }}</text>
-            </view>
-            <view class="kv-row" v-if="store.deliveryType === 'EXPRESS' || store.deliveryType === 'LOGISTICS'">
-              <text class="kv-k">物流单号</text>
-              <text class="kv-v">{{ store.trackingNo }}</text>
-            </view>
-          </view>
-        </view>
-      </template>
 
       <view class="bottom-space"></view>
     </scroll-view>
@@ -123,8 +90,7 @@
     <!-- 底部操作栏（无订单上下文时不展示） -->
     <view v-if="id" class="bottom-bar">
       <view class="summary">
-        <text v-if="isCollectionMode">发往总部仓</text>
-        <text v-else>已完成 {{ getShippedCount() }}/{{ (orderDetail.storeShipments || []).length }} 家门店发货</text>
+        <text>已完成 {{ getShippedCount() }}/{{ (orderDetail.storeShipments || []).length }} 家门店发货</text>
       </view>
       <view class="btn-primary" :class="{ disabled: !canSubmit }" @tap="confirmAllShip">
         <text>确认发货</text>
@@ -146,7 +112,6 @@ const orderDetail = ref({
   totalAmount: 0,
   createTime: '',
   storeShipments: [],
-  deliveryMode: '', // 配送模式: 0-直配 1-集采集配
   quoteDeliveryMode: '' // 报价单配送方式: EXPRESS/LOGISTICS/SELF_PICKUP/DOOR_TO_DOOR
 })
 
@@ -155,17 +120,6 @@ const storeDeliveryType = ref([])
 const storeCouriers = ref([])
 const storeTrackingNos = ref([])
 const storeRemarks = ref([])
-
-// 集采集配模式的总部仓发货信息
-const hqCourier = ref('')
-const hqTrackingNo = ref('')
-const hqRemark = ref('')
-
-// 计算属性 - 是否为集采集配模式
-const isCollectionMode = computed(() => {
-  const mode = orderDetail.value.deliveryMode
-  return mode === 1 || mode === '1'
-})
 
 const fetchDetail = async () => {
   try {
@@ -206,11 +160,6 @@ const onDeliveryTypeChange = (e, index) => {
   storeDeliveryType.value[index] = deliveryOptions[e.detail.value].value
 }
 
-// 总部仓物流公司选择
-const onHqCourierChange = (e) => {
-  hqCourier.value = couriers[e.detail.value]
-}
-
 const getShippedCount = () => {
   return orderDetail.value.storeShipments.filter(s => s.shipStatus === 1).length
 }
@@ -227,17 +176,6 @@ const getDeliveryModeText = (mode) => {
 }
 
 const canSubmit = computed(() => {
-  // 集采集配模式：只需填写总部仓发货信息
-  if (isCollectionMode.value) {
-    // 快递或物流配送：需要物流公司和运单号
-    if (orderDetail.value.quoteDeliveryMode === 'EXPRESS' || orderDetail.value.quoteDeliveryMode === 'LOGISTICS') {
-      return hqCourier.value && hqTrackingNo.value
-    }
-    // 其他配送方式：不需要额外验证
-    return true
-  }
-  
-  // 直配模式：只要有门店且未全部发货即可
   const stores = orderDetail.value.storeShipments
   if (stores.length === 0) return false
   // 检查是否还有未发货的门店
@@ -245,60 +183,39 @@ const canSubmit = computed(() => {
 })
 
 const confirmAllShip = async () => {
-  // 直配模式：先校验必填字段
-  if (!isCollectionMode.value) {
-    const stores = orderDetail.value.storeShipments
-    for (let i = 0; i < stores.length; i++) {
-      if (stores[i].shipStatus === 1) continue
-      const type = storeDeliveryType.value[i]
-      if (type === 'EXPRESS' || type === 'LOGISTICS') {
-        if (!storeCouriers.value[i]) {
-          uni.showToast({ title: `请选择${stores[i].storeName}的物流公司`, icon: 'none' })
-          return
-        }
-        if (!storeTrackingNos.value[i]) {
-          uni.showToast({ title: `请填写${stores[i].storeName}的物流单号`, icon: 'none' })
-          return
-        }
+  const stores = orderDetail.value.storeShipments
+  for (let i = 0; i < stores.length; i++) {
+    if (stores[i].shipStatus === 1) continue
+    const type = storeDeliveryType.value[i]
+    if (type === 'EXPRESS' || type === 'LOGISTICS') {
+      if (!storeCouriers.value[i]) {
+        uni.showToast({ title: `请选择${stores[i].storeName}的物流公司`, icon: 'none' })
+        return
+      }
+      if (!storeTrackingNos.value[i]) {
+        uni.showToast({ title: `请填写${stores[i].storeName}的物流单号`, icon: 'none' })
+        return
       }
     }
   }
 
-  // 根据配送模式显示不同的确认提示
-  const confirmMsg = isCollectionMode.value
-    ? `确认将货物发往总部仓？`
-    : `确认为 ${orderDetail.value.storeShipments.length} 家门店提交发货信息？`
-  
   uni.showModal({
     title: '确认发货',
-    content: confirmMsg,
+    content: `确认为 ${stores.length} 家门店提交发货信息？`,
     success: async (res) => {
       if (res.confirm) {
         uni.showLoading({ title: '提交中...' })
         try {
-          let result
-          
-          // 集采集配模式：提交总部仓发货信息
-          if (isCollectionMode.value) {
-            result = await submitFulfillmentShip(id.value, {
-              shipType: 'HQ_WAREHOUSE', // 标识为总部仓发货
-              logisticsCompany: hqCourier.value,
-              trackingNo: hqTrackingNo.value,
-              remark: hqRemark.value
-            })
-          } else {
-            // 直配模式：提交每家门店的发货信息
-            const shipData = orderDetail.value.storeShipments.map((store, index) => ({
-              storeId: store.storeId,
-              deliveryType: storeDeliveryType.value[index],
-              logisticsCompany: (storeDeliveryType.value[index] === 'EXPRESS' || storeDeliveryType.value[index] === 'LOGISTICS') ? storeCouriers.value[index] : null,
-              trackingNo: (storeDeliveryType.value[index] === 'EXPRESS' || storeDeliveryType.value[index] === 'LOGISTICS') ? storeTrackingNos.value[index] : null,
-              remark: (storeDeliveryType.value[index] !== 'EXPRESS' && storeDeliveryType.value[index] !== 'LOGISTICS') ? storeRemarks.value[index] : null
-            }))
+          const shipData = stores.map((store, index) => ({
+            storeId: store.storeId,
+            deliveryType: storeDeliveryType.value[index],
+            logisticsCompany: (storeDeliveryType.value[index] === 'EXPRESS' || storeDeliveryType.value[index] === 'LOGISTICS') ? storeCouriers.value[index] : null,
+            trackingNo: (storeDeliveryType.value[index] === 'EXPRESS' || storeDeliveryType.value[index] === 'LOGISTICS') ? storeTrackingNos.value[index] : null,
+            remark: (storeDeliveryType.value[index] !== 'EXPRESS' && storeDeliveryType.value[index] !== 'LOGISTICS') ? storeRemarks.value[index] : null
+          }))
 
-            result = await submitFulfillmentShip(id.value, { shipDetails: shipData })
-          }
-          
+          const result = await submitFulfillmentShip(id.value, { shipDetails: shipData })
+
           if (result.code === 200) {
             uni.showToast({ title: '发货登记成功', icon: 'success' })
             setTimeout(() => uni.navigateBack(), 1500)
@@ -415,10 +332,6 @@ function goTaskList() {
   padding: 28rpx;
 }
 
-.mode-collection {
-  background: #eef3ff;
-}
-
 .mode-direct {
   background: #e9f9f1;
 }
@@ -430,7 +343,6 @@ function goTaskList() {
   color: #1f2937;
 }
 
-.mode-collection .mode-title { color: #3b5bdb; }
 .mode-direct .mode-title { color: #0e9f6e; }
 
 .mode-desc {
@@ -450,14 +362,6 @@ function goTaskList() {
   box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.04);
 }
 
-.card-title {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #111827;
-  margin-bottom: 8rpx;
-}
-
 .sec-title {
   padding: 28rpx 8rpx 0;
 }
@@ -466,35 +370,6 @@ function goTaskList() {
   font-size: 26rpx;
   font-weight: 600;
   color: #6b7280;
-}
-
-/* 固定配送方式行 */
-.fixed-row {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  padding: 22rpx 0;
-  border-bottom: 1rpx solid #f2f4f7;
-}
-
-.fixed-label {
-  font-size: 25rpx;
-  color: #6b7280;
-}
-
-.fixed-value {
-  flex: 1;
-  font-size: 26rpx;
-  font-weight: 500;
-  color: #1f2937;
-}
-
-.fixed-badge {
-  padding: 4rpx 14rpx;
-  background: #eef3ff;
-  border-radius: 8rpx;
-  font-size: 20rpx;
-  color: #3b5bdb;
 }
 
 /* 表单字段 */

@@ -533,6 +533,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         purchaseOrder.setSupplierName(quoteData.getQuote().getSupplierName());
         purchaseOrder.setTotalAmount(quoteData.getTotalAmount());
         purchaseOrder.setStatus(StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue());
+        // 当前业务仅支持直配
+        purchaseOrder.setDeliveryMode(0);
+        purchaseOrder.setCrossDock(0);
         purchaseOrderMapper.insert(purchaseOrder);
         log.info("[采购单创建] 已创建采购单: {}, 供应商: {}", purchaseOrder.getOrderNo(), quoteData.getQuote().getSupplierName());
         return purchaseOrder;
@@ -945,6 +948,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         purchaseOrder.setSupplierId(quote.getSupplierId());
         purchaseOrder.setSupplierName(quote.getSupplierName());
         purchaseOrder.setStatus(StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue());
+        // 当前业务仅支持直配，必须显式写入，否则会走库默认值导致供应商端进入集采集配发货分支
+        purchaseOrder.setDeliveryMode(0);
+        purchaseOrder.setCrossDock(0);
         purchaseOrderMapper.insert(purchaseOrder);
 
         // 2. 使用评标时保存的门店分配信息创建采购单明细
@@ -1442,7 +1448,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
             String orderNo = createPurchaseOrderFromDirectInquiryItems(
                     inquiry, quote, wonItems, storeQtyByQuoteItemId, storeMap,
-                    vo.getDeliveryMode() != null ? vo.getDeliveryMode() : 1,
+                    vo.getDeliveryMode() != null ? vo.getDeliveryMode() : 0,
                     vo.getCrossDock() != null ? vo.getCrossDock() : 0);
             createdOrderNos.put(supplierId, orderNo);
         }

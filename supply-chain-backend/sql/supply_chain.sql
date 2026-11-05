@@ -343,7 +343,7 @@ CREATE TABLE `purchase_order`  (
   `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` tinyint NULL DEFAULT 0 COMMENT '逻辑删除',
-  `delivery_mode` tinyint NULL DEFAULT 1 COMMENT '配送模式: 0-直配 1-集采集配',
+  `delivery_mode` tinyint NULL DEFAULT 0 COMMENT '配送模式: 0-直配 1-集采集配',
   `cross_dock` tinyint NULL DEFAULT 0 COMMENT '是否越库分拣: 0-否 1-是',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_order_no`(`order_no` ASC) USING BTREE,

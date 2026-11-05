@@ -103,19 +103,9 @@ onLoad((options) => {
 })
 
 /**
- * 按门店分组商品（直配模式按门店分组，集采集配统一显示总部仓）
+ * 按门店分组商品（当前业务仅支持直配，按门店收货）
  */
 const groupedItems = computed(() => {
-  const mode = String(orderInfo.value.deliveryMode == null ? '0' : orderInfo.value.deliveryMode)
-  if (mode === '1') {
-    // 集采集配模式：统一发往总部仓
-    return [{
-      key: 'hq',
-      storeName: '总部仓（集采集配）',
-      items: allItems.value
-    }]
-  }
-  // 直配模式：按门店分组
   const groups = {}
   allItems.value.forEach(item => {
     const storeName = item.storeName || '未知门店'

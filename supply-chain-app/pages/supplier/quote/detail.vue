@@ -300,16 +300,16 @@ async function loadQuoteDetail() {
       getMyQuoteDetail(inquiryId.value),
       getSupplierInquiryDetail(inquiryId.value).catch(() => null)
     ])
-    if (res.code === 200 && res.data) {
-      quoteData.value = res.data
-      // Extract inquiry info from quote data
-      inquiryData.value = {
-        title: res.data.inquiryTitle || res.data.title || '采购询价单',
-        orderNo: res.data.inquiryOrderNo || res.data.orderNo || ''
-      }
-    }
+    // 报价详情接口不返回询价单号，先落询价详情再从两处兜底取值
     if (inquiryRes && inquiryRes.code === 200 && inquiryRes.data) {
       inquiryDetail.value = inquiryRes.data
+    }
+    if (res.code === 200 && res.data) {
+      quoteData.value = res.data
+      inquiryData.value = {
+        title: res.data.inquiryTitle || res.data.title || '采购询价单',
+        orderNo: res.data.inquiryOrderNo || res.data.orderNo || inquiryDetail.value.orderNo || ''
+      }
     }
   } catch (e) {
     console.error('加载报价详情失败', e)

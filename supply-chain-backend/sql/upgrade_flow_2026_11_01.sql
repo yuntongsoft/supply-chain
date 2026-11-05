@@ -27,7 +27,7 @@ PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @ddl = (
   SELECT IF(COUNT(*) = 0,
-    'ALTER TABLE `purchase_order` ADD COLUMN `delivery_mode` tinyint NULL DEFAULT 1 COMMENT ''配送模式: 0-直配 1-集采集配''',
+    'ALTER TABLE `purchase_order` ADD COLUMN `delivery_mode` tinyint NULL DEFAULT 0 COMMENT ''配送模式: 0-直配 1-集采集配''',
     'SELECT 1')
   FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'purchase_order' AND COLUMN_NAME = 'delivery_mode'

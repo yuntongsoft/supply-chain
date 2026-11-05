@@ -183,7 +183,21 @@ async function loadDetail() {
         status: data.status,
         createTime: data.createTime
       }
-      allItems.value = data.allItems || []
+      // 后端按门店返回 storeShipments[].products，需展平后才能按门店分组展示
+      const flatItems = []
+      ;(data.storeShipments || []).forEach(store => {
+        ;(store.products || []).forEach(product => {
+          flatItems.push({
+            ...product,
+            storeId: store.storeId,
+            storeName: store.storeName,
+            storeAddress: store.storeAddress,
+            // 详情接口字段名为 price，模板按 unitPrice 取值
+            unitPrice: product.price
+          })
+        })
+      })
+      allItems.value = flatItems
     } else {
       uni.showToast({ title: result?.msg || '加载失败', icon: 'none' })
     }

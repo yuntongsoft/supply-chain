@@ -401,6 +401,8 @@ const saveDirectAllocation = async () => {
         productId: productId,
         purchaseQuantity: purchaseQty
       })
+      // 后端已置为中标，本地同步状态，避免对比页仍按“未中标”渲染取消选择
+      item.status = '3'
     } catch {
       ElMessage.warning('更新报价状态失败，将在下单时同步')
     }
