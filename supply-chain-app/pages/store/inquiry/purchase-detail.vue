@@ -16,7 +16,7 @@
 						<text class="order-no">{{ detailData.orderNo || '-' }}</text>
 						<text class="order-summary">{{ detailData.productSummary || '查看详情' }}</text>
 						<!-- 配送模式标签 -->
-						<view v-if="detailData.deliveryMode !== undefined" class="delivery-mode-tag" :class="detailData.deliveryMode === 1 ? 'collection' : 'direct'">
+						<view v-if="detailData.deliveryMode !== undefined && detailData.deliveryMode !== null" class="delivery-mode-tag" :class="detailData.deliveryMode === 1 ? 'collection' : 'direct'">
 							<text class="mode-text">{{ detailData.deliveryMode === 1 ? '集采集配' : '直配' }}</text>
 						</view>
 					</view>

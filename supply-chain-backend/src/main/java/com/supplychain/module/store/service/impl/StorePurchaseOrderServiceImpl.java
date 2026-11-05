@@ -9,18 +9,24 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.store.dto.StorePurchaseOrderDTO;
 import com.supplychain.module.store.dto.StorePurchaseOrderStatisticsDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
+import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
 import com.supplychain.module.purchase.entity.PurchaseOrderItem;
+import com.supplychain.module.purchase.mapper.PurchaseOrderFulfillmentMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
+import com.supplychain.module.store.entity.ReceivingRecord;
+import com.supplychain.module.store.mapper.ReceivingRecordMapper;
 import com.supplychain.module.store.service.StorePurchaseOrderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -38,6 +44,10 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
     private final PurchaseOrderMapper purchaseOrderMapper;
     /** 采购单明细 Mapper，按订单与门店读取明细 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /** 履约记录 Mapper，回填配货/发货节点时间与门店物流信息 */
+    private final PurchaseOrderFulfillmentMapper purchaseOrderFulfillmentMapper;
+    /** 收货记录 Mapper，回填门店收货时间 */
+    private final ReceivingRecordMapper receivingRecordMapper;
 
     /**
      * 分页查询指定门店的采购单，先查总数再按偏移量联表取明细，
@@ -118,6 +128,44 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         dto.setStatus(order.getStatus()); // 只返回status编码值
         dto.setCreateTime(order.getCreateTime() != null ? 
                 order.getCreateTime().format(formatter) : "");
+        dto.setUpdateTime(order.getUpdateTime() != null ?
+                order.getUpdateTime().format(formatter) : "");
+        dto.setDeliveryMode(order.getDeliveryMode());
+        dto.setRemark(order.getRemark());
+
+        // 回填配货/发货节点与本门店物流、收货时间
+        List<PurchaseOrderFulfillment> fulfillments = purchaseOrderFulfillmentMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderFulfillment>()
+                        .eq(PurchaseOrderFulfillment::getOrderId, orderId));
+        LocalDateTime pickTime = fulfillments.stream()
+                .filter(f -> StatusEnum.StageStatus.PICKED.getValue().equals(f.getStage()))
+                .map(f -> f.getCreateTime() != null ? f.getCreateTime() : f.getUpdateTime())
+                .filter(Objects::nonNull)
+                .max(LocalDateTime::compareTo)
+                .orElse(null);
+        PurchaseOrderFulfillment shipped = fulfillments.stream()
+                .filter(f -> StatusEnum.StageStatus.SHIPPED.getValue().equals(f.getStage()))
+                .filter(f -> Objects.equals(f.getStoreId(), storeId))
+                .findFirst()
+                .orElse(null);
+        LocalDateTime shipTime = shipped == null ? null
+                : (shipped.getDeliveryTime() != null ? shipped.getDeliveryTime() : shipped.getCreateTime());
+        if (shipped != null) {
+            dto.setLogisticsNo(shipped.getTrackingNo());
+            dto.setLogisticsCompany(shipped.getCourierCompany());
+        }
+        LocalDateTime receiveTime = receivingRecordMapper.selectList(
+                        new LambdaQueryWrapper<ReceivingRecord>()
+                                .eq(ReceivingRecord::getOrderId, orderId)
+                                .eq(ReceivingRecord::getStoreId, storeId))
+                .stream()
+                .map(ReceivingRecord::getReceivingTime)
+                .filter(Objects::nonNull)
+                .max(LocalDateTime::compareTo)
+                .orElse(null);
+        dto.setPickTime(pickTime != null ? pickTime.format(formatter) : "");
+        dto.setShipTime(shipTime != null ? shipTime.format(formatter) : "");
+        dto.setReceiveTime(receiveTime != null ? receiveTime.format(formatter) : "");
         
         // 转换明细
         List<StorePurchaseOrderDTO.ItemDTO> itemDTOList = items.stream().map(item -> {

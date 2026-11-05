@@ -14,7 +14,7 @@
 				<view class="card-header">
 					<view class="header-left">
 						<text class="req-no">{{ detailData.requestNo || '-' }}</text>
-						<text class="req-summary">{{ detailData.goodsSummary || '查看详情' }}</text>
+						<text class="req-summary">{{ detailData.productSummary || '查看详情' }}</text>
 					</view>
 					<view class="status-tag" :style="getStatusTagStyle(detailData.status)">
 						{{ getStatusText(detailData.status) }}

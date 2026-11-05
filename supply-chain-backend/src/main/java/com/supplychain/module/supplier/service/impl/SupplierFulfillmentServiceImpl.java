@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -44,6 +45,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentService {
+
+    /** 列表时间展示格式，兼容前端 replace('T',' ').substring(0,16) */
+    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     /** 采购单 Mapper，按供应商查询履约单并更新采购单状态 */
     private final PurchaseOrderMapper purchaseOrderMapper;
@@ -444,6 +448,8 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         dto.setId(order.getId());
         dto.setOrderNo(order.getOrderNo());
         dto.setStatus(order.getStatus());
+        dto.setCreateTime(order.getCreateTime() != null
+                ? order.getCreateTime().format(DATE_TIME_FORMATTER) : "");
 
         // 从预加载的明细中取第一个商品名称
         if (!items.isEmpty()) {

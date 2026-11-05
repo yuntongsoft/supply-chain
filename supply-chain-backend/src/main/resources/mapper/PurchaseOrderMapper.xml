@@ -130,6 +130,7 @@
         <result column="create_time" property="createTime"/>
         <result column="total_amount" property="totalAmount"/>
         <result column="goods_summary" property="goodsSummary"/>
+        <result column="ship_time" property="shipTime"/>
 
         <!-- 商品明细集合 -->
         <collection property="items" ofType="com.supplychain.module.purchase.dto.PendingReceivingItemDTO">
@@ -153,6 +154,10 @@
             po.supplier_name,
             po.create_time,
             po.total_amount,
+            -- 本门店发货时间：取该门店已发货履约记录的发货时间
+            (SELECT MAX(pof.delivery_time) FROM purchase_order_fulfillment pof
+             WHERE pof.order_id = po.id AND pof.store_id = #{storeId}
+               AND pof.stage = '2' AND pof.deleted = 0) AS ship_time,
             poi.id AS item_id,
             poi.product_id,
             poi.product_name,

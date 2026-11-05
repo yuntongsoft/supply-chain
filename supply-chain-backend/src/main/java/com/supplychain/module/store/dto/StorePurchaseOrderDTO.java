@@ -49,6 +49,30 @@ public class StorePurchaseOrderDTO {
     @Schema(description = "创建时间")
     private String createTime;
 
+    @Schema(description = "更新时间")
+    private String updateTime;
+
+    @Schema(description = "配货完成时间")
+    private String pickTime;
+
+    @Schema(description = "本门店发货时间")
+    private String shipTime;
+
+    @Schema(description = "本门店收货时间")
+    private String receiveTime;
+
+    @Schema(description = "配送模式（0-直配 1-集采集配）")
+    private Integer deliveryMode;
+
+    @Schema(description = "物流单号")
+    private String logisticsNo;
+
+    @Schema(description = "物流公司")
+    private String logisticsCompany;
+
+    @Schema(description = "备注")
+    private String remark;
+
     @Schema(description = "商品明细")
     private List<ItemDTO> items;
 

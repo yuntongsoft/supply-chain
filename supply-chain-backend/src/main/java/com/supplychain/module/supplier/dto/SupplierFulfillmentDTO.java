@@ -22,6 +22,9 @@ public class SupplierFulfillmentDTO {
     @Schema(description = "采购单号")
     private String orderNo;
 
+    @Schema(description = "创建时间")
+    private String createTime;
+
     @Schema(description = "商品名称")
     private String productName;
 

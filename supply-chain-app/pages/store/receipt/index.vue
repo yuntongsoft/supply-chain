@@ -306,7 +306,7 @@ async function fetchPendingList(isLoadMore = false) {
           poNo: order.orderNo,
           supplierName: order.supplierName,
           status: getDictLabel('purchase_order_status', order.status),
-          shipTime: formatShipTime(order.createTime),
+          shipTime: formatShipTime(order.shipTime),
           remark: '',
           items: itemsWithQty,
           originalStatus: order.status,
@@ -357,7 +357,9 @@ function loadMore() {
  */
 function formatShipTime(timeStr) {
   if (!timeStr) return ''
-  const date = new Date(timeStr)
+  // iOS WebView 不识别「YYYY-MM-DD HH:mm:ss」，统一转成斜杠格式再解析
+  const date = new Date(String(timeStr).replace(/-/g, '/').replace('T', ' '))
+  if (isNaN(date.getTime())) return String(timeStr).substring(0, 16)
   const month = (date.getMonth() + 1).toString().padStart(2, '0')
   const day = date.getDate().toString().padStart(2, '0')
   const hours = date.getHours().toString().padStart(2, '0')
