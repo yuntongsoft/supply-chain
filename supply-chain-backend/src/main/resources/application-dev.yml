@@ -3,3 +3,7 @@ spring:
     url: jdbc:mysql://localhost:3306/gitee_supply_chain?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowMultiQueries=true
     username: root
     password: root
+
+# 本地开发默认值，生产环境必须通过环境变量 FILE_ACCESS_SECRET 覆盖
+file:
+  access-secret: ${FILE_ACCESS_SECRET:dev-only-file-access-secret-change-me}

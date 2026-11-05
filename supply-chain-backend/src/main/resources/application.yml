@@ -94,8 +94,8 @@ file-storage:
 file:
   # 服务地址（用于生成预览和下载URL）
   server-url: ${FILE_SERVER_URL:http://localhost:8081}
-  # 预览/下载地址签名密钥，生产环境务必通过环境变量覆盖
-  access-secret: ${FILE_ACCESS_SECRET:supply-chain-file-access-2026}
+  # 预览/下载地址签名密钥，生产环境必须通过环境变量 FILE_ACCESS_SECRET 显式配置，缺失或不足 32 字节将拒绝启动
+  access-secret: ${FILE_ACCESS_SECRET:}
 
 # 跨域来源白名单
 cors:
