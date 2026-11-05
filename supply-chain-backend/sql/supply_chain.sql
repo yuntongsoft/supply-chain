@@ -736,7 +736,7 @@ CREATE TABLE `receiving_record`  (
   `update_time` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` tinyint NULL DEFAULT 0 COMMENT '逻辑删除',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_order_store`(`order_id` ASC, `store_id` ASC, `deleted` ASC) USING BTREE,
+  UNIQUE INDEX `uk_order_store`(`order_id` ASC, `store_id` ASC, (IF(`deleted` = 0, 0, NULL))) USING BTREE,
   INDEX `idx_order`(`order_id` ASC) USING BTREE,
   INDEX `idx_store`(`store_id` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 35 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '收货记录表' ROW_FORMAT = DYNAMIC;
