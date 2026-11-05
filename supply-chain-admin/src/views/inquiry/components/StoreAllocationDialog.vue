@@ -239,9 +239,9 @@ const saveStoreAllocation = async () => {
     }
 
     const allocatedTotal = currentStoreAllocations.value.reduce((sum, alloc) => sum + alloc.quantity, 0)
-    const targetQuantity = Math.min(maxSupplyQuantity.value, totalDemand.value)
+    const targetQuantity = targetAllocationQuantity.value
     if (allocatedTotal > targetQuantity + 0.01) {
-      ElMessage.error(`分配总量 ${allocatedTotal.toFixed(2)} 超过目标分配量 ${targetQuantity.toFixed(2)}（实际供货量: ${maxSupplyQuantity.value.toFixed(2)}, 门店总需求: ${totalDemand.value.toFixed(2)}）`)
+      ElMessage.error(`分配总量 ${allocatedTotal.toFixed(2)} 超过目标分配量 ${targetQuantity.toFixed(2)}（实际供货量: ${maxSupplyQuantity.value.toFixed(2)}, 可用配额: ${currentSupplierQuota.value.toFixed(2)}, 门店总需求: ${totalDemand.value.toFixed(2)}）`)
       return
     }
 
@@ -250,8 +250,18 @@ const saveStoreAllocation = async () => {
       storeAllocations: currentStoreAllocations.value
     })
 
+    // 报价明细与已选快照是两份对象，都要同步，否则后续配额和下单校验会读到旧数据
+    const savedAllocations = JSON.parse(JSON.stringify(currentStoreAllocations.value))
+    item.storeAllocations = savedAllocations
+    props.selectedItems
+        .filter(selected => selected.quoteId === currentAllocationQuoteId.value
+            && selected.productId === currentAllocationProductId.value)
+        .forEach(selected => {
+          selected.storeAllocations = JSON.parse(JSON.stringify(savedAllocations))
+          selected.purchaseQuantity = allocatedTotal
+        })
+
     ElMessage.success('门店分配保存成功')
-    item.storeAllocations = JSON.parse(JSON.stringify(currentStoreAllocations.value))
     visible.value = false
   } catch {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast

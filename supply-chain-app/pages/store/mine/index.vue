@@ -56,7 +56,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import { getStoreInfo, storeLogout } from '../../../utils/store-api'
@@ -164,13 +164,6 @@ function handleLogout() {
     }
   })
 }
-
-onMounted(() => {
-  if (tabBarRef.value) {
-    tabBarRef.value.onPageShow()
-  }
-  fetchStoreInfo()
-})
 
 onShow(() => {
   if (tabBarRef.value) {

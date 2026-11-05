@@ -92,8 +92,8 @@
       <view class="summary">
         <text>已完成 {{ getShippedCount() }}/{{ (orderDetail.storeShipments || []).length }} 家门店发货</text>
       </view>
-      <view class="btn-primary" :class="{ disabled: !canSubmit }" @tap="confirmAllShip">
-        <text>确认发货</text>
+      <view class="btn-primary" :class="{ disabled: !canSubmit || submitting }" @tap="confirmAllShip">
+        <text>{{ submitting ? '提交中...' : '确认发货' }}</text>
       </view>
     </view>
   </view>
@@ -120,12 +120,13 @@ const storeDeliveryType = ref([])
 const storeCouriers = ref([])
 const storeTrackingNos = ref([])
 const storeRemarks = ref([])
+const submitting = ref(false)
 
 const fetchDetail = async () => {
   try {
     const res = await getSupplierFulfillmentDetail(id.value)
     if (res.code === 200) {
-      orderDetail.value = res.data
+      orderDetail.value = { ...res.data, storeShipments: res.data?.storeShipments || [] }
       // 初始化表单数据
       initFormData()
     }
@@ -182,18 +183,32 @@ const canSubmit = computed(() => {
   return stores.some(s => s.shipStatus !== 1)
 })
 
+const DELIVERY_TYPES = ['EXPRESS', 'LOGISTICS', 'SELF_PICKUP', 'DOOR_TO_DOOR']
+
 const confirmAllShip = async () => {
+  if (submitting.value) return
   const stores = orderDetail.value.storeShipments
-  for (let i = 0; i < stores.length; i++) {
-    if (stores[i].shipStatus === 1) continue
-    const type = storeDeliveryType.value[i]
+  // 只提交未发货门店，已发货门店重复提交会被后端拒绝
+  const pendingStores = stores.filter(s => s.shipStatus !== 1)
+  if (pendingStores.length === 0) {
+    uni.showToast({ title: '所有门店均已发货', icon: 'none' })
+    return
+  }
+
+  for (const store of pendingStores) {
+    const index = stores.indexOf(store)
+    const type = storeDeliveryType.value[index]
+    if (!DELIVERY_TYPES.includes(type)) {
+      uni.showToast({ title: `请选择${store.storeName}的配送方式`, icon: 'none' })
+      return
+    }
     if (type === 'EXPRESS' || type === 'LOGISTICS') {
-      if (!storeCouriers.value[i]) {
-        uni.showToast({ title: `请选择${stores[i].storeName}的物流公司`, icon: 'none' })
+      if (!storeCouriers.value[index]) {
+        uni.showToast({ title: `请选择${store.storeName}的物流公司`, icon: 'none' })
         return
       }
-      if (!storeTrackingNos.value[i]) {
-        uni.showToast({ title: `请填写${stores[i].storeName}的物流单号`, icon: 'none' })
+      if (!storeTrackingNos.value[index]) {
+        uni.showToast({ title: `请填写${store.storeName}的物流单号`, icon: 'none' })
         return
       }
     }
@@ -201,33 +216,42 @@ const confirmAllShip = async () => {
 
   uni.showModal({
     title: '确认发货',
-    content: `确认为 ${stores.length} 家门店提交发货信息？`,
+    content: `确认为 ${pendingStores.length} 家门店提交发货信息？`,
     success: async (res) => {
-      if (res.confirm) {
-        uni.showLoading({ title: '提交中...' })
-        try {
-          const shipData = stores.map((store, index) => ({
+      if (!res.confirm || submitting.value) return
+      submitting.value = true
+      uni.showLoading({ title: '提交中...' })
+      let succeeded = false
+      try {
+        const shipData = pendingStores.map((store) => {
+          const index = stores.indexOf(store)
+          const type = storeDeliveryType.value[index]
+          const needsLogistics = type === 'EXPRESS' || type === 'LOGISTICS'
+          return {
             storeId: store.storeId,
-            deliveryType: storeDeliveryType.value[index],
-            logisticsCompany: (storeDeliveryType.value[index] === 'EXPRESS' || storeDeliveryType.value[index] === 'LOGISTICS') ? storeCouriers.value[index] : null,
-            trackingNo: (storeDeliveryType.value[index] === 'EXPRESS' || storeDeliveryType.value[index] === 'LOGISTICS') ? storeTrackingNos.value[index] : null,
-            remark: (storeDeliveryType.value[index] !== 'EXPRESS' && storeDeliveryType.value[index] !== 'LOGISTICS') ? storeRemarks.value[index] : null
-          }))
-
-          const result = await submitFulfillmentShip(id.value, { shipDetails: shipData })
-
-          if (result.code === 200) {
-            uni.showToast({ title: '发货登记成功', icon: 'success' })
-            setTimeout(() => uni.navigateBack(), 1500)
-          } else {
-            uni.showToast({ title: result.msg || '操作失败', icon: 'none' })
+            deliveryType: type,
+            logisticsCompany: needsLogistics ? storeCouriers.value[index] : null,
+            trackingNo: needsLogistics ? storeTrackingNos.value[index] : null,
+            remark: needsLogistics ? null : storeRemarks.value[index]
           }
-        } catch (error) {
-          // request 层已弹后端 msg，这里只兜本地异常
-          if (!error || !error.code) uni.showToast({ title: '网络错误', icon: 'none' })
-        } finally {
-          uni.hideLoading()
+        })
+
+        const result = await submitFulfillmentShip(id.value, { shipDetails: shipData })
+
+        if (result.code === 200) {
+          // 成功后在返回上一页前保持锁定，避免跳转间隙被重复提交
+          succeeded = true
+          uni.showToast({ title: '发货登记成功', icon: 'success' })
+          setTimeout(() => uni.navigateBack(), 1500)
+        } else {
+          uni.showToast({ title: result.msg || '操作失败', icon: 'none' })
         }
+      } catch (error) {
+        // request 层已弹后端 msg，这里只兜本地异常
+        if (!error || !error.code) uni.showToast({ title: '网络错误', icon: 'none' })
+      } finally {
+        if (!succeeded) submitting.value = false
+        uni.hideLoading()
       }
     }
   })

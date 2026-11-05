@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { authApi, systemApi } from '@/api'
 import router,{ resetDynamicRoutes } from '@/router'
 import { useDictStore } from './dict'
-interface UserInfo {
+import { useAppStore } from './app'
+export interface UserInfo {
   id?: number
   username: string
   realName?: string
@@ -13,7 +14,7 @@ interface UserInfo {
   email?: string
 }
 
-interface MenuItem {
+export interface MenuItem {
   id: number
   menuName: string
   menuCode: string
@@ -23,6 +24,24 @@ interface MenuItem {
   icon?: string
   parentId: number
   children?: MenuItem[]
+}
+
+/** 登录接口返回体（部分环境直接返回 token 字符串，见 login 中的兼容分支） */
+type LoginResult = { token?: string; userInfo?: UserInfo } | string
+
+// 本地缓存可能被手动改写或写坏，解析失败时按无缓存处理
+const readJsonFromStorage = <T>(key: string, fallback: T): T => {
+  const raw = localStorage.getItem(key)
+  if (!raw) {
+    return fallback
+  }
+  try {
+    return JSON.parse(raw) as T
+  } catch (e) {
+    console.error(`[用户权限] 读取本地存储 ${key} 失败:`, e)
+    localStorage.removeItem(key)
+    return fallback
+  }
 }
 
 export const useUserStore = defineStore('user', {
@@ -60,17 +79,17 @@ export const useUserStore = defineStore('user', {
       return this.permissions.includes(permission)
     },
     async login(data: { username: string; password: string }) {
-      const res: any = await authApi.login(data)
+      const res = (await authApi.login(data)) as LoginResult
       // 假设后端返回 { token: 'xxx', userInfo: { ... } }
-      this.setToken(res.token || res)
-      if (res.userInfo) {
+      this.setToken(typeof res === 'string' ? res : res.token || '')
+      if (typeof res !== 'string' && res.userInfo) {
         this.setUserInfo(res.userInfo)
       } else {
         this.setUserInfo({ username: data.username })
       }
       // 获取完整用户信息
       try {
-        const userInfo: any = await authApi.getUserInfo()
+        const userInfo = (await authApi.getUserInfo()) as UserInfo
         this.setUserInfo(userInfo)
       } catch {
         // 可选：获取失败不影响登录
@@ -81,28 +100,23 @@ export const useUserStore = defineStore('user', {
       
       return res
     },
-    async fetchUserMenusAndPermissions() {
+    async fetchUserMenusAndPermissions(): Promise<boolean> {
       try {
         // 并行请求菜单树和权限列表
         const [menuRes, permRes] = await Promise.all([
           systemApi.getUserMenuTree(),
           systemApi.getUserPermissions()
-        ])
+        ]) as [MenuItem[], string[]]
         
         this.setMenus(menuRes || [])
         this.setPermissions(permRes || [])
-        
+        return true
       } catch (error) {
         console.error('[用户权限] 获取菜单和权限失败:', error)
-        // 不抛出错误，避免影响登录流程
+        return false
       }
     },
-    async logout() {
-      try {
-        await authApi.logout()
-      } catch {
-        // 忽略登出接口错误
-      }
+    resetSession() {
       this.token = ''
       this.userInfo = null
       this.menus = []
@@ -111,51 +125,36 @@ export const useUserStore = defineStore('user', {
       localStorage.removeItem('username')
       localStorage.removeItem('menus')
       localStorage.removeItem('permissions')
-      
-      // 清空字典缓存
-      const dictStore = useDictStore()
-      dictStore.clearDictCache()
-      
-      // 重置动态路由标志，下次登录时重新添加
+      useDictStore().clearDictCache()
+    },
+    async logout() {
+      try {
+        await authApi.logout()
+      } catch {
+        // 忽略登出接口错误
+      }
+      this.resetSession()
+
+      // 清空页签并摘掉当前账号的动态路由，换账号登录时不会残留上一个账号的页面
+      useAppStore().closeAllViews()
       resetDynamicRoutes()
       router.push({ path: '/login'})
     },
-    restoreLogin() {
+    async restoreLogin() {
       // 页面刷新时从 localStorage 恢复登录状态
-      if (this.token) {
-        // 恢复菜单和权限
-        const menusStr = localStorage.getItem('menus')
-        const permissionsStr = localStorage.getItem('permissions')
-        if (menusStr) {
-          this.menus = JSON.parse(menusStr)
-        }
-        if (permissionsStr) {
-          this.permissions = JSON.parse(permissionsStr)
-        }
-        
-        authApi.getUserInfo().then((res: any) => {
-          this.setUserInfo(res)
-          
-          // 页面刷新后重新加载字典
-          const dictStore = useDictStore()
-          dictStore.loadAllDict().catch(err => {
-            console.error('[恢复登录] 字典加载失败', err)
-          })
-        }).catch(() => {
-          // token 过期，清理登录状态
-          this.token = ''
-          this.userInfo = null
-          this.menus = []
-          this.permissions = []
-          localStorage.removeItem('token')
-          localStorage.removeItem('username')
-          localStorage.removeItem('menus')
-          localStorage.removeItem('permissions')
-          
-          // 清空字典缓存
-          const dictStore = useDictStore()
-          dictStore.clearDictCache()
-        })
+      if (!this.token) {
+        return
+      }
+      // 恢复菜单和权限
+      this.menus = readJsonFromStorage<MenuItem[]>('menus', [])
+      this.permissions = readJsonFromStorage<string[]>('permissions', [])
+
+      try {
+        const res = await authApi.getUserInfo()
+        this.setUserInfo(res as UserInfo)
+      } catch {
+        // token 过期，清理登录状态
+        this.resetSession()
       }
     },
   },

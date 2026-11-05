@@ -46,12 +46,12 @@ public class SysConfigController {
     @SaCheckPermission("system:config:edit")
     @Operation(summary = "新增参数")
     @OperationLog(module = "系统", operationType = "新增", description = "新增系统参数: #{#config.configKey}")
-    public Result<Void> save(@RequestBody SysConfigAddVO config) {
+    public Result<Void> save(@Valid @RequestBody SysConfigAddVO config) {
         if (config.getConfigKey() == null || config.getConfigKey().isEmpty()) {
-            return Result.error("参数键不能为空");
+            return Result.error(400, "参数键不能为空");
         }
         if (config.getConfigValue() == null) {
-            return Result.error("参数值不能为空");
+            return Result.error(400, "参数值不能为空");
         }
         sysConfigService.save(config);
         log.info("新增系统参数: {}", config.getConfigKey());
@@ -62,9 +62,9 @@ public class SysConfigController {
     @SaCheckPermission("system:config:edit")
     @Operation(summary = "编辑参数")
     @OperationLog(module = "系统", operationType = "修改", description = "修改系统参数: #{#config.configKey}")
-    public Result<Void> update(@RequestBody SysConfigUpdateVO config) {
+    public Result<Void> update(@Valid @RequestBody SysConfigUpdateVO config) {
         if (config.getId() == null) {
-            return Result.error("参数ID不能为空");
+            return Result.error(400, "参数ID不能为空");
         }
         sysConfigService.update(config);
         log.info("更新系统参数: {}", config.getId());

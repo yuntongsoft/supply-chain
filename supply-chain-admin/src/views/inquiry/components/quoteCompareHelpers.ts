@@ -43,7 +43,7 @@ export function getRemainingAllocatableQuantity(
 
 /** 商品单位（字典翻译后） */
 export function getProductUnitText(
-  getDictLabel: (type: string, value?: string) => string,
+  getDictLabel: (type: string, value: string, fallback?: string) => string,
   productList: ProductInfo[],
   productId: number
 ): string {

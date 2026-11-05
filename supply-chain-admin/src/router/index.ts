@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { useUserStore } from '@/store/user'
+import type { MenuItem } from '@/store/user'
 import { useAppStore } from '@/store/app'
 import { useDictStore } from '@/store/dict'
 import { staticRoutes, getDynamicRoutes } from '@/utils/router'
@@ -15,10 +16,15 @@ const router = createRouter({
 // 标记是否已经添加过动态路由
 let hasAddedDynamicRoutes = false
 
+// 记录动态路由的移除函数，换账号时要把上一个账号的路由摘掉
+const dynamicRouteRemovers: Array<() => void> = []
+
 /**
- * 重置动态路由标志（用于登出时）
+ * 重置动态路由（用于登出时）
  */
 export function resetDynamicRoutes() {
+  dynamicRouteRemovers.forEach(remove => remove())
+  dynamicRouteRemovers.length = 0
   hasAddedDynamicRoutes = false
 }
 
@@ -29,13 +35,18 @@ router.beforeEach(async (to, _from, next) => {
   
   document.title = to.meta.title ? `${to.meta.title} - 供应链协同采购平台` : '供应链协同采购平台'
   
-  // 字典数据加载（从本地存储恢复或从服务器获取）
-  if (userStore.isLoggedIn && !dictStore.loaded) {
+  // 字典数据加载（从本地存储恢复或从服务器获取）；store 内部按 TTL 判断是否需要重新拉取
+  if (userStore.isLoggedIn) {
     dictStore.loadAllDict().catch(e => {
       console.error('[路由] 字典加载失败:', e)
     })
   }
   
+  // 刷新后内存里的用户信息为空，先从 token 恢复，避免顶栏回退成默认显示
+  if (userStore.isLoggedIn && !userStore.userInfo) {
+    await userStore.restoreLogin()
+  }
+
   // 动态路由要先于权限判断注册，否则通配符会先把地址匹配成 404
   if (userStore.isLoggedIn && !hasAddedDynamicRoutes && to.path !== '/login') {
     try {
@@ -52,7 +63,10 @@ router.beforeEach(async (to, _from, next) => {
       
       // 如果还没有菜单数据，先从 localStorage 恢复或获取
       if (!userStore.menus || userStore.menus.length === 0) {
-        await userStore.fetchUserMenusAndPermissions()
+        const loaded = await userStore.fetchUserMenusAndPermissions()
+        if (!loaded) {
+          throw new Error('获取用户菜单失败')
+        }
       }
       
       
@@ -62,7 +76,7 @@ router.beforeEach(async (to, _from, next) => {
       
       // 动态路由挂在 Layout 下，页面才共用侧边栏与顶栏
       dynamicRoutes.forEach(route => {
-        router.addRoute('Layout', route)
+        dynamicRouteRemovers.push(router.addRoute('Layout', route))
       })
       
       
@@ -73,8 +87,12 @@ router.beforeEach(async (to, _from, next) => {
       next({ path: targetPath, replace: true })
       return
     } catch (error) {
+      // 菜单拉取失败时若仍标记已添加，本会话后续导航会一直落到 404，只能清理登录态重来
       console.error('[路由] 添加动态路由失败:', error)
-      // 失败也继续，避免阻塞用户
+      userStore.resetSession()
+      resetDynamicRoutes()
+      next('/login')
+      return
     }
   }
   
@@ -128,10 +146,10 @@ router.beforeEach(async (to, _from, next) => {
  * @param menus 用户菜单树
  * @returns 路径数组
  */
-function getAllAccessiblePaths(menus: any[]): string[] {
+function getAllAccessiblePaths(menus: MenuItem[]): string[] {
   const paths: string[] = []
   
-  function traverse(items: any[]) {
+  function traverse(items: MenuItem[]) {
     items.forEach(item => {
       if (item.path) {
         paths.push(item.path)

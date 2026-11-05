@@ -6,7 +6,9 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.AggregateProductDTO;
+import com.supplychain.module.purchase.vo.PurchaseRequestBatchReviewVO;
 import com.supplychain.module.purchase.vo.PurchaseRequestQueryVO;
+import com.supplychain.module.purchase.vo.PurchaseRequestReviewVO;
 import com.supplychain.module.purchase.vo.ImportAggregateResultVO;
 import com.supplychain.module.purchase.entity.DemandAggregateItem;
 import com.supplychain.module.purchase.entity.PurchaseRequest;
@@ -21,7 +23,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 要货单审核管理 Controller
@@ -70,25 +71,15 @@ public class PurchaseRequestController {
     @SaCheckPermission("purchaseRequest:audit")
     @Operation(summary = "单条审核")
     @OperationLog(module = "要货审核", operationType = "审核", description = "审核要货单")
-    public Result<Void> review(@RequestBody Map<String, Object> params) {
-        log.info("[要货单单条审核] 开始处理，参数: {}", params);
-        
-        Long id = Long.valueOf(params.get("id").toString());
-        String result;
-        String rejectReason = "";
+    public Result<Void> review(@Valid @RequestBody PurchaseRequestReviewVO params) {
+        log.info("[要货单单条审核] 开始处理，ID: {}, approved: {}", params.getId(), params.getApproved());
 
-        if (params.containsKey("approved")) {
-            boolean approved = Boolean.parseBoolean(params.get("approved").toString());
-            result = approved ? "pass" : "reject";
-            rejectReason = (String) params.getOrDefault("remark", "");
-        } else {
-            result = (String) params.get("result");
-            rejectReason = (String) params.getOrDefault("rejectReason", "");
-        }
+        String result = Boolean.TRUE.equals(params.getApproved()) ? "pass" : "reject";
+        String rejectReason = params.getRemark() == null ? "" : params.getRemark();
 
-        purchaseRequestService.review(id, result, rejectReason);
+        purchaseRequestService.review(params.getId(), result, rejectReason);
         
-        log.info("[要货单单条审核] 处理完成，ID: {}, 结果: {}", id, result);
+        log.info("[要货单单条审核] 处理完成，ID: {}, 结果: {}", params.getId(), result);
         return Result.success();
     }
 
@@ -96,32 +87,22 @@ public class PurchaseRequestController {
     @SaCheckPermission("purchaseRequest:audit")
     @Operation(summary = "批量审核")
     @OperationLog(module = "要货审核", operationType = "审核", description = "批量审核要货单")
-    public Result<Void> batchReview(@RequestBody Map<String, Object> params) {
-        log.info("[要货单批量审核] 开始处理，参数: {}", params);
+    public Result<Void> batchReview(@Valid @RequestBody PurchaseRequestBatchReviewVO params) {
+        log.info("[要货单批量审核] 开始处理，数量: {}, approved: {}", params.getIds().size(), params.getApproved());
+
+        String result = Boolean.TRUE.equals(params.getApproved()) ? "pass" : "reject";
+        String rejectReason = params.getRemark() == null ? "" : params.getRemark();
+
+        purchaseRequestService.batchReview(params.getIds(), result, rejectReason);
         
-        String result;
-        String rejectReason = "";
-
-        if (params.containsKey("approved")) {
-            boolean approved = Boolean.parseBoolean(params.get("approved").toString());
-            result = approved ? "pass" : "reject";
-            rejectReason = (String) params.getOrDefault("remark", "");
-        } else {
-            result = (String) params.get("result");
-            rejectReason = (String) params.getOrDefault("rejectReason", "");
-        }
-
-        @SuppressWarnings("unchecked")
-        List<Long> ids = ((List<Integer>) params.get("ids")).stream().map(Long::valueOf).toList();
-
-        purchaseRequestService.batchReview(ids, result, rejectReason);
-        
-        log.info("[要货单批量审核] 处理完成，数量: {}, 结果: {}", ids.size(), result);
+        log.info("[要货单批量审核] 处理完成，数量: {}, 结果: {}", params.getIds().size(), result);
         return Result.success();
     }
 
-    @GetMapping("/aggregate")
+    @PostMapping("/aggregate")
+    @SaCheckPermission("purchaseRequest:audit")
     @Operation(summary = "智能需求汇总")
+    @OperationLog(module = "要货审核", operationType = "需求汇总", description = "智能需求汇总")
     public Result<List<DemandAggregateItem>> aggregate() {
         log.info("[智能需求汇总] 开始查询");
         

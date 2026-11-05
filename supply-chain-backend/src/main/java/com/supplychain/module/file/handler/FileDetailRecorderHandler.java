@@ -3,7 +3,7 @@ package com.supplychain.module.file.handler;
 import cn.hutool.core.bean.BeanUtil;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.file.entity.FileUploadInfo;
-import com.supplychain.module.purchase.mapper.mapper.FileUploadInfoMapper;
+import com.supplychain.module.file.mapper.FileUploadInfoMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.x.file.storage.core.FileInfo;

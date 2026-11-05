@@ -1,6 +1,18 @@
-import axios from 'axios'
+import axios, { type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
+
+/**
+ * 响应拦截器已解包出后端的 data 字段，这里声明真实的返回类型，
+ * 避免调用方拿到的仍是 AxiosResponse
+ */
+interface RequestClient {
+  get<T = unknown>(url: string, config?: AxiosRequestConfig): Promise<T>
+  delete<T = unknown>(url: string, config?: AxiosRequestConfig): Promise<T>
+  post<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+  put<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+  patch<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T>
+}
 
 const request = axios.create({
   baseURL: '/api/admin',
@@ -96,4 +108,4 @@ request.interceptors.response.use(
   }
 )
 
-export default request
+export default request as unknown as RequestClient

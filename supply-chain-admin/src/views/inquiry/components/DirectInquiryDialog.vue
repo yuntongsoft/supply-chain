@@ -93,7 +93,7 @@
             :total="productPage.total"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next"
-            @size-change="fetchProductList"
+            @size-change="handleProductSizeChange"
             @current-change="fetchProductList"
         />
       </div>
@@ -213,6 +213,7 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage, FormInstance, FormRules } from 'element-plus'
 import { productApi, supplierApi, inquiryApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import type { CategoryTreeNode, PagedResult, ProductRow, SupplierRow } from '../types'
 
 const { getDictLabel } = useDict()
 const props = defineProps<{ visible: boolean }>()
@@ -226,12 +227,12 @@ const productTableRef = ref()
 const supplierTableRef = ref()
 const formRef = ref<FormInstance>()
 
-const productList = ref<any[]>([])
-const supplierList = ref<any[]>([])
-const selectedProducts = ref<any[]>([])
-const selectedSuppliers = ref<any[]>([])
+const productList = ref<ProductRow[]>([])
+const supplierList = ref<SupplierRow[]>([])
+const selectedProducts = ref<ProductRow[]>([])
+const selectedSuppliers = ref<SupplierRow[]>([])
 const productQuantities = reactive<Record<number, number>>({})
-const categoryTree = ref<any[]>([])
+const categoryTree = ref<CategoryTreeNode[]>([])
 
 const config = reactive({
   deadline: '',
@@ -259,7 +260,7 @@ const rules: FormRules = {
   validDays: [{ required: true, message: '请输入有效期天数', trigger: 'blur' }]
 }
 
-const formatDateTime = (date: any) => {
+const formatDateTime = (date: string) => {
   if (!date) return null
   const d = new Date(date)
   const year = d.getFullYear()
@@ -291,11 +292,16 @@ const deadlineExpired = () => {
   return !!d && d.getTime() <= Date.now()
 }
 
+const handleProductSizeChange = () => {
+  productPage.pageNum = 1
+  fetchProductList()
+}
+
 const fetchProductList = async () => {
   productLoading.value = true
   try {
-    const selectedIds = selectedProducts.value.map((item: any) => item.id)
-    const params: any = {
+    const selectedIds = selectedProducts.value.map(item => item.id)
+    const params: { pageNum: number; pageSize: number; keyword: string; status: string; categoryId?: number } = {
       pageNum: productPage.pageNum,
       pageSize: productPage.pageSize,
       keyword: productSearch.keyword,
@@ -304,13 +310,13 @@ const fetchProductList = async () => {
     if (productSearch.categoryId) {
       params.categoryId = productSearch.categoryId
     }
-    const res: any = await productApi.getList(params)
+    const res = (await productApi.getList(params)) as PagedResult<ProductRow>
     productList.value = res.records || []
     productPage.total = res.total || 0
     await nextTick()
     if (selectedIds.length > 0) {
       selectedIds.forEach((id: number) => {
-        const row = productList.value.find((item: any) => item.id === id)
+        const row = productList.value.find(item => item.id === id)
         if (row) {
           productTableRef.value?.toggleRowSelection(row, true)
         }
@@ -326,7 +332,7 @@ const fetchProductList = async () => {
 
 const fetchCategoryTree = async () => {
   try {
-    const res: any = await productApi.getCategoryTree()
+    const res = (await productApi.getCategoryTree()) as CategoryTreeNode[] | null
     categoryTree.value = res || []
   } catch (error) {
     console.error('获取分类树失败', error)
@@ -338,16 +344,16 @@ const fetchSupplierList = async () => {
   supplierLoading.value = true
   try {
     // 根据已选商品获取关联供应商，而非获取全部供应商
-    const productIds = selectedProducts.value.map((p: any) => p.id)
+    const productIds = selectedProducts.value.map(p => p.id)
     if (productIds.length === 0) {
       supplierList.value = []
       return
     }
-    let res: any = await supplierApi.getByProducts(productIds)
+    let res = (await supplierApi.getByProducts(productIds)) as SupplierRow[]
     // 前端搜索过滤
     if (supplierSearch.keyword) {
       const kw = supplierSearch.keyword.toLowerCase()
-      res = res.filter((s: any) =>
+      res = res.filter(s =>
           (s.supplierName || '').toLowerCase().includes(kw)
       )
     }
@@ -378,11 +384,11 @@ watch(() => props.visible, (val) => {
   }
 })
 
-const handleProductSelect = (selection: any[]) => {
+const handleProductSelect = (selection: ProductRow[]) => {
   selectedProducts.value = selection
 }
 
-const handleSupplierSelect = (selection: any[]) => {
+const handleSupplierSelect = (selection: SupplierRow[]) => {
   selectedSuppliers.value = selection
 }
 
@@ -407,7 +413,7 @@ const handleNext = async () => {
       ElMessage.warning('请至少选择一个商品')
       return
     }
-    const missingQuantity = selectedProducts.value.find((p: any) => !(productQuantities[p.id] > 0))
+    const missingQuantity = selectedProducts.value.find(p => !(productQuantities[p.id] > 0))
     if (missingQuantity) {
       ElMessage.warning(`请输入「${missingQuantity.productName}」的要货数量`)
       return
@@ -436,7 +442,7 @@ const handleSubmit = async () => {
   }
   submitLoading.value = true
   try {
-    const deadline = formatDateTime(config.deadline)
+    const deadline = formatDateTime(config.deadline)!
     await inquiryApi.directCreate({
       productIds: selectedProducts.value.map(p => p.id),
       productQuantities: Object.fromEntries(
@@ -450,7 +456,7 @@ const handleSubmit = async () => {
     ElMessage.success('询价单创建成功')
     emit('update:visible', false)
     emit('success')
-  } catch (error: any) {
+  } catch (error) {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     submitLoading.value = false

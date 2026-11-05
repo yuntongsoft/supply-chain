@@ -75,7 +75,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
      * @return 消息分页结果，按创建时间倒序
      */
     @Override
-    public PageResult<SysNotification> page(PageParam param, Integer receiverType, Long receiverId, String notifyType, 
+    public PageResult<SysNotification> page(PageParam param, String receiverType, Long receiverId, String notifyType, 
                                             Boolean unreadOnly, String keyword, String isRead) {
         Page<SysNotification> page = new Page<>(param.getPageNum(), param.getPageSize());
         LambdaQueryWrapper<SysNotification> wrapper = new LambdaQueryWrapper<SysNotification>()
@@ -86,7 +86,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 .and(keyword != null && !keyword.isEmpty(), w -> 
                     w.like(SysNotification::getTitle, keyword).or().like(SysNotification::getContent, keyword));
         if (Boolean.TRUE.equals(unreadOnly)) {
-            wrapper.eq(SysNotification::getIsRead, 0);
+            wrapper.eq(SysNotification::getIsRead, Constants.UNREAD);
         }
         wrapper.orderByDesc(SysNotification::getCreateTime);
         Page<SysNotification> result = sysNotificationMapper.selectPage(page, wrapper);
@@ -111,67 +111,73 @@ public class SysNotificationServiceImpl implements SysNotificationService {
     }
 
     /**
-     * 把单条消息标记为已读并记录阅读时间，消息不存在时静默返回
+     * 把单条消息标记为已读并记录阅读时间，消息不存在或不属于该接收者时静默返回
      *
      * @param id 消息ID
-     * @param receiverId 接收者账号ID，当前未参与校验
+     * @param receiverId 接收者账号ID，为空时不限制接收者（管理端）
      */
     @Override
     public void markRead(Long id, Long receiverId) {
         SysNotification notification = sysNotificationMapper.selectById(id);
-        if (notification != null) {
-            SysNotification update = new SysNotification();
-            update.setId(id);
-            update.setIsRead(Constants.READ);
-            update.setReadTime(LocalDateTime.now());
-            sysNotificationMapper.updateById(update);
+        if (notification == null) {
+            return;
         }
+        if (receiverId != null && !receiverId.equals(notification.getReceiverId())) {
+            return;
+        }
+        SysNotification update = new SysNotification();
+        update.setId(id);
+        update.setIsRead(Constants.READ);
+        update.setReadTime(LocalDateTime.now());
+        sysNotificationMapper.updateById(update);
     }
 
     /**
-     * 把指定接收者的全部未读消息逐条标记为已读
+     * 把指定接收者的全部未读消息一条 UPDATE 批量标记为已读
      *
      * @param receiverId 接收者账号ID
      * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员，为空时不限制
      */
     @Override
-    public void markAllRead(Long receiverId, Integer receiverType) {
-        List<SysNotification> unreadList = sysNotificationMapper.selectList(
-                new LambdaQueryWrapper<SysNotification>()
-                        .eq(SysNotification::getIsRead, Constants.UNREAD)
-                        .eq(SysNotification::getReceiverId, receiverId)
-                        .eq(receiverType != null, SysNotification::getReceiverType, receiverType));
-        LocalDateTime now = LocalDateTime.now();
-        for (SysNotification notification : unreadList) {
-            SysNotification update = new SysNotification();
-            update.setId(notification.getId());
-            update.setIsRead(Constants.READ);
-            update.setReadTime(now);
-            sysNotificationMapper.updateById(update);
+    public void markAllRead(Long receiverId, String receiverType) {
+        if (receiverId == null) {
+            return;
         }
-        log.info("全部标记已读, receiverId: {}, count: {}", receiverId, unreadList.size());
+        LambdaUpdateWrapper<SysNotification> wrapper = new LambdaUpdateWrapper<SysNotification>()
+                .set(SysNotification::getIsRead, Constants.READ)
+                .set(SysNotification::getReadTime, LocalDateTime.now())
+                .eq(SysNotification::getIsRead, Constants.UNREAD)
+                .eq(SysNotification::getReceiverId, receiverId)
+                .eq(receiverType != null, SysNotification::getReceiverType, receiverType);
+        int count = sysNotificationMapper.update(null, wrapper);
+        log.info("全部标记已读, receiverId: {}, count: {}", receiverId, count);
     }
 
     /**
      * 按筛选条件一条 UPDATE 批量置为已读，适用于管理后台的“全部已读”
      *
-     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员，为空时不限制
+     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员，为空时默认只处理管理员消息
      * @param notifyType 通知类型，为空时不限制
      * @param keyword 关键字，模糊匹配标题与正文，为空时不限制
+     * @return 本次标记为已读的消息条数
      */
     @Override
-    public void markAllReadByFilter(Integer receiverType, String notifyType, String keyword) {
+    public int markAllReadByFilter(String receiverType, String notifyType, String keyword) {
+        // 管理端只读自己的消息，未显式筛选时不能连带清掉门店/供应商的未读状态
+        String scopedReceiverType = receiverType != null
+                ? receiverType : ReceiverTypeEnum.ADMIN.getCode();
         LambdaUpdateWrapper<SysNotification> wrapper = new LambdaUpdateWrapper<SysNotification>()
                 .set(SysNotification::getIsRead, Constants.READ)
                 .set(SysNotification::getReadTime, LocalDateTime.now())
                 .eq(SysNotification::getIsRead, Constants.UNREAD)
-                .eq(receiverType != null, SysNotification::getReceiverType, receiverType)
+                .eq(SysNotification::getReceiverType, scopedReceiverType)
                 .eq(notifyType != null && !notifyType.isEmpty(), SysNotification::getNotifyType, notifyType)
                 .and(keyword != null && !keyword.isEmpty(), w ->
                         w.like(SysNotification::getTitle, keyword).or().like(SysNotification::getContent, keyword));
         int count = sysNotificationMapper.update(null, wrapper);
         log.info("按筛选条件全部标记已读, receiverType: {}, notifyType: {}, keyword: {}, count: {}",
-                receiverType, notifyType, keyword, count);
+                scopedReceiverType, notifyType, keyword, count);
+        return count;
     }
 
     // ==================== 业务通知便捷方法 ====================
@@ -348,6 +354,31 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         sendToAdmin( NotifyTypeEnum.BUSINESS.getCode(),"PURCHASE_ORDER",
                 "履约异常",
                 String.format("采购单【%s】被管理员标记为异常", orderNo));
+    }
+
+    /**
+     * 供应商响应异常后，通知门店关注处理进度并提醒管理员跟进
+     */
+    @Override
+    public void notifyAbnormalResponded(Long storeId, String orderNo) {
+        if (storeId != null) {
+            sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_ORDER",
+                    "异常已响应",
+                    String.format("采购单【%s】的履约异常已由供应商响应，请关注处理进度", orderNo));
+        }
+        sendToAdmin(NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_ORDER",
+                "异常已响应",
+                String.format("采购单【%s】的履约异常已由供应商响应，请及时处理", orderNo));
+    }
+
+    /**
+     * 异常超时自动升级后，提醒管理员尽快介入
+     */
+    @Override
+    public void notifyAbnormalEscalated(String orderNo, int escalationCount) {
+        sendToAdmin(NotifyTypeEnum.BUSINESS.getCode(), "PURCHASE_ORDER",
+                "异常升级提醒",
+                String.format("采购单【%s】的履约异常超过 48 小时未处理，已自动升级（第 %d 次）", orderNo, escalationCount));
     }
 
     /**

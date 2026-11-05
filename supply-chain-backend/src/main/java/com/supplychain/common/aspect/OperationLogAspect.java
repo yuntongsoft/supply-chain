@@ -1,5 +1,6 @@
 package com.supplychain.common.aspect;
 
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.supplychain.common.annotation.OperationLog;
@@ -13,12 +14,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.*;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.expression.ExpressionParser;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -38,6 +44,13 @@ public class OperationLogAspect {
     private static final Pattern SENSITIVE_FIELD_PATTERN = Pattern.compile(
             "(\"(?:password|oldPassword|newPassword|confirmPassword|token|accessToken|refreshToken|secret|clientSecret)\"\\s*:\\s*)\"[^\"]*\"",
             Pattern.CASE_INSENSITIVE);
+    /** 操作描述中的 SpEL 占位符 */
+    private static final Pattern SPEL_PATTERN = Pattern.compile("#\\{([^}]+)}");
+    private static final ExpressionParser SPEL_PARSER = new SpelExpressionParser();
+    private static final DefaultParameterNameDiscoverer PARAMETER_NAME_DISCOVERER =
+            new DefaultParameterNameDiscoverer();
+    /** 请求属性名：方法执行前捕获的操作人信息 */
+    private static final String OPERATOR_ATTR = "operationLogOperator";
     
     /** 日志服务，负责把切面采集到的操作日志异步落库 */
     private final SysLogService sysLogService;
@@ -60,6 +73,12 @@ public class OperationLogAspect {
         long startTime = System.currentTimeMillis();
         RequestContextHolder.currentRequestAttributes()
             .setAttribute("startTime", startTime, 0);
+        // 登出会销毁会话，操作人必须在方法执行前捕获
+        OperatorSnapshot operator = captureOperator();
+        if (operator != null) {
+            RequestContextHolder.currentRequestAttributes()
+                .setAttribute(OPERATOR_ATTR, operator, 0);
+        }
     }
     
     /**
@@ -101,20 +120,17 @@ public class OperationLogAspect {
             SysLog sysLog = new SysLog();
             
             // 设置操作人信息（支持多端）
-            Long userId = LoginUserUtil.getUserId();
-            String username = LoginUserUtil.getUsername();  // 使用新方法，支持多端
-            String source = LoginUserUtil.getSource();
-            
-            sysLog.setOperatorId(userId);
-            sysLog.setOperatorName(username != null ? username : "未知用户");
-            sysLog.setSource(source);
+            OperatorSnapshot operator = currentOperator(joinPoint);
+            sysLog.setOperatorId(operator.id());
+            sysLog.setOperatorName(operator.name() != null ? operator.name() : "未知用户");
+            sysLog.setSource(operator.source());
             
             // 设置模块和操作类型
             sysLog.setModule(operationLog.module());
             sysLog.setOperationType(operationLog.operationType());
             
             // 设置操作内容（支持 SpEL 表达式）
-            String description = operationLog.description();
+            String description = resolveDescription(operationLog, joinPoint);
             if (StrUtil.isNotBlank(description)) {
                 sysLog.setOperationContent(description);
             } else {
@@ -151,6 +167,122 @@ public class OperationLogAspect {
         }
     }
     
+    /**
+     * 求值操作描述中的 SpEL 占位符，无法解析的表达式替换为空串
+     */
+    private String resolveDescription(OperationLog operationLog, JoinPoint joinPoint) {
+        String template = operationLog.description();
+        if (StrUtil.isBlank(template) || !template.contains("#{")) {
+            return template;
+        }
+        Method method = ((MethodSignature) joinPoint.getSignature()).getMethod();
+        StandardEvaluationContext context = new StandardEvaluationContext();
+        String[] names = PARAMETER_NAME_DISCOVERER.getParameterNames(method);
+        Object[] args = joinPoint.getArgs();
+        if (names != null) {
+            for (int i = 0; i < names.length; i++) {
+                Object value = i < args.length ? args[i] : null;
+                context.setVariable(names[i], value);
+                context.setVariable("p" + i, value);
+                context.setVariable("a" + i, value);
+            }
+        }
+        Matcher matcher = SPEL_PATTERN.matcher(template);
+        StringBuilder result = new StringBuilder();
+        while (matcher.find()) {
+            String expression = matcher.group(1);
+            String value;
+            try {
+                Object evaluated = SPEL_PARSER.parseExpression(expression).getValue(context);
+                value = evaluated != null ? evaluated.toString() : "";
+            } catch (Exception e) {
+                log.debug("[操作日志] 描述表达式求值失败: {}", expression, e);
+                value = "";
+            }
+            matcher.appendReplacement(result, Matcher.quoteReplacement(value));
+        }
+        matcher.appendTail(result);
+        return result.toString();
+    }
+
+    /**
+     * 获取操作人：优先当前登录账号，其次方法执行前的快照，最后从入参中提取账号名
+     */
+    private OperatorSnapshot currentOperator(JoinPoint joinPoint) {
+        try {
+            if (StpUtil.isLogin()) {
+                return new OperatorSnapshot(StpUtil.getLoginIdAsLong(),
+                        LoginUserUtil.getUsername(), LoginUserUtil.getSource());
+            }
+        } catch (Exception e) {
+            log.debug("[操作日志] 获取当前登录人失败", e);
+        }
+        OperatorSnapshot snapshot = getRequestOperator();
+        if (snapshot != null) {
+            return snapshot;
+        }
+        return new OperatorSnapshot(null, getArgUsername(joinPoint), inferSource());
+    }
+
+    /**
+     * 在方法执行前捕获操作人，避免登出销毁会话后丢失操作人
+     */
+    private OperatorSnapshot captureOperator() {
+        try {
+            if (!StpUtil.isLogin()) {
+                return null;
+            }
+            return new OperatorSnapshot(StpUtil.getLoginIdAsLong(),
+                    LoginUserUtil.getUsername(), LoginUserUtil.getSource());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private OperatorSnapshot getRequestOperator() {
+        try {
+            Object value = RequestContextHolder.currentRequestAttributes().getAttribute(OPERATOR_ATTR, 0);
+            return value instanceof OperatorSnapshot snapshot ? snapshot : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String getArgUsername(JoinPoint joinPoint) {
+        for (Object arg : joinPoint.getArgs()) {
+            if (arg == null) {
+                continue;
+            }
+            try {
+                Object value = arg.getClass().getMethod("getUsername").invoke(arg);
+                if (value != null && StrUtil.isNotBlank(value.toString())) {
+                    return value.toString();
+                }
+            } catch (Exception ignored) {
+                // 该参数没有 username 字段
+            }
+        }
+        return null;
+    }
+
+    private String inferSource() {
+        jakarta.servlet.http.HttpServletRequest request = getRequest();
+        if (request == null) {
+            return null;
+        }
+        String uri = request.getRequestURI();
+        if (uri.startsWith("/api/store/")) {
+            return "store";
+        }
+        if (uri.startsWith("/api/supplier/")) {
+            return "supplier";
+        }
+        return "admin";
+    }
+
+    private record OperatorSnapshot(Long id, String name, String source) {
+    }
+
     /**
      * 从 Session 中获取当前用户名
      */

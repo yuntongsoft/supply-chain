@@ -4,8 +4,6 @@ import { installStatusBarSync } from './utils/nav.js'
 
 export default {
   async onLaunch() {
-    console.log('App Launch')
-
     // 最先注册：跳转到原生导航栏页面时把状态栏底色复位成该页导航栏色，
     // 否则从深色自定义头部页进入普通页面会残留一条深色拼接带
     installStatusBarSync()
@@ -23,7 +21,6 @@ export default {
     // 已登录时先初始化字典，再按角色进入首页
     try {
       await loadAllDict()
-      console.log('[App] 字典初始化完成')
     } catch (error) {
       console.error('[App] 字典初始化失败:', error)
     }
@@ -38,12 +35,6 @@ export default {
         url: '/pages/store/index/index'
       })
     }
-  },
-  onShow: function() {
-    console.log('App Show')
-  },
-  onHide: function() {
-    console.log('App Hide')
   }
 }
 </script>

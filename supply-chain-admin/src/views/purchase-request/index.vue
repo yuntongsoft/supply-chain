@@ -46,7 +46,7 @@
         <div class="toolbar-left">
           <el-button v-permission="'purchaseRequest:audit'" type="primary" :disabled="!selectedRows.length" @click="handleBatchApprove">批量通过</el-button>
           <el-button v-permission="'purchaseRequest:audit'" type="danger" plain :disabled="!selectedRows.length" @click="openBatchReject">批量驳回</el-button>
-          <el-button @click="summaryVisible = true">智能需求汇总</el-button>
+          <el-button v-permission="'inquiry:create'" @click="summaryVisible = true">智能需求汇总</el-button>
         </div>
         <span class="selection-hint" :class="{ 'is-empty': !selectedRows.length }">
           已选 {{ selectedRows.length }} 项
@@ -133,6 +133,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { purchaseRequestApi, storeApi } from '@/api'
 import { fetchAllPages } from '@/utils/fetchAll'
+import { PURCHASE_REQUEST_STATUS_TAGS, URGENCY_TAGS, getStatusTagType } from '@/utils/status'
 import PageHeader from '@/components/PageHeader.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import ContentCard from '@/components/ContentCard.vue'
@@ -145,8 +146,6 @@ import { formatDateTimeMinute } from '@/utils/date'
 
 const { getDictLabel, getDictItems } = useDict()
 const route = useRoute()
-
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const loading = ref(false)
 const batchLoading = ref(false)
@@ -175,28 +174,9 @@ const rejectReason = ref('')
 /** 已选中单据里真正处于待审核状态的条数，批量操作只处理这些 */
 const pendingSelectedCount = computed(() => selectedRows.value.filter((row) => row.status === '0').length)
 
-/** 紧急程度对应的标签色（与字典值同步维护） */
-const URGENCY_TAGS: Record<string, TagType> = {
-  LOW: 'info',
-  NORMAL: 'success',
-  HIGH: 'warning',
-  URGENT: 'danger'
-}
+const urgencyTagType = (level?: string) => getStatusTagType(URGENCY_TAGS, (level || '').toUpperCase())
 
-const urgencyTagType = (level?: string): TagType => URGENCY_TAGS[(level || '').toUpperCase()] || 'info'
-
-/**
- * 单据状态对应的标签色：0 待审核 / 1 通过 / 2 驳回 / 3 已撤回
- * 撤回单不是待办，用灰色 info，避免和待审核的黄色混在一起看不出轻重
- */
-const STATUS_TAGS: Record<string, TagType> = {
-  '0': 'warning',
-  '1': 'success',
-  '2': 'danger',
-  '3': 'info'
-}
-
-const statusTagType = (status?: string): TagType => STATUS_TAGS[status || ''] || 'info'
+const statusTagType = (status?: string) => getStatusTagType(PURCHASE_REQUEST_STATUS_TAGS, status)
 
 /** 组合分页与筛选条件后拉取要货单列表（status 为空即查全部状态） */
 const fetchData = async () => {
@@ -211,7 +191,7 @@ const fetchData = async () => {
       startTime: filter.dateRange?.[0] || undefined,
       endTime: filter.dateRange?.[1] || undefined
     }
-    const res = (await purchaseRequestApi.getPendingList(params)) as unknown as PageResult<PurchaseRequest>
+    const res = (await purchaseRequestApi.getPendingList(params)) as PageResult<PurchaseRequest>
     tableData.value = res.records || []
     total.value = res.total || 0
   } catch {
@@ -304,7 +284,7 @@ const fetchStoreList = async () => {
   try {
     // 后端 pageSize 上限 100，按页循环拉全量
     storeList.value = await fetchAllPages<{ id: number; storeName: string }>((pageNum, pageSize) =>
-      storeApi.getList({ pageNum, pageSize }) as any)
+      storeApi.getList({ pageNum, pageSize }) as Promise<{ records?: { id: number; storeName: string }[]; total?: number }>)
   } catch {
     storeList.value = []
   }

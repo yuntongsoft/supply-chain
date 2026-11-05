@@ -2,6 +2,8 @@ package com.supplychain.module.file.service.impl;
 
 import cn.hutool.core.lang.Dict;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -13,8 +15,8 @@ import com.supplychain.common.util.FileAccessSigner;
 import com.supplychain.module.file.dto.UploadFileDto;
 import com.supplychain.module.file.entity.FileStorageConfig;
 import com.supplychain.module.file.entity.FileUploadInfo;
-import com.supplychain.module.purchase.mapper.mapper.FileStorageConfigMapper;
-import com.supplychain.module.purchase.mapper.mapper.FileUploadInfoMapper;
+import com.supplychain.module.file.mapper.FileStorageConfigMapper;
+import com.supplychain.module.file.mapper.FileUploadInfoMapper;
 import com.supplychain.module.file.service.FileUploadInfoService;
 import com.supplychain.module.file.vo.FileIdVO;
 import com.supplychain.module.file.vo.UploadFilePageVO;
@@ -28,16 +30,22 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 文件上传信息服务实现类
@@ -142,21 +150,102 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
     }
 
     /**
-     * 批量删除文件，逐个删除存储平台上的物理文件及对应数据库记录
+     * 批量删除文件：先校验业务引用并删除数据库记录，事务提交后再删除存储平台上的物理文件，
+     * 避免事务回滚后文件已不可恢复。
      *
      * @param fileIdVOList 待删除的文件 ID 列表
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(List<FileIdVO> fileIdVOList) {
-        for (FileIdVO vo : fileIdVOList) {
-            // 先删除物理文件
-            fileStorageService.delete(String.valueOf(vo.getId()));
-            
-            // 删除数据库记录
-            fileUploadInfoMapper.deleteById(vo.getId());
-            
-            log.info("删除文件成功: id={}", vo.getId());
+        List<Long> fileIds = fileIdVOList.stream()
+                .map(FileIdVO::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (fileIds.isEmpty()) {
+            return;
+        }
+        Map<Long, FileUploadInfo> records = fileUploadInfoMapper.selectBatchIds(fileIds).stream()
+                .collect(Collectors.toMap(FileUploadInfo::getId, Function.identity()));
+        List<String> referencingJson = fileUploadInfoMapper.selectReferencingJson(fileIds);
+
+        List<FileInfo> physicalDeletes = new ArrayList<>();
+        for (Long fileId : fileIds) {
+            FileUploadInfo record = records.get(fileId);
+            if (record == null) {
+                log.warn("待删除文件不存在，跳过: id={}", fileId);
+                continue;
+            }
+            assertNotReferenced(fileId, record, referencingJson);
+            physicalDeletes.add(buildFileInfo(record));
+
+            fileUploadInfoMapper.deleteById(fileId);
+            log.info("删除文件记录成功: id={}", fileId);
+        }
+
+        if (physicalDeletes.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    deletePhysicalFiles(physicalDeletes);
+                }
+            });
+        } else {
+            deletePhysicalFiles(physicalDeletes);
+        }
+    }
+
+    /**
+     * 校验文件是否仍被业务数据引用，已引用时禁止删除
+     */
+    private void assertNotReferenced(Long fileId, FileUploadInfo record, List<String> referencingJson) {
+        boolean referenced = StrUtil.isNotBlank(record.getObjectId()) || isIdInJson(referencingJson, fileId);
+        if (referenced) {
+            throw new BusinessException("FILE_IN_USE",
+                    "文件 " + StrUtil.blankToDefault(record.getOriginalFilename(), String.valueOf(fileId))
+                            + " 已被业务数据引用，无法删除");
+        }
+    }
+
+    /**
+     * JSON 数组（文件 ID 列表）中是否包含指定文件 ID，兼容数字与字符串两种写法
+     */
+    private boolean isIdInJson(List<String> jsonList, Long fileId) {
+        String target = String.valueOf(fileId);
+        for (String json : jsonList) {
+            if (StrUtil.isBlank(json) || !json.contains(target)) {
+                continue;
+            }
+            try {
+                JSONArray array = JSONUtil.parseArray(json);
+                for (Object element : array) {
+                    if (element != null && target.equals(element.toString().trim())) {
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("业务引用的文件 ID 列表不是合法 JSON，跳过校验: {}", json);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 删除存储平台上的物理文件，失败仅记录日志，不影响已提交的删除结果
+     */
+    private void deletePhysicalFiles(List<FileInfo> fileInfos) {
+        for (FileInfo fileInfo : fileInfos) {
+            try {
+                if (!fileStorageService.delete(fileInfo)) {
+                    log.warn("物理文件删除未成功，需人工清理: id={}, path={}", fileInfo.getId(), fileInfo.getPath());
+                }
+            } catch (Exception e) {
+                log.error("物理文件删除异常，需人工清理: id={}, path={}", fileInfo.getId(), fileInfo.getPath(), e);
+            }
         }
     }
 
@@ -217,16 +306,6 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
     @Override
     public String getFilePreviewUrl(Long id) {
         return fileAccessSigner.buildSignedUrl(serverUrl, "/api/admin/file/preview/", id);
-    }
-
-    /**
-     * 获取预览地址前缀，前端可自行拼接文件 ID
-     *
-     * @return 预览地址前缀，以斜杠结尾
-     */
-    @Override
-    public String getFilePreviewUrlPrefix() {
-        return serverUrl + "/api/admin/file/preview/";
     }
 
     /**
@@ -294,8 +373,7 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
      */
     @Override
     public void download(Long id, Long expires, String sign, HttpServletResponse response) {
-        // 下载接口本身要求登录，签名仅在提供时校验，兼容管理端带 Token 的流式下载
-        if (sign != null && !fileAccessSigner.verify(id, expires, sign)) {
+        if (!fileAccessSigner.verify(id, expires, sign)) {
             response.setStatus(HttpStatus.FORBIDDEN.value());
             return;
         }

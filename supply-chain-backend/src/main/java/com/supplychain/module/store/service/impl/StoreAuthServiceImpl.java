@@ -6,6 +6,7 @@ import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.security.LoginAttemptGuard;
 import com.supplychain.common.util.PasswordUtil;
 import com.supplychain.module.store.dto.StoreLoginDTO;
 import com.supplychain.module.store.entity.Store;
@@ -34,6 +35,8 @@ public class StoreAuthServiceImpl implements StoreAuthService {
     private final StoreAccountMapper storeAccountMapper;
     /** 门店 Mapper，用于校验账号所属门店是否存在且未被禁用 */
     private final StoreMapper storeMapper;
+    /** 登录失败次数限制 */
+    private final LoginAttemptGuard loginAttemptGuard;
 
     /**
      * 门店账号登录：校验账号状态与密码（兼容旧版 MD5 并自动升级为 BCrypt），
@@ -44,11 +47,13 @@ public class StoreAuthServiceImpl implements StoreAuthService {
      */
     @Override
     public StoreLoginDTO login(StoreLoginVO vo) {
+        loginAttemptGuard.checkAllowed("store", vo.getUsername());
         // 查询门店账号
         StoreAccount account = storeAccountMapper.selectOne(
                 new LambdaQueryWrapper<StoreAccount>()
                         .eq(StoreAccount::getAccount, vo.getUsername()));
         if (account == null) {
+            loginAttemptGuard.recordFailure("store", vo.getUsername());
             throw new BusinessException("LOGIN_FAILED", "账号或密码错误");
         }
         if (account.getStatus() != null &&  StatusEnum.CommontStatus.DISABLED.getValue().equals(account.getStatus())) {
@@ -56,6 +61,7 @@ public class StoreAuthServiceImpl implements StoreAuthService {
         }
         // 兼容新版 BCrypt 与旧版无盐 MD5 存量数据
         if (!PasswordUtil.matches(vo.getPassword(), account.getPassword())) {
+            loginAttemptGuard.recordFailure("store", vo.getUsername());
             throw new BusinessException("LOGIN_FAILED", "账号或密码错误");
         }
         // 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
@@ -85,6 +91,7 @@ public class StoreAuthServiceImpl implements StoreAuthService {
         StpUtil.getTokenSession().set("source", "store");  // 设置
         StpUtil.getTokenSession().set("store", store);
 
+        loginAttemptGuard.clear("store", vo.getUsername());
         // 响应体中不能带出密码哈希，会话中保留完整账号供后续业务使用
         StoreAccount safeAccount = BeanUtil.copyProperties(account, StoreAccount.class);
         safeAccount.setPassword(null);

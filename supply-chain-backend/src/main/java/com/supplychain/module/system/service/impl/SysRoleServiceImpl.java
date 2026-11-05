@@ -117,13 +117,15 @@ public class SysRoleServiceImpl implements SysRoleService {
     }
 
     /**
-     * 按ID删除角色（逻辑删除），角色下的菜单关联不在此处清理
+     * 按ID删除角色（逻辑删除），同时清理角色菜单关联
      *
      * @param id 角色ID
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         sysRoleMapper.deleteById(id);
+        sysRoleMenuMapper.deleteByRoleId(id);
         log.info("删除角色ID: {}", id);
     }
 

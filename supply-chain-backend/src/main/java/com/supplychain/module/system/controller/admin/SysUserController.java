@@ -45,8 +45,8 @@ public class SysUserController {
                                             @RequestParam(required = false) String phone,
                                             @RequestParam(required = false) Long roleId,
                                             @RequestParam(required = false) Integer status) {
-        log.info("[系统用户列表查询] 接收请求，参数: pageNum={}, pageSize={}, keyword={}, phone={}, roleId={}, status={}", 
-                param.getPageNum(), param.getPageSize(), keyword, phone, roleId, status);
+        log.info("[系统用户列表查询] 接收请求，参数: pageNum={}, pageSize={}, keyword={}, roleId={}, status={}", 
+                param.getPageNum(), param.getPageSize(), keyword, roleId, status);
         
         PageResult<AdminUserDTO> result = sysUserService.page(param, keyword, phone, roleId, status);
         
@@ -150,14 +150,14 @@ public class SysUserController {
     @SaCheckPermission("system:user:reset-password")
     @Operation(summary = "重置密码")
     @OperationLog(module = "用户管理", operationType = "密码重置", description = "重置用户密码")
-    public Result<Void> resetPassword(@PathVariable Long id) {
+    public Result<String> resetPassword(@PathVariable Long id) {
         log.info("[系统用户密码重置] 接收请求，用户ID: {}", id);
         
         // Service层已经做了存在性校验
-        sysUserService.resetPassword(id);
+        String newPassword = sysUserService.resetPassword(id);
         
         log.info("[系统用户密码重置] 重置成功，用户ID: {}", id);
-        return Result.success();
+        return Result.success(newPassword);
     }
 
     @DeleteMapping("/{id}")

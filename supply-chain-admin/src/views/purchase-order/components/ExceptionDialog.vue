@@ -83,6 +83,7 @@ import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { abnormalApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 
 const { getDictLabel, getBuiltinDictItems } = useDict()
 
@@ -91,8 +92,6 @@ const abnormalOptions = computed(() => getBuiltinDictItems('abnormal_type').map(
   ...item,
   itemLabel: getDictLabel('abnormal_type', item.itemValue)
 })))
-
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 interface OrderItem {
   id: number
@@ -120,18 +119,8 @@ const exceptionForm = reactive({
   description: ''
 })
 
-/** 履约状态 → 标签色 */
-const STATUS_TAGS: Record<string, TagType> = {
-  '0': 'primary',
-  '1': 'warning',
-  '2': 'info',
-  '3': 'info',
-  '4': 'warning',
-  '5': 'success',
-  '6': 'danger'
-}
-
-const getStatusTag = (status?: string): TagType => STATUS_TAGS[status || ''] || 'info'
+/** 履约状态 → 标签色（与采购单列表共用同一份映射） */
+const getStatusTag = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATUS_TAGS, status)
 
 /** 提交异常标记，成功后通知父组件刷新 */
 const handleSubmit = async () => {

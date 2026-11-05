@@ -1,149 +1,93 @@
 /**
- * 状态字典工具类
- * 用于将后端返回的状态值转换为可读的标签
+ * 状态标签工具类
+ * 标签文案统一走字典（useDict），这里只维护状态码到 Element Plus 标签色的映射，
+ * 取值与后端 com.supplychain.common.enums.StatusEnum 保持一致
  */
 
-// 要货单状态（8个完整状态）
-export const PURCHASE_REQUEST_STATUS = {
-  '0': '待审核',
-  '1': '审核通过',
-  '2': '审核驳回',
-  '3': '已询价',
-  '4': '已采购',
-  '5': '门店待收货',
-  '6': '已完结',
-  '7': '履约异常'
+export type StatusTagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
+
+// 采购单履约状态标签色，列表、详情、预编辑、异常弹窗共用
+export const PURCHASE_ORDER_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'primary',
+  '1': 'warning',
+  '2': 'info',
+  '3': 'info',
+  '4': 'warning',
+  '5': 'success',
+  '6': 'danger',
+  '7': 'warning',
+  '8': 'danger'
 }
 
-// 询价单状态
-export const INQUIRY_STATUS = {
-  '0': '待报价',
-  '1': '已报价',
-  '2': '评标中',
-  '3': '已完成',
-  '4': '已关闭'
+// 要货单审核状态标签色
+export const PURCHASE_REQUEST_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'success',
+  '2': 'danger',
+  '3': 'info'
 }
 
-// 报价状态
-export const QUOTE_STATUS = {
-  '0': '待报价',
-  '1': '平台比价中',
-  '2': '已中标',
-  '3': '未中标'
+// 询价状态标签色
+export const INQUIRY_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'primary',
+  '2': 'success',
+  '3': 'success',
+  '4': 'info',
+  '5': 'info'
 }
 
-// 采购单状态（7个完整状态）
-export const PURCHASE_ORDER_STATUS = {
-  '0': '待配送',
-  '1': '待配货',
-  '2': '配货完成',
-  '3': '已发货',
-  '4': '门店待收货',
-  '5': '已完结',
-  '6': '履约异常'
+// 异常处理状态标签色，与异常列表、异常详情弹窗共用
+export const ABNORMAL_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'info',
+  '2': 'success',
+  '3': 'success',
+  '4': 'danger'
 }
 
-// 供应商状态
-export const SUPPLIER_STATUS = {
-  0: '启用',
-  1: '禁用'
+// 异常类型标签色，与字典 abnormal_type 同步维护
+export const ABNORMAL_TYPE_TAGS: Record<string, StatusTagType> = {
+  'QUALITY_ISSUE': 'danger',
+  'QUANTITY_SHORTAGE': 'warning',
+  'WRONG_PRODUCT': 'warning',
+  'DELAY_DELIVERY': 'info',
+  'OVERDUE_PICKING': 'danger',
+  'OVERDUE_SHIPPING': 'danger',
+  'PRICE_DISPUTE': 'warning',
+  'OTHER': 'info'
 }
 
-// 审核状态
-export const AUDIT_STATUS = {
-  0: '待审核',
-  1: '已通过',
-  2: '已驳回'
-}
-
-// 门店账号状态
-export const STORE_ACCOUNT_STATUS = {
-  0: '正常',
-  1: '禁用'
-}
-
-// 紧急程度
-export const URGENT_LEVEL = {
-  'LOW': '低',
-  'NORMAL': '普通',
-  'HIGH': '高',
-  'URGENT': '紧急'
+// 紧急程度标签色
+export const URGENCY_TAGS: Record<string, StatusTagType> = {
+  LOW: 'info',
+  NORMAL: 'success',
+  HIGH: 'warning',
+  URGENT: 'danger'
 }
 
 /**
- * 获取状态标签
- * @param statusMap - 状态映射对象
- * @param value - 状态值
- * @param defaultLabel - 默认标签
- * @returns 状态标签
+ * 按标签色映射取 Element Plus 标签类型，未知状态回落 fallback
  */
-export function getStatusLabel(statusMap, value, defaultLabel = '未知') {
-  if (value === null || value === undefined) {
-    return defaultLabel
-  }
-  return statusMap[value] || defaultLabel
+export function getStatusTagType(
+  tagMap: Record<string, StatusTagType>,
+  value?: string | number | null,
+  fallback: StatusTagType = 'info'
+): StatusTagType {
+  if (value === null || value === undefined) return fallback
+  return tagMap[String(value)] || fallback
 }
 
-/**
- * 获取要货单状态标签
- */
-export function getPurchaseRequestStatusLabel(value) {
-  return getStatusLabel(PURCHASE_REQUEST_STATUS, value)
-}
-
-/**
- * 获取询价单状态标签
- */
-export function getInquiryStatusLabel(value) {
-  return getStatusLabel(INQUIRY_STATUS, value)
-}
-
-/**
- * 获取报价状态标签
- */
-export function getQuoteStatusLabel(value) {
-  return getStatusLabel(QUOTE_STATUS, value)
-}
-
-/**
- * 获取采购单状态标签
- */
-export function getPurchaseOrderStatusLabel(value) {
-  return getStatusLabel(PURCHASE_ORDER_STATUS, value)
-}
-
-/**
- * 获取供应商状态标签
- */
-export function getSupplierStatusLabel(value) {
-  return getStatusLabel(SUPPLIER_STATUS, value)
-}
-
-/**
- * 获取审核状态标签
- */
-export function getAuditStatusLabel(value) {
-  return getStatusLabel(AUDIT_STATUS, value)
-}
-
-/**
- * 获取门店账号状态标签
- */
-export function getStoreAccountStatusLabel(value) {
-  return getStatusLabel(STORE_ACCOUNT_STATUS, value)
-}
-
-/**
- * 获取紧急程度标签
- */
-export function getUrgentLevelLabel(value) {
-  return getStatusLabel(URGENT_LEVEL, value)
+interface StatusInfo {
+  label: string
+  bg: string
+  color: string
 }
 
 /**
  * 通用状态信息映射（用于 StatusTag 组件）
  */
-const STATUS_INFO_MAP = {
+const STATUS_INFO_MAP: Record<string, StatusInfo> = {
   enabled: { label: '启用', bg: '#e7f8f1', color: '#12b76a' },
   disabled: { label: '禁用', bg: '#feedec', color: '#f04438' },
   normal: { label: '正常', bg: '#e7f8f1', color: '#12b76a' },

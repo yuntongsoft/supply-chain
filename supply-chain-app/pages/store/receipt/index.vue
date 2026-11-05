@@ -33,7 +33,7 @@
         <!-- 卡头：单号 + 配送模式 + 状态 -->
         <view class="card-head">
           <text class="po-no">{{ order.poNo }}</text>
-          <view class="sc-tag" :class="statusTagClass(order.status)">{{ order.status }}</view>
+          <view class="sc-tag" :class="statusTagClass(order.originalStatus)">{{ order.status }}</view>
         </view>
         <view v-if="order.deliveryMode !== undefined" class="mode-row">
           <view class="mode-tag" :class="order.deliveryMode === 1 ? 'mode-wms' : 'mode-direct'">
@@ -75,7 +75,7 @@
                 <text class="qty-receive-label">实收</text>
                 <!-- 已收货订单只显示实收，不可编辑 -->
                 <template v-if="order.originalStatus === '5'">
-                  <text class="qty-receive-value">{{ item.actualQty || item.quantity }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
+                  <text class="qty-receive-value">{{ resolveActualQty(item) }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
                 </template>
                 <view v-else class="stepper">
                   <view class="step-btn" @tap="decreaseQty(order.id, item.id)">−</view>
@@ -213,12 +213,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getPendingReceivingList, confirmReceiving } from '../../../utils/store-receipt-api'
 import { getDictLabel } from '../../../utils/dict'
+import { STORE_RECEIPT_FILTERS } from '../../../utils/status.js'
 
 const tabBarRef = ref(null)
 const isRefreshing = ref(false)
@@ -230,18 +231,28 @@ const pageSize = 10
 const hasMore = ref(true)
 let listSeq = 0
 
-// Tab配置
-const tabs = ref([
-  { label: '全部', status: null },    // 不传status查询全部
-  { label: '待收货', status: '4' },  // 门店待收货
-  { label: '已收货', status: '5' }  // 已完结
-])
+// Tab配置：全部不传 status，其余状态值取自共享字典
+const tabs = ref([{ label: '全部', status: null }, ...STORE_RECEIPT_FILTERS])
 
 // 待收货订单列表
 const receiveOrders = ref([])
 
 function getDictLabelStr(categoryCode, value){
   return getDictLabel(categoryCode, value, value)
+}
+
+/**
+ * 实收数量：0 是有效值（门店可确认整行未到货），只在字段缺失时才回落到发货/采购数量
+ */
+function resolveActualQty(item) {
+  if (!item) return 0
+  const raw = item.actualQty
+  if (raw !== null && raw !== undefined && raw !== '') {
+    const value = Number(raw)
+    if (Number.isFinite(value)) return value
+  }
+  const fallback = Number(item.shippedQuantity ?? item.quantity)
+  return Number.isFinite(fallback) ? fallback : 0
 }
 
 /**
@@ -287,8 +298,8 @@ async function fetchPendingList(isLoadMore = false) {
           .filter(item => item != null)
           .map(item => ({
             ...item,
-            // 实收默认值=发货数量（门店核对时以发货数量为基准）
-            actualQty: item.actualQty || item.shippedQuantity || item.quantity || 0,
+            // 实收默认值=后端已记录的实收；缺失时以发货数量为基准
+            actualQty: resolveActualQty(item),
             // 发货数量（供应商配货时填写，默认等于采购数量）
             shippedQuantity: item.shippedQuantity ?? item.quantity ?? 0,
             // 包装物核对字段：优先使用后端返回的实际值，未收货时默认带入约定值（供应商配货时填写）
@@ -309,7 +320,7 @@ async function fetchPendingList(isLoadMore = false) {
           shipTime: formatShipTime(order.shipTime),
           remark: '',
           items: itemsWithQty,
-          originalStatus: order.status,
+          originalStatus: String(order.status ?? ''),
           deliveryMode: order.deliveryMode // 配送模式
         }
       })
@@ -398,7 +409,7 @@ function onRefresh() {
  */
 function getActualQty(order, itemId) {
   const item = order.items.find(i => i.id === itemId)
-  return item ? (item.actualQty || item.shippedQuantity || item.quantity || 0) : 0
+  return item ? resolveActualQty(item) : 0
 }
 
 /**
@@ -406,12 +417,9 @@ function getActualQty(order, itemId) {
  */
 function increaseQty(orderId, itemId) {
   const order = receiveOrders.value.find(o => o.id === orderId)
-  if (order) {
-    const item = order.items.find(i => i.id === itemId)
-    if (item) {
-      if (!item.actualQty) item.actualQty = item.shippedQuantity || item.quantity || 0
-      item.actualQty++
-    }
+  const item = order && order.items.find(i => i.id === itemId)
+  if (item) {
+    item.actualQty = resolveActualQty(item) + 1
   }
 }
 
@@ -420,12 +428,10 @@ function increaseQty(orderId, itemId) {
  */
 function decreaseQty(orderId, itemId) {
   const order = receiveOrders.value.find(o => o.id === orderId)
-  if (order) {
-    const item = order.items.find(i => i.id === itemId)
-    if (item) {
-      if (!item.actualQty) item.actualQty = item.shippedQuantity || item.quantity || 0
-      if (item.actualQty > 0) item.actualQty--
-    }
+  const item = order && order.items.find(i => i.id === itemId)
+  if (item) {
+    const current = resolveActualQty(item)
+    item.actualQty = current > 0 ? current - 1 : 0
   }
 }
 
@@ -435,17 +441,19 @@ function decreaseQty(orderId, itemId) {
 function onItemQtyInput(event, order, item) {
   const val = parseFloat(event.detail.value)
   if (isNaN(val) || val < 0) {
-    item.actualQty = item.quantity || 0
+    item.actualQty = resolveActualQty(item)
   } else {
     item.actualQty = val
   }
 }
 
+// 按 purchase_order_status 码值取色，不依赖字典文案（改词即错色）
 function statusTagClass(status) {
-  if (!status) return 'sc-tag-gray'
-  if (status.includes('已收') || status.includes('完成')) return 'sc-tag-green'
-  if (status.includes('配送中') || status.includes('配送')) return 'sc-tag-orange'
-  if (status.includes('配货')) return 'sc-tag-blue'
+  const code = String(status ?? '')
+  if (code === '5' || code === '7') return 'sc-tag-green'
+  if (code === '3' || code === '4') return 'sc-tag-orange'
+  if (code === '2') return 'sc-tag-blue'
+  if (code === '6' || code === '8') return 'sc-tag-red'
   return 'sc-tag-gray'
 }
 
@@ -520,12 +528,12 @@ async function handleConfirmReceive(order) {
   }
 
   const itemCount = order.items.length
-  const totalQty = order.items.reduce((sum, item) => sum + (item.actualQty || item.quantity || 0), 0)
+  // 商品单位不统一（斤/罐/瓶），不做跨单位数量求和
   const abnormalTip = abnormalItems.length > 0 ? `，其中 ${abnormalItems.length} 种异常` : ''
 
   uni.showModal({
     title: '确认收货',
-    content: `确认收货 ${itemCount} 种商品，共 ${totalQty} 件${abnormalTip}？`,
+    content: `确认收货 ${itemCount} 种商品${abnormalTip}？`,
     confirmColor: '#3b5bdb',
     success: async (res) => {
       if (res.confirm) {
@@ -535,7 +543,7 @@ async function handleConfirmReceive(order) {
           const confirmData = {
             items: order.items.map(item => ({
               orderItemId: item.id,
-              receivedQuantity: parseFloat(item.actualQty || item.quantity),
+              receivedQuantity: resolveActualQty(item),
               qualityStatus: item.qualityStatus || 'QUALIFIED',
               // 破损数量：没填就传 null，由后端决定是否按整行实收计入
               damagedQuantity: item.damagedQuantity === '' || item.damagedQuantity === null
@@ -573,13 +581,6 @@ async function handleConfirmReceive(order) {
     }
   })
 }
-
-onMounted(() => {
-  if (tabBarRef.value) {
-    tabBarRef.value.onPageShow()
-  }
-  fetchPendingList(false)
-})
 
 function onPageShow() {
   if (tabBarRef.value) {

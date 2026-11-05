@@ -10,11 +10,13 @@ import com.supplychain.module.store.dto.StoreStatisticsDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderItem;
 import com.supplychain.module.purchase.entity.PurchaseRequest;
+import com.supplychain.module.store.entity.ReceivingRecord;
 import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.purchase.mapper.PurchaseRequestMapper;
+import com.supplychain.module.store.mapper.ReceivingRecordMapper;
 import com.supplychain.module.store.mapper.StoreAccountMapper;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.store.service.StoreService;
@@ -29,6 +31,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -52,6 +55,8 @@ public class StoreServiceImpl implements StoreService {
     private final PurchaseOrderMapper purchaseOrderMapper;
     /** 门店账号 Mapper，用于统计账号数量及删除前的关联校验 */
     private final StoreAccountMapper storeAccountMapper;
+    /** 收货记录 Mapper，用于按收货时间统计本月采购金额 */
+    private final ReceivingRecordMapper receivingRecordMapper;
 
     /**
      * 分页查询门店，支持名称模糊、区域、等级与状态过滤，按创建时间倒序，
@@ -154,6 +159,10 @@ public class StoreServiceImpl implements StoreService {
      */
     @Override
     public void updateStatus(Long id, String status) {
+        if (!StatusEnum.CommontStatus.ENABLED.getValue().equals(status)
+                && !StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
+            throw new BusinessException("状态值不合法");
+        }
         Store store = new Store();
         store.setId(id);
         store.setStatus(status);
@@ -188,15 +197,21 @@ public class StoreServiceImpl implements StoreService {
             .count();
     
     // 累计采购金额：该门店的实际采购金额
-    BigDecimal totalPurchaseAmount = receivedItems.stream()
-            .map(item -> {
-                // 计算该明细的金额：单价 * 数量
-                if (item.getUnitPrice() != null && item.getQuantity() != null) {
-                    return item.getUnitPrice().multiply(item.getQuantity());
-                }
-                return BigDecimal.ZERO;
-            })
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal totalPurchaseAmount = sumItemAmount(receivedItems);
+
+    // 本月采购金额：以收货记录的收货时间归属月份，只统计实在收货的单据
+    LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+    List<ReceivingRecord> monthRecords = receivingRecordMapper.selectList(
+            new LambdaQueryWrapper<ReceivingRecord>()
+                    .eq(ReceivingRecord::getStoreId, storeId)
+                    .ge(ReceivingRecord::getReceivingTime, monthStart));
+    Set<Long> monthOrderIds = monthRecords.stream()
+            .filter(record -> !Integer.valueOf(1).equals(record.getAbnormalPlaceholder()))
+            .map(ReceivingRecord::getOrderId)
+            .collect(Collectors.toSet());
+    BigDecimal monthlyPurchaseAmount = sumItemAmount(receivedItems.stream()
+            .filter(item -> monthOrderIds.contains(item.getOrderId()))
+            .collect(Collectors.toList()));
 
         // 4. 账号数量
         long accountCount = storeAccountMapper.selectCount(
@@ -208,11 +223,21 @@ public class StoreServiceImpl implements StoreService {
                 .pendingRequests(0)
                 .totalOrders(receiveCount)
                 .pendingOrders(0)
-                .monthlyPurchaseAmount(BigDecimal.ZERO)
+                .monthlyPurchaseAmount(monthlyPurchaseAmount)
                 .totalPurchaseAmount(totalPurchaseAmount)
                 .totalReceived(receiveCount)
                 .accountCount((int) accountCount)
                 .build();
+    }
+
+    /**
+     * 按明细单价×数量汇总金额，单价或数量缺失的行不计入
+     */
+    private BigDecimal sumItemAmount(List<PurchaseOrderItem> items) {
+        return items.stream()
+                .filter(item -> item.getUnitPrice() != null && item.getQuantity() != null)
+                .map(item -> item.getUnitPrice().multiply(item.getQuantity()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /**

@@ -48,7 +48,7 @@
     </div>
     <template #footer>
       <el-button @click="$emit('update:visible', false)">取消</el-button>
-      <el-button type="primary" :loading="submitLoading" @click="handleSave">保存修改</el-button>
+      <el-button type="primary" :loading="submitLoading" :disabled="detailLoading" @click="handleSave">保存修改</el-button>
     </template>
   </BaseDialog>
 </template>
@@ -63,10 +63,10 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage } from 'element-plus'
 import { purchaseOrderApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import { formatDate } from '@/utils/date'
+import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 
 const { getDictLabel } = useDict()
-
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 /** 采购单商品明细行（可编辑单价） */
 interface OrderItemLine {
@@ -83,6 +83,7 @@ interface OrderItemLine {
 interface OrderDetail {
   items?: OrderItemLine[]
   remark?: string
+  deliveryTime?: string
 }
 
 interface OrderItem {
@@ -91,45 +92,48 @@ interface OrderItem {
   supplierName: string
   totalAmount: number
   status: string
-  items?: OrderItemLine[]
 }
 
 const props = defineProps<{ visible: boolean; order: OrderItem | null }>()
 const emit = defineEmits<{ 'update:visible': [value: boolean]; 'success': [] }>()
 
 const submitLoading = ref(false)
+const detailLoading = ref(false)
 const editForm = reactive({
-  expectedDate: '',
+  expectedDate: null as Date | null,
   remark: '',
   items: [] as OrderItemLine[]
 })
 
 /** 履约状态 → 标签色（与列表页状态码口径一致） */
-const STATUS_TAGS: Record<string, TagType> = {
-  '0': 'primary',
-  '1': 'warning',
-  '2': 'info',
-  '3': 'info',
-  '4': 'warning',
-  '5': 'success',
-  '6': 'danger',
-  '7': 'primary',
-  '8': 'warning'
-}
+const getStatusTag = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATUS_TAGS, status)
 
-const getStatusTag = (status?: string): TagType => STATUS_TAGS[status || ''] || 'info'
+let loadToken = 0
 
 /** 拉取采购单详情并回填可编辑字段 */
 const fetchDetail = async (id: number) => {
+  const token = ++loadToken
+  detailLoading.value = true
   try {
     const res = (await purchaseOrderApi.getDetail(id)) as OrderDetail | null
-    if (res) {
-      editForm.items = res.items || []
-      editForm.remark = res.remark || ''
-    }
+    if (token !== loadToken) return
+    editForm.items = res?.items || []
+    editForm.remark = res?.remark || ''
+    editForm.expectedDate = res?.deliveryTime ? new Date(res.deliveryTime) : null
   } catch {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
+  } finally {
+    if (token === loadToken) {
+      detailLoading.value = false
+    }
   }
+}
+
+/** 切换单据时清空上一单的数据，避免加载完成前提交错误明细 */
+const resetEditForm = () => {
+  editForm.expectedDate = null
+  editForm.remark = ''
+  editForm.items = []
 }
 
 /** 提交预编辑：更新预计到货日、备注与商品单价 */
@@ -138,16 +142,19 @@ const handleSave = async () => {
     ElMessage.error('采购单ID不存在')
     return
   }
+  if (detailLoading.value) {
+    return
+  }
 
   submitLoading.value = true
   try {
     const params = {
       orderId: props.order.id,
-      expectedDate: editForm.expectedDate ? new Date(editForm.expectedDate).toISOString() : undefined,
+      expectedDate: editForm.expectedDate ? `${formatDate(editForm.expectedDate)}T00:00:00` : undefined,
       remark: editForm.remark || '',
       items: editForm.items.map((item) => ({
-        id: item.id,
-        unitPrice: item.unitPrice
+        id: item.id!,
+        unitPrice: item.unitPrice ?? 0
       }))
     }
 
@@ -162,10 +169,10 @@ const handleSave = async () => {
   }
 }
 
-watch(() => props.visible, (val) => {
-  if (val && props.order?.id) {
-    fetchDetail(props.order.id)
-  }
+watch([() => props.visible, () => props.order?.id], ([visible, id]) => {
+  if (!visible || !id) return
+  resetEditForm()
+  fetchDetail(id)
 })
 </script>
 

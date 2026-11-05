@@ -212,7 +212,7 @@ const tableData = ref<SysConfig[]>([])
 
 const GROUP_TAGS: Record<string, TagType> = {
   business: 'warning',
-  system: '',
+  system: 'info',
   inventory: 'success',
   price: 'danger'
 }

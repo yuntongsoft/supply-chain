@@ -4,7 +4,6 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.purchase.dto.ReceivingRecordDTO;
 import com.supplychain.module.store.dto.StorePendingReceivingDTO;
-import com.supplychain.module.store.vo.StoreReceivingAbnormalVO;
 import com.supplychain.module.store.vo.StoreReceivingConfirmVO;
 
 /**
@@ -31,11 +30,6 @@ public interface StoreReceivingService {
      * 确认收货
      */
     void confirm(Long id, StoreReceivingConfirmVO vo);
-
-    /**
-     * 提交异常工单
-     */
-    void reportAbnormal(Long id, StoreReceivingAbnormalVO vo);
 
     /**
      * 查询采购单下全部门店收货记录（总部视角）

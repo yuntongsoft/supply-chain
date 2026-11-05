@@ -67,7 +67,7 @@ function validateForm() {
 }
 
 async function handleSubmit() {
-  if (!validateForm()) return
+  if (submitting.value || !validateForm()) return
   try {
     submitting.value = true
     // 明文密码依赖 HTTPS 传输，由后端使用 BCrypt 加盐校验
@@ -79,7 +79,12 @@ async function handleSubmit() {
     if (res.code === 200) {
       uni.showToast({ title: '密码修改成功', icon: 'success', duration: 1500 })
       setTimeout(() => {
-        uni.navigateBack()
+        // 首次登录是 reLaunch 进来的，没有上一页可退，直接进首页
+        if (getCurrentPages().length > 1) {
+          uni.navigateBack()
+        } else {
+          uni.reLaunch({ url: '/pages/supplier/inquiry/index' })
+        }
       }, 1500)
     } else {
       uni.showToast({ title: res.msg || '修改失败', icon: 'none' })

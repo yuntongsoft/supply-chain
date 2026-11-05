@@ -2,9 +2,11 @@ package com.supplychain.module.store.controller.store;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.dto.NotificationPreferenceVO;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.enums.ReceiverTypeEnum;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.store.entity.StoreAccount;
@@ -17,9 +19,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
-import com.supplychain.module.store.mapper.StoreAccountMapper;
-
 import java.util.Map;
+
+import com.supplychain.module.store.mapper.StoreAccountMapper;
 
 /**
  * 门店小程序端 - 消息通知 Controller
@@ -47,7 +49,7 @@ public class StoreNotificationController {
         Long receiverId = getCurrentAccountId();
 
         // 门店接收者类型为 0
-        return Result.success(sysNotificationService.page(param, 0, receiverId, notifyType, unreadOnly,null,null));
+        return Result.success(sysNotificationService.page(param, ReceiverTypeEnum.STORE.getCode(), receiverId, notifyType, unreadOnly,null,null));
     }
 
     @PostMapping("/{id}/read")
@@ -62,7 +64,7 @@ public class StoreNotificationController {
     @Operation(summary = "全部标记已读")
     public Result<Void> readAll() {
         Long receiverId = getCurrentAccountId();
-        sysNotificationService.markAllRead(receiverId, 0);
+        sysNotificationService.markAllRead(receiverId, ReceiverTypeEnum.STORE.getCode());
         return Result.success();
     }
 
@@ -80,19 +82,18 @@ public class StoreNotificationController {
 
     @PostMapping("/preference")
     @Operation(summary = "更新通知偏好")
-    public Result<Void> updatePreference(@RequestBody Map<String, Object> body) {
+    public Result<Void> updatePreference(@Valid @RequestBody NotificationPreferenceVO body) {
         StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) throw new BusinessException("未登录或登录已过期");
-        Object val = body.get("notificationEnabled");
-        if (val == null) return Result.error("参数缺失");
+        String enabled = body.getNotificationEnabled();
         StoreAccount update = new StoreAccount();
         update.setId(account.getId());
-        update.setNotificationEnabled(val.toString());
+        update.setNotificationEnabled(enabled);
         storeAccountMapper.updateById(update);
         // 同步更新 Session 中的账号信息
-        account.setNotificationEnabled(val.toString());
+        account.setNotificationEnabled(enabled);
         StpUtil.getTokenSession().set("account", account);
-        log.info("门店通知偏好更新: accountId={}, enabled={}", account.getId(), val);
+        log.info("门店通知偏好更新: accountId={}, enabled={}", account.getId(), enabled);
         return Result.success();
     }
 

@@ -6,6 +6,7 @@ import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.security.LoginAttemptGuard;
 import com.supplychain.common.util.PasswordUtil;
 import com.supplychain.module.supplier.dto.SupplierLoginDTO;
 import com.supplychain.module.supplier.entity.Supplier;
@@ -36,6 +37,8 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
     private final SupplierAccountMapper supplierAccountMapper;
     /** 供应商 Mapper，用于校验供应商是否存在且未禁用并写入会话 */
     private final SupplierMapper supplierMapper;
+    /** 登录失败次数限制 */
+    private final LoginAttemptGuard loginAttemptGuard;
 
     /**
      * 供应商账号登录
@@ -46,6 +49,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
     @Override
     public SupplierLoginDTO login(SupplierLoginVO vo) {
         log.info("[供应商登录] 开始登录流程, username: {}", vo.getUsername());
+        loginAttemptGuard.checkAllowed("supplier", vo.getUsername());
 
         // 1. 查询供应商账号
         SupplierAccount account = querySupplierAccount(vo.getUsername());
@@ -54,7 +58,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
         validateAccountStatus(account);
 
         // 3. 验证密码
-        validatePassword(vo.getPassword(), account.getPassword());
+        validatePassword(vo.getUsername(), vo.getPassword(), account.getPassword());
         // 3.1 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
         if (PasswordUtil.shouldUpgrade(vo.getPassword(), account.getPassword())) {
             SupplierAccount upgrade = new SupplierAccount();
@@ -81,6 +85,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
 
         // 7. 构建返回数据
         SupplierLoginDTO result = buildLoginResponse(tokenInfo, account, supplier);
+        loginAttemptGuard.clear("supplier", vo.getUsername());
 
         log.info("[供应商登录] 登录成功, account: {}, supplierId: {}", vo.getUsername(), account.getSupplierId());
         return result;
@@ -151,6 +156,7 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
 
         if (account == null) {
             log.warn("[查询供应商账号] 账号不存在, username: {}", username);
+            loginAttemptGuard.recordFailure("supplier", username);
             throw new BusinessException("AUTH_ERROR", "账号或密码错误");
         }
 
@@ -172,12 +178,14 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
     /**
      * 验证密码，兼容新版 BCrypt 与旧版无盐 MD5 存量数据
      *
+     * @param username          登录账号
      * @param rawPassword       前端上送的密码
      * @param encryptedPassword 数据库中存储的密码哈希
      */
-    private void validatePassword(String rawPassword, String encryptedPassword) {
+    private void validatePassword(String username, String rawPassword, String encryptedPassword) {
         if (!PasswordUtil.matches(rawPassword, encryptedPassword)) {
             log.warn("[验证密码] 密码错误");
+            loginAttemptGuard.recordFailure("supplier", username);
             throw new BusinessException("AUTH_ERROR", "账号或密码错误");
         }
     }

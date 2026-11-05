@@ -170,6 +170,7 @@ import PreEditDialog from './components/PreEditDialog.vue'
 import ExceptionDialog from './components/ExceptionDialog.vue'
 import DetailDialog from './components/DetailDialog.vue'
 import ReceivingProgressDialog from './components/ReceivingProgressDialog.vue'
+import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 import { purchaseOrderApi } from '@/api'
 import type { PurchaseOrder, PurchaseOrderStatistics } from './types'
 import { useDict } from '@/utils/dict'
@@ -229,21 +230,8 @@ const statCards = shallowRef(CARD_META.map((meta) => ({ ...meta, value: 0 })))
 const formatAmount = (value?: number) =>
   `¥${(value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`
 
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
-
-/** 履约状态对应的标签色：0 待配货 / 1 配货中 / 2 已发货 / 3 待收货 / 4 部分收货 / 5 已完结 / 6 异常 */
-const STATUS_TAGS: Record<string, TagType> = {
-  '0': 'primary',
-  '1': 'warning',
-  '2': 'info',
-  '3': 'info',
-  '4': 'warning',
-  '5': 'success',
-  '6': 'danger'
-}
-
 /** 履约状态 → Element Plus 标签色，未知状态回落 info */
-const statusTagType = (status?: string): TagType => STATUS_TAGS[status || ''] || 'info'
+const statusTagType = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATUS_TAGS, status)
 
 /** 待配货/配货中/已发货阶段允许预编辑采购单 */
 const canPreEdit = (order: PurchaseOrder) => ['0', '1', '2'].includes(order.status)
@@ -257,7 +245,6 @@ const fetchData = async () => {
   try {
     const res = (await purchaseOrderApi.getList({
       ...pageParam,
-      includeCompleted: true,
       keyword: filter.keyword || undefined,
       // 卡片筛选（可跨状态）优先；未点卡片时才用下拉单选值
       status: filter.cardStatuses.length ? undefined : filter.status || undefined,

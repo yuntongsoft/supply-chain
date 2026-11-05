@@ -91,7 +91,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import { getStoreAbnormalList, getStoreAbnormalStats } from '@/utils/store-api.js'
 import { getDictItems, getDictLabel } from '../../../utils/dict'
 import { getAbnormalTypeLabel } from '../../../utils/abnormal'
@@ -259,8 +260,8 @@ const goToDetail = (id) => {
   })
 }
 
-// 页面加载时调用
-onMounted(() => {
+// 从异常详情返回时也可能有新状态，每次显示都刷新
+onShow(() => {
   loadData(false)
   loadStats()
 })

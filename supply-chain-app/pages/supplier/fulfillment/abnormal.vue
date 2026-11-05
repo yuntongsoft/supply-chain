@@ -112,8 +112,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
+import { ref } from 'vue'
+import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getSupplierAbnormalList, getSupplierAbnormalStats } from '@/utils/supplier-api.js'
 import { getDictItems, getDictLabel } from '../../../utils/dict'
 
@@ -153,11 +153,11 @@ onLoad((options) => {
   if (options.orderNo) {
     keyword.value = options.orderNo
   }
+})
 
-  // 先加载统计数据
+// onShow 首次进入也会触发，同时覆盖从响应详情返回的刷新
+onShow(() => {
   loadStats()
-
-  // 再加载列表数据
   loadData(false)
 })
 
@@ -215,11 +215,16 @@ async function loadData(isLoadMore = false) {
     if (res.code === 200 && res.data) {
       const records = res.data.records || []
       const totalCount = res.data.total || 0
+      // 统一成字符串状态码，模板按 '0'/'1' 判断响应入口
+      const normalized = records.map(record => ({
+        ...record,
+        abnormalStatus: String(record.abnormalStatus ?? '')
+      }))
 
       if (isLoadMore) {
-        abnormalList.value = [...abnormalList.value, ...records]
+        abnormalList.value = [...abnormalList.value, ...normalized]
       } else {
-        abnormalList.value = records
+        abnormalList.value = normalized
       }
 
       total.value = totalCount

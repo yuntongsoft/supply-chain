@@ -111,6 +111,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import ProductFormDialog from './components/ProductFormDialog.vue'
 import { productApi } from '@/api'
+import type { PageResult } from '@/types'
 import { useDict } from '@/utils/dict'
 
 const { getDictLabel,getDictItems } = useDict()
@@ -129,6 +130,23 @@ interface ProductItem {
   status: string
 }
 
+/** 分类树节点：props 用 label，节点点击用 id/categoryCode */
+interface CategoryNode {
+  id: number
+  label: string
+  categoryCode?: string
+  children?: CategoryNode[]
+}
+
+/** 商品列表查询条件，pageSize 由分页组件双向绑定 */
+interface ProductFilter {
+  pageNum: number
+  pageSize: number
+  keyword?: string
+  categoryId?: number
+  status?: string
+}
+
 const loading = ref(false)
 const treeFilter = ref('')
 const search = ref('')
@@ -142,14 +160,14 @@ const pageSize = ref(10)
 const total = ref(0)
 
 const treeRef = ref<InstanceType<typeof ElTree>>()
-const categoryTree = ref<any[]>([])
+const categoryTree = ref<CategoryNode[]>([])
 
 const tableData = ref<ProductItem[]>([])
 
 const fetchData = async (page = 1) => {
   loading.value = true
   try {
-    const params: any = {
+    const params: ProductFilter = {
       pageNum: page,
       pageSize: pageSize.value
     }
@@ -162,7 +180,7 @@ const fetchData = async (page = 1) => {
     if (statusFilter.value !== '') {
       params.status = statusFilter.value
     }
-    const res:any = await productApi.getList(params)
+    const res = await productApi.getList(params) as PageResult<ProductItem>
     if (res) {
       tableData.value = res.records || []
       total.value = res.total || 0
@@ -182,14 +200,14 @@ const handlePageChange = (page: number) => {
 
 const fetchCategoryTree = async () => {
   try {
-    const res:any = await productApi.getCategoryTree()
+    const res = await productApi.getCategoryTree() as CategoryNode[]
     categoryTree.value = res || []
   } catch {
     categoryTree.value = []
   }
 }
 
-const filterNode = (value: string, data: any) => {
+const filterNode = (value: string, data: CategoryNode) => {
   if (!value) return true
   return data.label.includes(value)
 }
@@ -198,7 +216,7 @@ watch(treeFilter, (val) => {
   treeRef.value?.filter(val)
 })
 
-const handleNodeClick = (data: any) => {
+const handleNodeClick = (data: CategoryNode) => {
   if (data.categoryCode === 'ALL') {
     selectedCategoryId.value = null
   } else {
@@ -228,11 +246,8 @@ const toggleStatus = async (row: ProductItem) => {
     await productApi.toggleStatus(row.id)
     ElMessage.success(`商品已${action}`)
     fetchData()
-  } catch (e: any) {
-    if (e !== 'cancel') {
-      row.status = row.status === '0' ? '1' : '0'
-      ElMessage.success(`商品已${action}`)
-    }
+  } catch {
+    // 取消与失败都不改本地状态，失败提示由请求拦截器统一给出
   }
 }
 
@@ -247,11 +262,8 @@ const handleDelete = async (row: ProductItem) => {
     await productApi.delete(row.id)
     ElMessage.success('商品已删除')
     fetchData()
-  } catch (e: any) {
-    if (e !== 'cancel') {
-      ElMessage.success('商品已删除')
-      fetchData()
-    }
+  } catch {
+    // 取消与失败都不刷新列表，失败提示由请求拦截器统一给出
   }
 }
 

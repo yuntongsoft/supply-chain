@@ -2,6 +2,7 @@ package com.supplychain.module.file.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.io.FileUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -13,7 +14,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.file.dto.FileConfigDto;
 import com.supplychain.module.file.entity.FileStorageConfig;
-import com.supplychain.module.purchase.mapper.mapper.FileStorageConfigMapper;
+import com.supplychain.module.file.mapper.FileStorageConfigMapper;
 import com.supplychain.module.file.service.FileConfigService;
 import com.supplychain.module.file.vo.FileConfigAddVO;
 import com.supplychain.module.file.vo.FileConfigEditVO;
@@ -35,6 +36,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -209,7 +212,7 @@ public class FileConfigServiceImpl implements FileConfigService {
 
         config.setName(fileConfigEditVO.getName());
         config.setStorage(fileConfigEditVO.getStorage());
-        config.setConfig(JSONUtil.toJsonStr(fileConfigEditVO.getConfig()));
+        config.setConfig(JSONUtil.toJsonStr(keepStoredSecrets(fileConfigEditVO.getConfig(), config.getConfig())));
         config.setRemark(fileConfigEditVO.getRemark());
         
         // 处理主配置标志
@@ -331,12 +334,46 @@ public class FileConfigServiceImpl implements FileConfigService {
         dto.setId(config.getId());
         dto.setName(config.getName());
         dto.setStorage(config.getStorage());
-        dto.setConfig(JSONUtil.parseObj(config.getConfig()));
+        dto.setConfig(maskSecrets(config.getConfig()));
         dto.setRemark(config.getRemark());
         dto.setMaster(config.getMaster());
         dto.setCreateTime(config.getCreateTime());
         dto.setCode(config.getCode());
         return dto;
+    }
+
+    /** 密钥字段在接口中只返回掩码，避免存储凭证回显到浏览器 */
+    private static final String SECRET_MASK = "******";
+
+    private Map<String, Object> maskSecrets(String configJson) {
+        JSONObject masked = StrUtil.isBlank(configJson) ? JSONUtil.createObj() : JSONUtil.parseObj(configJson);
+        for (String key : masked.keySet()) {
+            Object value = masked.get(key);
+            if (isSecretKey(key) && value != null && StrUtil.isNotBlank(value.toString())) {
+                masked.set(key, SECRET_MASK);
+            }
+        }
+        return masked;
+    }
+
+    /**
+     * 编辑时前端回传的是掩码，密钥没改过就沿用库里的真实值
+     */
+    private Map<String, Object> keepStoredSecrets(Map<String, Object> incoming, String storedJson) {
+        JSONObject merged = JSONUtil.parseObj(incoming);
+        JSONObject stored = StrUtil.isBlank(storedJson) ? JSONUtil.createObj() : JSONUtil.parseObj(storedJson);
+        for (String key : merged.keySet()) {
+            if (SECRET_MASK.equals(merged.getStr(key)) && stored.containsKey(key)) {
+                merged.set(key, stored.get(key));
+            }
+        }
+        return merged;
+    }
+
+    private boolean isSecretKey(String key) {
+        String lower = key.toLowerCase(Locale.ROOT);
+        return lower.contains("secret") || lower.contains("password") || lower.contains("token")
+                || "accesskey".equals(lower) || "accesskeyid".equals(lower);
     }
 
     /**

@@ -25,7 +25,7 @@ public class DashboardTrendDataDTO {
     private List<String> dates;
 
     @Schema(description = "金额列表")
-    private List<Integer> amounts;
+    private List<Long> amounts;
 
     @Schema(description = "数量列表")
     private List<Integer> quantities;

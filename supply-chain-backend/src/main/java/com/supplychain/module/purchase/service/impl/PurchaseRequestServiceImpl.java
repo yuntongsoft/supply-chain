@@ -2,7 +2,9 @@ package com.supplychain.module.purchase.service.impl;
 
 import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.util.DistributedLock;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.purchase.dto.AggregateProductDTO;
@@ -52,6 +54,9 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PurchaseRequestServiceImpl implements PurchaseRequestService {
 
+    /** 单次导入允许的最大数据行数，防止超大文件长时间占用数据库连接 */
+    private static final int MAX_IMPORT_ROWS = 5000;
+
     /**
      * 要货单 Mapper
      */
@@ -84,6 +89,10 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
      * 系统通知服务，审核结果通知门店
      */
     private final SysNotificationService sysNotificationService;
+    /**
+     * 分布式锁，防止并发触发需求汇总产生重复汇总记录
+     */
+    private final DistributedLock distributedLock;
 
     // ==================== 分页查询 ====================
 
@@ -244,6 +253,18 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<DemandAggregateItem> getAggregate() {
+        String lockKey = "purchase_request:aggregate";
+        if (!distributedLock.tryLock(lockKey, 60)) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "需求汇总正在执行，请稍后重试");
+        }
+        try {
+            return doGetAggregate();
+        } finally {
+            distributedLock.unlock(lockKey);
+        }
+    }
+
+    private List<DemandAggregateItem> doGetAggregate() {
         log.info("[智能需求汇总] 开始");
 
         // 1. 批量查询所有**未汇总**的审核通过要货单
@@ -287,14 +308,15 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         // 6. 批量创建需求汇总明细（传入requestMap建立关联）
         List<DemandAggregateItem> aggregateItems = createAggregateItemsBatch(aggregate.getId(), grouped, requestMap);
 
-        // 6. 将参与本次汇总的要货单标记为已汇总（使用批量更新）
-        for (PurchaseRequest request : requests) {
-            PurchaseRequest update = new PurchaseRequest();
-            update.setId(request.getId());
-            update.setAggregated(StatusEnum.AggregatedStatus.AGGREGATED.getValue()); // 使用枚举：1-已汇总
-            purchaseRequestMapper.updateById(update);
+        // 6. 条件更新为已汇总：只有仍处于未汇总状态的记录会被更新，抢不到说明已被其他汇总任务消费
+        int marked = purchaseRequestMapper.update(null, new LambdaUpdateWrapper<PurchaseRequest>()
+                .set(PurchaseRequest::getAggregated, StatusEnum.AggregatedStatus.AGGREGATED.getValue())
+                .in(PurchaseRequest::getId, requestIds)
+                .eq(PurchaseRequest::getAggregated, StatusEnum.AggregatedStatus.NOT_AGGREGATED.getValue()));
+        if (marked != requestIds.size()) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "部分要货单已被其他汇总任务处理，请刷新后重试");
         }
-        log.info("[智能需求汇总] 已标记{}个要货单为已汇总", requests.size());
+        log.info("[智能需求汇总] 已标记{}个要货单为已汇总", marked);
 
         log.info("[智能需求汇总] 完成，共汇总{}种商品，需求汇总ID: {}",
                 aggregateItems.size(), aggregate.getId());
@@ -482,6 +504,13 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                 return result;
             }
             int lastRowNum = sheet.getLastRowNum();
+            if (lastRowNum > MAX_IMPORT_ROWS) {
+                errors.add(new ImportAggregateResultVO.ImportError(0, "", "",
+                        "导入行数不能超过" + MAX_IMPORT_ROWS + "行"));
+                result.setSuccess(false);
+                result.setErrors(errors);
+                return result;
+            }
             for (int i = 1; i <= lastRowNum; i++) {
                 Row row = sheet.getRow(i);
                 if (row == null) continue;

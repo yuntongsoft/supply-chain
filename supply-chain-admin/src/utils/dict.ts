@@ -6,9 +6,9 @@ import { useDictStore } from '@/store'
  */
 const BUILTIN_LABELS: Record<string, Record<string, string>> = {
   audit_status: { '0': '待审核', '1': '已通过', '2': '已驳回', '3': '已撤回' },
-    // 配货与收货语义已分列（picking_status / receiving_status），字典未刷新时兜底
-    picking_status: { '0': '未配货', '1': '已配货', '2': '部分配货', '3': '异常' },
-    receiving_status: { '0': '待收货', '1': '已收货', '2': '部分收货', '3': '异常' },
+  // 明细履约状态与收货语义共用一列，字典未刷新时兜底；0 在发货前表示未配货
+  picking_status: { '0': '待收货', '1': '已收货', '2': '部分收货', '3': '异常' },
+  receiving_status: { '0': '待收货', '1': '已收货', '2': '部分收货', '3': '异常' },
   // 字典项缺 CAN/CUP/CATTY 或缓存未刷新时兜底，避免商品单位直接露英文码
   product_unit: {
     BOX: '箱', BAG: '袋', BUCKET: '桶', BOTTLE: '瓶', PIECE: '个',

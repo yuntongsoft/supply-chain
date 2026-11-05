@@ -34,10 +34,10 @@
 
       <!-- 二级菜单面板 -->
       <div class="sub-panel" v-if="showSubPanel">
-        <div class="sub-header">{{ activeTopMenu.menuName }}</div>
+        <div class="sub-header">{{ activeTopMenu?.menuName }}</div>
         <div class="sub-list">
           <sidebar-sub-item
-            v-for="child in activeTopMenu.children"
+            v-for="child in activeTopMenu?.children || []"
             :key="child.id"
             :menu="child"
             :depth="0"
@@ -53,6 +53,7 @@ import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
+import type { MenuItem } from '@/store/user'
 import SidebarSubItem from './SidebarSubItem.vue'
 
 const route = useRoute()
@@ -65,7 +66,7 @@ const topMenus = computed(() => userStore.menus || [])
 const allTopMenus = topMenus
 
 // 当前选中的一级菜单 ID（null = 不显示右栏）
-const activeTopId = ref<any>(null)
+const activeTopId = ref<number | null>(null)
 
 // 当前选中的一级菜单对象（从固定+动态中查找）
 const activeTopMenu = computed(() => {
@@ -83,7 +84,7 @@ const showSubPanel = computed(() => {
 })
 
 // 根据路径查找对应的一级菜单（固定 + 动态）
-function findTopMenuByPath(path: string): any | null {
+function findTopMenuByPath(path: string): MenuItem | null {
   for (const menu of allTopMenus.value) {
     if (menu.path && path.startsWith(menu.path)) return menu
     if (menu.children && hasPathInChildren(menu, path)) return menu
@@ -91,7 +92,7 @@ function findTopMenuByPath(path: string): any | null {
   return null
 }
 
-function hasPathInChildren(item: any, path: string): boolean {
+function hasPathInChildren(item: MenuItem, path: string): boolean {
   if (item.path && item.path === path) return true
   if (item.children) {
     for (const c of item.children) {
@@ -125,7 +126,7 @@ watch(() => userStore.menus.length, () => {
 watch(showSubPanel, (visible) => appStore.setSidebarHasSub(visible), { immediate: true })
 
 // 点击动态一级菜单
-function handleTopClick(menu: any) {
+function handleTopClick(menu: MenuItem) {
   if (!menu.children || menu.children.length === 0) {
     // 叶子菜单：不显示右栏，直接跳转
     activeTopId.value = null
@@ -144,7 +145,7 @@ function handleTopClick(menu: any) {
 }
 
 // 查找第一个叶子菜单项
-function findFirstLeaf(item: any): any {
+function findFirstLeaf(item: MenuItem): MenuItem {
   if (!item.children || item.children.length === 0) return item
   return findFirstLeaf(item.children[0])
 }

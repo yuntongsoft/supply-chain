@@ -87,7 +87,7 @@ const modules = import.meta.glob('@/views/**/*.vue')
  * @param componentPath 组件路径（如：purchase-request/index）
  * @returns 组件或 null
  */
-function loadComponent(componentPath: string) {
+function loadComponent(componentPath?: string) {
   if (!componentPath) {
     return null
   }
@@ -147,8 +147,15 @@ function convertMenuToRoute(menu: MenuItem): RouteRecordRaw | null {
     return null
   }
   
+  // 叶子菜单，动态加载组件
+  const component = loadComponent(menu.component)
+  if (!component) {
+    console.warn(`[路由生成] 菜单 "${menu.menuName}" (${menu.path}) 没有配置 component 或加载失败`)
+    return null
+  }
+
   // 构建路由（保持绝对路径）
-  const route: RouteRecordRaw = {
+  return {
     path: menu.path.startsWith('/') ? menu.path : `/${menu.path}`,
     meta: {
       title: menu.menuName,
@@ -156,18 +163,8 @@ function convertMenuToRoute(menu: MenuItem): RouteRecordRaw | null {
       menuId: menu.id,
       menuCode: menu.menuCode,
     },
+    component,
   }
-  
-  // 叶子菜单，动态加载组件
-  const component = loadComponent(menu.component)
-  if (component) {
-    route.component = component
-  } else {
-    console.warn(`[路由生成] 菜单 "${menu.menuName}" (${menu.path}) 没有配置 component 或加载失败`)
-    return null
-  }
-  
-  return route
 }
 
 /**

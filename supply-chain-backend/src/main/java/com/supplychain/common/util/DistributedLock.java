@@ -4,9 +4,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 
@@ -23,14 +34,32 @@ import java.util.UUID;
 @Component
 public class DistributedLock {
 
+    /** lock_key 列长度上限，超长业务标识落库前做摘要 */
+    private static final int MAX_LOCK_KEY_LENGTH = 100;
+
     /** JDBC 模板，用于读写 sys_distributed_lock 锁表 */
     private final JdbcTemplate jdbcTemplate;
 
-    /** 当前线程持有的锁，lockKey -> lockId，用于安全释放与同线程重入 */
-    private final ThreadLocal<Map<String, String>> heldLocks = ThreadLocal.withInitial(HashMap::new);
+    /** 独立事务模板，供事务提交后删除锁记录使用 */
+    private final TransactionTemplate newTransactionTemplate;
 
-    public DistributedLock(JdbcTemplate jdbcTemplate) {
+    /** 当前线程持有的锁，lockKey -> 持锁信息，用于安全释放与同线程重入计数 */
+    private final ThreadLocal<Map<String, HeldLock>> heldLocks = ThreadLocal.withInitial(HashMap::new);
+
+    /** 本线程持有的一把锁：lockId 用于安全删除，depth 记录重入次数 */
+    private static final class HeldLock {
+        private final String lockId;
+        private int depth = 1;
+
+        private HeldLock(String lockId) {
+            this.lockId = lockId;
+        }
+    }
+
+    public DistributedLock(JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager) {
         this.jdbcTemplate = jdbcTemplate;
+        this.newTransactionTemplate = new TransactionTemplate(transactionManager);
+        this.newTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -40,14 +69,18 @@ public class DistributedLock {
      * @param timeoutSeconds 锁超时时间（秒），防止死锁
      * @return 是否成功获取锁
      */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean tryLock(String lockKey, int timeoutSeconds) {
-        // 同线程重复获取直接视为重入，避免自己阻塞自己
-        Map<String, String> held = heldLocks.get();
-        if (held.containsKey(lockKey)) {
-            log.debug("[分布式锁] 重入锁，lockKey: {}", lockKey);
+        // 同线程重复获取累加重入次数，避免内层释放时把外层的锁删掉
+        Map<String, HeldLock> held = heldLocks.get();
+        HeldLock heldLock = held.get(lockKey);
+        if (heldLock != null) {
+            heldLock.depth++;
+            log.debug("[分布式锁] 重入锁，lockKey: {}, depth: {}", lockKey, heldLock.depth);
             return true;
         }
 
+        String storageKey = toStorageKey(lockKey);
         String lockId = UUID.randomUUID().toString();
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expireTime = now.plusSeconds(timeoutSeconds);
@@ -55,10 +88,10 @@ public class DistributedLock {
         try {
             // 尝试插入锁记录
             String sql = "INSERT INTO sys_distributed_lock (lock_key, lock_id, expire_time, create_time) VALUES (?, ?, ?, ?)";
-            int rows = jdbcTemplate.update(sql, lockKey, lockId, expireTime, now);
+            int rows = jdbcTemplate.update(sql, storageKey, lockId, expireTime, now);
             
             if (rows > 0) {
-                held.put(lockKey, lockId);
+                held.put(lockKey, new HeldLock(lockId));
                 log.debug("[分布式锁] 成功获取锁，lockKey: {}, lockId: {}", lockKey, lockId);
                 return true;
             }
@@ -69,9 +102,9 @@ public class DistributedLock {
 
         // 检查锁是否过期，如果过期则更新
         String updateSql = "UPDATE sys_distributed_lock SET lock_id = ?, expire_time = ? WHERE lock_key = ? AND expire_time < ?";
-        int rows = jdbcTemplate.update(updateSql, lockId, expireTime, lockKey, now);
+        int rows = jdbcTemplate.update(updateSql, lockId, expireTime, storageKey, now);
         if (rows > 0) {
-            held.put(lockKey, lockId);
+            held.put(lockKey, new HeldLock(lockId));
             log.info("[分布式锁] 锁已过期，重新获取，lockKey: {}", lockKey);
             return true;
         }
@@ -82,24 +115,56 @@ public class DistributedLock {
 
     /**
      * 释放分布式锁，仅删除当前线程持有的锁记录
-     * 
+     *
+     * 存在事务时延迟到事务结束后再删除：锁先释放而业务数据尚未提交，
+     * 其他实例会重新拿到锁并读到旧数据，导致重复处理。
+     *
      * @param lockKey 锁的唯一标识
      */
     public void unlock(String lockKey) {
         if (lockKey == null) {
             return;
         }
-        Map<String, String> held = heldLocks.get();
-        String lockId = held.remove(lockKey);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    releaseNow(lockKey);
+                }
+            });
+            return;
+        }
+        releaseNow(lockKey);
+    }
+
+    /**
+     * 立即删除锁记录
+     */
+    private void releaseNow(String lockKey) {
+        Map<String, HeldLock> held = heldLocks.get();
+        HeldLock heldLock = held.get(lockKey);
+        if (heldLock == null) {
+            return;
+        }
+        if (heldLock.depth > 1) {
+            heldLock.depth--;
+            log.debug("[分布式锁] 释放一层重入，lockKey: {}, depth: {}", lockKey, heldLock.depth);
+            return;
+        }
+        held.remove(lockKey);
         if (held.isEmpty()) {
             heldLocks.remove();
         }
-        if (lockId == null) {
-            return;
-        }
+        String lockId = heldLock.lockId;
         try {
             String sql = "DELETE FROM sys_distributed_lock WHERE lock_key = ? AND lock_id = ?";
-            jdbcTemplate.update(sql, lockKey, lockId);
+            Runnable delete = () -> jdbcTemplate.update(sql, toStorageKey(lockKey), lockId);
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                // 事务回调阶段旧连接仍绑定且 autoCommit 为 false，需另开事务提交删除
+                newTransactionTemplate.executeWithoutResult(status -> delete.run());
+            } else {
+                delete.run();
+            }
             log.debug("[分布式锁] 释放锁成功，lockKey: {}", lockKey);
         } catch (Exception e) {
             log.error("[分布式锁] 释放锁失败，lockKey: {}", lockKey, e);
@@ -107,29 +172,18 @@ public class DistributedLock {
     }
 
     /**
-     * 执行带锁的任务（模板方法）
-     * 
-     * @param lockKey 锁的唯一标识
-     * @param timeoutSeconds 锁超时时间（秒）
-     * @param task 要执行的任务
-     * @return 是否成功执行
+     * lock_key 列为 varchar(100)，动态业务标识超长时取其 SHA-256 摘要，避免插入失败
      */
-    public boolean executeWithLock(String lockKey, int timeoutSeconds, Runnable task) {
-        if (!tryLock(lockKey, timeoutSeconds)) {
-            log.warn("[分布式锁] 其他实例正在执行任务，跳过，lockKey: {}", lockKey);
-            return false;
+    private String toStorageKey(String lockKey) {
+        if (lockKey.length() <= MAX_LOCK_KEY_LENGTH) {
+            return lockKey;
         }
-
         try {
-            log.info("[分布式锁] 开始执行任务，lockKey: {}", lockKey);
-            task.run();
-            return true;
-        } catch (Exception e) {
-            log.error("[分布式锁] 任务执行异常，lockKey: {}", lockKey, e);
-            throw e;
-        } finally {
-            unlock(lockKey);
-            log.info("[分布式锁] 任务执行完成，lockKey: {}", lockKey);
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(lockKey.getBytes(StandardCharsets.UTF_8));
+            return "sha256:" + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 算法不可用", e);
         }
     }
 }

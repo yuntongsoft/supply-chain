@@ -69,11 +69,11 @@
         </view>
         <view v-if="detail.refundAmount > 0" class="info-row">
           <text class="label">退款金额：</text>
-          <text class="value amount">¥{{ detail.refundAmount.toFixed(2) }}</text>
+          <text class="value amount">¥{{ Number(detail.refundAmount || 0).toFixed(2) }}</text>
         </view>
         <view v-if="detail.compensationAmount > 0" class="info-row">
           <text class="label">赔偿金额：</text>
-          <text class="value amount">¥{{ detail.compensationAmount.toFixed(2) }}</text>
+          <text class="value amount">¥{{ Number(detail.compensationAmount || 0).toFixed(2) }}</text>
         </view>
         <view v-if="detail.adminRemark" class="info-row">
           <text class="label">备注：</text>
@@ -115,7 +115,8 @@ function getDictLabelStr(categoryCode, value){
 async function loadDetail() {
   try {
     const res = await getAbnormalDetail(abnormalId.value)
-    detail.value = res.data
+    // 统一成字符串状态码，模板按 '0' 判断是否可响应
+    detail.value = { ...res.data, abnormalStatus: String(res.data?.abnormalStatus ?? '') }
     
     // 解析证据图片并获取预览地址
     if (detail.value.evidenceImages) {

@@ -57,7 +57,7 @@
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next"
-          @size-change="fetchData"
+          @size-change="handleSizeChange"
           @current-change="fetchData"
         />
       </div>
@@ -105,12 +105,15 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox, FormInstance } from 'element-plus'
+import type { UploadUserFile } from 'element-plus'
 import { Document } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { fileApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import { getErrorMessage } from '@/utils/error'
+import type { PageParam } from '@/types'
 
 const { getDictLabel } = useDict()
 const loading = ref(false)
@@ -121,7 +124,7 @@ const previewUrl = ref('')
 const previewFileName = ref('')
 const currentFile = ref<FileInfo | null>(null)
 const uploadFormRef = ref<FormInstance>()
-const uploadFileList = ref<any[]>([])
+const uploadFileList = ref<UploadUserFile[]>([])
 const selectedIds = ref<number[]>([])
 const total = ref(0)
 
@@ -142,6 +145,13 @@ interface FileInfo {
 }
 
 interface UploadForm {
+}
+
+/** 列表接口返回体：历史版本返回 list，新版本返回 records */
+interface FilePageResult {
+  list?: FileInfo[]
+  records?: FileInfo[]
+  total?: number
 }
 
 const pageParam = reactive({
@@ -172,12 +182,18 @@ const formatFileSize = (bytes?: number) => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
 }
 
+/** 切换每页条数时回到第一页重新查询 */
+const handleSizeChange = () => {
+  pageParam.pageNum = 1
+  fetchData()
+}
+
 const fetchData = async () => {
   loading.value = true
   try {
-    const params: any = { ...pageParam }
+    const params: PageParam & { originalFilename?: string } = { ...pageParam }
     if (filter.originalFilename) params.originalFilename = filter.originalFilename
-    const res:any = await fileApi.getFileList(params)
+    const res = await fileApi.getFileList(params) as FilePageResult
     tableData.value = res.list || res.records || []
     total.value = res.total || 0
   } catch (error) {
@@ -198,7 +214,7 @@ const showUploadDialog = () => {
   uploadDialogVisible.value = true
 }
 
-const handleFileChange = (file: any) => {
+const handleFileChange = (file: UploadUserFile) => {
   uploadFileList.value = [file]
 }
 
@@ -211,18 +227,19 @@ const handleUpload = async () => {
   uploading.value = true
   try {
     const file = uploadFileList.value[0].raw
+    if (!file) return
     await fileApi.uploadFile(file)
     ElMessage.success('文件上传成功')
     uploadDialogVisible.value = false
     fetchData()
-  } catch (error: any) {
+  } catch {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     uploading.value = false
   }
 }
 
-const handleSelectionChange = (val: any[]) => {
+const handleSelectionChange = (val: FileInfo[]) => {
   selectedIds.value = val.map(item => item.id)
 }
 
@@ -235,7 +252,7 @@ const handleBatchDelete = () => {
       ElMessage.success('文件已删除')
       selectedIds.value = []
       fetchData()
-    } catch (error: any) {
+    } catch {
       // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
@@ -249,7 +266,7 @@ const handleDelete = (row: FileInfo) => {
       await fileApi.deleteFiles([row.id!])
       ElMessage.success('文件已删除')
       fetchData()
-    } catch (error: any) {
+    } catch {
       // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})
@@ -268,24 +285,17 @@ const previewFile = async (row: FileInfo) => {
   }
 }
 
-const saveBlob = (blob: Blob, filename: string) => {
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename || 'download'
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  window.URL.revokeObjectURL(url)
-}
-
 const downloadFile = async (row: FileInfo) => {
   try {
-    // 下载走带 Authorization 的 blob 请求，避免直链绕过鉴权
-    const blob = await fileApi.downloadFile(row.id)
-    saveBlob(blob as unknown as Blob, row.originalFilename || row.filename)
-  } catch (error: any) {
-    ElMessage.error(error.message || '下载失败')
+    // 下载接口强制验签，未带签名的直链返回 403；签名地址在列表数据里已生成
+    const url = row.downloadPath || await fileApi.getFileDownloadUrl(row.id) as string
+    const link = document.createElement('a')
+    link.href = url
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '下载失败'))
   }
 }
 

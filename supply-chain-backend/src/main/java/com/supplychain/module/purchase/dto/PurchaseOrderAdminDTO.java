@@ -56,6 +56,9 @@ public class PurchaseOrderAdminDTO {
     @Schema(description = "备注")
     private String remark;
 
+    @Schema(description = "预计到货时间")
+    private LocalDateTime deliveryTime;
+
     @Schema(description = "商品明细列表")
     private List<PurchaseOrderItemAdminDTO> items;
 }

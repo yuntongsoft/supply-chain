@@ -90,13 +90,9 @@
             <text class="order-time">{{ order.createTime }}</text>
           </view>
           <view class="card-foot">
-            <view class="qty">
-              <text class="qty-label">数量：</text>
-              <text class="qty-num">{{ order.totalQty }}</text>
-            </view>
             <view class="foot-right">
               <text class="items-count">{{ order.itemsCount }} 项商品</text>
-              <text v-if="order.status === 'rejected'" class="reject-link"
+              <text v-if="String(order.status) === '2'" class="reject-link"
                 @tap.stop="showRejectReason(order)">查看原因</text>
             </view>
           </view>
@@ -123,7 +119,6 @@
 import {
 	ref,
 	computed,
-	onMounted,
 	watch
 } from 'vue'
 import {
@@ -208,7 +203,7 @@ const statusTabs = [{
 		value: 'all',
 		label: '全部'
 	},
-	...allStatusItems.slice(0, 3).map(item => ({
+	...allStatusItems.map(item => ({
 		value: item.itemValue,
 		label: item.itemLabel
 	}))
@@ -291,14 +286,8 @@ async function fetchOrders(isLoadMore = false) {
 			total.value = res.data.total || 0
 
 			const mappedOrders = records.map(item => {
-				let totalQty = 0
-				let itemsCount = item.items?.length || 0  // 添加商品种类数量
-
-				if (item.items && item.items.length > 0) {
-					totalQty = item.items.reduce((sum, detail) => {
-						return sum + (parseFloat(detail.quantity) || 0)
-					}, 0)
-				}
+				// 不同商品单位不同（斤/罐/瓶），数量不能相加，只展示商品种数
+				const itemsCount = item.items?.length || 0
 
 				return {
 					id: item.id,
@@ -308,9 +297,8 @@ async function fetchOrders(isLoadMore = false) {
 					createTime: formatTime(item.createTime),
 					status: item.status,
 					statusLabel: getDictLabelStr('purchase_request_status', item.status),
-					totalQty: totalQty,
 					rejectReason: item.rejectReason || '',
-					itemsCount: itemsCount  // 添加商品种类数量
+					itemsCount: itemsCount
 				}
 			})
 
@@ -437,21 +425,14 @@ function showRejectReason(order) {
 	})
 }
 
-onMounted(async () => {
-	if (tabBarRef.value) {
-		tabBarRef.value.onPageShow()
-	}
-	await fetchStoreInfo()
-	await fetchOrders(false)
-	fetchStats()
-})
-
+// onShow 首次进入也会触发，不再额外 onMounted 拉取，避免双请求
 function onPageShow() {
 	if (tabBarRef.value) {
 		tabBarRef.value.onPageShow()
 	}
 	// 状态栏底色与 hero 顶部同色，避免两种色调拼接
 	applyStatusBar({ background: HERO_TOP_COLOR, light: true })
+	fetchStoreInfo()
 	resetAndRefresh()
 	fetchStats()
 }
@@ -879,29 +860,11 @@ onShow(onPageShow)
 .card-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16rpx;
   margin-top: 20rpx;
   padding-top: 20rpx;
   border-top: 1rpx solid #f3f5f9;
-}
-
-.qty {
-  display: flex;
-  align-items: baseline;
-  gap: 2rpx;
-}
-
-.qty-label {
-  font-size: 22rpx;
-  color: #9aa3b2;
-}
-
-.qty-num {
-  font-size: 32rpx;
-  font-weight: 700;
-  color: #1f2937;
-  font-variant-numeric: tabular-nums;
 }
 
 .foot-right {

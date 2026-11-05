@@ -1,6 +1,7 @@
 package com.supplychain.module.file.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaMode;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -96,20 +97,10 @@ public class FIleUpLoadController {
      * @return
      */
     @Operation(summary = "获取文件预览地址(流量会经过后端)")
+    @SaCheckPermission(value = {"file:list:view", "inquiry:view", "purchaseOrder:view"}, mode = SaMode.OR)
     @GetMapping("getFilePreviewUrl")
     public Result<String> getFilePreviewUrl(Long id) {
         return Result.success(uploadService.getFilePreviewUrl(id));
-    }
-
-
-    /**
-     * 获取文件预览地址前缀
-     * @return
-     */
-    @Operation(summary = "获取文件预览地址前缀")
-    @GetMapping("getFilePreviewUrlPrefix")
-    public Result<String> getFilePreviewUrlPrefix() {
-        return Result.success(uploadService.getFilePreviewUrlPrefix());
     }
 
     /**
@@ -118,6 +109,7 @@ public class FIleUpLoadController {
      * @return
      */
     @Operation(summary = "获取文件下载地址(流量会经过后端)")
+    @SaCheckPermission(value = {"file:list:view", "purchaseOrder:view"}, mode = SaMode.OR)
     @GetMapping("getFileDownloadUrl")
     public Result<String> getFileDownloadUrl(Long id) {
         return Result.success(uploadService.getFileDownloadUrl(id));

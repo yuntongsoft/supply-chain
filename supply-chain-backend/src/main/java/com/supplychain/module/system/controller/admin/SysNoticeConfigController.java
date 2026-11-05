@@ -2,17 +2,22 @@ package com.supplychain.module.system.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.annotation.SaMode;
+import cn.hutool.core.bean.BeanUtil;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.validation.CreateGroup;
 import com.supplychain.module.system.entity.SysNoticeConfig;
 import com.supplychain.module.system.service.SysNoticeConfigService;
+import com.supplychain.module.system.vo.SysNoticeConfigSaveVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -56,7 +61,7 @@ public class SysNoticeConfigController {
     public Result<SysNoticeConfig> getById(@PathVariable Long id) {
         SysNoticeConfig config = sysNoticeConfigService.getById(id);
         if (config == null) {
-            return Result.error("配置不存在");
+            return Result.error(400, "配置不存在");
         }
         return Result.success(config);
     }
@@ -65,14 +70,8 @@ public class SysNoticeConfigController {
     @SaCheckPermission("system:message:edit")
     @Operation(summary = "新增配置")
     @OperationLog(module = "通知配置", operationType = "新增", description = "新增通知配置: #{#config.noticeCode}")
-    public Result<Void> save(@RequestBody SysNoticeConfig config) {
-        if (config.getNoticeName() == null || config.getNoticeName().isEmpty()) {
-            return Result.error("通知名称不能为空");
-        }
-        if (config.getNoticeCode() == null || config.getNoticeCode().isEmpty()) {
-            return Result.error("通知编码不能为空");
-        }
-        sysNoticeConfigService.save(config);
+    public Result<Void> save(@Validated({Default.class, CreateGroup.class}) @RequestBody SysNoticeConfigSaveVO config) {
+        sysNoticeConfigService.save(BeanUtil.copyProperties(config, SysNoticeConfig.class));
         log.info("新增消息通知配置: {}", config.getNoticeCode());
         return Result.success();
     }
@@ -81,11 +80,11 @@ public class SysNoticeConfigController {
     @SaCheckPermission("system:message:edit")
     @Operation(summary = "编辑配置")
     @OperationLog(module = "通知配置", operationType = "修改", description = "编辑通知配置，ID: #{#config.id}")
-    public Result<Void> update(@RequestBody SysNoticeConfig config) {
+    public Result<Void> update(@Valid @RequestBody SysNoticeConfigSaveVO config) {
         if (config.getId() == null) {
-            return Result.error("配置ID不能为空");
+            return Result.error(400, "配置ID不能为空");
         }
-        sysNoticeConfigService.update(config);
+        sysNoticeConfigService.update(BeanUtil.copyProperties(config, SysNoticeConfig.class));
         log.info("更新消息通知配置: {}", config.getId());
         return Result.success();
     }

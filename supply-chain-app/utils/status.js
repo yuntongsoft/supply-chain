@@ -1,37 +1,8 @@
 /**
- * 小程序端状态字典工具类
+ * 小程序端状态字典，取值与后端 com.supplychain.common.enums.StatusEnum 保持一致
  */
 
-// 要货单状态（8个完整状态）
-export const PURCHASE_REQUEST_STATUS = {
-  '0': '待审核',
-  '1': '审核通过',
-  '2': '审核驳回',
-  '3': '已询价',
-  '4': '已采购',
-  '5': '门店待收货',
-  '6': '已完结',
-  '7': '履约异常'
-}
-
-// 询价单状态
-export const INQUIRY_STATUS = {
-  '0': '待报价',
-  '1': '已报价',
-  '2': '评标中',
-  '3': '已完成',
-  '4': '已关闭'
-}
-
-// 报价状态
-export const QUOTE_STATUS = {
-  '0': '待报价',
-  '1': '平台比价中',
-  '2': '已中标',
-  '3': '未中标'
-}
-
-// 采购单状态（7个完整状态）
+// 采购单履约状态
 export const PURCHASE_ORDER_STATUS = {
   '0': '待配送',
   '1': '待配货',
@@ -39,71 +10,46 @@ export const PURCHASE_ORDER_STATUS = {
   '3': '已发货',
   '4': '门店待收货',
   '5': '已完结',
-  '6': '履约异常'
+  '6': '履约异常',
+  '7': '部分收货',
+  '8': '部分异常'
 }
 
-// 供应商状态
-export const SUPPLIER_STATUS = {
-  0: '启用',
-  1: '禁用'
+// 履约状态 → 标签色 token，页面按 token 拼自己的样式类
+const PURCHASE_ORDER_STATUS_CLASS = {
+  '0': 'pending',
+  '1': 'pending',
+  '2': 'shipping',
+  '3': 'transit',
+  '4': 'transit',
+  '5': 'completed',
+  '6': 'exception',
+  '7': 'transit',
+  '8': 'exception'
 }
 
-// 紧急程度
-export const URGENT_LEVEL = {
-  'LOW': '低',
-  'NORMAL': '普通',
-  'HIGH': '高',
-  'URGENT': '紧急'
-}
-
-/**
- * 获取状态标签
- */
-export function getStatusLabel(statusMap, value, defaultLabel = '未知') {
-  if (value === null || value === undefined) {
+export function getPurchaseOrderStatusLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
     return defaultLabel
   }
-  return statusMap[value] || defaultLabel
+  return PURCHASE_ORDER_STATUS[String(value)] || defaultLabel
 }
 
-/**
- * 获取要货单状态标签
- */
-export function getPurchaseRequestStatusLabel(value) {
-  return getStatusLabel(PURCHASE_REQUEST_STATUS, value)
+export function getPurchaseOrderStatusClass(value) {
+  return PURCHASE_ORDER_STATUS_CLASS[String(value)] || 'default'
 }
 
-/**
- * 获取询价单状态标签
- */
-export function getInquiryStatusLabel(value) {
-  return getStatusLabel(INQUIRY_STATUS, value)
-}
+// 供应商履约列表筛选：标签 → 后端状态值
+export const SUPPLIER_FULFILLMENT_FILTERS = [
+  // 待配货 = 待配送(0) + 待配货(1)：采购单创建后的初始状态是 0，系统不会单独写入 1
+  { label: '待配货', status: '0,1' },
+  { label: '待发货', status: '2' },
+  { label: '已发货', status: '3' },
+  { label: '已完结', status: '5' }
+]
 
-/**
- * 获取报价状态标签
- */
-export function getQuoteStatusLabel(value) {
-  return getStatusLabel(QUOTE_STATUS, value)
-}
-
-/**
- * 获取采购单状态标签
- */
-export function getPurchaseOrderStatusLabel(value) {
-  return getStatusLabel(PURCHASE_ORDER_STATUS, value)
-}
-
-/**
- * 获取供应商状态标签
- */
-export function getSupplierStatusLabel(value) {
-  return getStatusLabel(SUPPLIER_STATUS, value)
-}
-
-/**
- * 获取紧急程度标签
- */
-export function getUrgentLevelLabel(value) {
-  return getStatusLabel(URGENT_LEVEL, value)
-}
+// 门店收货列表筛选：标签 → 后端状态值
+export const STORE_RECEIPT_FILTERS = [
+  { label: '待收货', status: '4' },
+  { label: '已收货', status: '5' }
+]

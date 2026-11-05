@@ -12,12 +12,12 @@
         <el-descriptions-item label="供应商">{{ abnormal.supplierName }}</el-descriptions-item>
         <el-descriptions-item label="异常类型">
           <el-tag :type="getAbnormalTypeTag(abnormal.abnormalType)">
-            {{getDictLabel("abnormal_type",abnormal.abnormalType) }}
+            {{ getDictLabel('abnormal_type', abnormal.abnormalType || '') }}
           </el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="处理状态">
           <el-tag :type="getStatusTag(abnormal.abnormalStatus)">
-            {{ getDictLabel("abnormal_status",abnormal.abnormalStatus)}}
+            {{ getDictLabel('abnormal_status', abnormal.abnormalStatus || '') }}
           </el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="提交人">{{ abnormal.operatorName }}</el-descriptions-item>
@@ -69,8 +69,8 @@
       </el-descriptions>
 
       <!-- 升级记录 -->
-      <el-divider content-position="left" v-if="abnormal.escalationCount > 0">升级记录</el-divider>
-      <div v-if="abnormal.escalationCount > 0" class="escalation-info">
+      <el-divider content-position="left" v-if="(abnormal.escalationCount || 0) > 0">升级记录</el-divider>
+      <div v-if="(abnormal.escalationCount || 0) > 0" class="escalation-info">
         <el-alert type="warning" :closable="false">
           已升级 {{ abnormal.escalationCount }} 次，最后升级时间：{{ abnormal.lastEscalationTime }}
         </el-alert>
@@ -83,7 +83,7 @@
         v-if="abnormal && abnormal.abnormalStatus === '0'"
         v-permission="'purchaseOrder:abnormal:handle'"
         type="success"
-        @click="$emit('respond', abnormal)"
+        @click="$emit('respond', abnormal.id)"
       >
         响应异常
       </el-button>
@@ -91,7 +91,7 @@
         v-if="abnormal && (abnormal.abnormalStatus === '0' || abnormal.abnormalStatus === '1')"
         v-permission="'purchaseOrder:abnormal:handle'"
         type="primary"
-        @click="$emit('process', abnormal)"
+        @click="$emit('process', abnormal.id)"
       >
         处理异常
       </el-button>
@@ -117,14 +117,13 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { abnormalApi, fileApi } from '@/api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useDict } from '@/utils/dict'
+import { ABNORMAL_STATUS_TAGS, ABNORMAL_TYPE_TAGS, getStatusTagType } from '@/utils/status'
 
 const { getDictLabel } = useDict()
 
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
-
 /** 履约异常记录（详情接口返回） */
 interface AbnormalRecord {
-  id?: number
+  id: number
   orderNo?: string
   supplierName?: string
   abnormalType?: string
@@ -152,8 +151,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
-  'respond': [abnormal: AbnormalRecord]
-  'process': [abnormal: AbnormalRecord]
+  'respond': [abnormalId: number]
+  'process': [abnormalId: number]
   'closed': []
 }>()
 
@@ -204,30 +203,10 @@ const parseEvidenceImages = async () => {
 }
 
 /** 异常类型 → 标签色 */
-const ABNORMAL_TYPE_TAGS: Record<string, TagType> = {
-  'QUALITY_ISSUE': 'danger',
-  'QUANTITY_SHORTAGE': 'warning',
-  'WRONG_PRODUCT': 'warning',
-  'DELAY_DELIVERY': 'info',
-  'OVERDUE_PICKING': 'danger',
-  'OVERDUE_SHIPPING': 'danger',
-  'PRICE_DISPUTE': 'warning',
-  'OTHER': 'info'
-}
+const getAbnormalTypeTag = (type?: string) => getStatusTagType(ABNORMAL_TYPE_TAGS, type)
 
-const getAbnormalTypeTag = (type?: string): TagType => ABNORMAL_TYPE_TAGS[type || ''] || 'info'
-
-/** 处理状态 → 标签色：0 待处理 / 1 处理中 / 2 已处理 / 3 已关闭 / 4 已升级 */
-const ABNORMAL_STATUS_TAGS: Record<string, TagType> = {
-  '0': 'warning',
-  '1': 'info',
-  '2': 'success',
-  '3': 'info',
-  '4': 'danger'
-}
-
-const getStatusTag = (status?: string | number): TagType =>
-  status !== undefined ? ABNORMAL_STATUS_TAGS[String(status)] || 'info' : 'info'
+/** 处理状态 → 标签色，与异常列表共用同一份映射 */
+const getStatusTag = (status?: string | number) => getStatusTagType(ABNORMAL_STATUS_TAGS, status)
 
 /** 关闭工单：记录关闭原因并通知父页面刷新列表 */
 const handleClose = async () => {

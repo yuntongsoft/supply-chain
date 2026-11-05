@@ -132,9 +132,6 @@
       <!-- 底部占位 -->
       <view class="bottom-placeholder"></view>
     </scroll-view>
-
-    <!-- 自定义 TabBar -->
-    <CustomTabBar />
   </view>
 </template>
 
@@ -143,23 +140,12 @@ import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getSupplierFulfillmentDetail } from '../../../utils/supplier-api.js'
 import { getUnitLabel, formatQty } from '../../../utils/dict.js'
+import { getPurchaseOrderStatusClass, getPurchaseOrderStatusLabel } from '../../../utils/status.js'
 
 const orderId = ref(null)
 const orderInfo = ref({})
 const allItems = ref([])
 const loading = ref(true)
-
-const statusMap = {
-  '0': '待配送',
-  '1': '待配货',
-  '2': '配货完成',
-  '3': '已发货',
-  '4': '门店待收货',
-  '5': '已完结',
-  '6': '履约异常',
-  '7': '门店待收货',
-  '8': '履约异常'
-}
 
 // 参数在 onLoad 中读取（H5 下 getCurrentPages() 实例无 options 属性）
 onLoad((options) => {
@@ -225,15 +211,11 @@ const groupedItems = computed(() => {
 })
 
 function getStatusLabel(status) {
-  return statusMap[status] || status
+  return getPurchaseOrderStatusLabel(status, status)
 }
 
 function getStatusClass(status) {
-  if (['0', '1'].includes(status)) return 'pending'
-  if (['2'].includes(status)) return 'shipping'
-  if (['3', '4', '7'].includes(status)) return 'transit'
-  if (['5'].includes(status)) return 'completed'
-  return 'exception'
+  return getPurchaseOrderStatusClass(status)
 }
 
 function formatTime(timeStr) {

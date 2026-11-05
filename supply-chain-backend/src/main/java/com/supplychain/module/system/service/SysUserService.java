@@ -40,9 +40,11 @@ public interface SysUserService {
     void updateStatus(Long id, String status);
 
     /**
-     * 重置密码
+     * 将密码重置为随机密码
+     *
+     * @return 本次生成的明文密码，仅在当前响应中返回一次
      */
-    void resetPassword(Long id);
+    String resetPassword(Long id);
 
     /**
      * 删除用户

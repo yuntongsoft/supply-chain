@@ -1,4 +1,4 @@
-package com.supplychain.module.purchase.mapper.mapper;
+package com.supplychain.module.file.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;

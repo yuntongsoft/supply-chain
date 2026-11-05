@@ -9,7 +9,6 @@ import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
-import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
 import com.supplychain.module.purchase.service.PurchaseOrderService;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
@@ -22,7 +21,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 采购单管理 Controller
@@ -39,7 +37,7 @@ import java.util.Map;
 public class PurchaseOrderController {
 
     /**
-     * 采购单服务，负责下单、查询、履约进度、异常标记与统计
+     * 采购单服务，负责下单、查询、履约进度与统计
      */
     private final PurchaseOrderService purchaseOrderService;
 
@@ -69,10 +67,9 @@ public class PurchaseOrderController {
                                                           @RequestParam(required = false) String status,
                                                           @RequestParam(required = false) String statuses,
                                                           @RequestParam(required = false) String keyword,
-                                                          @RequestParam(required = false) Boolean includeCompleted,
                                                           @RequestParam(required = false) String createTimeStart,
                                                           @RequestParam(required = false) String createTimeEnd) {
-        return Result.success(purchaseOrderService.page(param, status, statuses, keyword, includeCompleted, createTimeStart, createTimeEnd));
+        return Result.success(purchaseOrderService.page(param, status, statuses, keyword, createTimeStart, createTimeEnd));
     }
 
     @GetMapping("/{id}")
@@ -94,19 +91,6 @@ public class PurchaseOrderController {
     @Operation(summary = "履约进度")
     public Result<List<PurchaseOrderFulfillmentDTO>> fulfillmentProgress(@PathVariable Long id) {
         return Result.success(purchaseOrderService.getFulfillmentProgress(id));
-    }
-
-    @PostMapping("/{id}/mark-abnormal")
-    @SaCheckPermission("purchaseOrder:abnormal:handle")
-    @Operation(summary = "异常标记")
-    @OperationLog(module = "采购管理", operationType = "异常标记", description = "采购单异常标记，订单ID: #{#id}")
-    public Result<Void> markAbnormal(@PathVariable Long id,
-                                     @RequestBody Map<String, Object> params) {
-        String type = (String) params.get("type");
-        String description = (String) params.get("description");
-        String action = (String) params.getOrDefault("action", "");
-        purchaseOrderService.markAbnormal(id, type, description, action);
-        return Result.success();
     }
 
     @GetMapping("/statistics")

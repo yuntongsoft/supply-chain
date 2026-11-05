@@ -150,12 +150,13 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
 
 type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const { getDictLabel,getDictItems } = useDict()
 const loading = ref(false)
@@ -381,6 +382,10 @@ onMounted(async () => {
     if (config) {
       showDialog(config)
     }
+    // 消费后清掉参数，避免刷新/再次进入页面时重复弹窗
+    const query = { ...route.query }
+    delete query.editId
+    router.replace({ query })
   }
 })
 </script>

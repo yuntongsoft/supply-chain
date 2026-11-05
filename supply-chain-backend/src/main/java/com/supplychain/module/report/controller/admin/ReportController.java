@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -67,23 +69,26 @@ public class ReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             HttpServletResponse response) {
+        String fileName = switch (reportType) {
+            case "store" -> "门店多维分析报表";
+            case "purchase" -> "采购品类分析报表";
+            case "supplier" -> "供应商绩效分析报表";
+            default -> "数据报表";
+        } + "_" + LocalDate.now() + ".xlsx";
+
+        // 先在内存中生成，失败时响应尚未提交，可返回正常的错误响应
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        reportService.exportReport(reportType, startDate, endDate, buffer);
+
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition",
+                "attachment; filename=" + URLEncoder.encode(fileName, StandardCharsets.UTF_8));
+        response.setContentLength(buffer.size());
         try {
-            String fileName = switch (reportType) {
-                case "store" -> "门店多维分析报表";
-                case "purchase" -> "采购品类分析报表";
-                case "supplier" -> "供应商绩效分析报表";
-                default -> "数据报表";
-            } + "_" + LocalDate.now() + ".xlsx";
-
-            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            response.setHeader("Content-Disposition",
-                    "attachment; filename=" + URLEncoder.encode(fileName, StandardCharsets.UTF_8));
-
-            reportService.exportReport(reportType, startDate, endDate, response.getOutputStream());
+            buffer.writeTo(response.getOutputStream());
             response.flushBuffer();
-        } catch (Exception e) {
-            log.error("导出报表失败", e);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        } catch (IOException e) {
+            log.error("写出报表失败", e);
         }
     }
 }

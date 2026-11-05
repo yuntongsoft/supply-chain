@@ -4,8 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.inquiry.entity.Quote;
-import com.supplychain.module.inquiry.entity.QuoteItem;
-import com.supplychain.module.inquiry.mapper.QuoteItemMapper;
 import com.supplychain.module.inquiry.mapper.QuoteMapper;
 import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.product.entity.ProductCategory;
@@ -62,8 +60,6 @@ public class ReportServiceImpl implements ReportService {
     private final SupplierMapper supplierMapper;
     /** 报价单 Mapper，用于统计供应商报价与中标情况 */
     private final QuoteMapper quoteMapper;
-    /** 报价明细 Mapper，用于按商品统计报价数据 */
-    private final QuoteItemMapper quoteItemMapper;
     /** 商品分类 Mapper，用于采购品类分析 */
     private final ProductCategoryMapper productCategoryMapper;
     /** 商品 Mapper，用于采购品类与商品维度统计 */
@@ -397,30 +393,15 @@ public class ReportServiceImpl implements ReportService {
                     .build();
         }
 
-        // 批量查询所有报价单
+        // 批量查询所有报价单（含状态与提交时间，报价次数/中标次数按报价单口径统计）
         List<Quote> allQuotes = quoteMapper.selectList(
                 new LambdaQueryWrapper<Quote>()
-                        .select(Quote::getId, Quote::getSupplierId)
+                        .select(Quote::getId, Quote::getSupplierId, Quote::getStatus, Quote::getQuoteSubmitTime)
                         .in(Quote::getSupplierId, supplierIds)
                         .between(Quote::getCreateTime, start, end));
 
         Map<Long, List<Quote>> quotesBySupplier = allQuotes.stream()
                 .collect(Collectors.groupingBy(Quote::getSupplierId));
-
-        // 批量查询所有报价明细
-        List<Long> allQuoteIds = allQuotes.stream()
-                .map(Quote::getId)
-                .collect(Collectors.toList());
-
-        Map<Long, List<QuoteItem>> quoteItemsByQuoteId = new HashMap<>();
-        if (!allQuoteIds.isEmpty()) {
-            List<QuoteItem> allQuoteItems = quoteItemMapper.selectList(
-                    new LambdaQueryWrapper<QuoteItem>()
-                            .select(QuoteItem::getQuoteId, QuoteItem::getStatus)
-                            .in(QuoteItem::getQuoteId, allQuoteIds));
-            quoteItemsByQuoteId = allQuoteItems.stream()
-                    .collect(Collectors.groupingBy(QuoteItem::getQuoteId));
-        }
 
         // 批量查询所有采购单
         List<PurchaseOrder> allOrders = purchaseOrderMapper.selectList(
@@ -435,17 +416,15 @@ public class ReportServiceImpl implements ReportService {
         // 构建结果
         List<SupplierStatsDTO.SupplierRecord> records = new ArrayList<>();
         for (Supplier supplier : suppliers) {
-            List<Quote> supplierQuotes = quotesBySupplier.getOrDefault(supplier.getId(), new ArrayList<>());
+            // 报价次数只统计已提交的报价单，中标次数按报价单状态计（与供应商评分重算口径一致）
+            List<Quote> supplierQuotes = quotesBySupplier.getOrDefault(supplier.getId(), new ArrayList<>()).stream()
+                    .filter(quote -> quote.getQuoteSubmitTime() != null)
+                    .collect(Collectors.toList());
             long quoteCount = supplierQuotes.size();
-
-            // 统计中标次数
-            long winCount = 0;
-            for (Quote quote : supplierQuotes) {
-                List<QuoteItem> items = quoteItemsByQuoteId.getOrDefault(quote.getId(), new ArrayList<>());
-                winCount += items.stream()
-                        .filter(item -> StatusEnum.QuoteStatus.WON.getValue().equals(item.getStatus()))
-                        .count();
-            }
+            long winCount = supplierQuotes.stream()
+                    .filter(quote -> StatusEnum.QuoteStatus.WON.getValue().equals(quote.getStatus())
+                            || StatusEnum.QuoteStatus.PARTIALLY_WON.getValue().equals(quote.getStatus()))
+                    .count();
 
             double winRate = quoteCount > 0 ? (winCount * 100.0 / quoteCount) : 0.0;
 

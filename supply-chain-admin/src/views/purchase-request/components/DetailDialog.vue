@@ -64,6 +64,7 @@ import { ref } from 'vue'
 import { purchaseRequestApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDateTimeMinute } from '@/utils/date'
+import { PURCHASE_REQUEST_STATUS_TAGS, URGENCY_TAGS, getStatusTagType } from '@/utils/status'
 import RequestItemsTable from './RequestItemsTable.vue'
 import type { PurchaseRequest, ReviewLog } from '../types'
 
@@ -78,8 +79,6 @@ const emit = defineEmits<{
 
 const { getDictLabel } = useDict()
 
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
-
 const detail = ref<PurchaseRequest | null>(null)
 const reviewLogs = ref<ReviewLog[]>([])
 const logLoading = ref(false)
@@ -87,24 +86,9 @@ const logLoading = ref(false)
 /** 后端审核结果兼容 0/1 数字与字符串两种历史格式 */
 const isApproved = (result: number | string) => result === 0 || result === '0' || result === 'pass'
 
-/** 紧急程度对应的标签色，与字典值同步维护 */
-const URGENCY_TAGS: Record<string, TagType> = {
-  LOW: 'info',
-  NORMAL: 'success',
-  HIGH: 'warning',
-  URGENT: 'danger'
-}
+const urgencyTagType = (level?: string) => getStatusTagType(URGENCY_TAGS, (level || '').toUpperCase())
 
-const urgencyTagType = (level?: string): TagType => URGENCY_TAGS[(level || '').toUpperCase()] || 'info'
-
-/** 单据状态对应的标签色：0 待审核 / 1 通过 / 2 驳回 */
-const STATUS_TAGS: Record<string, TagType> = {
-  '0': 'warning',
-  '1': 'success',
-  '2': 'danger'
-}
-
-const statusTagType = (status?: string): TagType => STATUS_TAGS[status || ''] || 'warning'
+const statusTagType = (status?: string) => getStatusTagType(PURCHASE_REQUEST_STATUS_TAGS, status)
 
 /** 详情与日志并行拉取，减少弹窗打开等待 */
 const loadDetail = async () => {

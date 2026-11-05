@@ -14,7 +14,7 @@
           {{ orderDetail.supplierName }}
         </el-descriptions-item>
         <el-descriptions-item label="状态">
-          <el-tag :type="getStatusTag(orderDetail.status)" size="small">{{ getDictLabel('purchase_order_status', orderDetail.status)}}</el-tag>
+          <el-tag :type="getStatusTag(orderDetail.status)" size="small">{{ getDictLabel('purchase_order_status', orderDetail.status || '') }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="配送模式">
           <el-tag v-if="orderDetail.deliveryMode === 1" :icon="OfficeBuilding" type="primary" size="small">集采集配</el-tag>
@@ -94,7 +94,7 @@
               <div class="fulfillment-info">
                 <div class="info-item">
                   <span class="label">配送方式:</span>
-                  <span>{{ getDictLabel('delivery_mode', storeFulfillment.deliveryType)}}</span>
+                  <span>{{ getDictLabel('delivery_mode', storeFulfillment.deliveryType || '') }}</span>
                 </div>
                 <div class="info-item" v-if="storeFulfillment.trackingNo">
                   <span class="label">物流单号：</span>
@@ -111,7 +111,7 @@
                 <div class="info-item" v-if="storeFulfillment.stage !== undefined">
                   <span class="label">当前状态：</span>
                   <el-tag :type="getStageTag(storeFulfillment.stage)" size="small">
-                    {{ getDictLabel('fulfillment_stage', storeFulfillment.stage)}}
+                    {{ getDictLabel('fulfillment_stage', String(storeFulfillment.stage)) }}
                   </el-tag>
                 </div>
               </div>
@@ -137,10 +137,9 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { purchaseOrderApi } from '@/api'
 import { ElMessage } from 'element-plus'
 import { useDict } from '@/utils/dict'
+import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType, type StatusTagType } from '@/utils/status'
 
 const { getDictLabel } = useDict()
-
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 /** 采购单商品明细行（详情接口返回，含门店维度的拣货/收货状态） */
 interface OrderItemLine {
@@ -200,7 +199,6 @@ interface OrderItem {
   status: string
   createTime: string
   deliveryMode?: number
-  items?: OrderItemLine[]
 }
 
 const props = defineProps<{ visible: boolean; order: OrderItem | null }>()
@@ -225,20 +223,8 @@ const loading = ref(false)
 const orderDetail = ref<OrderDetail | null>(null)
 const fulfillmentProgress = ref<FulfillmentRecord[]>([])
 
-/** 履约状态 → 标签色：0 待配货 / 1 配货中 / 2 已发货 / 3 待收货 / 4 部分收货 / 5 已完结 / 6 异常 / 7 部分收货 / 8 部分异常 */
-const STATUS_TAGS: Record<string, TagType> = {
-  '0': 'primary',
-  '1': 'warning',
-  '2': 'info',
-  '3': 'info',
-  '4': 'warning',
-  '5': 'success',
-  '6': 'danger',
-  '7': 'primary',
-  '8': 'warning'
-}
-
-const getStatusTag = (status?: string): TagType => STATUS_TAGS[status || ''] || 'info'
+/** 履约状态 → 标签色（与采购单列表共用同一份映射） */
+const getStatusTag = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATUS_TAGS, status)
 
 /** 履约步骤索引：0 创建 / 1 配货中 / 2 已发货 / 3 收货中 / 4 已完结 */
 const STEP_MAP: Record<string, number> = {
@@ -284,13 +270,13 @@ const stepDescriptions = computed(() => {
 })
 
 /** 履约阶段 → 标签色：0 待发货 / 1 运输中 / 2 已送达 */
-const STAGE_TAGS: Record<number, TagType> = {
+const STAGE_TAGS: Record<number, StatusTagType> = {
   0: 'warning',
   1: 'info',
   2: 'success'
 }
 
-const getStageTag = (stage?: number): TagType => (stage !== undefined ? STAGE_TAGS[stage] || 'info' : 'info')
+const getStageTag = (stage?: number): StatusTagType => (stage !== undefined ? STAGE_TAGS[stage] || 'info' : 'info')
 
 // 部分状态提示相关计算属性
 const showPartialStatus = computed(() => {

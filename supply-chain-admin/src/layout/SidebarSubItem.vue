@@ -26,18 +26,10 @@
 
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
+import type { MenuItem } from '@/store/user'
 
 const props = defineProps<{
-  menu: {
-    id: number
-    menuName: string
-    menuCode: string
-    menuType: string
-    path?: string
-    icon?: string
-    parentId: number
-    children?: any[]
-  }
+  menu: MenuItem
   depth: number
 }>()
 

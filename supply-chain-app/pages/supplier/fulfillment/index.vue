@@ -107,15 +107,20 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getSupplierFulfillmentList, submitPicking } from '../../../utils/supplier-api.js'
 import { getDictLabel } from "../../../utils/dict"
+import {
+  getPurchaseOrderStatusClass,
+  getPurchaseOrderStatusLabel,
+  SUPPLIER_FULFILLMENT_FILTERS
+} from "../../../utils/status.js"
 
 const tabBarRef = ref(null)
-const tabs = ref(['全部', '待配货', '待发货', '已发货', '已完结'])
+const tabs = ref(['全部', ...SUPPLIER_FULFILLMENT_FILTERS.map(item => item.label)])
 const currentTab = ref('全部')
 const orders = ref([])
 const loading = ref(false)
@@ -128,44 +133,20 @@ const hasMore = ref(true)
 // 请求序号：切换筛选时丢弃过期响应，避免旧列表覆盖新筛选结果
 let listSeq = 0
 
-// 状态映射：value -> label（与后端 StatusEnum 保持一致）
-// 状态流转: 0待配送 -> 1待配货 -> 2配货完成 -> 3已发货 -> 4门店待收货 -> 5已完结 -> 6履约异常
-const statusMap = {
-  '0': { label: '待配送', class: 'pending' },
-  '1': { label: '待配货', class: 'pending' },
-  '2': { label: '配货完成', class: 'shipping' },
-  '3': { label: '已发货', class: 'transit' },
-  '4': { label: '门店待收货', class: 'transit' },
-  '5': { label: '已完结', class: 'completed' },
-  '6': { label: '履约异常', class: 'exception' },
-  '7': { label: '部分待收货', class: 'transit' },
-  '8': { label: '部分异常', class: 'exception' }
-}
-
 function getDictLabelStr(categoryCode, value) {
   return getDictLabel(categoryCode, value, value)
 }
 
-// 获取状态显示文本
-function getStatusLabel(status) {
-  return statusMap[status]?.label || status
-}
-
 const filteredOrders = computed(() => {
-  // 将后端返回的 status value 转换为 label 显示
   return orders.value.map(order => ({
     ...order,
-    statusLabel: getStatusLabel(order.status)
+    statusLabel: getPurchaseOrderStatusLabel(order.status, order.status)
   }))
 })
 
-function getStatusClass(status) {
-  return statusMap[status]?.class || 'default'
-}
-
 // 状态 → 标签配色
 function statusTagClass(status) {
-  const cls = getStatusClass(status)
+  const cls = getPurchaseOrderStatusClass(status)
   if (cls === 'completed') return 'sc-tag-green'
   if (cls === 'exception') return 'sc-tag-red'
   if (cls === 'shipping') return 'sc-tag-blue'
@@ -180,7 +161,7 @@ function formatOrderTime(order) {
   return ''
 }
 function formatAmount(amount) {
-  return amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return Number(amount || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 function goShip(id) {
@@ -224,15 +205,7 @@ async function loadOrders(isRefresh = false, isLoadMore = false) {
     
     // 如果选择了非全部状态，添加 status 参数
     if (currentTab.value !== '全部') {
-      const tabStatusMap = {
-        // 待配货 = 待配送(0) + 待配货(1)：采购单创建后的初始状态是 0，
-        // 系统不会单独写入 1，只查 1 会得到空列表
-        '待配货': '0,1',
-        '待发货': '2',
-        '已发货': '3',
-        '已完结': '5'
-      }
-      params.status = tabStatusMap[currentTab.value]
+      params.status = SUPPLIER_FULFILLMENT_FILTERS.find(item => item.label === currentTab.value)?.status
     }
     
     const res = await getSupplierFulfillmentList(params)
@@ -243,10 +216,12 @@ async function loadOrders(isRefresh = false, isLoadMore = false) {
       const records = res.data.records || []
       const totalCount = res.data.total || 0
       
+      // 统一成字符串状态码，状态字典按 '0'~'8' 取值，避免后端返回数字时全部落空
+      const normalized = records.map(record => ({ ...record, status: String(record.status ?? '') }))
       if (isLoadMore) {
-        orders.value = [...orders.value, ...records]
+        orders.value = [...orders.value, ...normalized]
       } else {
-        orders.value = records
+        orders.value = normalized
       }
       
       total.value = totalCount
@@ -323,13 +298,6 @@ onLoad((options) => {
   const tab = options?.tab
   if (tab === 'picking') currentTab.value = '待配货'
   else if (tab === 'shipping') currentTab.value = '待发货'
-})
-
-onMounted(() => {
-  if (tabBarRef.value) {
-    tabBarRef.value.onPageShow()
-  }
-  refreshOrders()
 })
 
 function onPageShow() {

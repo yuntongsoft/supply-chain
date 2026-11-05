@@ -61,7 +61,7 @@
             <el-table-column prop="createTime" label="下单时间" width="180" align="center" />
             <el-table-column label="状态" width="120" align="center">
               <template #default="{ row }">
-                <el-tag :type="row.status === '5' ? 'success' : row.status === '6' ? 'danger' : 'primary'" size="small">
+                <el-tag :type="getOrderStatusTag(row.status)" size="small">
                   {{getDictLabel('purchase_order_status',row.status)  }}
                 </el-tag>
               </template>
@@ -248,7 +248,10 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import StatCard from '@/components/StatCard.vue'
 import { useDict } from '@/utils/dict'
+import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 import { useUserStore } from '@/store/user'
+import type { PageResult } from '@/types'
+import { getErrorMessage } from '@/utils/error'
 
 const { getDictLabel,getDictItems } = useDict()
 const userStore = useUserStore()
@@ -276,6 +279,9 @@ const statCards = ref([
   { label: '供应商商品数', value: 0, color: '#0891b2' },
   { label: '评分', value: 0, color: '#7c3aed' },
 ])
+
+/** 采购单状态 → 标签色，与采购单列表共用同一份映射 */
+const getOrderStatusTag = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATUS_TAGS, status)
 
 interface AccountInfo {
   id: number
@@ -358,6 +364,46 @@ interface SupplierAccountItem {
   remark: string
 }
 
+/** 供应商档案字段（详情与统计接口可能再包一层 data） */
+interface SupplierProfile {
+  id: number
+  supplierCode: string
+  supplierName: string
+  shortName: string
+  level: string
+  contactName: string
+  contactPhone: string
+  address: string
+  status: string
+  remark: string
+}
+
+interface SupplierDetailResponse extends SupplierProfile {
+  data?: SupplierProfile
+}
+
+interface SupplierStatistics {
+  totalQuotes?: number
+  winCount?: number
+  boundProductCount?: number
+  score?: number
+}
+
+interface SupplierStatisticsResponse extends SupplierStatistics {
+  data?: SupplierStatistics
+}
+
+/** 账号新增/编辑表单 */
+interface SupplierAccountForm {
+  id: number
+  supplierId: number
+  account: string
+  password: string
+  contactName: string
+  contactPhone: string
+  remark: string
+}
+
 
 const quoteData = ref<QuoteItem[]>([])
 const winData = ref<WinItem[]>([])
@@ -368,7 +414,7 @@ const accountDialogVisible = ref(false)
 const isAccountEdit = ref(false)
 const accountSubmitLoading = ref(false)
 
-const initAccountFormData = (): any => ({
+const initAccountFormData = (): SupplierAccountForm => ({
   id: 0,
   supplierId: supplierId.value,
   account: '',
@@ -394,7 +440,7 @@ const accountFormRules: FormRules = {
 const fetchSupplierInfo = async () => {
   const id = supplierId.value
   try {
-    const res = await supplierApi.getById(id)
+    const res = await supplierApi.getById(id) as SupplierDetailResponse
     const data = res.data || res
     supplierName.value = data.supplierName || ''
     accountInfo.value = {
@@ -418,7 +464,7 @@ const fetchSupplierInfo = async () => {
 // 获取统计数据（调用后端接口）
 const fetchStatistics = async () => {
   try {
-    const res = await supplierApi.getStatistics(supplierId.value)
+    const res = await supplierApi.getStatistics(supplierId.value) as SupplierStatisticsResponse
     const data = res.data || res
     statCards.value = [
       { label: '报价数', value: data.totalQuotes ?? 0, color: '#3d8ee8' },
@@ -435,7 +481,7 @@ const fetchStatistics = async () => {
 const fetchQuoteData = async () => {
   quoteLoading.value = true
   try {
-    const res:any = await supplierApi.getQuoteRecords(supplierId.value, { pageNum: quotePage.pageNum, pageSize: quotePage.pageSize })
+    const res = await supplierApi.getQuoteRecords(supplierId.value, { pageNum: quotePage.pageNum, pageSize: quotePage.pageSize }) as PageResult<QuoteItem>
     quoteData.value = res.records || []
     quotePage.total = res.total || 0
   } catch (error) {
@@ -449,7 +495,7 @@ const fetchQuoteData = async () => {
 const fetchOrderData = async () => {
   orderLoading.value = true
   try {
-    const res:any = await supplierApi.getOrderRecords(supplierId.value, { pageNum: orderPage.pageNum, pageSize: orderPage.pageSize })
+    const res = await supplierApi.getOrderRecords(supplierId.value, { pageNum: orderPage.pageNum, pageSize: orderPage.pageSize }) as PageResult<WinItem>
     winData.value = res.records || []
     orderPage.total = res.total || 0
   } catch (error) {
@@ -463,7 +509,7 @@ const fetchOrderData = async () => {
 const fetchProductData = async () => {
   productLoading.value = true
   try {
-    const res:any = await supplierApi.getBoundProductsPaged(supplierId.value, { pageNum: productPage.pageNum, pageSize: productPage.pageSize })
+    const res = await supplierApi.getBoundProductsPaged(supplierId.value, { pageNum: productPage.pageNum, pageSize: productPage.pageSize }) as PageResult<SupplyProductItem>
     supplyProductData.value = res.records || []
     productPage.total = res.total || 0
   } catch (error) {
@@ -477,7 +523,7 @@ const fetchProductData = async () => {
 const fetchAccountData = async () => {
   accountLoading.value = true
   try {
-    const res:any = await supplierApi.getAccountList(supplierId.value, { pageNum: accountPage.pageNum, pageSize: accountPage.pageSize })
+    const res = await supplierApi.getAccountList(supplierId.value, { pageNum: accountPage.pageNum, pageSize: accountPage.pageSize }) as PageResult<SupplierAccountItem>
     accountData.value = res.records || []
     accountPage.total = res.total || 0
   } catch (error) {
@@ -490,7 +536,6 @@ const fetchAccountData = async () => {
 
 // Tab切换监听
 watch(activeTab, (tabName) => {
-  console.log('Tab切换:', tabName)
   if (tabName === 'quote') {
     fetchQuoteData()
   } else if (tabName === 'win') {
@@ -511,8 +556,8 @@ const handleUpdate = async () => {
       await supplierApi.update(accountInfo.value)
       ElMessage.success('供应商档案信息已成功更新')
       fetchSupplierInfo()
-    } catch (error: any) {
-      ElMessage.error(error.message || '更新失败')
+    } catch (error) {
+      ElMessage.error(getErrorMessage(error, '更新失败'))
     } finally {
       updateLoading.value = false
     }
@@ -523,9 +568,9 @@ const handleToggleStatus = async () => {
   try {
     await supplierApi.toggleStatus(accountInfo.value.id, accountInfo.value.status)
     ElMessage.success(`供应商已${accountInfo.value.status === '0' ? '启用' : '禁用'}`)
-  } catch (error: any) {
+  } catch (error) {
     accountInfo.value.status = accountInfo.value.status === '0' ? '1' : '0'
-    ElMessage.error(error.message || '状态更新失败')
+    ElMessage.error(getErrorMessage(error, '状态更新失败'))
   }
 }
 
@@ -563,8 +608,8 @@ const handleAccountSubmit = async () => {
       }
       accountDialogVisible.value = false
       fetchAccountData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      ElMessage.error(getErrorMessage(error, '操作失败'))
     } finally {
       accountSubmitLoading.value = false
     }
@@ -575,25 +620,44 @@ const handleAccountStatusChange = async (row: SupplierAccountItem) => {
   try {
     await supplierApi.toggleAccountStatus(row.id, row.status)
     ElMessage.success(`账号已${row.status === '0' ? '启用' : '禁用'}`)
-  } catch (error: any) {
+  } catch (error) {
     row.status = row.status === '0' ? '1' : '0'
-    ElMessage.error(error.message || '状态更新失败')
+    ElMessage.error(getErrorMessage(error, '状态更新失败'))
   }
 }
 
 const handleResetPassword = async (row: SupplierAccountItem) => {
   try {
-    await ElMessageBox.confirm(`确认要重置账号【${row.account}】的密码吗？\n重置后密码将恢复为默认密码：123456`, '重置密码', {
+    await ElMessageBox.confirm(`确认要重置账号【${row.account}】的密码吗？\n重置后将生成一个新的随机密码`, '重置密码', {
       type: 'warning'
     })
-    await supplierApi.resetAccountPassword(row.id)
-    ElMessage.success('密码已重置为123456')
-  } catch (error: any) {
+    const newPassword = await supplierApi.resetAccountPassword(row.id)
+    await ElMessageBox.alert(`新密码：${newPassword}\n请立即告知账号使用人，关闭后将无法再次查看`, '密码已重置', {
+      type: 'success'
+    })
+  } catch (error) {
     if (error !== 'cancel') {
-      ElMessage.error(error.message || '操作失败')
+      ElMessage.error(getErrorMessage(error, '操作失败'))
     }
   }
 }
+
+// 同一路由下切换供应商时组件会被复用，需要按新 id 重新加载
+watch(() => route.params.id, (id) => {
+  if (!id) return
+  supplierId.value = Number(id)
+  fetchSupplierInfo()
+  fetchStatistics()
+  if (activeTab.value === 'quote') {
+    fetchQuoteData()
+  } else if (activeTab.value === 'win') {
+    fetchOrderData()
+  } else if (activeTab.value === 'product') {
+    fetchProductData()
+  } else if (activeTab.value === 'account') {
+    fetchAccountData()
+  }
+})
 
 onMounted(() => {
   fetchSupplierInfo()   // 获取供应商基本信息

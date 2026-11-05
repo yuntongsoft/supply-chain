@@ -15,7 +15,7 @@
           </view>
           <view class="info-row">
             <text class="label">订单金额：</text>
-            <text class="value amount">¥{{ orderInfo.totalAmount?.toFixed(2) || '0.00' }}</text>
+            <text class="value amount">¥{{ Number(orderInfo.totalAmount || 0).toFixed(2) }}</text>
           </view>
         </view>
       </view>

@@ -1,15 +1,19 @@
 package com.supplychain.module.supplier.service.impl;
 
+import cn.hutool.core.util.RandomUtil;
 import com.supplychain.common.util.PasswordUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.supplier.entity.SupplierAccount;
 import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
 import com.supplychain.module.supplier.service.SupplierAccountService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -61,8 +65,17 @@ public class SupplierAccountServiceImpl implements SupplierAccountService {
      */
     @Override
     public void save(SupplierAccount account) {
+        boolean exists = supplierAccountMapper.selectCount(
+                new LambdaQueryWrapper<SupplierAccount>().eq(SupplierAccount::getAccount, account.getAccount())) > 0;
+        if (exists) {
+            throw new BusinessException("账号已存在");
+        }
         account.setPassword(PasswordUtil.encode(account.getPassword()));
-        supplierAccountMapper.insert(account);
+        try {
+            supplierAccountMapper.insert(account);
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException("账号已存在");
+        }
     }
 
     /**
@@ -84,6 +97,10 @@ public class SupplierAccountServiceImpl implements SupplierAccountService {
      */
     @Override
     public void updateStatus(Long id, String status) {
+        if (!StatusEnum.CommontStatus.ENABLED.getValue().equals(status)
+                && !StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
+            throw new BusinessException("状态值不合法");
+        }
         SupplierAccount account = new SupplierAccount();
         account.setId(id);
         account.setStatus(status);
@@ -91,15 +108,18 @@ public class SupplierAccountServiceImpl implements SupplierAccountService {
     }
 
     /**
-     * 将账号密码重置为默认值 123456（BCrypt 加密存储）
+     * 将账号密码重置为随机密码（BCrypt 加密存储）
      *
      * @param id 供应商账号 ID
+     * @return 本次生成的明文密码，仅在当前响应中返回一次
      */
     @Override
-    public void resetPassword(Long id) {
+    public String resetPassword(Long id) {
+        String rawPassword = RandomUtil.randomString(8);
         SupplierAccount account = new SupplierAccount();
         account.setId(id);
-        account.setPassword(PasswordUtil.encode("123456"));
+        account.setPassword(PasswordUtil.encode(rawPassword));
         supplierAccountMapper.updateById(account);
+        return rawPassword;
     }
 }

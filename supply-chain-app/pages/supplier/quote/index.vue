@@ -172,7 +172,7 @@
 
     <!-- 底部操作按钮 -->
     <view class="bottom-actions">
-      <button class="btn-submit" @tap="submitQuoteData">提交报价</button>
+      <button class="btn-submit" :loading="submitting" :disabled="submitting" @tap="submitQuoteData">提交报价</button>
     </view>
   </view>
 </template>
@@ -188,6 +188,7 @@ const supplyCycle = ref('')
 const supplyCycleLabel = ref('')
 const deliveryMode = ref('')
 const deliveryModeLabel = ref('')
+const submitting = ref(false)
 
 // 供货周期与配送方式的可选项以字典为准：不同业态的周期档位与配送方式并不相同，
 // 在这里写死会让新增业态的报价项落进字典里不存在的码值，详情页就翻译不出来。
@@ -634,6 +635,14 @@ function validateForm() {
     })
     return false
   }
+
+  if (!deliveryMode.value) {
+    uni.showToast({
+      title: '请选择配送方式',
+      icon: 'none'
+    })
+    return false
+  }
   
   for (let i = 0; i < productList.value.length; i++) {
     const product = productList.value[i]
@@ -704,7 +713,7 @@ function validateForm() {
 }
 
 async function submitQuoteData() {
-  if (!validateForm()) {
+  if (submitting.value || !validateForm()) {
     return
   }
 
@@ -713,7 +722,9 @@ async function submitQuoteData() {
     content: '报价提交后将无法修改，是否继续？',
     confirmColor: '#3b5bdb',
     success: async (res) => {
-      if (res.confirm) {
+      if (res.confirm && !submitting.value) {
+        submitting.value = true
+        let succeeded = false
         try {
           uni.showLoading({ title: '提交中...' })
           
@@ -740,10 +751,10 @@ async function submitQuoteData() {
           }
           
           const res = await submitQuote(quoteData)
-          
-          uni.hideLoading()
-          
+
           if (res.code === 200) {
+            // 成功后在跳转前保持锁定，避免跳转间隙被重复提交
+            succeeded = true
             uni.showToast({
               title: '报价提交成功',
               icon: 'success',
@@ -760,15 +771,17 @@ async function submitQuoteData() {
             })
           }
         } catch (e) {
-          uni.hideLoading()
           console.error('提交报价失败', e)
           // request 层已弹后端 msg，这里只兜本地异常
           if (!e || !e.code) {
             uni.showToast({
-              title: e.msg || '提交失败',
+              title: (e && e.msg) || '提交失败',
               icon: 'none'
             })
           }
+        } finally {
+          if (!succeeded) submitting.value = false
+          uni.hideLoading()
         }
       }
     }

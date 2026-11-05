@@ -53,7 +53,7 @@ public class StorePurchaseOrderController {
     public Result<StorePurchaseOrderDTO> detail(@PathVariable Long id) {
         Long storeId = getCurrentStoreId();
         if (storeId == null) {
-            return Result.error("门店信息不存在");
+            return Result.error(400, "门店信息不存在");
         }
 
         return Result.success(storePurchaseOrderService.getOrderDetail(id, storeId));

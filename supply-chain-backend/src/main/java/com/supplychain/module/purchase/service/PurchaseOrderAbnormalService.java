@@ -134,6 +134,15 @@ public interface PurchaseOrderAbnormalService {
     java.util.List<PurchaseOrderAbnormalDTO> getSupplierByOrderId(Long orderId);
 
     /**
+     * 当前登录账号是否可查看该异常证据文件
+     * 管理员不受限；门店仅限本店相关异常，供应商仅限本单异常
+     *
+     * @param fileId 文件 ID
+     * @return true-可访问 false-无权访问
+     */
+    boolean canAccessEvidence(Long fileId);
+
+    /**
      * 定时任务：检测逾期未配货/发货的订单
      */
     void checkOverdueOrders();

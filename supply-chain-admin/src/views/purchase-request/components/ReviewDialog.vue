@@ -52,6 +52,7 @@ import { ElMessage } from 'element-plus'
 import { purchaseRequestApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDateTimeMinute } from '@/utils/date'
+import { URGENCY_TAGS, type StatusTagType } from '@/utils/status'
 import RequestItemsTable from './RequestItemsTable.vue'
 import type { PurchaseRequest } from '../types'
 
@@ -69,22 +70,12 @@ const emit = defineEmits<{
 
 const { getDictLabel } = useDict()
 
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
-
 const detail = ref<PurchaseRequest | null>(null)
 const reviewResult = ref<'pass' | 'reject'>('pass')
 const rejectReason = ref('')
 const submitting = ref(false)
 
-/** 紧急程度对应的标签色，与字典值同步维护 */
-const URGENCY_TAGS: Record<string, TagType> = {
-  LOW: 'info',
-  NORMAL: 'success',
-  HIGH: 'warning',
-  URGENT: 'danger'
-}
-
-const urgencyTagType = (level?: string): TagType => URGENCY_TAGS[(level || '').toUpperCase()] || 'info'
+const urgencyTagType = (level?: string): StatusTagType => URGENCY_TAGS[(level || '').toUpperCase()] || 'info'
 
 /** 打开弹窗时重置表单并拉取单据详情 */
 const loadDetail = async () => {

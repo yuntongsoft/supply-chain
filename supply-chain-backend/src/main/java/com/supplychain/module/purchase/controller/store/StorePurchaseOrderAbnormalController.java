@@ -4,6 +4,7 @@ import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalDTO;
 import com.supplychain.module.file.dto.UploadFileDto;
 import com.supplychain.module.file.service.FileUploadInfoService;
@@ -73,6 +74,9 @@ public class StorePurchaseOrderAbnormalController {
     @Operation(summary = "获取文件预览地址(流量会经过后端)")
     @GetMapping("/material/getFilePreviewUrl")
     public Result<String> getFilePreviewUrl(Long id) {
+        if (!abnormalService.canAccessEvidence(id)) {
+            throw new BusinessException("FILE_ACCESS_DENIED", "无权访问该文件");
+        }
         return Result.success(uploadService.getFilePreviewUrl(id));
     }
 

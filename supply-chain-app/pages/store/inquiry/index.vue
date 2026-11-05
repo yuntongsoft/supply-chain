@@ -94,12 +94,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getPurchaseOrderList, getPurchaseOrderStatistics } from '../../../utils/store-api'
 import { getDictItems } from '../../../utils/dict'
+import { getPurchaseOrderStatusLabel } from '../../../utils/status.js'
 
 const tabBarRef = ref(null)
 
@@ -275,20 +276,9 @@ function getStatusIcon(status) {
 	return map[status] || '/static/icon/daiqueren_blue.png'
 }
 
-// 获取当前环节
+// 获取当前环节：文案统一取自采购单状态字典
 function getCurrentNode(status) {
-	const map = {
-		'0': '待确认',
-		'1': '配货中',
-		'2': '配货完成',
-		'3': '已发货',
-		'4': '待收货',
-		'5': '已完成',
-		'6': '异常',
-		'7': '部分收货',
-		'8': '部分异常'
-	}
-	return map[status] || '处理中'
+	return getPurchaseOrderStatusLabel(status, '处理中')
 }
 
 // 获取进度百分比
@@ -351,14 +341,6 @@ function formatTime(timeStr) {
 	const day = date.getDate().toString().padStart(2, '0')
 	return `${month}-${day}`
 }
-
-onMounted(() => {
-	if (tabBarRef.value) {
-		tabBarRef.value.onPageShow()
-	}
-	fetchStatistics()
-	fetchOrders(false)
-})
 
 function onPageShow() {
 	if (tabBarRef.value) {

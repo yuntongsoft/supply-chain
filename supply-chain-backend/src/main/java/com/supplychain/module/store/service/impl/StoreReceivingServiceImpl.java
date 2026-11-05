@@ -1,6 +1,7 @@
 package com.supplychain.module.store.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.constant.Constants;
@@ -30,7 +31,6 @@ import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.store.service.StoreReceivingService;
 import com.supplychain.module.supplier.service.SupplierManagementService;
-import com.supplychain.module.store.vo.StoreReceivingAbnormalVO;
 import com.supplychain.module.store.vo.StoreReceivingConfirmVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,11 +40,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -116,10 +119,10 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                 .eq(ReceivingRecord::getStoreId, storeId)
                 .orderByDesc(ReceivingRecord::getCreateTime);
         if (startTime != null && !startTime.isEmpty()) {
-            wrapper.ge(ReceivingRecord::getCreateTime, LocalDateTime.parse(startTime));
+            wrapper.ge(ReceivingRecord::getCreateTime, parseQueryTime(startTime));
         }
         if (endTime != null && !endTime.isEmpty()) {
-            wrapper.le(ReceivingRecord::getCreateTime, LocalDateTime.parse(endTime));
+            wrapper.le(ReceivingRecord::getCreateTime, parseQueryTime(endTime));
         }
         Page<ReceivingRecord> result = receivingRecordMapper.selectPage(page, wrapper);
         
@@ -160,9 +163,12 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     public void confirm(Long id, StoreReceivingConfirmVO vo) {
         Long storeId = getCurrentStoreId();
         StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
+        if (vo.getItems() == null || vo.getItems().isEmpty()) {
+            throw new BusinessException("PARAM_INVALID", "收货明细不能为空");
+        }
 
-        // 先取采购单确认存在，重复收货由下面的收货记录校验拦截
-        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        // 锁定采购单行，串行化多门店同时确认收货，避免状态回算读到对方未提交的收货记录
+        PurchaseOrder order = purchaseOrderMapper.selectByIdForUpdate(id);
         if (order == null) {
             throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
         }
@@ -203,126 +209,141 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             throw new BusinessException("DUPLICATE_RECEIVING", "该采购单已收货，请勿重复操作");
         }
 
-        // 只加载本门店在本采购单下的明细，避免门店提交其他门店的明细
+        // 明细必须覆盖本门店全部商品且不重复，否则未提交明细会永久停留在未配货状态
         List<Long> orderItemIds = vo.getItems().stream()
                 .map(StoreReceivingConfirmVO.ItemQuantityVO::getOrderItemId)
                 .collect(Collectors.toList());
+        Set<Long> submittedIds = new HashSet<>(orderItemIds);
+        if (submittedIds.size() != orderItemIds.size()) {
+            throw new BusinessException("DUPLICATE_RECEIVING_ITEM", "收货明细存在重复商品，请检查后重试");
+        }
         Map<Long, PurchaseOrderItem> orderItemMap = purchaseOrderItemMapper.selectList(
                         new LambdaQueryWrapper<PurchaseOrderItem>()
                                 .eq(PurchaseOrderItem::getOrderId, id)
-                                .eq(PurchaseOrderItem::getStoreId, storeId)
-                                .in(PurchaseOrderItem::getId, orderItemIds))
+                                .eq(PurchaseOrderItem::getStoreId, storeId))
                 .stream()
                 .collect(Collectors.toMap(PurchaseOrderItem::getId, item -> item, (a, b) -> a));
+        if (!orderItemMap.keySet().containsAll(submittedIds)) {
+            throw new BusinessException("ORDER_ITEM_NOT_OWNED", "商品明细不属于当前门店的采购单");
+        }
+        if (!submittedIds.containsAll(orderItemMap.keySet())) {
+            List<Long> missingIds = orderItemMap.keySet().stream()
+                    .filter(itemId -> !submittedIds.contains(itemId))
+                    .sorted()
+                    .collect(Collectors.toList());
+            throw new BusinessException("RECEIVING_ITEMS_INCOMPLETE",
+                    "收货明细不完整，缺少商品明细ID: " + missingIds);
+        }
 
         // 保存收货明细
         boolean hasAbnormal = false;
         List<String> abnormalDescriptions = new ArrayList<>();
         boolean hasDamaged = false;
         boolean hasUnqualified = false;
-        if (vo.getItems() != null) {
-            for (StoreReceivingConfirmVO.ItemQuantityVO itemVO : vo.getItems()) {
-                // 明细使用上面批量预查询的结果
-                PurchaseOrderItem orderItem = orderItemMap.get(itemVO.getOrderItemId());
-                if (orderItem == null) {
-                    throw new BusinessException("ORDER_ITEM_NOT_OWNED",
-                            "商品明细不属于当前门店的采购单，ID: " + itemVO.getOrderItemId());
-                }
-                
-                // 实收数量不得超过采购数量，超收需通过异常上报处理
-                if (itemVO.getReceivedQuantity() != null && orderItem.getQuantity() != null) {
-                    if (itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity()) > 0) {
-                        throw new BusinessException("RECEIVED_QUANTITY_EXCEEDS_ORDERED",
-                                String.format("商品[%s]实际收货数量(%s)不能超过采购数量(%s)",
-                                        orderItem.getProductName(),
-                                        itemVO.getReceivedQuantity(),
-                                        orderItem.getQuantity()));
-                    }
-                }
-                BigDecimal damaged = itemVO.getDamagedQuantity() != null ? itemVO.getDamagedQuantity() : BigDecimal.ZERO;
-                if (damaged.compareTo(itemVO.getReceivedQuantity()) > 0) {
-                    throw new BusinessException("DAMAGED_QUANTITY_EXCEEDS_RECEIVED",
-                            String.format("商品[%s]破损数量(%s)不能超过实收数量(%s)",
-                                    orderItem.getProductName(), damaged.toPlainString(),
-                                    itemVO.getReceivedQuantity().toPlainString()));
-                }
-                
-                ReceivingItem item = new ReceivingItem();
-                item.setReceivingId(record.getId());
-                item.setOrderItemId(itemVO.getOrderItemId());
-                
-                // 收货明细冗余商品快照，商品资料后续变更不影响历史记录
-                item.setProductId(orderItem.getProductId());
-                item.setProductName(orderItem.getProductName());
-                item.setProductCode(orderItem.getProductCode());
-                item.setSpecification(orderItem.getSpecification());
-                item.setUnit(orderItem.getUnit());
-                item.setOrderedQuantity(orderItem.getQuantity());
-                
-                item.setActualQuantity(itemVO.getReceivedQuantity());
-
-                // 破损数量与差异原因由门店现场登记，差异原因存入备注列
-                item.setDamagedQuantity(damaged);
-                item.setRemark(itemVO.getDiffReason() != null ? itemVO.getDiffReason() : "");
-
-                // 短缺数量以供应商实际发货量为基准，缺少发货量时退回采购数量
-                BigDecimal shipped = orderItem.getActualShippedQuantity() != null
-                        ? orderItem.getActualShippedQuantity() : orderItem.getQuantity();
-                BigDecimal shortage = BigDecimal.ZERO;
-                if (shipped != null && itemVO.getReceivedQuantity() != null) {
-                    shortage = shipped.subtract(itemVO.getReceivedQuantity());
-                    if (shortage.signum() < 0) {
-                        shortage = BigDecimal.ZERO;
-                    }
-                }
-                item.setShortageQuantity(shortage);
-
-                // 验收不合格、有破损或有短缺都视为异常
-                boolean isUnqualified = "UNQUALIFIED".equals(itemVO.getQualityStatus());
-                boolean isAbnormal = isUnqualified || damaged.signum() > 0 || shortage.signum() > 0;
-                item.setResult(isAbnormal ? Constants.ACCEPTANCE_RESULT_EXCEPTION : Constants.ACCEPTANCE_RESULT_NORMAL);
-                receivingItemMapper.insert(item);
-
-                if (isAbnormal) {
-                    hasAbnormal = true;
-                    if (damaged.signum() > 0) {
-                        hasDamaged = true;
-                    }
-                    if (isUnqualified) {
-                        hasUnqualified = true;
-                    }
-                    StringBuilder desc = new StringBuilder(orderItem.getProductName());
-                    if (shortage.signum() > 0) {
-                        desc.append(" 短缺").append(shortage.stripTrailingZeros().toPlainString());
-                    }
-                    if (damaged.signum() > 0) {
-                        desc.append(" 破损").append(damaged.stripTrailingZeros().toPlainString());
-                    }
-                    if (isUnqualified) {
-                        desc.append(" 验收不合格");
-                    }
-                    if (itemVO.getDiffReason() != null && !itemVO.getDiffReason().isEmpty()) {
-                        desc.append("（").append(itemVO.getDiffReason()).append("）");
-                    }
-                    abnormalDescriptions.add(desc.toString());
-                }
-                
-                // 收货结果回写到采购明细，采购单的履约进度以这里的数据为准
-                PurchaseOrderItem updateItem = new PurchaseOrderItem();
-                updateItem.setId(itemVO.getOrderItemId());
-                updateItem.setPickedQuantity(itemVO.getReceivedQuantity()); // 已配货数量 = 实际收货数量
-                if (isAbnormal) {
-                    updateItem.setPickingStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
-                } else if (orderItem.getQuantity() != null
-                        && itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity()) < 0) {
-                    updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PARTIALLY_RECEIVED.getValue());
-                } else {
-                    updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
-                }
-                purchaseOrderItemMapper.updateById(updateItem);
-                log.debug("[更新配货状态] 明细ID: {}, 配货状态: {}, 已配货数量: {}",
-                        itemVO.getOrderItemId(), updateItem.getPickingStatus(), updateItem.getPickedQuantity());
+        for (StoreReceivingConfirmVO.ItemQuantityVO itemVO : vo.getItems()) {
+            // 明细使用上面批量预查询的结果
+            PurchaseOrderItem orderItem = orderItemMap.get(itemVO.getOrderItemId());
+            if (orderItem == null) {
+                throw new BusinessException("ORDER_ITEM_NOT_OWNED",
+                        "商品明细不属于当前门店的采购单，ID: " + itemVO.getOrderItemId());
             }
+            if (itemVO.getReceivedQuantity() == null) {
+                throw new BusinessException("PARAM_INVALID",
+                        String.format("商品[%s]实收数量不能为空", orderItem.getProductName()));
+            }
+
+            // 实收数量不得超过采购数量，超收需通过异常上报处理
+            if (orderItem.getQuantity() != null
+                    && itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity()) > 0) {
+                throw new BusinessException("RECEIVED_QUANTITY_EXCEEDS_ORDERED",
+                        String.format("商品[%s]实际收货数量(%s)不能超过采购数量(%s)",
+                                orderItem.getProductName(),
+                                itemVO.getReceivedQuantity(),
+                                orderItem.getQuantity()));
+            }
+            BigDecimal damaged = itemVO.getDamagedQuantity() != null ? itemVO.getDamagedQuantity() : BigDecimal.ZERO;
+            if (damaged.compareTo(itemVO.getReceivedQuantity()) > 0) {
+                throw new BusinessException("DAMAGED_QUANTITY_EXCEEDS_RECEIVED",
+                        String.format("商品[%s]破损数量(%s)不能超过实收数量(%s)",
+                                orderItem.getProductName(), damaged.toPlainString(),
+                                itemVO.getReceivedQuantity().toPlainString()));
+            }
+
+            ReceivingItem item = new ReceivingItem();
+            item.setReceivingId(record.getId());
+            item.setOrderItemId(itemVO.getOrderItemId());
+
+            // 收货明细冗余商品快照，商品资料后续变更不影响历史记录
+            item.setProductId(orderItem.getProductId());
+            item.setProductName(orderItem.getProductName());
+            item.setProductCode(orderItem.getProductCode());
+            item.setSpecification(orderItem.getSpecification());
+            item.setUnit(orderItem.getUnit());
+            item.setOrderedQuantity(orderItem.getQuantity());
+
+            item.setActualQuantity(itemVO.getReceivedQuantity());
+
+            // 破损数量与差异原因由门店现场登记，差异原因存入备注列
+            item.setDamagedQuantity(damaged);
+            item.setRemark(itemVO.getDiffReason() != null ? itemVO.getDiffReason() : "");
+
+            // 短缺数量以供应商实际发货量为基准，缺少发货量时退回采购数量
+            BigDecimal shipped = orderItem.getActualShippedQuantity() != null
+                    ? orderItem.getActualShippedQuantity() : orderItem.getQuantity();
+            BigDecimal shortage = BigDecimal.ZERO;
+            if (shipped != null) {
+                shortage = shipped.subtract(itemVO.getReceivedQuantity());
+                if (shortage.signum() < 0) {
+                    shortage = BigDecimal.ZERO;
+                }
+            }
+            item.setShortageQuantity(shortage);
+
+            // 验收不合格、有破损或有短缺都视为异常
+            boolean isUnqualified = "UNQUALIFIED".equals(itemVO.getQualityStatus());
+            boolean isAbnormal = isUnqualified || damaged.signum() > 0 || shortage.signum() > 0;
+            item.setResult(isAbnormal ? Constants.ACCEPTANCE_RESULT_EXCEPTION : Constants.ACCEPTANCE_RESULT_NORMAL);
+            receivingItemMapper.insert(item);
+
+            if (isAbnormal) {
+                hasAbnormal = true;
+                if (damaged.signum() > 0) {
+                    hasDamaged = true;
+                }
+                if (isUnqualified) {
+                    hasUnqualified = true;
+                }
+                StringBuilder desc = new StringBuilder(orderItem.getProductName());
+                if (shortage.signum() > 0) {
+                    desc.append(" 短缺").append(shortage.stripTrailingZeros().toPlainString());
+                }
+                if (damaged.signum() > 0) {
+                    desc.append(" 破损").append(damaged.stripTrailingZeros().toPlainString());
+                }
+                if (isUnqualified) {
+                    desc.append(" 验收不合格");
+                }
+                if (itemVO.getDiffReason() != null && !itemVO.getDiffReason().isEmpty()) {
+                    desc.append("（").append(itemVO.getDiffReason()).append("）");
+                }
+                abnormalDescriptions.add(desc.toString());
+            }
+
+            // 收货结果回写到采购明细，采购单的履约进度以这里的数据为准
+            PurchaseOrderItem updateItem = new PurchaseOrderItem();
+            updateItem.setId(itemVO.getOrderItemId());
+            updateItem.setPickedQuantity(itemVO.getReceivedQuantity()); // 已配货数量 = 实际收货数量
+            if (isAbnormal) {
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
+            } else if (orderItem.getQuantity() != null
+                    && itemVO.getReceivedQuantity().compareTo(orderItem.getQuantity()) < 0) {
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PARTIALLY_RECEIVED.getValue());
+            } else {
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
+            }
+            purchaseOrderItemMapper.updateById(updateItem);
+            log.debug("[更新配货状态] 明细ID: {}, 配货状态: {}, 已配货数量: {}",
+                    itemVO.getOrderItemId(), updateItem.getPickingStatus(), updateItem.getPickedQuantity());
         }
 
         // 只要有一件不合格，本次收货整体标记为异常
@@ -333,14 +354,10 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             receivingRecordMapper.updateById(updateRecord);
 
             // 收货异常同步生成异常工单，否则采购单显示“部分异常”但总部异常页无单可处理
-            PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
-            abnormal.setOrderId(id);
-            abnormal.setStoreId(storeId);
-            abnormal.setAbnormalType(hasDamaged || hasUnqualified ? "QUALITY_ISSUE" : "QUANTITY_SHORTAGE");
-            abnormal.setDescription("收货异常：" + String.join("；", abnormalDescriptions));
-            abnormal.setOperatorId(StpUtil.getLoginIdAsLong());
-            abnormal.setOperatorName(account.getContactName());
-            abnormalMapper.insert(abnormal);
+            insertAbnormalTicket(id, storeId,
+                    hasDamaged || hasUnqualified ? "QUALITY_ISSUE" : "QUANTITY_SHORTAGE",
+                    "收货异常：" + String.join("；", abnormalDescriptions),
+                    StpUtil.getLoginIdAsLong(), account.getContactName(), null);
         }
 
         // 综合所有门店情况更新采购单状态
@@ -362,80 +379,24 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     }
 
     /**
-     * 门店上报收货异常：本店明细置为异常并生成异常工单，由总部跟进处理
+     * 写入异常工单，门店上报的证据图片同步落库
      */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void reportAbnormal(Long id, StoreReceivingAbnormalVO vo) {
-        Long storeId = getCurrentStoreId();
-        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
-
-        PurchaseOrder order = purchaseOrderMapper.selectById(id);
-        if (order == null) {
-            throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
-        }
-        // 只允许对本门店的采购明细上报异常
-        Long storeItemCount = purchaseOrderItemMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrderItem>()
-                        .eq(PurchaseOrderItem::getOrderId, id)
-                        .eq(PurchaseOrderItem::getStoreId, storeId));
-        if (storeItemCount == null || storeItemCount == 0) {
-            throw new BusinessException("ORDER_NOT_OWNED", "该采购单不属于当前门店");
-        }
-        Long existingRecordCount = receivingRecordMapper.selectCount(
-                new LambdaQueryWrapper<ReceivingRecord>()
-                        .eq(ReceivingRecord::getOrderId, id)
-                        .eq(ReceivingRecord::getStoreId, storeId));
-        if (existingRecordCount != null && existingRecordCount > 0) {
-            throw new BusinessException("DUPLICATE_RECEIVING", "该采购单已收货或已上报异常，请勿重复操作");
-        }
-
-        // 先将该门店在本单下的明细置为异常，避免异常未处理时又被正常收货
-        PurchaseOrderItem updateItem = new PurchaseOrderItem();
-        updateItem.setPickingStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
-        purchaseOrderItemMapper.update(updateItem,
-                new LambdaQueryWrapper<PurchaseOrderItem>()
-                        .eq(PurchaseOrderItem::getOrderId, id)
-                        .eq(PurchaseOrderItem::getStoreId, storeId));
-        log.info("[上报异常] 订单ID: {}, 门店ID: {}, 状态更新为异常", id, storeId);
-
-        // 异常收货记录用于门店侧留痕，采购单异常工单由总部跟进
-        ReceivingRecord record = new ReceivingRecord();
-        record.setOrderId(id);
-        record.setStoreId(storeId);
-        Store store = storeMapper.selectById(storeId);
-        record.setStoreName(store != null ? store.getStoreName() : "门店");
-        record.setReceivingTime(LocalDateTime.now());
-        record.setRemark(vo.getDescription() != null ? vo.getDescription() : "门店上报异常");
-        record.setOperatorId(StpUtil.getLoginIdAsLong());
-        record.setOperatorName(account.getContactName());
-        record.setStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
-        try {
-            receivingRecordMapper.insert(record);
-        } catch (DuplicateKeyException e) {
-            throw new BusinessException("DUPLICATE_RECEIVING", "该采购单已收货或已上报异常，请勿重复操作");
-        }
-
-        // 写入异常工单，供总部跟踪处理
+    private PurchaseOrderAbnormal insertAbnormalTicket(Long orderId, Long storeId, String abnormalType,
+                                                       String description, Long operatorId, String operatorName,
+                                                       List<String> images) {
         PurchaseOrderAbnormal abnormal = new PurchaseOrderAbnormal();
-        abnormal.setOrderId(id);
+        abnormal.setOrderId(orderId);
         abnormal.setStoreId(storeId);
-        abnormal.setAbnormalType(vo.getAbnormalType());
-        abnormal.setDescription(vo.getDescription());
-        abnormal.setOperatorId(StpUtil.getLoginIdAsLong());
-        abnormal.setOperatorName(account.getContactName());
-        abnormalMapper.insert(abnormal);
-
-        // 采购单状态需综合所有门店的收货与异常结果
-        receivingStatusUpdater.update(id);
-
-        // 异常会拉低供应商履约评分，同时推送履约异常通知
-        if (order.getSupplierId() != null) {
-            supplierManagementService.recalculateSupplierStats(order.getSupplierId());
-            sysNotificationService.notifyAbnormal(order.getSupplierId(), order.getOrderNo());
+        abnormal.setAbnormalType(abnormalType);
+        abnormal.setDescription(description);
+        abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.PENDING.getCode());
+        abnormal.setOperatorId(operatorId);
+        abnormal.setOperatorName(operatorName);
+        if (images != null && !images.isEmpty()) {
+            abnormal.setEvidenceImages(JSONUtil.toJsonStr(images));
         }
-
-        log.info("门店提交异常工单完成, orderId: {}, type: {}", id, abnormal.getAbnormalType());
+        abnormalMapper.insert(abnormal);
+        return abnormal;
     }
 
     /**
@@ -557,5 +518,13 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             dto.setItems(itemDTOs);
             return dto;
         }).collect(Collectors.toList());
+    }
+
+    private LocalDateTime parseQueryTime(String value) {
+        try {
+            return LocalDateTime.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException("时间格式不正确");
+        }
     }
 }

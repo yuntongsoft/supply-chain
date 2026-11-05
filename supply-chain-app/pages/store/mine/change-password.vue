@@ -66,7 +66,12 @@ async function handleSubmit() {
     })
     uni.showToast({ title: '密码修改成功', icon: 'success', duration: 1500 })
     setTimeout(() => {
-      uni.navigateBack()
+      // 没有上一页时（如首次改密）直接进首页，避免退出后停在空白页
+      if (getCurrentPages().length > 1) {
+        uni.navigateBack()
+      } else {
+        uni.reLaunch({ url: '/pages/store/index/index' })
+      }
     }, 1500)
   } catch (e) {
     console.error('修改密码失败', e)

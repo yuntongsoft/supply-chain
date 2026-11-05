@@ -63,6 +63,7 @@ import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/store/app'
 import { useUserStore } from '@/store/user'
+import type { MenuItem } from '@/store/user'
 import {
   ArrowDown,
   FullScreen,
@@ -86,7 +87,7 @@ const pageTitle = computed(() => {
 })
 
 // 在菜单树中递归查找路径，返回「一级域 → 子域 → 页面」的名称链
-function findTrail(menus: any[], path: string, trail: string[]): string[] | null {
+function findTrail(menus: MenuItem[], path: string, trail: string[]): string[] | null {
   for (const m of menus || []) {
     if (m.menuType === 'menu' && m.path && m.path === path) {
       return [...trail, m.menuName]

@@ -61,18 +61,17 @@ public class SysNotificationController {
     @SaCheckPermission("system:message:view")
     @Operation(summary = "全部标记已读（按筛选条件）")
     @OperationLog(module = "消息管理", operationType = "全部已读", description = "全部标记已读")
-    public Result<Void> readAll(@RequestParam(required = false) Integer receiverType,
-                                @RequestParam(required = false) String notifyType,
-                                @RequestParam(required = false) String keyword) {
-        sysNotificationService.markAllReadByFilter(receiverType, notifyType, keyword);
-        return Result.success();
+    public Result<Integer> readAll(@RequestParam(required = false) String receiverType,
+                                   @RequestParam(required = false) String notifyType,
+                                   @RequestParam(required = false) String keyword) {
+        return Result.success(sysNotificationService.markAllReadByFilter(receiverType, notifyType, keyword));
     }
 
     @PostMapping("/send-notice")
     @SaCheckPermission("system:message:send")
     @Operation(summary = "发送通知（管理后台简化接口）")
     @OperationLog(module = "消息管理", operationType = "发送通知", description = "发送通知: #{#dto.title}")
-    public Result<Void> sendNotice(@RequestBody AdminSendNoticeDTO dto) {
+    public Result<Void> sendNotice(@Valid @RequestBody AdminSendNoticeDTO dto) {
         sysNotificationService.sendNotice(dto);
         return Result.success();
     }

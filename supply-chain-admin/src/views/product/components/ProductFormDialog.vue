@@ -82,7 +82,7 @@
 <script setup lang="ts">
 import { ref, reactive, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import type { FormRules } from 'element-plus'
+import type { FormItemRule, FormRules } from 'element-plus'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { productApi } from '@/api'
 import { useDict } from '@/utils/dict'
@@ -100,13 +100,20 @@ interface ProductItem {
   remark?: string
 }
 
+/** 品类树节点：tree-select 用 label 展示、id 取值 */
+interface CategoryNode {
+  id: number
+  label: string
+  children?: CategoryNode[]
+}
+
 const { getDictItems } = useDict()
 
 const props = defineProps<{ 
   visible: boolean
   isEdit: boolean
   product: ProductItem | null
-  categoryTree: any[]
+  categoryTree: CategoryNode[]
 }>()
 const emit = defineEmits<{ 'update:visible': [value: boolean], 'success': [] }>()
 
@@ -128,7 +135,7 @@ const form = reactive({
 /**
  * 自定义品类校验函数 - 必须在 formRules 之前定义
  */
-const validateCategoryId = (rule: any, value: any, callback: any) => {
+const validateCategoryId: FormItemRule['validator'] = (_rule, value, callback) => {
   if (value === null || value === undefined || value === 1) {
     callback(new Error('请选择具体的商品品类'))
   } else {
@@ -139,7 +146,7 @@ const validateCategoryId = (rule: any, value: any, callback: any) => {
 /**
  * 自定义参考价校验函数
  */
-const validateReferencePrice = (rule: any, value: any, callback: any) => {
+const validateReferencePrice: FormItemRule['validator'] = (_rule, value, callback) => {
   // 如果值为空或空字符串，视为未填写，不校验
   if (value === null || value === undefined || value === '') {
     callback()
@@ -211,10 +218,15 @@ watch(() => props.visible, (val) => {
 }, { immediate: true })
 
 const handleSave = async () => {
-  submitLoading.value = true
   try {
     await formRef.value.validate()
-    
+  } catch {
+    ElMessage.error('表单校验失败，请检查红色标记的字段')
+    return
+  }
+
+  submitLoading.value = true
+  try {
     if (props.isEdit && props.product) {
       await productApi.update({
         id: props.product.id,
@@ -222,7 +234,7 @@ const handleSave = async () => {
         brand: form.brand,
         specification: form.specification,
         unit: form.unit,
-        categoryId: form.categoryId,
+        categoryId: form.categoryId ?? undefined,
         referencePrice: form.referencePrice,
         remark: form.remark,
         status: form.status
@@ -235,7 +247,7 @@ const handleSave = async () => {
         brand: form.brand,
         specification: form.specification,
         unit: form.unit,
-        categoryId: form.categoryId,
+        categoryId: form.categoryId ?? undefined,
         referencePrice: form.referencePrice,
         remark: form.remark,
         status: form.status,
@@ -244,10 +256,8 @@ const handleSave = async () => {
     }
     emit('update:visible', false)
     emit('success')
-  } catch (error: any) {
-    if (error !== false) {
-      ElMessage.error('表单校验失败，请检查红色标记的字段')
-    }
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     submitLoading.value = false
   }

@@ -22,7 +22,7 @@
           </view>
           <text class="msg-text">{{ msg.content }}</text>
         </view>
-        <view v-if="msg.isRead === 0" class="unread-dot"></view>
+        <view v-if="isUnread(msg)" class="unread-dot"></view>
       </view>
 
       <view v-if="loadingMore" class="list-end"><text>加载中...</text></view>
@@ -31,19 +31,15 @@
 
       <view class="bottom-space"></view>
     </scroll-view>
-
-    <CustomTabBar ref="tabBarRef" />
   </view>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getNotificationList, markNotificationRead, markAllNotificationRead } from '../../../utils/supplier-api'
 
-const tabBarRef = ref(null)
 const isRefreshing = ref(false)
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -106,7 +102,7 @@ async function fetchMessages(isRefresh = false, isLoadMore = false) {
 }
 
 function refreshMessages() {
-  fetchMessages(true, false)
+  return fetchMessages(true, false)
 }
 
 function loadMore() {
@@ -122,6 +118,9 @@ function onRefresh() {
     uni.showToast({ title: '刷新成功', icon: 'success' })
   })
 }
+
+// 后端 isRead 为字符串 '0'/'1'，Number 兜底历史数值数据
+const isUnread = (msg) => Number(msg.isRead) === 0
 
 function getMsgIcon(type) {
   const map = {
@@ -146,7 +145,7 @@ function getIconTone(type) {
 async function handleMessageClick(msg) {
   try {
     await markNotificationRead(msg.id)
-    msg.isRead = 1
+    msg.isRead = '1'
   } catch (e) {
     console.error('标记已读失败', e)
   }
@@ -209,21 +208,10 @@ function formatTime(dateStr) {
   }
 }
 
-onMounted(() => {
-  if (tabBarRef.value) {
-    tabBarRef.value.onPageShow()
-  }
+// onShow 在首次进入时也会触发，不再额外 onMounted 拉取，避免双请求
+onShow(() => {
   refreshMessages()
 })
-
-function onPageShow() {
-  if (tabBarRef.value) {
-    tabBarRef.value.onPageShow()
-  }
-  refreshMessages()
-}
-
-onShow(onPageShow)
 </script>
 
 <style scoped>

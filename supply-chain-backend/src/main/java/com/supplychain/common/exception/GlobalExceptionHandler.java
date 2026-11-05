@@ -87,8 +87,9 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(BusinessException.class)
     public Result<Void> handleBusinessException(BusinessException e) {
-        log.warn("业务异常: {}", e.getMessage());
-        return Result.error(400, StrUtil.isBlank(e.getMessage()) ? "操作失败" : e.getMessage());
+        log.warn("业务异常: {} - {}", e.getErrorCode(), e.getMessage());
+        return Result.error(400, e.getErrorCode(),
+                StrUtil.isBlank(e.getMessage()) ? "操作失败" : e.getMessage());
     }
 
     /**

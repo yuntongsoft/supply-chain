@@ -7,6 +7,7 @@ import com.supplychain.common.dto.Result;
 import com.supplychain.module.file.dto.UploadFileDto;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.entity.Quote;
+import com.supplychain.module.purchase.service.PurchaseOrderAbnormalService;
 import com.supplychain.module.supplier.entity.SupplierAccount;
 import com.supplychain.module.file.service.FileUploadInfoService;
 import com.supplychain.module.supplier.service.SupplierQuoteService;
@@ -45,6 +46,9 @@ public class SupplierQuoteController {
 
     /** 文件上传服务，用于报价素材上传与预览地址获取 */
     private final FileUploadInfoService uploadService;
+
+    /** 采购单异常服务，用于校验异常证据的访问归属 */
+    private final PurchaseOrderAbnormalService abnormalService;
 
     /**
      * 查看我的报价
@@ -118,6 +122,12 @@ public class SupplierQuoteController {
     @Operation(summary = "获取文件预览地址(流量会经过后端)")
     @GetMapping("/material/getFilePreviewUrl")
     public Result<String> getFilePreviewUrl(Long id) {
+        Long supplierId = getCurrentSupplierId();
+        boolean accessible = supplierQuoteService.canAccessMaterial(id, supplierId)
+                || abnormalService.canAccessEvidence(id);
+        if (!accessible) {
+            throw new BusinessException("FILE_ACCESS_DENIED", "无权访问该文件");
+        }
         return Result.success(uploadService.getFilePreviewUrl(id));
     }
 

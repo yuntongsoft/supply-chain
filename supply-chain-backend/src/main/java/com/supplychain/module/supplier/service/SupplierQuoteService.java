@@ -27,4 +27,13 @@ public interface SupplierQuoteService {
      */
     void withdraw(Long inquiryId, Long supplierId);
 
+    /**
+     * 指定供应商是否可查看该报价素材文件
+     *
+     * @param fileId     文件 ID
+     * @param supplierId 供应商 ID
+     * @return true-可访问 false-无权访问
+     */
+    boolean canAccessMaterial(Long fileId, Long supplierId);
+
 }

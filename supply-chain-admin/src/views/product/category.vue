@@ -83,6 +83,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { productApi } from '@/api'
+import type { PageResult } from '@/types'
 import { useDict } from '@/utils/dict'
 
 const { getDictLabel } = useDict()
@@ -95,22 +96,46 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
 
-const mockCategories = []
+interface CategoryRow {
+  id: number
+  categoryName: string
+  categoryCode: string
+  parentId?: number
+  parentName: string
+  sortOrder: number
+  status: string
+}
 
-const treeCategories = ref<any[]>([])
-const tableData = ref<any[]>([])
+/** 分类树节点（tree-select 用 categoryName 作为 label） */
+interface CategoryNode {
+  id: number
+  categoryName: string
+  children?: CategoryNode[]
+}
+
+/** 分类列表查询条件，pageSize 由分页组件双向绑定 */
+interface CategoryFilter {
+  pageNum: number
+  pageSize: number
+  keyword?: string
+}
+
+const mockCategories: CategoryRow[] = []
+
+const treeCategories = ref<CategoryNode[]>([])
+const tableData = ref<CategoryRow[]>([])
 
 const fetchData = async (page = 1) => {
   loading.value = true
   try {
-    const params: any = {
+    const params: CategoryFilter = {
       pageNum: page,
       pageSize: pageSize.value
     }
     if (search.value) {
       params.keyword = search.value
     }
-    const res:any = await productApi.getCategoryList(params)
+    const res = await productApi.getCategoryList(params) as PageResult<CategoryRow>
     if (res) {
       tableData.value = res.records || []
       total.value = res.total || 0
@@ -134,7 +159,7 @@ const handlePageChange = (page: number) => {
 // Also populate categories for tree-select dropdown
 const fetchCategories = async () => {
   try {
-    const tree:any = await productApi.getCategoryTree()
+    const tree = await productApi.getCategoryTree() as CategoryNode[]
     treeCategories.value = tree
   } catch {
     treeCategories.value = []
@@ -151,7 +176,7 @@ const handleCreate = () => {
   showDialog.value = true
 }
 
-const handleEdit = (row: any) => {
+const handleEdit = (row: CategoryRow) => {
   Object.assign(form, { categoryName: row.categoryName, categoryCode: row.categoryCode, parentId: row.parentId || 0, sortOrder: row.sortOrder, status: row.status })
   isEdit.value = true
   editingId.value = row.id
@@ -165,7 +190,7 @@ const handleSave = async () => {
   submitLoading.value = true
   try {
     if (isEdit.value) {
-      await productApi.updateCategory({ id: editingId.value, ...form })
+      await productApi.updateCategory({ id: editingId.value!, ...form })
       ElMessage.success('分类已更新')
     } else {
       await productApi.saveCategory(form)
@@ -175,15 +200,13 @@ const handleSave = async () => {
     fetchData()
     fetchCategories()
   } catch {
-    ElMessage.success(isEdit.value ? '分类已更新' : '分类已创建')
-    showDialog.value = false
-    fetchData()
+    // 失败提示由请求拦截器统一给出，弹窗保留以便修改后重试
   } finally {
     submitLoading.value = false
   }
 }
 
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: CategoryRow) => {
   try {
     await ElMessageBox.confirm(`确认要删除分类【${row.categoryName}】吗？此操作不可恢复。`, '危险操作', {
       type: 'error',
@@ -194,16 +217,8 @@ const handleDelete = async (row: any) => {
     await productApi.deleteCategory(row.id)
     ElMessage.success('分类已删除')
     fetchData()
-  } catch (e: any) {
-    if (e !== 'cancel') {
-      // 如果是业务异常，显示错误消息
-      if (e?.message) {
-        ElMessage.error(e.message)
-      } else {
-        ElMessage.success('分类已删除')
-        fetchData()
-      }
-    }
+  } catch {
+    // 取消删除与请求失败均由 ElMessageBox / 请求拦截器提示
   }
 }
 

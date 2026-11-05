@@ -28,12 +28,10 @@ function loadFromStorage() {
       
       // 检查缓存是否过期
       if (age < CACHE_EXPIRE_TIME) {
-        console.log('[字典] 从本地存储恢复缓存，已缓存', Math.floor(age / 1000 / 60), '分钟')
         dictCache = cachedData
         dictLoaded = true
         return true
       } else {
-        console.log('[字典] 本地缓存已过期，清除')
         clearStorage()
       }
     }
@@ -50,7 +48,6 @@ function saveToStorage() {
   try {
     uni.setStorageSync(DICT_CACHE_KEY, dictCache)
     uni.setStorageSync(DICT_TIMESTAMP_KEY, Date.now())
-    console.log('[字典] 已保存到本地存储')
   } catch (error) {
     console.error('[字典] 保存到本地存储失败:', error)
   }
@@ -75,26 +72,22 @@ function clearStorage() {
 export async function loadAllDict() {
   // 如果已经加载过，直接返回缓存
   if (dictLoaded && Object.keys(dictCache).length > 0) {
-    console.log('[字典] 使用内存缓存数据')
     return dictCache
   }
   
   // 尝试从本地存储恢复缓存
   if (loadFromStorage()) {
-    console.log('[字典] 使用本地存储缓存')
     return dictCache
   }
 
   // 如果正在加载中，等待之前的请求完成
   if (loadingPromise) {
-    console.log('[字典] 等待加载完成')
     return loadingPromise
   }
 
   // 开始加载
   loadingPromise = new Promise(async (resolve, reject) => {
     try {
-      console.log('[字典] 开始从服务器加载...')
       const res = await request({
         url: '/api/admin/dict/all',
         method: 'GET'
@@ -107,8 +100,6 @@ export async function loadAllDict() {
         // 保存到本地存储
         saveToStorage()
         
-        console.log('[字典] 加载成功，分类数量:', Object.keys(dictCache).length)
-        console.log('[字典] 分类列表:', Object.keys(dictCache))
         resolve(dictCache)
       } else {
         console.error('[字典] 加载失败:', res.msg)
@@ -239,7 +230,6 @@ export function clearDictCache() {
   // 同时清除本地存储
   clearStorage()
   
-  console.log('[字典] 缓存已清空（内存+本地存储）')
 }
 
 /**

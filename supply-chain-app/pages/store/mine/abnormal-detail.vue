@@ -70,11 +70,11 @@
           </view>
           <view v-if="detail.refundAmount > 0" class="info-row">
             <text class="label">退款金额：</text>
-            <text class="value amount">¥{{ detail.refundAmount.toFixed(2) }}</text>
+            <text class="value amount">¥{{ Number(detail.refundAmount || 0).toFixed(2) }}</text>
           </view>
           <view v-if="detail.compensationAmount > 0" class="info-row">
             <text class="label">赔偿金额：</text>
-            <text class="value amount">¥{{ detail.compensationAmount.toFixed(2) }}</text>
+            <text class="value amount">¥{{ Number(detail.compensationAmount || 0).toFixed(2) }}</text>
           </view>
           <view v-if="detail.adminRemark" class="info-row">
             <text class="label">备注：</text>

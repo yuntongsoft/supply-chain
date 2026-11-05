@@ -106,7 +106,7 @@
 
 			<!-- 待审核状态可撤回 -->
 			<view class="action-bar" v-if="String(detailData.status) === '0'">
-				<button class="btn-withdraw" @tap="handleWithdraw">撤回要货单</button>
+				<button class="btn-withdraw" :disabled="withdrawing" @tap="handleWithdraw">撤回要货单</button>
 			</view>
 		</template>
 	</view>
@@ -123,6 +123,7 @@ const detailData = ref({})
 const itemsData = ref([])
 const timelineData = ref([])
 const estimatedTotalPrice = ref(0)
+const withdrawing = ref(false)
 
 function getDictLabelStr(categoryCode, value) {
 	return getDictLabel(categoryCode, value, value)
@@ -139,23 +140,32 @@ function getStatusText(status) {
 
 // 撤回待审核要货单
 function handleWithdraw() {
+	// 连点会重复发撤回请求，先锁住
+	if (withdrawing.value) return
 	uni.showModal({
 		title: '撤回要货单',
 		content: '撤回后该要货单将不再进入审核流程，确认撤回？',
 		confirmColor: '#e5484d',
 		success: async (res) => {
-			if (!res.confirm) return
+			if (!res.confirm || withdrawing.value) return
+			withdrawing.value = true
 			uni.showLoading({ title: '撤回中...', mask: true })
+			let error = null
 			try {
 				await withdrawPurchaseRequest(detailData.value.id)
+			} catch (e) {
+				error = e
+			} finally {
+				// 先关 loading 再弹 toast，否则 loading 会把 toast 一起关掉
 				uni.hideLoading()
+				withdrawing.value = false
+			}
+			if (!error) {
 				uni.showToast({ title: '已撤回', icon: 'success' })
 				setTimeout(() => uni.navigateBack(), 1200)
-			} catch (e) {
-				uni.hideLoading()
-				// 优先展示后端业务提示
+			} else if (!error.code) {
 				// request 层已弹后端 msg，这里只兜本地异常
-				if (!e || !e.code) uni.showToast({ title: (e && e.msg) || '撤回失败', icon: 'none' })
+				uni.showToast({ title: error.msg || '撤回失败', icon: 'none' })
 			}
 		}
 	})

@@ -96,7 +96,7 @@
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next, jumper"
-          @size-change="fetchData"
+          @size-change="handleSizeChange"
           @current-change="fetchData"
         />
       </div>
@@ -174,6 +174,12 @@ const statusTagType = (status?: string) => {
     '5': 'danger'
   }
   return map[status || ''] || 'info'
+}
+
+/** 切换每页条数时回到第一页重新查询 */
+const handleSizeChange = () => {
+  pageParam.pageNum = 1
+  fetchData()
 }
 
 /** 组合分页与筛选条件后拉取询价单列表 */

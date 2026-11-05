@@ -2,9 +2,11 @@ package com.supplychain.module.supplier.controller.supplier;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.dto.NotificationPreferenceVO;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.enums.ReceiverTypeEnum;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.supplier.entity.SupplierAccount;
@@ -17,9 +19,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
-import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
-
 import java.util.Map;
+
+import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
 
 /**
  * 供应商小程序端 - 消息通知 Controller
@@ -46,7 +48,7 @@ public class SupplierNotificationController {
                                                    @RequestParam(required = false) Boolean unreadOnly) {
         Long receiverId = getCurrentAccountId();
         // 供应商接收者类型为 1
-        return Result.success(sysNotificationService.page(param, 1, receiverId, notifyType, unreadOnly,null,null));
+        return Result.success(sysNotificationService.page(param, ReceiverTypeEnum.SUPPLIER.getCode(), receiverId, notifyType, unreadOnly,null,null));
     }
 
     @PostMapping("/{id}/read")
@@ -61,7 +63,7 @@ public class SupplierNotificationController {
     @Operation(summary = "全部标记已读")
     public Result<Void> readAll() {
         Long receiverId = getCurrentAccountId();
-        sysNotificationService.markAllRead(receiverId, 1);
+        sysNotificationService.markAllRead(receiverId, ReceiverTypeEnum.SUPPLIER.getCode());
         return Result.success();
     }
 
@@ -79,19 +81,18 @@ public class SupplierNotificationController {
 
     @PostMapping("/preference")
     @Operation(summary = "更新通知偏好")
-    public Result<Void> updatePreference(@RequestBody Map<String, Object> body) {
+    public Result<Void> updatePreference(@Valid @RequestBody NotificationPreferenceVO body) {
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
         if (account == null) throw new BusinessException("未登录或登录已过期");
-        Object val = body.get("notificationEnabled");
-        if (val == null) return Result.error("参数缺失");
+        String enabled = body.getNotificationEnabled();
         SupplierAccount update = new SupplierAccount();
         update.setId(account.getId());
-        update.setNotificationEnabled(val.toString());
+        update.setNotificationEnabled(enabled);
         supplierAccountMapper.updateById(update);
         // 同步更新 Session 中的账号信息
-        account.setNotificationEnabled(val.toString());
+        account.setNotificationEnabled(enabled);
         StpUtil.getTokenSession().set("account", account);
-        log.info("供应商通知偏好更新: accountId={}, enabled={}", account.getId(), val);
+        log.info("供应商通知偏好更新: accountId={}, enabled={}", account.getId(), enabled);
         return Result.success();
     }
 

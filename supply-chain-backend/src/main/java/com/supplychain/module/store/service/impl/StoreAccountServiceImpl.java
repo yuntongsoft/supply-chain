@@ -1,10 +1,13 @@
 package com.supplychain.module.store.service.impl;
 
+import cn.hutool.core.util.RandomUtil;
 import com.supplychain.common.util.PasswordUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.store.mapper.StoreAccountMapper;
 import com.supplychain.module.store.service.StoreAccountService;
@@ -12,6 +15,7 @@ import com.supplychain.module.store.vo.StoreAccountSaveVO;
 import com.supplychain.module.store.vo.StoreAccountUpdateVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -63,6 +67,11 @@ public class StoreAccountServiceImpl implements StoreAccountService {
      */
     @Override
     public void save(StoreAccountSaveVO vo) {
+        boolean exists = storeAccountMapper.selectCount(
+                new LambdaQueryWrapper<StoreAccount>().eq(StoreAccount::getAccount, vo.getUsername())) > 0;
+        if (exists) {
+            throw new BusinessException("账号已存在");
+        }
         StoreAccount account = new StoreAccount();
         account.setStoreId(vo.getStoreId());
         account.setAccount(vo.getUsername());
@@ -71,7 +80,11 @@ public class StoreAccountServiceImpl implements StoreAccountService {
         account.setContactPhone(vo.getPhone());
         account.setRemark(vo.getRemark());
         // MyBatis-Plus 自动设置 deleted = 0，无需手动指定
-        storeAccountMapper.insert(account);
+        try {
+            storeAccountMapper.insert(account);
+        } catch (DuplicateKeyException e) {
+            throw new BusinessException("账号已存在");
+        }
     }
 
     /**
@@ -97,6 +110,10 @@ public class StoreAccountServiceImpl implements StoreAccountService {
      */
     @Override
     public void updateStatus(Long id, String status) {
+        if (!StatusEnum.CommontStatus.ENABLED.getValue().equals(status)
+                && !StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
+            throw new BusinessException("状态值不合法");
+        }
         StoreAccount account = new StoreAccount();
         account.setId(id);
         account.setStatus(status);
@@ -104,15 +121,18 @@ public class StoreAccountServiceImpl implements StoreAccountService {
     }
 
     /**
-     * 将账号密码重置为默认值 123456（BCrypt 加密存储）
+     * 将账号密码重置为随机密码（BCrypt 加密存储）
      *
      * @param id 门店账号 ID
+     * @return 本次生成的明文密码，仅在当前响应中返回一次
      */
     @Override
-    public void resetPassword(Long id) {
+    public String resetPassword(Long id) {
+        String rawPassword = RandomUtil.randomString(8);
         StoreAccount account = new StoreAccount();
         account.setId(id);
-        account.setPassword(PasswordUtil.encode("123456"));
+        account.setPassword(PasswordUtil.encode(rawPassword));
         storeAccountMapper.updateById(account);
+        return rawPassword;
     }
 }

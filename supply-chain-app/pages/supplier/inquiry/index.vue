@@ -122,7 +122,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
@@ -214,10 +214,10 @@ const QUOTE_STATUS = {
 
 // 判断是否可以报价
 function canSubmitQuote(inquiryStatus, quoteStatus, quoteSubmitTime) {
+  // 评标中（EVALUATING）已进入定标流程，再收新报价会导致评标结果与数据不一致
   const canQuoteStatus = [
     INQUIRY_STATUS.PENDING,
-    INQUIRY_STATUS.QUOTED,
-    INQUIRY_STATUS.EVALUATING
+    INQUIRY_STATUS.QUOTED
   ].includes(inquiryStatus)
   const notQuoted = quoteStatus === QUOTE_STATUS.PENDING && !quoteSubmitTime
   return canQuoteStatus && notQuoted
@@ -266,13 +266,12 @@ function getDisplayStatus(item) {
   }
 }
 
-// 状态色调：映射到标签样式
+// 状态色调按报价状态码映射，不匹配中文文案（字典改词即错色）
 function getToneClass(item) {
   if (item.canQuote) return 'blue'
-  const s = item.displayStatus || ''
-  if (s.includes('部分中标')) return 'purple'
-  if (s.includes('中标')) return 'green'
-  if (s.includes('比价')) return 'orange'
+  if (item.quoteStatus === QUOTE_STATUS.PARTIAL_WON) return 'purple'
+  if (item.quoteStatus === QUOTE_STATUS.WON) return 'green'
+  if (item.quoteStatus === QUOTE_STATUS.QUOTED || item.quoteStatus === QUOTE_STATUS.BIDDING) return 'orange'
   return 'gray'
 }
 
@@ -372,7 +371,9 @@ async function loadList(isLoadMore = false) {
           totalQuantity: item.totalQuantity ? item.totalQuantity.toString() : '',
           deadline: item.deadlineText || item.deadline,
           countdown: item.countdown,
-          quotedPrice: item.quotedPrice ? item.quotedPrice.toLocaleString() : null
+          quotedPrice: item.quotedPrice !== null && item.quotedPrice !== undefined && item.quotedPrice !== ''
+            ? Number(item.quotedPrice).toLocaleString()
+            : null
         }
       })
 
@@ -459,13 +460,6 @@ function onPageShow() {
     tabBarRef.value.onPageShow()
   }
 }
-
-onMounted(() => {
-  loadData()
-  if (tabBarRef.value) {
-    tabBarRef.value.onPageShow()
-  }
-})
 
 onShow(onPageShow)
 </script>

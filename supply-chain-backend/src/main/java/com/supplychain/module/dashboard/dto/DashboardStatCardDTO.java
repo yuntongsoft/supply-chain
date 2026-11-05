@@ -23,7 +23,7 @@ public class DashboardStatCardDTO {
     private String label;
 
     @Schema(description = "数值")
-    private Integer value;
+    private Long value;
 
     @Schema(description = "颜色")
     private String color;

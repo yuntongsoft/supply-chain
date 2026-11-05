@@ -58,6 +58,18 @@ public class ReceivingRecord extends BaseEntity {
     private String remark;
 
     /**
+     * 异常发生前的收货状态，仅异常覆盖正常收货时有值，异常解除后按此恢复
+     */
+    @TableField("pre_abnormal_status")
+    private String preAbnormalStatus;
+
+    /**
+     * 是否仅为表示异常而创建的占位记录：1-是（无实际收货，解除后删除），0-否
+     */
+    @TableField("abnormal_placeholder")
+    private Integer abnormalPlaceholder;
+
+    /**
      * 操作人ID
      */
     @TableField("operator_id")

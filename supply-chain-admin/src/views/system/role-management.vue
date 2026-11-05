@@ -155,7 +155,7 @@ interface RoleQuery {
   pageNum: number
   pageSize: number
   keyword?: string
-  status?: string | null
+  status?: string
 }
 
 /** 分页响应 */
@@ -329,7 +329,7 @@ const showPermissionDialog = async (row: SysRole) => {
   try {
     await fetchPermissions()
 
-    const assignedMenuIds = ((await systemApi.getAssignedMenus(row.id)) as number[] | null) || []
+    const assignedMenuIds = ((await systemApi.getAssignedMenus(row.id!)) as number[] | null) || []
 
     // 独立勾选模式下按已存ID精确回显，必须等树渲染完成
     await nextTick()

@@ -1,0 +1,8 @@
+.git
+.idea
+docs
+supply-chain-admin
+supply-chain-app
+**/node_modules
+**/target
+**/dist

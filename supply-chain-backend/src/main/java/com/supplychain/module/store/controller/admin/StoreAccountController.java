@@ -78,8 +78,7 @@ public class StoreAccountController {
     @SaCheckPermission("store:account:edit")
     @Operation(summary = "重置密码")
     @OperationLog(module = "门店管理", operationType = "密码重置", description = "重置门店账号密码")
-    public Result<Void> resetPassword(@PathVariable Long id) {
-        storeAccountService.resetPassword(id);
-        return Result.success();
+    public Result<String> resetPassword(@PathVariable Long id) {
+        return Result.success(storeAccountService.resetPassword(id));
     }
 }

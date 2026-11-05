@@ -32,7 +32,7 @@
 
     <!-- 查询待审核要货单列表（限制条数） -->
     <select id="listPendingRequests" resultType="com.supplychain.module.purchase.entity.PurchaseRequest">
-        SELECT *
+        SELECT id, request_no, store_name, status, create_time
         FROM purchase_request
         WHERE status = #{status}
           AND deleted = 0
@@ -42,7 +42,7 @@
 
     <!-- 查询报价中询价单列表（限制条数） -->
     <select id="listInquiringOrders" resultType="com.supplychain.module.inquiry.entity.InquiryOrder">
-        SELECT *
+        SELECT id, inquiry_no, status, create_time
         FROM inquiry_order
         WHERE status IN
         <foreach collection="statuses" item="status" open="(" separator="," close=")">
@@ -55,7 +55,7 @@
 
     <!-- 查询待履约采购单列表（限制条数） -->
     <select id="listPendingFulfillmentOrders" resultType="com.supplychain.module.purchase.entity.PurchaseOrder">
-        SELECT *
+        SELECT id, order_no, supplier_name, status, create_time
         FROM purchase_order
         WHERE status IN
         <foreach collection="statuses" item="status" open="(" separator="," close=")">

@@ -83,7 +83,7 @@
           layout="total, sizes, prev, pager, next" 
           :total="total" 
           :page-sizes="[10, 20, 50, 100]"
-          @size-change="fetchData"
+          @size-change="handleSizeChange"
           @current-change="fetchData"
         />
       </div>
@@ -141,8 +141,11 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
 import { useUserStore } from '@/store/user'
+import type { PageResult } from '@/types'
+import { getErrorMessage } from '@/utils/error'
 
 const { getDictLabel,getDictItems } = useDict()
+const userStore = useUserStore()
 const router = useRouter()
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -210,14 +213,20 @@ const formRules: FormRules = {
   level: [{ required: true, message: '请选择供应商等级', trigger: 'change' }]
 }
 
+/** 切换每页条数时回到第一页重新查询 */
+const handleSizeChange = () => {
+  pageParam.pageNum = 1
+  fetchData()
+}
+
 const fetchData = async () => {
   loading.value = true
   try {
-    const params: any = { ...pageParam }
+    const params: { pageNum: number; pageSize: number; level?: string; status?: string; keyword?: string } = { ...pageParam }
     if (filter.level) params.level = filter.level
     if (filter.status !== '') params.status = filter.status
     if (filter.keyword) params.keyword = filter.keyword
-    const res:any = await supplierApi.getList(params)
+    const res = await supplierApi.getList(params) as PageResult<SupplierItem>
     tableData.value = res.records || []
     total.value = res.total || 0
   } catch (error) {
@@ -265,8 +274,8 @@ const handleSubmit = async () => {
       }
       dialogVisible.value = false
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      ElMessage.error(getErrorMessage(error, '操作失败'))
     } finally {
       submitLoading.value = false
     }
@@ -277,9 +286,9 @@ const handleToggleStatus = async (row: SupplierItem) => {
   try {
     await supplierApi.toggleStatus(row.id, row.status)
     ElMessage.success(`供应商已${row.status === '0' ? '启用' : '禁用'}`)
-  } catch (error: any) {
+  } catch (error) {
     row.status = row.status === '0' ? '1' : '0'
-    ElMessage.error(error.message || '状态更新失败')
+    ElMessage.error(getErrorMessage(error, '状态更新失败'))
   }
 }
 
@@ -291,9 +300,9 @@ const handleDelete = async (row: SupplierItem) => {
     await supplierApi.delete(row.id)  // 调用后端删除接口
     ElMessage.success('供应商已删除')
     fetchData()
-  } catch (error: any) {
+  } catch (error) {
     if (error !== 'cancel') {
-      ElMessage.error(error.message || '删除失败')
+      ElMessage.error(getErrorMessage(error, '删除失败'))
     }
   }
 }

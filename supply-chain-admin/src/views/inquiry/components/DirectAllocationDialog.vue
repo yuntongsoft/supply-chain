@@ -53,12 +53,12 @@
       </div>
 
       <el-table ref="directAllocationTableRef" :data="directAllocationStores" border style="width: 100%; margin-top: 16px;" max-height="400" @selection-change="handleDirectAllocationSelect">
-        <el-table-column type="selection" width="50" align="center" :selectable="(row: any) => !!row.storeId" />
+        <el-table-column type="selection" width="50" align="center" :selectable="(row: StoreAllocationDraft) => !!row.storeId" />
         <el-table-column prop="storeName" label="门店名称" min-width="150" />
         <el-table-column label="要货数量" width="120" align="center">
           <template #default="{ row }">
-            <span v-if="directAllocationDemandItems.find((d: any) => d.storeId === row.storeId)">
-              {{ directAllocationDemandItems.find((d: any) => d.storeId === row.storeId).totalQuantity }}{{ directAllocationUnit }}
+            <span v-if="directAllocationDemandItems.find((d: DemandItem) => d.storeId === row.storeId)">
+              {{ directAllocationDemandItems.find((d: DemandItem) => d.storeId === row.storeId)?.totalQuantity }}{{ directAllocationUnit }}
             </span>
             <span v-else style="color: #8a94a6;">-</span>
           </template>
@@ -109,7 +109,7 @@ import { ref, computed, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { inquiryApi } from '@/api'
 import { useDict } from '@/utils/dict'
-import type { DirectStoreQty, ProductInfo, Quote, QuoteItem, StoreOption } from '../types'
+import type { DemandItem, DirectStoreQty, ProductInfo, Quote, QuoteItem, StoreAllocationDraft, StoreOption } from '../types'
 import {
   getMaxSupplyQuantity,
   getAllocatedByOtherSuppliers,
@@ -154,12 +154,7 @@ const directAllocationDateParams = computed(() => {
   }
 })
 
-const directAllocationStores = ref<Array<{
-  storeId: number
-  storeName: string
-  quantity: number
-  checked: boolean
-}>>([])
+const directAllocationStores = ref<StoreAllocationDraft[]>([])
 
 const directAllocationProductName = computed(() => {
   if (!directAllocationProductId.value) return ''
@@ -219,19 +214,19 @@ const directAllocationValidationError = computed(() => {
   return ''
 })
 
-const handleDirectAllocationSelect = (selection: any[]) => {
+const handleDirectAllocationSelect = (selection: StoreAllocationDraft[]) => {
   const selectedIds = new Set(selection.map(s => s.storeId))
   directAllocationStores.value.forEach(s => {
     s.checked = selectedIds.has(s.storeId)
   })
 }
 
-const directAllocationDemandItems = ref<any[]>([])
+const directAllocationDemandItems = ref<DemandItem[]>([])
 const directAllocationNoDemand = ref(false)
 const directAllocationTableRef = ref()
 
 /** 按要货汇总组装弹窗门店行（已有分配优先回显） */
-const buildAllocationRows = (demandItems: any[], quoteItemId: number) => {
+const buildAllocationRows = (demandItems: DemandItem[], quoteItemId: number) => {
   const existingAllocations = props.directStoreQuantities.filter(sq => sq.quoteItemId === quoteItemId)
   return demandItems.map(d => {
     const existing = existingAllocations.find(sq => sq.storeId === d.storeId)
@@ -275,10 +270,10 @@ const open = async (quoteId: number, productId: number) => {
   await props.fetchStoreList()
 
   // 查询该商品的要货汇总明细（按门店合并，未询价）
-  let demandItems: any[] = []
+  let demandItems: DemandItem[] = []
   try {
     const { startDate, endDate } = directAllocationDateParams.value
-    const res = (await inquiryApi.getDemandItems(item.id, startDate, endDate)) as unknown as any[]
+    const res = (await inquiryApi.getDemandItems(item.id, startDate, endDate)) as DemandItem[]
     demandItems = res || []
   } catch {
     demandItems = []
@@ -303,7 +298,7 @@ const reloadDirectAllocationDemand = async () => {
   if (!directAllocationItemId.value) return
   try {
     const { startDate, endDate } = directAllocationDateParams.value
-    const res = (await inquiryApi.getDemandItems(directAllocationItemId.value, startDate, endDate)) as unknown as any[]
+    const res = (await inquiryApi.getDemandItems(directAllocationItemId.value, startDate, endDate)) as DemandItem[]
     const demandItems = res || []
     directAllocationDemandItems.value = demandItems
     directAllocationNoDemand.value = demandItems.length === 0
@@ -352,7 +347,7 @@ const saveDirectAllocation = async () => {
   // 2. 保存到后端（storeAllocations + 勾选门店对应的要货明细 ID）
   const demandItemIds: number[] = []
   validAllocations.forEach(alloc => {
-    const demandItem = directAllocationDemandItems.value.find((d: any) => d.storeId === alloc.storeId)
+    const demandItem = directAllocationDemandItems.value.find(d => d.storeId === alloc.storeId)
     if (demandItem && Array.isArray(demandItem.demandItemIds)) {
       demandItemIds.push(...demandItem.demandItemIds)
     }
@@ -367,11 +362,22 @@ const saveDirectAllocation = async () => {
     ElMessage.warning('保存后端分配数据失败，前端数据已更新')
   }
 
-  // 3. 更新已选商品与报价明细，标记该供应商中标
+  // 3. 标记该供应商中标，成功后再同步本地数据，避免前端状态领先于后端
   const quote = props.quoteList.find(q => q.id === quoteId)
   const item = quote?.items?.find(i => i.productId === productId)
   if (item) {
     const purchaseQty = validAllocations.reduce((sum, a) => sum + a.quantity, 0)
+
+    try {
+      await inquiryApi.selectQuote({
+        quoteId: quoteId,
+        productId: productId,
+        purchaseQuantity: purchaseQty
+      })
+    } catch {
+      // 失败提示由请求拦截器统一弹出，保留弹窗让用户重试
+      return
+    }
 
     const existingIndex = props.selectedItems.findIndex(
         i => i.quoteId === quoteId && i.productId === productId
@@ -390,22 +396,11 @@ const saveDirectAllocation = async () => {
     props.selectedItems.push(selectedItem)
 
     // 同步 quoteList 中报价明细，使对比表正确显示总价/小计
+    item.status = '3'
     item.quantity = purchaseQty
     item.subtotal = purchaseQty * (item.unitPrice || 0)
     item.storeAllocations = validAllocations
     item.purchaseQuantity = purchaseQty
-
-    try {
-      await inquiryApi.selectQuote({
-        quoteId: quoteId,
-        productId: productId,
-        purchaseQuantity: purchaseQty
-      })
-      // 后端已置为中标，本地同步状态，避免对比页仍按“未中标”渲染取消选择
-      item.status = '3'
-    } catch {
-      ElMessage.warning('更新报价状态失败，将在下单时同步')
-    }
 
     const unitLabel = getDictLabel('product_unit', item.unit)
     ElMessage.success(`已选择 ${quote?.supplierName} 的报价，采购数量 ${purchaseQty}${unitLabel === '-' ? '' : unitLabel}`)

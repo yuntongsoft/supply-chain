@@ -140,6 +140,7 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, onMounted, onUnmounted, nextTick, computed } from 'vue'
+import type { Component } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { reportApi } from '@/api'
@@ -157,6 +158,8 @@ import {
   Box
 } from '@element-plus/icons-vue'
 import { useDict } from '@/utils/dict'
+import { formatDate } from '@/utils/date'
+import { escapeHtml } from '@/utils/html'
 
 const { getDictLabel } = useDict()
 const timeRange = ref('month')
@@ -171,57 +174,130 @@ let storeChart: echarts.ECharts | null = null
 let purchaseChart: echarts.ECharts | null = null
 let supplierChart: echarts.ECharts | null = null
 
+/** 统计卡片 */
+interface StatItem {
+  label: string
+  value: string | number
+  color: string
+  icon: Component
+}
+
+/** 门店采购排行行 */
+interface StoreReportRow {
+  name: string
+  requestCount: number
+  amount: number
+  orderCount: number
+}
+
+/** 品类采购统计行 */
+interface PurchaseReportRow {
+  category: string
+  amount: number
+  orderCount: number
+  supplierCount: number
+}
+
+/** 供应商履约排行行 */
+interface SupplierReportRow {
+  name: string
+  quoteCount: number
+  winCount: number
+  winRate: number
+  totalAmount: number
+}
+
+interface StoreStatsData {
+  activeStoreCount?: number
+  totalRequestCount?: number
+  totalAmount?: number
+  fulfillmentRate?: number
+}
+
+interface PurchaseStatsData {
+  totalAmount?: number
+  totalOrderCount?: number
+  categoryCount?: number
+  abnormalRate?: number
+}
+
+interface SupplierStatsData {
+  activeSupplierCount?: number
+  newSupplierCount?: number
+  avgScore?: number
+  onTimeDeliveryRate?: number
+}
+
+interface StoreReportResponse {
+  stats?: StoreStatsData
+  records?: StoreReportRow[]
+}
+
+interface PurchaseReportResponse {
+  stats?: PurchaseStatsData
+  records?: PurchaseReportRow[]
+}
+
+interface SupplierReportResponse {
+  stats?: SupplierStatsData
+  records?: SupplierReportRow[]
+}
+
+/** tooltip 入参：axis 触发为数组、item 触发为单个对象，统一取第一个 */
+const firstTooltipParam = (params: echarts.TooltipComponentFormatterCallbackParams) =>
+  Array.isArray(params) ? params[0] : params
+
 const currentDateRange = computed(() => {
   const now = new Date()
   if (timeRange.value === 'custom' && dateRange.value.length === 2) {
     return {
-      startDate: dateRange.value[0].toISOString().slice(0, 10),
-      endDate: dateRange.value[1].toISOString().slice(0, 10)
+      startDate: formatDate(dateRange.value[0]),
+      endDate: formatDate(dateRange.value[1])
     }
   }
   const params: { startDate: string; endDate: string } = {
     startDate: '',
-    endDate: now.toISOString().slice(0, 10)
+    endDate: formatDate(now)
   }
   if (timeRange.value === 'week') {
     const d = new Date(now)
     d.setDate(d.getDate() - 7)
-    params.startDate = d.toISOString().slice(0, 10)
+    params.startDate = formatDate(d)
   } else if (timeRange.value === 'month') {
-    params.startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
+    params.startDate = formatDate(new Date(now.getFullYear(), now.getMonth(), 1))
   } else if (timeRange.value === 'quarter') {
     const qStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1)
-    params.startDate = qStart.toISOString().slice(0, 10)
+    params.startDate = formatDate(qStart)
   } else if (timeRange.value === 'year') {
     params.startDate = `${now.getFullYear()}-01-01`
   }
   return params
 })
 
-const storeStats = shallowRef([
+const storeStats = shallowRef<StatItem[]>([
   { label: '活跃门店数', value: 0, color: '#006be6', icon: Shop },
   { label: '本月要货总量', value: 0, color: '#3d8ee8', icon: Box },
   { label: '本月采购总额', value: '¥0', color: '#2b6cb0', icon: Money },
   { label: '订单履约率', value: '0%', color: '#6aabef', icon: DataAnalysis },
 ])
 
-const purchaseStats = shallowRef([
+const purchaseStats = shallowRef<StatItem[]>([
   { label: '采购总额', value: '¥0', color: '#006be6', icon: ShoppingCart },
   { label: '订单总数', value: 0, color: '#3d8ee8', icon: TrendCharts },
   { label: '覆盖品类', value: 0, color: '#2b6cb0', icon: Box },
   { label: '异常单率', value: '0%', color: '#e53e3e', icon: DataAnalysis },
 ])
 
-const supplierStats = shallowRef([
+const supplierStats = shallowRef<StatItem[]>([
   { label: '合作供应商', value: 0, color: '#006be6', icon: UserFilled },
   { label: '本月新增入驻', value: 0, color: '#3d8ee8', icon: Shop },
   { label: '平均评分', value: 0, color: '#065f46', icon: Money },
   { label: '准时交付率', value: '0%', color: '#6aabef', icon: DataAnalysis },
 ])
 
-const storeTable = ref<any[]>([])
-const purchaseTable = ref<any[]>([])
-const supplierTable = ref<any[]>([])
+const storeTable = ref<StoreReportRow[]>([])
+const purchaseTable = ref<PurchaseReportRow[]>([])
+const supplierTable = ref<SupplierReportRow[]>([])
 
 const chartColors = ['#006be6', '#3d8ee8', '#6aabef', '#97c8f5', '#6172f3', '#3cc4b1']
 
@@ -236,11 +312,11 @@ const initStoreChart = () => {
     storeChart.setOption({
       tooltip: { 
         trigger: 'axis',
-        formatter: (params: any) => {
-          const index = params[0].dataIndex
+        formatter: (params: echarts.TooltipComponentFormatterCallbackParams) => {
+          const index = firstTooltipParam(params).dataIndex
           const item = storeTable.value[index]
           return `<div style="padding: 8px;">
-            <div style="font-weight: 600; margin-bottom: 4px;">${item.name}</div>
+            <div style="font-weight: 600; margin-bottom: 4px;">${escapeHtml(item.name)}</div>
             <div>采购金额: ¥${item.amount.toLocaleString()}</div>
             <div>要货数量: ${item.requestCount}</div>
             <div>订单数: ${item.orderCount}</div>
@@ -282,7 +358,7 @@ const initPurchaseChart = () => {
     purchaseChart?.dispose()
     purchaseChart = echarts.init(purchaseChartRef.value)
     
-    const chartData = purchaseTable.value.map((item: any, index: number) => ({
+    const chartData = purchaseTable.value.map((item, index: number) => ({
       value: item.amount,
       name: item.category,
       itemStyle: { color: chartColors[index % chartColors.length] }
@@ -291,14 +367,15 @@ const initPurchaseChart = () => {
     purchaseChart.setOption({
       tooltip: { 
         trigger: 'item',
-        formatter: (params: any) => {
-          const item = purchaseTable.value[params.dataIndex]
+        formatter: (params: echarts.TooltipComponentFormatterCallbackParams) => {
+          const param = firstTooltipParam(params)
+          const item = purchaseTable.value[param.dataIndex]
           return `<div style="padding: 8px;">
-            <div style="font-weight: 600; margin-bottom: 4px;">${item.category}</div>
+            <div style="font-weight: 600; margin-bottom: 4px;">${escapeHtml(item.category)}</div>
             <div>采购金额: ¥${item.amount.toLocaleString()}</div>
             <div>订单数: ${item.orderCount}</div>
             <div>供应商数: ${item.supplierCount}</div>
-            <div>占比: ${params.percent}%</div>
+            <div>占比: ${param.percent}%</div>
           </div>`
         }
       },
@@ -342,7 +419,7 @@ const initSupplierChart = () => {
     supplierChart?.dispose()
     supplierChart = echarts.init(supplierChartRef.value)
     
-    const sortedData = [...supplierTable.value].sort((a: any, b: any) => b.winRate - a.winRate).slice(0, 8)
+    const sortedData = [...supplierTable.value].sort((a, b) => b.winRate - a.winRate).slice(0, 8)
     const xData = sortedData.map(item => item.name?.length > 6 ? item.name.slice(0, 6) + '...' : item.name)
     const yData = sortedData.map(item => item.winRate)
     
@@ -350,11 +427,11 @@ const initSupplierChart = () => {
       tooltip: { 
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
-        formatter: (params: any) => {
-          const index = params[0].dataIndex
+        formatter: (params: echarts.TooltipComponentFormatterCallbackParams) => {
+          const index = firstTooltipParam(params).dataIndex
           const item = sortedData[index]
           return `<div style="padding: 8px;">
-            <div style="font-weight: 600; margin-bottom: 4px;">${item.name}</div>
+            <div style="font-weight: 600; margin-bottom: 4px;">${escapeHtml(item.name)}</div>
             <div>中标率: ${item.winRate}%</div>
             <div>报价次数: ${item.quoteCount}</div>
             <div>中标次数: ${item.winCount}</div>
@@ -391,7 +468,7 @@ const fetchStoreData = async () => {
   const params = { ...currentDateRange.value }
   try {
     const storeRes = await reportApi.getStoreStats(params)
-    const storeData: any = storeRes
+    const storeData = storeRes as StoreReportResponse
     if (storeData) {
       const storeStatsData = storeData.stats || {}
       storeStats.value = [
@@ -413,7 +490,7 @@ const fetchPurchaseData = async () => {
   const params = { ...currentDateRange.value }
   try {
     const purchaseRes = await reportApi.getPurchaseStats(params)
-    const purchaseData: any = purchaseRes
+    const purchaseData = purchaseRes as PurchaseReportResponse
     if (purchaseData) {
       const purchaseStatsData = purchaseData.stats || {}
       purchaseStats.value = [
@@ -435,7 +512,7 @@ const fetchSupplierData = async () => {
   const params = { ...currentDateRange.value }
   try {
     const supplierRes = await reportApi.getSupplierStats(params)
-    const supplierData: any = supplierRes
+    const supplierData = supplierRes as SupplierReportResponse
     if (supplierData) {
       const supplierStatsData = supplierData.stats || {}
       supplierStats.value = [
@@ -483,13 +560,14 @@ const handleExport = async () => {
       ...currentDateRange.value
     }
     
-    const response = await reportApi.exportReport(params)
+    // 导出接口按 blob 返回（responseType: 'blob'）
+    const response = await reportApi.exportReport(params) as Blob
     
     const blob = new Blob([response], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `报表_${activeTab.value}_${new Date().toISOString().slice(0, 10)}.xlsx`
+    a.download = `报表_${activeTab.value}_${formatDate(new Date())}.xlsx`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)

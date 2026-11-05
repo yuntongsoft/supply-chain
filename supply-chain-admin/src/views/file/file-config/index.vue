@@ -52,7 +52,7 @@
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next"
-          @size-change="fetchData"
+          @size-change="handleSizeChange"
           @current-change="fetchData"
         />
       </div>
@@ -84,7 +84,7 @@
           </el-col>
         </el-row>
         <el-form-item label="存储配置(JSON)" prop="configText">
-          <el-input v-model="formData.configText" type="textarea" :rows="6" placeholder='如：{"basePath":"/uploads","urlPrefix":"http://localhost:8080/file/"}' />
+          <el-input v-model="formData.configText" type="textarea" :rows="6" :placeholder="configPlaceholder" />
         </el-form-item>
         <el-form-item label="备注说明">
           <el-input v-model="formData.remark" type="textarea" :rows="2" placeholder="请输入备注说明" />
@@ -106,6 +106,7 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { fileApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import type { PageParam } from '@/types'
 
 const { getDictLabel,getDictItems } = useDict()
 const loading = ref(false)
@@ -120,12 +121,32 @@ interface FileConfig {
   name: string
   storage: string
   code?: string
-  config: Record<string, any>
+  config: Record<string, unknown>
   configText: string  // JSON 字符串，用于表单输入
   remark: string
   master: boolean
   createTime?: string
   updateTime?: string
+}
+
+/** 列表行：后端不返回 configText，JSON 由 config 序列化 */
+interface FileConfigRow {
+  id?: number
+  name: string
+  storage: string
+  code?: string
+  config?: Record<string, unknown>
+  remark?: string
+  master: boolean
+  createTime?: string
+  updateTime?: string
+}
+
+/** 列表接口返回体：历史版本返回 list，新版本返回 records */
+interface FileConfigPageResult {
+  list?: FileConfigRow[]
+  records?: FileConfigRow[]
+  total?: number
 }
 
 const pageParam = reactive({
@@ -150,13 +171,16 @@ const initFormData = (): FileConfig => ({
 
 const formData = reactive<FileConfig>(initFormData())
 
+// 模板里直接写含花括号的 JSON 会让 Volar 误解析后续绑定，放到脚本常量里
+const configPlaceholder = '如：{"basePath":"/uploads","urlPrefix":"http://localhost:8080/file/"}'
+
 const formRules: FormRules = {
   name: [{ required: true, message: '请输入配置名称', trigger: 'blur' }],
   storage: [{ required: true, message: '请选择存储类型', trigger: 'change' }],
   configText: [{ required: true, message: '请输入存储配置', trigger: 'blur' }]
 }
 
-const tableData = ref<FileConfig[]>([])
+const tableData = ref<FileConfigRow[]>([])
 
 const storageMap: Record<string, string> = {
   LOCAL: '本地存储',
@@ -198,13 +222,19 @@ const getStorageTagType = (storage?: string) => {
   return storageTagTypeMap[storage || ''] || 'info'
 }
 
+/** 切换每页条数时回到第一页重新查询 */
+const handleSizeChange = () => {
+  pageParam.pageNum = 1
+  fetchData()
+}
+
 const fetchData = async () => {
   loading.value = true
   try {
-    const params: any = { ...pageParam }
+    const params: PageParam & { keyword?: string; storage?: string } = { ...pageParam }
     if (filter.keyword) params.keyword = filter.keyword
     if (filter.storage) params.storage = filter.storage
-    const res = await fileApi.getConfigList(params)
+    const res = await fileApi.getConfigList(params) as FileConfigPageResult
     tableData.value = res.list || res.records || []
     total.value = res.total || 0
   } catch (error) {
@@ -220,7 +250,7 @@ const resetFilter = () => {
   fetchData()
 }
 
-const showDialog = (row?: FileConfig) => {
+const showDialog = (row?: FileConfigRow) => {
   if (row) {
     isEdit.value = true
     Object.assign(formData, {
@@ -247,7 +277,7 @@ const handleSubmit = async () => {
     submitLoading.value = true
     try {
       // 将 JSON 字符串转换为对象
-      let configObj: Record<string, any> = {}
+      let configObj: Record<string, unknown> = {}
       if (formData.configText) {
         try {
           configObj = JSON.parse(formData.configText)
@@ -279,7 +309,7 @@ const handleSubmit = async () => {
       }
       dialogVisible.value = false
       fetchData()
-    } catch (error: any) {
+    } catch {
       // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       submitLoading.value = false
@@ -287,17 +317,17 @@ const handleSubmit = async () => {
   })
 }
 
-const setMaster = async (row: FileConfig) => {
+const setMaster = async (row: FileConfigRow) => {
   try {
     await fileApi.setMasterConfig(row.id!)
     ElMessage.success('已设为主配置')
     fetchData()
-  } catch (error: any) {
+  } catch {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   }
 }
 
-const handleDelete = (row: FileConfig) => {
+const handleDelete = (row: FileConfigRow) => {
   ElMessageBox.confirm(`确认要删除配置【${row.name}】吗？`, '警告', {
     type: 'error'
   }).then(async () => {
@@ -305,7 +335,7 @@ const handleDelete = (row: FileConfig) => {
       await fileApi.deleteConfig(row.id!)
       ElMessage.success('配置已删除')
       fetchData()
-    } catch (error: any) {
+    } catch {
       // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }
   }).catch(() => {})

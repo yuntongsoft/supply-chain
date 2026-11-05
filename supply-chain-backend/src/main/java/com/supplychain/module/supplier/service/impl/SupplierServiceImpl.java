@@ -131,6 +131,10 @@ public class SupplierServiceImpl implements SupplierService {
      */
     @Override
     public void updateStatus(Long id, String status) {
+        if (!StatusEnum.CommontStatus.ENABLED.getValue().equals(status)
+                && !StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
+            throw new BusinessException("状态值不合法");
+        }
         Supplier supplier = new Supplier();
         supplier.setId(id);
         supplier.setStatus(status);

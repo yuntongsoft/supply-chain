@@ -162,6 +162,8 @@ export interface QuoteItem {
   purchaseQuantity?: number
   purchasePrice?: number
   status?: string
+  /** 商品级质保方案（供应商按商品填写，缺省时回退报价单级） */
+  warranty?: string
   storeAllocations?: StoreAllocation[]
   productImage?: number[]
   productVideo?: number[]
@@ -206,5 +208,64 @@ export interface NoAllocationGroup {
   unit: string
   maxSupply: number
   rows: DirectStoreQty[]
+}
+
+/** 门店分配弹窗的可编辑门店行（勾选 + 采购数量） */
+export interface StoreAllocationDraft {
+  storeId: number
+  storeName: string
+  quantity: number
+  checked: boolean
+}
+
+/** 要货汇总明细（按门店合并、未询价；quote_item 反查要货来源用） */
+export interface DemandItem {
+  storeId: number
+  storeName?: string
+  totalQuantity: number
+  demandItemIds?: number[]
+}
+
+/** 创建询价单：要货汇总商品行（选择需求步骤） */
+export interface DemandProductRow {
+  id?: number
+  productId: number
+  productName: string
+  productCode?: string
+  specification?: string
+  unit: string
+  storeCount?: number
+  totalQuantity: number
+}
+
+/** 供应商列表/选择行 */
+export interface SupplierRow {
+  id: number
+  supplierName: string
+  contactName?: string
+  contactPhone?: string
+  status?: string
+}
+
+/** 直接询价：商品选择行 */
+export interface ProductRow {
+  id: number
+  productName: string
+  productCode?: string
+  specification?: string
+  unit: string
+}
+
+/** 商品分类树节点 */
+export type CategoryTreeNode = {
+  id: number
+  label: string
+  children?: CategoryTreeNode[]
+}
+
+/** 后端分页响应（拦截器已解包 Result.data，字段可能缺失） */
+export interface PagedResult<T> {
+  records?: T[]
+  total?: number
 }
 

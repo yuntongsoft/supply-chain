@@ -24,6 +24,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { Component } from 'vue'
 import { Top, Bottom } from '@element-plus/icons-vue'
 
 const props = withDefaults(
@@ -31,7 +32,7 @@ const props = withDefaults(
     label: string
     value: string | number
     color?: string
-    icon?: any
+    icon?: Component
     trend?: string
     footer?: string
   }>(),

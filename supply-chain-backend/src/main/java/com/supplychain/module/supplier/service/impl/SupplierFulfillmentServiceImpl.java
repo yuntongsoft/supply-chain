@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -220,7 +221,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         Long supplierId = getCurrentSupplierId();
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
 
-        PurchaseOrder order = getOwnedOrder(id);
+        PurchaseOrder order = getOwnedOrderForUpdate(id);
         // 允许待配送(0)和待配货(1)状态进行配货
         String currentStatus = order.getStatus();
         if (!StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue().equals(currentStatus) &&
@@ -304,7 +305,7 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         Long supplierId = getCurrentSupplierId();
         SupplierAccount account = (SupplierAccount) StpUtil.getTokenSession().get("account");
 
-        PurchaseOrder order = getOwnedOrder(id);
+        PurchaseOrder order = getOwnedOrderForUpdate(id);
         // 只允许配货完成(2)状态进行发货
         String currentStatus = order.getStatus();
         if (!StatusEnum.PurchaseOrderStatus.PICKED.getValue().equals(currentStatus)) {
@@ -406,12 +407,21 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        // 本月销售额：以订单完结（最后一次状态更新）时间归属月份
+        LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        BigDecimal monthlySalesAmount = orders.stream()
+                .filter(o -> StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(o.getStatus()))
+                .filter(o -> o.getUpdateTime() != null && !o.getUpdateTime().isBefore(monthStart))
+                .map(PurchaseOrder::getTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         return SupplierLedgerDTO.builder()
                 .totalOrders(orders.size())
                 .completedOrders((int) completedOrders)
                 .pendingOrders((int) pendingOrders)
                 .totalSalesAmount(totalSalesAmount)
-                .monthlySalesAmount(BigDecimal.ZERO)
+                .monthlySalesAmount(monthlySalesAmount)
                 .build();
     }
 
@@ -430,7 +440,17 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
      * 查询采购单并校验归属当前供应商，防止跨供应商查看或操作
      */
     private PurchaseOrder getOwnedOrder(Long id) {
-        PurchaseOrder order = purchaseOrderMapper.selectById(id);
+        return validateOwnership(purchaseOrderMapper.selectById(id));
+    }
+
+    /**
+     * 查询并锁定当前供应商名下的采购单，用于配货、发货等状态迁移
+     */
+    private PurchaseOrder getOwnedOrderForUpdate(Long id) {
+        return validateOwnership(purchaseOrderMapper.selectByIdForUpdate(id));
+    }
+
+    private PurchaseOrder validateOwnership(PurchaseOrder order) {
         if (order == null) {
             throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
         }

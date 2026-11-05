@@ -241,7 +241,14 @@ export function uploadAbnormalImage(filePath) {
         'Authorization': 'Bearer ' + uni.getStorageSync('token')
       },
       success: (res) => {
-        const data = JSON.parse(res.data)
+        let data
+        try {
+          data = JSON.parse(res.data)
+        } catch (e) {
+          // 网关/代理异常时可能返回 HTML，解析失败必须 reject，否则页面一直卡在「上传中」
+          reject(new Error('上传响应异常，请重试'))
+          return
+        }
         if (data.code === 200) {
           resolve(data.data)
         } else {

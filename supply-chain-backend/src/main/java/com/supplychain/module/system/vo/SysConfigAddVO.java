@@ -1,6 +1,8 @@
 package com.supplychain.module.system.vo;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 /**
@@ -17,12 +19,14 @@ public class SysConfigAddVO {
      * 参数键
      */
     @Schema(description = "参数键")
+    @NotBlank(message = "参数键不能为空")
     private String configKey;
 
     /**
      * 参数值
      */
     @Schema(description = "参数值")
+    @NotNull(message = "参数值不能为空")
     private String configValue;
 
     /**

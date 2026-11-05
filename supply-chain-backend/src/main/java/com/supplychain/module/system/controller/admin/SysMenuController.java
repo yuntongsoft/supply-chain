@@ -1,14 +1,20 @@
 package com.supplychain.module.system.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.hutool.core.bean.BeanUtil;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.validation.CreateGroup;
 import com.supplychain.module.system.entity.SysMenu;
 import com.supplychain.module.system.service.SysMenuService;
+import com.supplychain.module.system.vo.SysMenuSaveVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -70,14 +76,8 @@ public class SysMenuController {
     @SaCheckPermission("system:menu:add")
     @Operation(summary = "新增菜单")
     @OperationLog(module = "菜单管理", operationType = "新增", description = "新增菜单: #{#menu.menuName}")
-    public Result<Void> save(@RequestBody SysMenu menu) {
-        if (menu.getMenuName() == null || menu.getMenuName().isEmpty()) {
-            return Result.error("菜单名称不能为空");
-        }
-        if (menu.getMenuCode() == null || menu.getMenuCode().isEmpty()) {
-            return Result.error("菜单编码不能为空");
-        }
-        sysMenuService.save(menu);
+    public Result<Void> save(@Validated({Default.class, CreateGroup.class}) @RequestBody SysMenuSaveVO menu) {
+        sysMenuService.save(BeanUtil.copyProperties(menu, SysMenu.class));
         return Result.success();
     }
 
@@ -85,11 +85,11 @@ public class SysMenuController {
     @SaCheckPermission("system:menu:edit")
     @Operation(summary = "编辑菜单")
     @OperationLog(module = "菜单管理", operationType = "修改", description = "修改菜单: #{#menu.menuName}")
-    public Result<Void> update(@RequestBody SysMenu menu) {
+    public Result<Void> update(@Valid @RequestBody SysMenuSaveVO menu) {
         if (menu.getId() == null) {
-            return Result.error("菜单ID不能为空");
+            return Result.error(400, "菜单ID不能为空");
         }
-        sysMenuService.update(menu);
+        sysMenuService.update(BeanUtil.copyProperties(menu, SysMenu.class));
         return Result.success();
     }
 

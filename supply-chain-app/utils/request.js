@@ -1,5 +1,10 @@
-// 后端服务地址，按部署环境修改
-const apiBaseUrl = 'http://192.168.3.10:8081'
+// 后端服务地址：生产构建必须通过 VITE_API_BASE_URL 注入，仅开发环境回退到本机联调地址
+const devFallbackBaseUrl = import.meta.env.DEV ? 'http://192.168.3.10:8081' : ''
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || devFallbackBaseUrl).replace(/\/+$/, '')
+
+if (!apiBaseUrl) {
+  throw new Error('未配置 VITE_API_BASE_URL，生产环境无法请求后端')
+}
 
 /** 当前请求基地址 */
 export function getBaseUrl() {
@@ -20,7 +25,7 @@ export function resolveFilePreviewUrl(url) {
   if (at < 0) {
     return url
   }
-  const base = apiBaseUrl.replace(/\/+$/, '')
+  const base = apiBaseUrl
   const pathAndQuery = url.slice(at)
   return url.startsWith(base + '/') ? url : base + pathAndQuery
 }

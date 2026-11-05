@@ -17,7 +17,7 @@
             <div class="avatar-wrapper">
               <el-avatar :size="100" icon="UserFilled" style="background: #006be6" />
               <h3 class="username">{{ userStore.username || '管理员' }}</h3>
-              <el-tag :type="getRoleType(userStore.userInfo?.role)" size="small">
+              <el-tag :type="getRoleType()" size="small">
                 {{ getRoleName(userStore.userInfo?.role) }}
               </el-tag>
             </div>
@@ -121,9 +121,10 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import type { FormInstance, FormRules } from 'element-plus'
+import type { FormInstance, FormItemRule, FormRules } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { useUserStore } from '@/store/user'
+import type { UserInfo } from '@/store/user'
 import { authApi } from '@/api'
 
 const userStore = useUserStore()
@@ -135,9 +136,9 @@ const infoLoading = ref(false)
 onMounted(async () => {
   infoLoading.value = true
   try {
-    const userInfo: any = await authApi.getUserInfo()
+    const userInfo = await authApi.getUserInfo() as UserInfo
     userStore.setUserInfo(userInfo)
-  } catch (error: any) {
+  } catch {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     infoLoading.value = false
@@ -152,7 +153,7 @@ const passwordForm = reactive({
 })
 
 // 密码验证规则
-const validateConfirmPassword = (_rule: any, value: string, callback: any) => {
+const validateConfirmPassword = (_rule: FormItemRule, value: string, callback: (error?: string | Error) => void) => {
   if (value === '') {
     callback(new Error('请再次输入新密码'))
   } else if (value !== passwordForm.newPassword) {
@@ -206,7 +207,7 @@ const handleChangePassword = async () => {
         setTimeout(() => {
           userStore.logout()
         }, 1500)
-      } catch (error: any) {
+      } catch {
         // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
       } finally {
         loading.value = false

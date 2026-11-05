@@ -1,4 +1,4 @@
-package com.supplychain.module.purchase.mapper.mapper;
+package com.supplychain.module.file.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.module.file.entity.FileUploadInfo;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 
@@ -126,4 +128,37 @@ public interface FileUploadInfoMapper extends BaseMapper<FileUploadInfo> {
     default void deleteByIdWithLogic(Long id) {
         deleteById(id);
     }
+
+    /**
+     * 批量查询商品与异常工单中可能引用这些文件的 JSON，供删除前引用校验
+     * <p>先用 LIKE 缩小范围，再由调用方精确解析比对，避免 JSON 字段格式异常导致 SQL 报错</p>
+     */
+    @Select("""
+            <script>
+            SELECT product_image AS candidate FROM product
+            WHERE deleted = 0 AND
+            <foreach collection="fileIds" item="id" open="(" separator=" OR " close=")">
+                product_image LIKE CONCAT('%', #{id}, '%')
+            </foreach>
+            UNION ALL
+            SELECT product_video AS candidate FROM product
+            WHERE deleted = 0 AND
+            <foreach collection="fileIds" item="id" open="(" separator=" OR " close=")">
+                product_video LIKE CONCAT('%', #{id}, '%')
+            </foreach>
+            UNION ALL
+            SELECT evidence_images AS candidate FROM purchase_order_abnormal
+            WHERE deleted = 0 AND
+            <foreach collection="fileIds" item="id" open="(" separator=" OR " close=")">
+                evidence_images LIKE CONCAT('%', #{id}, '%')
+            </foreach>
+            UNION ALL
+            SELECT evidence_files AS candidate FROM purchase_order_abnormal
+            WHERE deleted = 0 AND
+            <foreach collection="fileIds" item="id" open="(" separator=" OR " close=")">
+                evidence_files LIKE CONCAT('%', #{id}, '%')
+            </foreach>
+            </script>
+            """)
+    List<String> selectReferencingJson(@Param("fileIds") List<Long> fileIds);
 }

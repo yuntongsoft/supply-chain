@@ -53,6 +53,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { getNotificationPreference, updateNotificationPreference } from '../../../utils/supplier-api'
+import { clearDictCache } from '../../../utils/dict'
 
 const messageEnabled = ref(true)
 const toggling = ref(false)
@@ -72,11 +73,13 @@ async function onNotificationChange(e) {
   const enabled = e.detail.value
   if (toggling.value) return
   toggling.value = true
+  messageEnabled.value = enabled
   try {
     await updateNotificationPreference({ notificationEnabled: enabled ? '0' : '1' })
-    messageEnabled.value = enabled
     uni.showToast({ title: enabled ? '已开启消息通知' : '已关闭消息通知', icon: 'none' })
   } catch (err) {
+    // 原生 switch 已先翻过去，失败必须回滚，避免界面与后端偏好不一致
+    messageEnabled.value = !enabled
     console.error('更新通知偏好失败', err)
     // request 层已弹后端 msg，这里只兜本地异常
     if (!err || !err.code) uni.showToast({ title: '设置失败，请重试', icon: 'none' })
@@ -95,7 +98,8 @@ function goClearCache() {
     content: '确定要清除本地缓存吗？',
     success: (res) => {
       if (res.confirm) {
-        uni.clearStorageSync()
+        // 只清字典等业务缓存，token 与登录信息保留，避免清缓存把人踢下线
+        clearDictCache()
         uni.showToast({ title: '缓存已清除', icon: 'success' })
       }
     }

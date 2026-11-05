@@ -43,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -173,10 +174,10 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 .like(keyword != null && !keyword.isEmpty(), PurchaseRequest::getRequestNo, keyword)
                 .orderByDesc(PurchaseRequest::getCreateTime);
         if (startTime != null && !startTime.isEmpty()) {
-            wrapper.ge(PurchaseRequest::getCreateTime, LocalDateTime.parse(startTime));
+            wrapper.ge(PurchaseRequest::getCreateTime, parseQueryTime(startTime));
         }
         if (endTime != null && !endTime.isEmpty()) {
-            wrapper.le(PurchaseRequest::getCreateTime, LocalDateTime.parse(endTime));
+            wrapper.le(PurchaseRequest::getCreateTime, parseQueryTime(endTime));
         }
         Page<PurchaseRequest> result = purchaseRequestMapper.selectPage(page, wrapper);
 
@@ -438,7 +439,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 .relatedNo(request.getRequestNo())
                 .build());
 
-        // 2. 审核状态（使用正确的枚举值）
+        // 2. 审核状态（使用正确的枚举值，逐个状态显式匹配，避免未知状态被当成审核通过）
         if (StatusEnum.AuditStatus.REJECTED.getValue().equals(request.getStatus())) {
             // 查询驳回原因
             String rejectReason = getLatestRejectReason(request.getId());
@@ -453,7 +454,15 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                     .active(true)
                     .type("audit")
                     .build());
-        } else if (!StatusEnum.AuditStatus.PENDING_AUDIT.getValue().equals(request.getStatus())) {
+        } else if (StatusEnum.AuditStatus.WITHDRAWN.getValue().equals(request.getStatus())) {
+            timeline.add(PurchaseRequestTimelineDTO.builder()
+                    .title("撤回要货申请")
+                    .detail("门店主动撤回了要货申请")
+                    .time(formatDateTime(request.getUpdateTime()))
+                    .active(true)
+                    .type("audit")
+                    .build());
+        } else if (StatusEnum.AuditStatus.APPROVED.getValue().equals(request.getStatus())) {
             timeline.add(PurchaseRequestTimelineDTO.builder()
                     .title("审核通过")
                     .detail("后台审核通过，进入需求汇总")
@@ -858,5 +867,13 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         dto.setTimeline(timeline);
 
         return dto;
+    }
+
+    private LocalDateTime parseQueryTime(String value) {
+        try {
+            return LocalDateTime.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException("时间格式不正确");
+        }
     }
 }

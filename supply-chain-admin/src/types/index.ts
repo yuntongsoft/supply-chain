@@ -89,13 +89,15 @@ export interface Quote {
 }
 
 // ==================== API 通用类型 ====================
-export interface AjaxJson<T = any> {
+export interface AjaxJson<T = unknown> {
   code: number
   data: T
   msg: string
 }
 
 export interface PageParam {
+  pageNum?: number
+  pageSize?: number
   page?: number
   size?: number
 }

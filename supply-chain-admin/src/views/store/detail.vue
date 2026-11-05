@@ -276,6 +276,8 @@ import ContentCard from '@/components/ContentCard.vue'
 import StatCard from '@/components/StatCard.vue'
 import { useDict } from '@/utils/dict'
 import { useUserStore } from '@/store/user'
+import type { PageResult } from '@/types'
+import { getErrorMessage } from '@/utils/error'
 
 const { getDictLabel,getDictItems } = useDict()
 const userStore = useUserStore()
@@ -343,7 +345,7 @@ interface RequestItem {
   itemCount: number
   productSummary: string
   supplierCount: number
-  items?: any[]
+  items?: RequestDetailItem[]
 }
 
 interface ReceiveItem {
@@ -368,6 +370,71 @@ interface StoreAccountItem {
   remark: string
 }
 
+/** 要货单详情中的商品行 */
+interface RequestDetailItem {
+  productName: string
+  productCode: string
+  specification: string
+  quantity: number
+  unit: string
+  referencePrice: number
+  supplierName: string
+  actualPurchaseQuantity?: number
+  remark: string
+}
+
+/** 要货单详情：列表行字段不全，详情接口会补全；status 始终存在 */
+interface RequestDetail {
+  id?: number
+  requestNo?: string
+  storeName?: string
+  status: string
+  createTime?: string
+  urgentLevel?: string
+  expectedArrivalTime?: string
+  remark?: string
+  items?: RequestDetailItem[]
+}
+
+/** 门店档案（详情接口可能再包一层 data） */
+interface StoreProfile {
+  id: number
+  storeCode: string
+  storeName: string
+  region: string
+  level: string
+  contactName: string
+  contactPhone: string
+  address: string
+  status: string
+  remark: string
+}
+
+interface StoreDetailResponse extends StoreProfile {
+  data?: StoreProfile
+}
+
+interface StoreStatistics {
+  totalRequests?: number
+  totalReceived?: number
+  totalPurchaseAmount?: number
+  accountCount?: number
+}
+
+/** 账号新增/编辑表单 */
+interface StoreAccountForm {
+  id: number
+  storeId: number
+  account: string
+  password: string
+  contactName: string
+  contactPhone: string
+  remark: string
+}
+
+/** 账号/要货/收货列表接口：部分后端返回再包一层 data */
+type PagedResponse<T> = PageResult<T> & { data?: PageResult<T> }
+
 const requestData = ref<RequestItem[]>([])
 const receiveData = ref<ReceiveItem[]>([])
 const accountData = ref<StoreAccountItem[]>([])
@@ -380,13 +447,13 @@ const accountPage = ref({ pageNum: 1, pageSize: 10, total: 0 })
 // 要货单详情弹窗
 const requestDetailVisible = ref(false)
 const requestDetailLoading = ref(false)
-const currentRequestDetail = ref<any>({})
+const currentRequestDetail = ref<RequestDetail>({ status: '' })
 
 const accountDialogVisible = ref(false)
 const isAccountEdit = ref(false)
 const accountSubmitLoading = ref(false)
 
-const initAccountFormData = (): any => ({
+const initAccountFormData = (): StoreAccountForm => ({
   id: 0,
   storeId: storeId.value,
   account: '',
@@ -430,7 +497,9 @@ const getReceiveStatusType = (status: string) => {
     '3': 'primary',
     '4': 'warning',
     '5': 'success',
-    '6': 'danger'
+    '6': 'danger',
+    '7': 'warning',
+    '8': 'danger'
   }
   return typeMap[String(status)] || 'info'
 }
@@ -443,7 +512,7 @@ const accountLoaded = ref(false)
 const fetchStoreInfo = async () => {
   loading.value = true
   try {
-    const res = await storeApi.getById(storeId.value)
+    const res = await storeApi.getById(storeId.value) as StoreDetailResponse
     const data = res.data || res
     storeName.value = data.storeName || ''
     accountInfo.value = {
@@ -455,7 +524,7 @@ const fetchStoreInfo = async () => {
       contactName: data.contactName || '',
       contactPhone: data.contactPhone || '',
       address: data.address || '',
-      status: data.status ?? 0,
+      status: data.status ?? '0',
       remark: data.remark || ''
     }
   } catch (error) {
@@ -468,8 +537,8 @@ const fetchStoreInfo = async () => {
 
 const fetchStatistics = async () => {
   try {
-    const res:any = await storeApi.getStatistics(storeId.value)
-    const data = res || {}
+    const res = await storeApi.getStatistics(storeId.value) as StoreStatistics
+    const data: StoreStatistics = res || {}
     statCards.value[0].value = data.totalRequests || 0
     statCards.value[1].value = data.totalReceived || 0
     const amount = data.totalPurchaseAmount || 0
@@ -485,11 +554,11 @@ const fetchAccountData = async () => {
   accountLoaded.value = true
   accountLoading.value = true
   try {
-    const res:any = await storeAccountApi.getList({
+    const res = await storeAccountApi.getList({
       storeId: storeId.value, 
       pageNum: accountPage.value.pageNum, 
       pageSize: accountPage.value.pageSize 
-    })
+    }) as PagedResponse<StoreAccountItem>
     accountData.value = res.data?.records || res.records || []
     accountPage.value.total = res.data?.total || res.total || 0
   } catch (error) {
@@ -505,11 +574,11 @@ const fetchRequestData = async () => {
   requestLoaded.value = true
   requestLoading.value = true
   try {
-    const res:any = await storeApi.getRequestList({
+    const res = await storeApi.getRequestList({
       storeId: storeId.value, 
       pageNum: requestPage.value.pageNum, 
       pageSize: requestPage.value.pageSize 
-    })
+    }) as PagedResponse<RequestItem>
     requestData.value = res.data?.records || res.records || []
     requestPage.value.total = res.data?.total || res.total || 0
   } catch (error) {
@@ -525,11 +594,11 @@ const fetchReceiveData = async () => {
   receiveLoaded.value = true
   receiveLoading.value = true
   try {
-    const res:any = await storeApi.getReceiveList({
+    const res = await storeApi.getReceiveList({
       storeId: storeId.value, 
       pageNum: receivePage.value.pageNum, 
       pageSize: receivePage.value.pageSize 
-    })
+    }) as PagedResponse<ReceiveItem>
     receiveData.value = res.data?.records || res.records || []
     receivePage.value.total = res.data?.total || res.total || 0
   } catch (error) {
@@ -566,8 +635,8 @@ const handleViewRequestDetail = async (row: RequestItem) => {
   requestDetailVisible.value = true
   requestDetailLoading.value = true
   try {
-    const res = await storeApi.getRequestDetail(row.id)
-    currentRequestDetail.value = res || {}
+    const res = await storeApi.getRequestDetail(row.id) as RequestDetail | null
+    currentRequestDetail.value = res || { status: '' }
   } catch (error) {
     console.error('获取要货单详情失败:', error)
     ElMessage.error('获取要货单详情失败')
@@ -586,8 +655,8 @@ const handleUpdate = async () => {
       await storeApi.update(accountInfo.value)
       ElMessage.success('门店档案信息已更新')
       fetchStoreInfo()
-    } catch (error: any) {
-      ElMessage.error(error.message || '更新失败')
+    } catch (error) {
+      ElMessage.error(getErrorMessage(error, '更新失败'))
     } finally {
       updateLoading.value = false
     }
@@ -642,8 +711,8 @@ const handleAccountSubmit = async () => {
       }
       accountDialogVisible.value = false
       fetchAccountData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      ElMessage.error(getErrorMessage(error, '操作失败'))
     } finally {
       accountSubmitLoading.value = false
     }
@@ -654,33 +723,49 @@ const handleAccountStatusChange = async (row: StoreAccountItem) => {
   try {
     await storeAccountApi.toggleStatus(row.id, row.status)
     ElMessage.success(`账号已${row.status === '0' ? '启用' : '禁用'}`)
-  } catch (error: any) {
+  } catch (error) {
     row.status = row.status === '0' ? '1' : '0'
-    ElMessage.error(error.message || '状态更新失败')
+    ElMessage.error(getErrorMessage(error, '状态更新失败'))
   }
 }
 
 const handleResetPassword = async (row: StoreAccountItem) => {
   try {
-    await ElMessageBox.confirm(`确认要重置账号【${row.account}】的密码吗？\n重置后密码将恢复为默认密码：123456`, '重置密码', {
+    await ElMessageBox.confirm(`确认要重置账号【${row.account}】的密码吗？\n重置后将生成一个新的随机密码`, '重置密码', {
       type: 'warning'
     })
-    await storeAccountApi.resetPassword(row.id)
-    ElMessage.success('密码已重置为123456')
-  } catch (error: any) {
+    const newPassword = await storeAccountApi.resetPassword(row.id)
+    await ElMessageBox.alert(`新密码：${newPassword}\n请立即告知账号使用人，关闭后将无法再次查看`, '密码已重置', {
+      type: 'success'
+    })
+  } catch (error) {
     if (error !== 'cancel') {
-      ElMessage.error(error.message || '操作失败')
+      ElMessage.error(getErrorMessage(error, '操作失败'))
     }
   }
 }
 // 监听Tab切换，触发数据加载
 watch(activeTab, (tabName) => {
-  console.log('Tab切换:', tabName)
   if (tabName === 'request') {
     fetchRequestData()
   } else if (tabName === 'receive') {
     fetchReceiveData()
   } else if (tabName === 'account') {
+    fetchAccountData()
+  }
+})
+
+// 同一路由下切换门店时组件会被复用，需要按新 id 重新加载
+watch(() => route.params.id, (id) => {
+  if (!id) return
+  storeId.value = Number(id)
+  fetchStoreInfo()
+  fetchStatistics()
+  if (activeTab.value === 'request') {
+    fetchRequestData()
+  } else if (activeTab.value === 'receive') {
+    fetchReceiveData()
+  } else if (activeTab.value === 'account') {
     fetchAccountData()
   }
 })

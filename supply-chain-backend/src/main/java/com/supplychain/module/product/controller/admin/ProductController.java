@@ -6,6 +6,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.product.dto.ProductBindingListDTO;
+import com.supplychain.module.product.dto.ProductBindingSaveDTO;
 import com.supplychain.module.product.dto.ProductSupplierBindingDTO;
 import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.product.entity.ProductCategory;
@@ -20,7 +21,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 商品管理 Controller
@@ -168,24 +168,17 @@ public class ProductController {
     @SaCheckPermission("product:binding:edit")
     @Operation(summary = "保存供应商绑定关系")
     @OperationLog(module = "商品管理", operationType = "修改", description = "保存商品供应商绑定关系")
-    public Result<Void> saveBinding(@RequestBody Map<String, Object> params) {
-        Long productId = Long.valueOf(params.get("productId").toString());
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> bindings = (List<Map<String, Object>>) params.get("bindings");
-        List<ProductSupplierBindingDTO> bindingList = bindings.stream().map(m -> {
+    public Result<Void> saveBinding(@Valid @RequestBody ProductBindingSaveDTO params) {
+        List<ProductSupplierBindingDTO> bindingList = params.getBindings().stream().map(item -> {
             ProductSupplierBindingDTO dto = new ProductSupplierBindingDTO();
-            dto.setSupplierId(Long.valueOf(m.get("supplierId").toString()));
-            dto.setSupplierType(m.get("supplierType").toString());
-            if (m.get("supplyPrice") != null) {
-                dto.setSupplyPrice(new java.math.BigDecimal(m.get("supplyPrice").toString()));
-            }
-            if (m.get("supplyCycle") != null) {
-                dto.setSupplyCycle(Integer.valueOf(m.get("supplyCycle").toString()));
-            }
-            dto.setRemark((String) m.get("remark"));
+            dto.setSupplierId(item.getSupplierId());
+            dto.setSupplierType(item.getSupplierType());
+            dto.setSupplyPrice(item.getSupplyPrice());
+            dto.setSupplyCycle(item.getSupplyCycle());
+            dto.setRemark(item.getRemark());
             return dto;
         }).toList();
-        productSupplierBindingService.saveBinding(productId, bindingList);
+        productSupplierBindingService.saveBinding(params.getProductId(), bindingList);
         return Result.success();
     }
 

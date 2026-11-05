@@ -72,8 +72,8 @@
           <el-button @click="handleSupplierReset()">重置</el-button>
         </div>
 
-        <el-table ref="supplierTableRef" :data="supplierList" border stripe height="300" @selection-change="handleSupplierSelect" class="supplier-table">
-          <el-table-column type="selection" width="50" />
+        <el-table ref="supplierTableRef" :data="supplierList" row-key="id" border stripe height="300" @selection-change="handleSupplierSelect" class="supplier-table">
+          <el-table-column type="selection" width="50" reserve-selection />
           <el-table-column prop="supplierCode" label="供应商编码" width="140" />
           <el-table-column prop="supplierName" label="供应商名称" min-width="200" />
           <el-table-column prop="contactName" label="联系人" width="100" />
@@ -93,7 +93,7 @@
           v-model:page-size="supplierPageSize"
           :total="supplierTotal"
           layout="prev, pager, next, jumper, ->, total"
-          @size-change="fetchSuppliers"
+          @size-change="handleSupplierSizeChange"
           @current-change="fetchSuppliers"
           class="supplier-pagination"
         />
@@ -148,13 +148,69 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import type { ElTree, ElTable } from 'element-plus'
+import type { ElTree, TableInstance } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import BaseDialog from '@/components/BaseDialog.vue'
 import { productApi, supplierApi } from '@/api'
+import type { PageResult } from '@/types'
 import { useDict } from '@/utils/dict'
+
+interface CategoryNode {
+  id: number
+  label: string
+  categoryCode?: string
+  children?: CategoryNode[]
+}
+
+/** 绑定列表行：商品 + 已绑定供应商汇总 */
+interface BindingProductRow {
+  productId: number
+  productCode: string
+  productName: string
+  brand: string
+  specification: string
+  categoryName: string
+  bindCount: number
+  mainSuppliers: string
+  backupSuppliers: string
+}
+
+/** 可选供应商（来自供应商列表接口） */
+interface SupplierOption {
+  id: number
+  supplierCode: string
+  supplierName: string
+  contactName: string
+  contactPhone: string
+  level: string
+}
+
+/** 单个商品的供应商绑定项，也是编辑行和保存入参 */
+interface SupplierBindingRow {
+  supplierId: number
+  supplierName: string
+  supplierType: string
+  supplyPrice: number | null
+  supplyCycle: number | null
+  remark: string
+}
+
+/** 绑定列表查询条件，pageSize 取当前分页设置 */
+interface BindingFilter {
+  pageNum: number
+  pageSize: number
+  keyword?: string
+  categoryId?: number
+}
+
+/** 供应商下拉查询条件，pageSize 取当前分页设置 */
+interface SupplierFilter {
+  pageNum: number
+  pageSize: number
+  keyword?: string
+}
 
 const { getDictLabel,getDictItems } = useDict()
 const loading = ref(false)
@@ -170,23 +226,23 @@ const pageSize = ref(10)
 const total = ref(0)
 
 const treeRef = ref<InstanceType<typeof ElTree>>()
-const supplierTableRef = ref<InstanceType<typeof ElTable>>()
-const categoryTree = ref<any[]>([])
-const tableData = ref<any[]>([])
+const supplierTableRef = ref<TableInstance>()
+const categoryTree = ref<CategoryNode[]>([])
+const tableData = ref<BindingProductRow[]>([])
 
-const currentProduct = ref<any>(null)
-const supplierList = ref<any[]>([])
+const currentProduct = ref<BindingProductRow | null>(null)
+const supplierList = ref<SupplierOption[]>([])
 const supplierPageNum = ref(1)
 const supplierPageSize = ref(10)
 const supplierTotal = ref(0)
-const selectedSuppliers = ref<any[]>([])
-const currentBindings = ref<any[]>([])
-const bindingEditList = ref<any[]>([])  // 独立的响应式数组，保存行内编辑状态
+const selectedSuppliers = ref<SupplierOption[]>([])
+const currentBindings = ref<SupplierBindingRow[]>([])
+const bindingEditList = ref<SupplierBindingRow[]>([])  // 独立的响应式数组，保存行内编辑状态
 
 const fetchData = async (page = 1) => {
   loading.value = true
   try {
-    const params: any = {
+    const params: BindingFilter = {
       pageNum: page,
       pageSize: pageSize.value,
     }
@@ -196,7 +252,7 @@ const fetchData = async (page = 1) => {
     if (selectedCategoryId.value) {
       params.categoryId = selectedCategoryId.value
     }
-    const res:any = await productApi.getBindingList(params)
+    const res = await productApi.getBindingList(params) as PageResult<BindingProductRow>
     if (res) {
       tableData.value = res.records || []
       total.value = res.total || 0
@@ -212,31 +268,37 @@ const fetchData = async (page = 1) => {
 
 const fetchCategoryTree = async () => {
   try {
-    const res:any = await productApi.getCategoryTree()
+    const res = await productApi.getCategoryTree() as CategoryNode[]
     categoryTree.value = res || []
   } catch {
     categoryTree.value = []
   }
 }
 
+/** 切换每页条数时回到第一页重新查询 */
+const handleSupplierSizeChange = () => {
+  supplierPageNum.value = 1
+  fetchSuppliers()
+}
+
 const fetchSuppliers = async () => {
   try {
-    const params: any = {
+    const params: SupplierFilter = {
       pageNum: supplierPageNum.value,
       pageSize: supplierPageSize.value
     }
     if (supplierSearch.value) {
       params.keyword = supplierSearch.value
     }
-    const res:any = await supplierApi.getList(params)
+    const res = await supplierApi.getList(params) as PageResult<SupplierOption>
     supplierList.value = res.records || []
     supplierTotal.value = res.total || 0
 
     // 如果是编辑状态，等待 DOM 更新后自动勾选已绑定的供应商
     if (isEdit.value && currentBindings.value.length > 0) {
       await nextTick()
-      const bindingIds = currentBindings.value.map((b: any) => b.supplierId)
-      supplierList.value.forEach((supplier: any) => {
+      const bindingIds = currentBindings.value.map((b) => b.supplierId)
+      supplierList.value.forEach((supplier) => {
         if (bindingIds.includes(supplier.id)) {
           supplierTableRef.value?.toggleRowSelection(supplier, true)
         }
@@ -259,12 +321,12 @@ const handleSupplierReset = () => {
   fetchSuppliers()
 }
 
-const filterNode = (value: string, data: any) => {
+const filterNode = (value: string, data: CategoryNode) => {
   if (!value) return true
   return data.label.includes(value)
 }
 
-const handleNodeClick = (data: any) => {
+const handleNodeClick = (data: CategoryNode) => {
   if (data.categoryCode === 'ALL') {
     selectedCategoryId.value = null
   } else {
@@ -278,15 +340,22 @@ const handlePageChange = (page: number) => {
   fetchData(page)
 }
 
-const handleEdit = async (row: any) => {
+const handleEdit = async (row: BindingProductRow) => {
   isEdit.value = true
   currentProduct.value = row
+  // 每次打开都从干净状态开始，避免沿用上一个商品的分页、搜索和勾选
   selectedSuppliers.value = []
+  currentBindings.value = []
+  bindingEditList.value = []
+  supplierList.value = []
+  supplierSearch.value = ''
+  supplierPageNum.value = 1
+  supplierTableRef.value?.clearSelection()
   try {
-    const res:any = await productApi.getSupplierBindings(row.productId)
+    const res = await productApi.getSupplierBindings(row.productId) as SupplierBindingRow[]
     currentBindings.value = res || []
     // 初始化编辑列表为现有绑定
-    bindingEditList.value = currentBindings.value.map((b: any) => ({ ...b }))
+    bindingEditList.value = currentBindings.value.map((b) => ({ ...b }))
   } catch {
     currentBindings.value = []
     bindingEditList.value = []
@@ -296,12 +365,12 @@ const handleEdit = async (row: any) => {
   await fetchSuppliers()
 }
 
-const handleSupplierSelect = (selection: any[]) => {
+const handleSupplierSelect = (selection: SupplierOption[]) => {
   selectedSuppliers.value = selection
   
   // 将新选择的供应商添加到编辑列表中（如果尚未存在）
   for (const supplier of selection) {
-    const exists = bindingEditList.value.find((b: any) => b.supplierId === supplier.id)
+    const exists = bindingEditList.value.find((b) => b.supplierId === supplier.id)
     if (!exists) {
       bindingEditList.value.push({
         supplierId: supplier.id,
@@ -315,14 +384,14 @@ const handleSupplierSelect = (selection: any[]) => {
   }
   
   // 从编辑列表中移除取消选择的供应商（仅针对新选择的，不影响已有的绑定）
-  const selectedIds = selection.map((s: any) => s.id)
-  bindingEditList.value = bindingEditList.value.filter((b: any) => 
-    selectedIds.includes(b.supplierId) || currentBindings.value.find((cb: any) => cb.supplierId === b.supplierId)
+  const selectedIds = selection.map((s) => s.id)
+  bindingEditList.value = bindingEditList.value.filter((b) => 
+    selectedIds.includes(b.supplierId) || currentBindings.value.find((cb) => cb.supplierId === b.supplierId)
   )
   
   // 去重：确保同一个供应商只出现一次
-  const seen = new Set()
-  bindingEditList.value = bindingEditList.value.filter((b: any) => {
+  const seen = new Set<number>()
+  bindingEditList.value = bindingEditList.value.filter((b) => {
     if (seen.has(b.supplierId)) {
       return false
     }
@@ -331,16 +400,16 @@ const handleSupplierSelect = (selection: any[]) => {
   })
 }
 
-const removeBinding = (row: any) => {
+const removeBinding = (row: SupplierBindingRow) => {
   // 从编辑列表中移除
-  bindingEditList.value = bindingEditList.value.filter((b: any) => b.supplierId !== row.supplierId)
+  bindingEditList.value = bindingEditList.value.filter((b) => b.supplierId !== row.supplierId)
   
   // 从选中列表中移除
-  selectedSuppliers.value = selectedSuppliers.value.filter((s: any) => s.id !== row.supplierId)
+  selectedSuppliers.value = selectedSuppliers.value.filter((s) => s.id !== row.supplierId)
   
   // 同步取消供应商表格中的选中状态
   if (supplierTableRef.value) {
-    const supplier = supplierList.value.find((s: any) => s.id === row.supplierId)
+    const supplier = supplierList.value.find((s) => s.id === row.supplierId)
     if (supplier) {
       supplierTableRef.value.toggleRowSelection(supplier, false)
     }
@@ -352,10 +421,12 @@ const handleSave = async () => {
     ElMessage.warning('请至少选择一个供应商')
     return
   }
+  const product = currentProduct.value
+  if (!product) return
   submitLoading.value = true
   try {
     await productApi.saveSupplierBinding({
-      productId: currentProduct.value.productId,
+      productId: product.productId,
       bindings: bindingEditList.value,
     })
     ElMessage.success('保存成功')
@@ -368,7 +439,7 @@ const handleSave = async () => {
   }
 }
 
-const handleUnbind = async (row: any) => {
+const handleUnbind = async (row: BindingProductRow) => {
   try {
     await ElMessageBox.confirm(`确认要解除商品【${row.productName}】与所有供应商的绑定关系吗？`, '提示', {
       type: 'warning',

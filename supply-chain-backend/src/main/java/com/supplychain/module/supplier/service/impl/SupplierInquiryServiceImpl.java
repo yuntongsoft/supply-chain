@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.NotifyTypeEnum;
+import com.supplychain.common.enums.ReceiverTypeEnum;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.inquiry.dto.SupplierInquiryDTO;
@@ -17,6 +19,8 @@ import com.supplychain.module.inquiry.mapper.QuoteItemMapper;
 import com.supplychain.module.inquiry.mapper.QuoteMapper;
 import com.supplychain.module.system.entity.SysNotification;
 import com.supplychain.module.system.mapper.SysNotificationMapper;
+import com.supplychain.module.supplier.entity.SupplierAccount;
+import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
 import com.supplychain.module.supplier.service.SupplierInquiryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,9 +31,11 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -53,6 +59,8 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
     private final SysNotificationMapper sysNotificationMapper;
     /** 报价明细 Mapper，用于组装询价单的商品明细与数量 */
     private final QuoteItemMapper quoteItemMapper;
+    /** 供应商账号 Mapper，未读通知按账号 ID 统计 */
+    private final SupplierAccountMapper supplierAccountMapper;
 
     /**
      * 分页查询分配给该供应商的询价单，按创建时间倒序，并附截止倒计时与报价状态
@@ -183,12 +191,24 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
      */
     @Override
     public Long getUnreadCount(Long supplierId) {
+        // 通知落库时 receiverId 记录的是供应商账号 ID，notifyType 记录的是 BUSINESS
+        List<Long> accountIds = supplierAccountMapper.selectList(
+                        new LambdaQueryWrapper<SupplierAccount>()
+                                .eq(SupplierAccount::getSupplierId, supplierId)
+                                .eq(SupplierAccount::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()))
+                .stream()
+                .map(SupplierAccount::getId)
+                .collect(Collectors.toList());
+        if (accountIds.isEmpty()) {
+            return 0L;
+        }
         return sysNotificationMapper.selectCount(
                 new LambdaQueryWrapper<SysNotification>()
                         .eq(SysNotification::getIsRead, 0)
-                        .eq(SysNotification::getReceiverType, 1)
-                        .eq(SysNotification::getReceiverId, supplierId)
-                        .eq(SysNotification::getNotifyType, "inquiry"));
+                        .eq(SysNotification::getReceiverType, ReceiverTypeEnum.SUPPLIER.getCode())
+                        .in(SysNotification::getReceiverId, accountIds)
+                        .eq(SysNotification::getNotifyType, NotifyTypeEnum.BUSINESS.getCode())
+                        .eq(SysNotification::getNotifyCode, "INQUIRY"));
     }
 
     /**
@@ -265,13 +285,15 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
                 new LambdaQueryWrapper<Quote>()
                         .eq(Quote::getInquiryId, inquiry.getId())
                         .eq(Quote::getSupplierId, supplierId));
-        // 查询商品明细
-        List<QuoteItem> items = quoteItemMapper.selectList(
-                new LambdaQueryWrapper<QuoteItem>()
-                        .eq(QuoteItem::getQuoteId, quote.getId()));
+        // 查询商品明细；供应商尚未创建报价单时明细为空
+        List<QuoteItem> items = quote == null ? Collections.emptyList()
+                : quoteItemMapper.selectList(
+                        new LambdaQueryWrapper<QuoteItem>()
+                                .eq(QuoteItem::getQuoteId, quote.getId()));
         dto.setProductCount(items.size());
         dto.setTotalQuantity(items.stream()
                 .map(QuoteItem::getQuantity)
+                .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
         // 商品摘要
         if (!items.isEmpty()) {

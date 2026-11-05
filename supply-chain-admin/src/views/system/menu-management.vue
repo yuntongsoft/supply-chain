@@ -204,7 +204,7 @@ const menuTypeLabel = (menuType?: string) => MENU_TYPE_LABELS[menuType || ''] ||
 
 const MENU_TYPE_TAGS: Record<string, TagType> = {
   directory: 'warning',
-  menu: '',
+  menu: 'primary',
   button: 'info'
 }
 

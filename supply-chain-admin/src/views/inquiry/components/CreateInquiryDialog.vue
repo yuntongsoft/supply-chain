@@ -61,7 +61,7 @@
           :total="demandPage.total"
           :page-sizes="[10, 20, 50, 100]"
           layout="total, sizes, prev, pager, next, jumper"
-          @size-change="fetchDemandList"
+          @size-change="handleDemandSizeChange"
           @current-change="fetchDemandList"
         />
       </div>
@@ -149,6 +149,7 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage, FormInstance, FormRules } from 'element-plus'
 import { purchaseRequestApi, supplierApi, inquiryApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import type { DemandProductRow, PagedResult, SupplierRow } from '../types'
 
 const { getDictLabel,getDictItems } = useDict()
 const props = defineProps<{ visible: boolean }>()
@@ -162,10 +163,10 @@ const demandTableRef = ref()
 const supplierTableRef = ref()
 const formRef = ref<FormInstance>()
 
-const demandList = ref<any[]>([])
-const supplierList = ref<any[]>([])
-const selectedDemands = ref<any[]>([])
-const selectedSuppliers = ref<any[]>([])
+const demandList = ref<DemandProductRow[]>([])
+const supplierList = ref<SupplierRow[]>([])
+const selectedDemands = ref<DemandProductRow[]>([])
+const selectedSuppliers = ref<SupplierRow[]>([])
 
 const config = reactive({
   mode: '0',
@@ -191,7 +192,7 @@ const rules: FormRules = {
   validDays: [{ required: true, message: '请输入有效期天数', trigger: 'blur' }]
 }
 
-const formatDateTime = (date: any) => {
+const formatDateTime = (date: string) => {
   if (!date) return null
   const d = new Date(date)
   const year = d.getFullYear()
@@ -223,22 +224,27 @@ const deadlineExpired = () => {
   return !!d && d.getTime() <= Date.now()
 }
 
+const handleDemandSizeChange = () => {
+  demandPage.pageNum = 1
+  fetchDemandList()
+}
+
 const fetchDemandList = async () => {
   demandLoading.value = true
   try {
-    const selectedIds = selectedDemands.value.map((item: any) => item.productId)
+    const selectedIds = selectedDemands.value.map(item => item.productId)
     const params = {
       pageNum: demandPage.pageNum,
       pageSize: demandPage.pageSize,
       keyword: demandSearch.productName
     }
-    const res:any = await purchaseRequestApi.getAggregateProductList(params)
+    const res = (await purchaseRequestApi.getAggregateProductList(params)) as PagedResult<DemandProductRow>
     demandList.value = res.records || []
     demandPage.total = res.total || 0
     await nextTick()
     if (selectedIds.length > 0) {
       selectedIds.forEach((productId: number) => {
-        const row = demandList.value.find((item: any) => item.productId === productId)
+        const row = demandList.value.find(item => item.productId === productId)
         if (row) {
           demandTableRef.value?.toggleRowSelection(row, true)
         }
@@ -255,7 +261,7 @@ const fetchDemandList = async () => {
 const fetchSupplierList = async () => {
   supplierLoading.value = true
   try {
-    const res:any = await supplierApi.getList({ pageNum: 1, pageSize: 100 })
+    const res = (await supplierApi.getList({ pageNum: 1, pageSize: 100 })) as PagedResult<SupplierRow>
     supplierList.value = res.records || []
   } catch (error) {
     supplierList.value = []
@@ -277,8 +283,8 @@ watch(() => props.visible, (val) => {
 watch(currentStep, async (val) => {
   if (val === 0 && selectedDemands.value.length > 0) {
     await nextTick()
-    selectedDemands.value.forEach((item: any) => {
-      const row = demandList.value.find((d: any) => d.id === item.id)
+    selectedDemands.value.forEach(item => {
+      const row = demandList.value.find(d => d.id === item.id)
       if (row) {
         demandTableRef.value?.toggleRowSelection(row, true)
       }
@@ -286,8 +292,8 @@ watch(currentStep, async (val) => {
   }
   if (val === 1 && selectedSuppliers.value.length > 0) {
     await nextTick()
-    selectedSuppliers.value.forEach((item: any) => {
-      const row = supplierList.value.find((s: any) => s.id === item.id)
+    selectedSuppliers.value.forEach(item => {
+      const row = supplierList.value.find(s => s.id === item.id)
       if (row) {
         supplierTableRef.value?.toggleRowSelection(row, true)
       }
@@ -295,28 +301,28 @@ watch(currentStep, async (val) => {
   }
 })
 
-const handleDemandSelect = (selection: any[]) => {
+const handleDemandSelect = (selection: DemandProductRow[]) => {
   selectedDemands.value = selection
 }
 
-const handleSupplierSelect = (selection: any[]) => {
+const handleSupplierSelect = (selection: SupplierRow[]) => {
   selectedSuppliers.value = selection
 }
 
 const fetchSuppliersByProducts = async () => {
-  const productIds = selectedDemands.value.map((d: any) => d.productId).filter((id: any) => id != null)
+  const productIds = selectedDemands.value.map(d => d.productId).filter((id: number) => id != null)
   if (productIds.length === 0) {
     supplierList.value = []
     return
   }
   supplierLoading.value = true
   try {
-    const selectedSupplierIds = selectedSuppliers.value.map((s: any) => s.id)
-    const res:any = await supplierApi.getByProducts(productIds)
+    const selectedSupplierIds = selectedSuppliers.value.map(s => s.id)
+    const res = (await supplierApi.getByProducts(productIds)) as SupplierRow[] | null
     supplierList.value = res || []
     await nextTick()
     selectedSupplierIds.forEach((id: number) => {
-      const row = supplierList.value.find((s: any) => s.id === id)
+      const row = supplierList.value.find(s => s.id === id)
       if (row) {
         supplierTableRef.value?.toggleRowSelection(row, true)
       }
@@ -377,24 +383,28 @@ const handleSubmit = async () => {
   }
   submitLoading.value = true
   try {
-    const deadline = formatDateTime(config.deadline)
+    const deadline = formatDateTime(config.deadline)!
     const productIds = selectedDemands.value.map(d => d.productId)
-    const data: any = {
-      productIds,
-      deadline,
-      validDays: config.validDays,
-      supplyRequirement: config.supplyRequirement
-    }
     if (config.mode === '1') {
-      data.supplierIds = selectedSuppliers.value.map(s => s.id)
-      await inquiryApi.manualCreate(data)
+      await inquiryApi.manualCreate({
+        productIds,
+        supplierIds: selectedSuppliers.value.map(s => s.id),
+        deadline,
+        validDays: config.validDays,
+        supplyRequirement: config.supplyRequirement
+      })
     } else {
-      await inquiryApi.autoCreate(data)
+      await inquiryApi.autoCreate({
+        productIds,
+        deadline,
+        validDays: config.validDays,
+        supplyRequirement: config.supplyRequirement
+      })
     }
     ElMessage.success('询价单创建成功')
     emit('update:visible', false)
     emit('success')
-  } catch (error: any) {
+  } catch (error) {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     submitLoading.value = false

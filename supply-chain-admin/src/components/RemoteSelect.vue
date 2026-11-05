@@ -34,10 +34,22 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 
+/** 选项值：与 el-option 的 value 类型保持一致 */
+type RemoteOptionValue = string | number
+
+/** 远程选项，字段名由 valueKey / labelKey 指定 */
+type RemoteOption = Record<string, RemoteOptionValue>
+
+/** 已选值：单选为单值，多选为数组 */
+type RemoteSelectValue = RemoteOptionValue | RemoteOptionValue[] | null | undefined
+
+/** 远程查询参数 */
+type RemoteFetchParams = { pageNum: number; pageSize: number; keyword: string; [key: string]: unknown }
+
 const props = withDefaults(defineProps<{
-  modelValue: any
+  modelValue: RemoteSelectValue
   /** 远程数据加载函数，接收 { pageNum, pageSize, keyword, ...extraParams }，返回 { records, total } */
-  fetchData: (params: any) => Promise<{ records: any[]; total: number }>
+  fetchData: (params: RemoteFetchParams) => Promise<{ records: RemoteOption[]; total: number }>
   /** 显示文本的字段名 */
   labelKey: string
   /** 值的字段名 */
@@ -48,7 +60,7 @@ const props = withDefaults(defineProps<{
   width?: string
   pageSize?: number
   /** 额外的查询参数 */
-  extraParams?: Record<string, any>
+  extraParams?: Record<string, unknown>
   /** 编辑时已选中项的显示文本，用于回显 */
   initialLabel?: string
   /** 是否多选模式 */
@@ -70,7 +82,7 @@ const emit = defineEmits(['update:modelValue', 'change'])
 const popperId = `remote-select-popper-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
 const innerValue = ref(props.modelValue)
-const options = ref<any[]>([])
+const options = ref<RemoteOption[]>([])
 const loading = ref(false)
 const pageNum = ref(1)
 const total = ref(0)
@@ -87,9 +99,13 @@ const hasInitialOption = computed(() => {
 })
 
 /** 合并回显项的选项列表 */
-const displayOptions = computed(() => {
+const displayOptions = computed<RemoteOption[]>(() => {
   if (hasInitialOption.value) {
-    const fakeOption = { [props.valueKey]: innerValue.value, [props.labelKey]: props.initialLabel }
+    // 回显项的值沿用当前选中值，单选下即为单个字符串/数字
+    const fakeOption: RemoteOption = {
+      [props.valueKey]: innerValue.value as RemoteOptionValue,
+      [props.labelKey]: props.initialLabel
+    }
     return [fakeOption, ...options.value]
   }
   return options.value
@@ -133,7 +149,7 @@ async function loadData(reset = false) {
 }
 
 /** 搜索 */
-let searchTimer: any = null
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 function handleSearch(val: string) {
   keyword.value = val || ''
   clearTimeout(searchTimer)
@@ -174,7 +190,7 @@ function handleScroll(e: Event) {
   }
 }
 
-function handleChange(val: any) {
+function handleChange(val: RemoteSelectValue) {
   emit('update:modelValue', val)
   if (props.multiple && Array.isArray(val)) {
     const selectedItems = val.map(v => displayOptions.value.find(o => o[props.valueKey] === v)).filter(Boolean)

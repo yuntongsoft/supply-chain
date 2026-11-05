@@ -92,7 +92,7 @@ public class StorePurchaseRequestController {
     public Result<Store> info() {
         Store store = (Store) StpUtil.getTokenSession().get("store");
         if (store == null) {
-            return Result.error("获取门店信息失败");
+            return Result.error(400, "获取门店信息失败");
         }
         return Result.success(store);
     }

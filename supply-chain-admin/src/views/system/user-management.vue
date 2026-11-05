@@ -151,8 +151,8 @@ interface UserQuery {
   pageSize: number
   keyword?: string
   phone?: string
-  roleId?: number | null
-  status?: number | null
+  roleId?: number
+  status?: string
 }
 
 /** 分页响应 */
@@ -170,7 +170,7 @@ const filter = reactive({
   keyword: '',
   phone: '',
   roleId: null as number | null,
-  status: null as number | null
+  status: null as string | null
 })
 
 const initFormData = (): SysUser => ({
@@ -323,14 +323,16 @@ const handleSubmit = async () => {
   })
 }
 
-/** 重置用户密码为默认密码（确认后调接口） */
+/** 重置用户密码为随机密码（确认后调接口） */
 const handleResetPwd = (row: SysUser) => {
-  ElMessageBox.confirm(`确认要重置用户【${row.username}】的密码吗？\n重置后密码将恢复为默认密码：123456`, '重置密码', {
+  ElMessageBox.confirm(`确认要重置用户【${row.username}】的密码吗？\n重置后将生成一个新的随机密码`, '重置密码', {
     type: 'warning'
   }).then(async () => {
     try {
-      await systemApi.resetPassword(row.id!)
-      ElMessage.success('密码已重置为123456')
+      const newPassword = await systemApi.resetPassword(row.id!)
+      await ElMessageBox.alert(`新密码：${newPassword}\n请立即告知账号使用人，关闭后将无法再次查看`, '密码已重置', {
+        type: 'success'
+      })
     } catch (error) {
       // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     }

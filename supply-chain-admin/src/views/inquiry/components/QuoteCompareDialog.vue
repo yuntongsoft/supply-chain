@@ -121,8 +121,8 @@
                   <template v-if="hasProductInQuote(quote.id, currentProductId)">
                     <el-input-number
                         :model-value="getPurchasePrice(quote.id, currentProductId)"
-                        @update:model-value="(val: any) => {
-                    const item = quoteList.find((q: any) => q.id === quote.id)?.items?.find((i: any) => i.productId === currentProductId)
+                        @update:model-value="(val: number | undefined) => {
+                    const item = quoteList.find((q) => q.id === quote.id)?.items?.find((i) => i.productId === currentProductId)
                     if (item?.id) purchasePrices[String(item.id)] = val ?? item.unitPrice ?? 0
                   }"
                         :min="0" :precision="2" :step="0.1" size="small" style="width: 110px;"
@@ -456,10 +456,12 @@ import DirectAllocationDialog from './DirectAllocationDialog.vue'
 import { formatDateParam, getMaxSupplyQuantity as findMaxSupplyQuantity, getProductUnitText, mergeStoreAllocationsByStore } from './quoteCompareHelpers'
 import type {
   ComparisonReport,
+  DemandItem,
   SummaryRow,
   Quote,
   QuoteItem,
   ProductInfo,
+  StoreAllocation,
   StoreOption,
   DirectStoreQty,
   NoAllocationGroup
@@ -472,7 +474,7 @@ const canAward = computed(() => userStore.hasPermission('inquiry:award'))
 
 /** 数量 + 单位：单位缺失时只显示数量，避免出现「20-」 */
 const formatQuantityWithUnit = (quantity?: number, unit?: string) => {
-  const label = getDictLabel('product_unit', unit)
+  const label = getDictLabel('product_unit', unit || '')
   return `${quantity ?? 0}${label === '-' ? '' : label}`
 }
 
@@ -534,25 +536,32 @@ const initPurchasePrice = (quoteId: number, productId: number | null) => {
 const savePurchasePricesOnClose = async () => {
   if (!canAward.value) return
   if (!props.inquiry) return
-  const priceUpdates: Array<{ quoteItemId: number; purchasePrice: number }> = []
-  // 遍历所有报价明细，找出用户修改过采购价的项
+  const itemMap = new Map<number, QuoteItem>()
   quoteList.value.forEach(quote => {
-    quote.items?.forEach((item: any) => {
-      if (!item?.id) return
-      const key = String(item.id)
-      const pp = purchasePrices.value[key]
-      // 用户修改过且与报价单价不同，才保存
-      if (pp !== undefined && pp !== item.unitPrice) {
-        priceUpdates.push({ quoteItemId: item.id, purchasePrice: pp })
-      }
+    quote.items?.forEach(item => {
+      if (item?.id) itemMap.set(item.id, item)
     })
   })
-  if (priceUpdates.length > 0) {
-    try {
-      await inquiryApi.updatePurchasePrice(priceUpdates)
-    } catch {
-      // 静默：采购价保存失败不阻塞弹窗关闭
+
+  // 与上次已保存的采购价比较，未变更的项不再重复提交
+  const priceUpdates: Array<{ quoteItemId: number; purchasePrice: number }> = []
+  itemMap.forEach((item, id) => {
+    const pp = purchasePrices.value[String(id)]
+    if (pp !== undefined && pp !== (item.purchasePrice ?? item.unitPrice)) {
+      priceUpdates.push({ quoteItemId: id, purchasePrice: pp })
     }
+  })
+  if (priceUpdates.length === 0) {
+    return
+  }
+  try {
+    await inquiryApi.updatePurchasePrice(priceUpdates)
+    priceUpdates.forEach(({ quoteItemId, purchasePrice }) => {
+      const item = itemMap.get(quoteItemId)
+      if (item) item.purchasePrice = purchasePrice
+    })
+  } catch {
+    // 静默：采购价保存失败不阻塞弹窗关闭
   }
 }
 
@@ -568,7 +577,7 @@ const saveActualSupplyQuantityOnClose = async () => {
   // 从本地 quoteList 扫描所有项，对比基线值，只收集真正变更过的项
   const changedItems: Array<[number, number]> = []
   quoteList.value.forEach(quote => {
-    quote.items?.forEach((item: any) => {
+    quote.items?.forEach(item => {
       if (item?.id == null || item.actualSupplyQuantity == null || isNaN(item.actualSupplyQuantity)) return
       const key = `${quote.id}-${item.productId}`
       const baseline = actualSupplyOriginalValues.value.get(key)
@@ -602,7 +611,7 @@ const saveActualSupplyQuantityOnClose = async () => {
 
   // 更新基线值，避免下次 savePendingChanges 重复提交未变更的项
   quoteList.value.forEach(quote => {
-    quote.items?.forEach((item: any) => {
+    quote.items?.forEach(item => {
       if (item?.id == null) return
       const key = `${quote.id}-${item.productId}`
       if (actualSupplyOriginalValues.value.has(key)) {
@@ -683,9 +692,9 @@ const storeCount = computed(() => {
     return storeIds.size
   }
   const storeIds = new Set<number>()
-  selectedItems.value.forEach((item: any) => {
+  selectedItems.value.forEach(item => {
     if (item.storeAllocations && Array.isArray(item.storeAllocations)) {
-      item.storeAllocations.forEach((alloc: any) => {
+      item.storeAllocations.forEach((alloc: StoreAllocation) => {
         if (alloc.storeId) {
           storeIds.add(alloc.storeId)
         }
@@ -706,19 +715,15 @@ const isDirectInquiry = computed(() => {
 })
 
 // 直接询价：门店要货数量输入表
-const directStoreQuantities = ref<Array<{
-  quoteItemId: number
-  storeId: number | null
-  quantity: number
-}>>([])
-const storeList = ref<any[]>([])
+const directStoreQuantities = ref<DirectStoreQty[]>([])
+const storeList = ref<StoreOption[]>([])
 const storeListLoading = ref(false)
 
 const fetchStoreList = async () => {
   if (storeList.value.length > 0) return
   storeListLoading.value = true
   try {
-    const res: any = await storeApi.getList({ page: 1, size: 100, status: '0' })
+    const res = (await storeApi.getList({ pageNum: 1, pageSize: 100, status: 0 })) as { records?: StoreOption[] }
     storeList.value = res.records || []
   } catch (e) {
     storeList.value = []
@@ -812,7 +817,7 @@ const getMaxSupplyQuantity = (quoteId: number, productId: number) =>
     findMaxSupplyQuantity(quoteList.value, quoteId, productId)
 
 // 获取报价明细的响应式引用（用于 v-model 绑定）
-const getQuoteItemRef = (quoteId: number, productId: number) => {
+const getQuoteItemRef = (quoteId: number, productId: number): Partial<QuoteItem> => {
   const quote = quoteList.value.find(q => q.id === quoteId)
   return quote?.items?.find(i => i.productId === productId) || {}
 }
@@ -838,18 +843,19 @@ const onActualSupplyQuantityFocus = (quoteId: number, productId: number) => {
   }
 }
 
-const onActualSupplyQuantityInput = (item: any, val: number) => {
-  if (item?.id && val != null && !isNaN(val)) {
-    pendingActualSupplyUpdates.value.set(item.id, val)
+const onActualSupplyQuantityInput = (item: Partial<QuoteItem>, val: number) => {
+  const itemId = item?.id
+  if (itemId && val != null && !isNaN(val)) {
+    pendingActualSupplyUpdates.value.set(itemId, val)
     // 清除该 quoteItemId 的已有定时器
-    const existingTimer = actualSupplyAutoSaveTimers.value.get(item.id)
+    const existingTimer = actualSupplyAutoSaveTimers.value.get(itemId)
     if (existingTimer) clearTimeout(existingTimer)
     // 500ms 防抖后自动保存到后台
     const timer = setTimeout(() => {
-      saveActualSupplyQuantityToBackend(item.id, val)
-      actualSupplyAutoSaveTimers.value.delete(item.id)
+      saveActualSupplyQuantityToBackend(itemId, val)
+      actualSupplyAutoSaveTimers.value.delete(itemId)
     }, 500)
-    actualSupplyAutoSaveTimers.value.set(item.id, timer)
+    actualSupplyAutoSaveTimers.value.set(itemId, timer)
   }
 }
 
@@ -866,7 +872,7 @@ const onActualSupplyQuantityChange = async (quoteId: number, productId: number, 
   onActualSupplyQuantityInput(item, val)
 
   // 解析门店分配
-  let storeAllocations: any[] = []
+  let storeAllocations: StoreAllocation[] = []
   if (item.storeAllocations) {
     storeAllocations = typeof item.storeAllocations === 'string'
         ? JSON.parse(item.storeAllocations)
@@ -1068,7 +1074,7 @@ const getProductPrice = (quoteId: number, productId: number | null) => {
 
 const getProductWarranty = (quoteId: number, productId: number | null) => {
   const quote = quoteList.value.find(q => q.id === quoteId)
-  const item:any = quote?.items?.find(item => item.productId === productId)
+  const item = quote?.items?.find(item => item.productId === productId)
   if (!item?.warranty) return undefined
   return  getDictLabel('warranty_plan', item.warranty)
 }
@@ -1211,7 +1217,7 @@ const previewMedia = async (type: 'image' | 'video', fileIds: number[]) => {
   currentMediaList.value = []
   try {
     for (const fileId of fileIds) {
-      const res = (await fileApi.getFilePreviewUrl(fileId)) as unknown as string
+      const res = (await fileApi.getFilePreviewUrl(fileId)) as string
       currentMediaList.value.push(res)
     }
     if (currentMediaList.value.length > 0) {
@@ -1283,7 +1289,7 @@ const selectQuote = async (quoteId: number) => {
 
   const quote = quoteList.value.find(q => q.id === quoteId)
   const item = quote?.items?.find(item => item.productId === currentProductId.value)
-  if (item) {
+  if (quote && item) {
     // 实际供货量为0时不允许选中下单
     const maxSupply = item.actualSupplyQuantity ?? item.maxSupplyQuantity ?? 0
     if (maxSupply <= 0) {
@@ -1309,10 +1315,10 @@ const selectQuote = async (quoteId: number) => {
       }
 
       // 先查询是否有门店要货汇总数据
-      let demandItems: any[] = []
+      let demandItems: DemandItem[] = []
       try {
         const todayStr = formatDateParam(new Date())
-        const res: any = await inquiryApi.getDemandItems(item.id, todayStr, todayStr)
+        const res = (await inquiryApi.getDemandItems(item.id, todayStr, todayStr)) as DemandItem[]
         demandItems = res || []
       } catch {
         demandItems = []
@@ -1345,8 +1351,16 @@ const selectQuote = async (quoteId: number) => {
               productId: currentProductId.value!,
               purchaseQuantity: 0
             })
-          } catch (error) {
-            ElMessage.warning('更新报价状态失败，将在下单时同步')
+            item.status = '3'
+          } catch {
+            const pushedIndex = selectedItems.value.findIndex(
+                i => i.quoteId === quoteId && i.productId === currentProductId.value
+            )
+            if (pushedIndex >= 0) {
+              selectedItems.value.splice(pushedIndex, 1)
+            }
+            ElMessage.error('选择报价失败，请重试')
+            return
           }
 
           ElMessage.success(`已选择 ${quote.supplierName} 的报价，请在确认生成采购单时填写门店要货数量`)
@@ -1381,11 +1395,12 @@ const selectQuote = async (quoteId: number) => {
       return
     }
 
-    let purchaseQty = storeAllocations.reduce((sum: number, alloc: any) => sum + (alloc.quantity || 0), 0)
+    let purchaseQty = storeAllocations.reduce((sum: number, alloc) => sum + (alloc.quantity || 0), 0)
 
     const existingIndex = selectedItems.value.findIndex(
         i => i.quoteId === quoteId && i.productId === currentProductId.value
     )
+    const previousItem = existingIndex >= 0 ? selectedItems.value[existingIndex] : null
     if (existingIndex >= 0) {
       selectedItems.value.splice(existingIndex, 1)
     }
@@ -1407,8 +1422,18 @@ const selectQuote = async (quoteId: number) => {
       })
       // 后端已置为中标，本地同步状态，否则按钮会停留在“取消选择”（只改前端）
       item.status = '3'
-    } catch (error) {
-      ElMessage.warning('更新报价状态失败，将在下单时同步')
+    } catch {
+      const pushedIndex = selectedItems.value.findIndex(
+          i => i.quoteId === quoteId && i.productId === currentProductId.value
+      )
+      if (pushedIndex >= 0) {
+        selectedItems.value.splice(pushedIndex, 1)
+      }
+      if (previousItem) {
+        selectedItems.value.splice(Math.min(existingIndex, selectedItems.value.length), 0, previousItem)
+      }
+      ElMessage.error('选择报价失败，请重试')
+      return
     }
 
     ElMessage.success(`已选择 ${quote.supplierName} 的报价，采购数量 ${formatQuantityWithUnit(purchaseQty, item.unit)}`)
@@ -1513,7 +1538,7 @@ const cancelWonQuote = async (quoteId: number) => {
   }
 }
 // 获取供货量上限：优先从 quoteList 实时数据读取（selectedItems 是选中时的快照，可能过期或缺字段）
-const getLiveSupplyLimit = (item: any) => {
+const getLiveSupplyLimit = (item: QuoteItem) => {
   const quote = quoteList.value.find(q => q.id === item.quoteId)
   const liveItem = quote?.items?.find(i => i.productId === item.productId)
   return liveItem?.actualSupplyQuantity ?? liveItem?.maxSupplyQuantity
@@ -1534,7 +1559,7 @@ const validateBeforeConfirm = () => {
       totalQty = getDirectStoreTotal(item.id)
     } else {
       if (item.storeAllocations && Array.isArray(item.storeAllocations)) {
-        totalQty = item.storeAllocations.reduce((sum: number, alloc: any) => sum + (alloc.quantity || 0), 0)
+        totalQty = item.storeAllocations.reduce((sum: number, alloc) => sum + (alloc.quantity || 0), 0)
       } else {
         totalQty = item.purchaseQuantity || item.quantity || 0
       }
@@ -1554,7 +1579,7 @@ const confirmOrder = async ({ deliveryMode, crossDock }: { deliveryMode: number;
     // 直接询价模式：校验门店要货数量并调用 createFromDirectInquiry
     if (isDirectInquiry.value) {
       // 校验门店要货数量
-      const validStoreQuantities: Array<{ quoteItemId: number; storeId: number; quantity: number }> = []
+      const validStoreQuantities: Array<{ quoteItemId: number; storeId: number; quantity: number; purchasePrice: number }> = []
       for (const item of selectedItems.value) {
         const sqs = getDirectStoreQuantities(item.id)
         if (sqs.length === 0) {
@@ -1650,10 +1675,9 @@ const confirmOrder = async ({ deliveryMode, crossDock }: { deliveryMode: number;
           purchasePrice: purchasePrices.value[String(item.id)]
         }))
 
+    // 集采建单接口不接收配送模式/越库标识，后端固定按 0 处理
     await purchaseOrderApi.create({
       inquiryId: props.inquiry?.id,
-      deliveryMode,
-      crossDock: crossDock ? 1 : 0,
       priceUpdates
     })
 
@@ -1661,7 +1685,7 @@ const confirmOrder = async ({ deliveryMode, crossDock }: { deliveryMode: number;
     showConfirmDialog.value = false  // 重置确认弹窗状态
     emit('success')
     emit('update:visible', false)
-  } catch (error: any) {
+  } catch (error) {
     if (error !== 'cancel') {
     }
   } finally {
@@ -1683,7 +1707,7 @@ const handleCompareTabChange = async (tab: string) => {
     try {
       const res = (await inquiryApi.getComparisonReport(
         props.inquiry.id
-      )) as unknown as ComparisonReport
+      )) as ComparisonReport
       comparisonReport.value = res
     } catch {
       // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
@@ -1719,16 +1743,16 @@ const fetchQuoteComparison = async () => {
   loading.value = true
   try {
     selectedItems.value = []
-    const res:any = await inquiryApi.getQuoteComparison(props.inquiry.id)
+    const res = (await inquiryApi.getQuoteComparison(props.inquiry.id)) as Quote[]
     // 丢弃没有商品信息的空明细，避免生成无名商品标签和空供应商列
-    quoteList.value = (res || []).map((quote: any) => ({
+    quoteList.value = (res || []).map(quote => ({
       ...quote,
-      items: (quote.items || []).filter((item: any) => item && item.productId != null)
+      items: (quote.items || []).filter(item => item && item.productId != null)
     }))
 
     // 初始化实际供货量（默认等于最大供货量）
     quoteList.value.forEach(quote => {
-      quote.items?.forEach((item: any) => {
+      quote.items?.forEach(item => {
         if (item.actualSupplyQuantity == null && item.maxSupplyQuantity != null) {
           item.actualSupplyQuantity = item.maxSupplyQuantity
         }
@@ -1738,16 +1762,16 @@ const fetchQuoteComparison = async () => {
     // 恢复采购价（从后端purchasePrice字段读取）
     purchasePrices.value = {}
     quoteList.value.forEach(quote => {
-      quote.items?.forEach((item: any) => {
+      quote.items?.forEach(item => {
         if (item.purchasePrice != null && item.id) {
           purchasePrices.value[String(item.id)] = item.purchasePrice
         }
       })
     })
 
-    const wonItems: any[] = []
+    const wonItems: QuoteItem[] = []
     quoteList.value.forEach(quote => {
-      quote.items?.forEach((item: any) => {
+      quote.items?.forEach(item => {
         if (item.status === '3') {
           let purchaseQty = item.quantity
 
@@ -1761,12 +1785,13 @@ const fetchQuoteComparison = async () => {
           }
 
           if (storeAllocations && Array.isArray(storeAllocations) && storeAllocations.length > 0) {
-            purchaseQty = storeAllocations.reduce((sum: number, alloc: any) => sum + (alloc.quantity || 0), 0)
+            purchaseQty = storeAllocations.reduce((sum: number, alloc) => sum + (alloc.quantity || 0), 0)
           } else if (item.purchaseQuantity) {
             purchaseQty = item.purchaseQuantity
           }
 
           wonItems.push({
+            ...item,
             quoteId: quote.id,
             id: item.id,
             productId: item.productId,
@@ -1789,7 +1814,7 @@ const fetchQuoteComparison = async () => {
       directStoreQuantities.value = []
       wonItems.forEach(wonItem => {
         if (wonItem.storeAllocations && Array.isArray(wonItem.storeAllocations)) {
-          wonItem.storeAllocations.forEach((alloc: any) => {
+          wonItem.storeAllocations.forEach((alloc: StoreAllocation) => {
             directStoreQuantities.value.push({
               quoteItemId: wonItem.id,
               storeId: alloc.storeId,
@@ -1823,7 +1848,7 @@ watch(() => props.visible, async (val) => {
       // 数据加载完成后记录基线值，后续 saveActualSupplyQuantityOnClose 仅提交相对基线发生变化的项
       actualSupplyOriginalValues.value.clear()
       quoteList.value.forEach(quote => {
-        quote.items?.forEach((item: any) => {
+        quote.items?.forEach(item => {
           const key = `${quote.id}-${item.productId}`
           actualSupplyOriginalValues.value.set(key, item?.actualSupplyQuantity ?? item?.maxSupplyQuantity ?? 0)
         })

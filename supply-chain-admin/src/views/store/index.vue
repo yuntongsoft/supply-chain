@@ -91,7 +91,7 @@
           :page-sizes="[10, 20, 50]"
           layout="total, sizes, prev, pager, next, jumper"
           :total="total"
-          @size-change="fetchData"
+          @size-change="handleSizeChange"
           @current-change="fetchData"
         />
       </div>
@@ -174,8 +174,11 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
 import { useUserStore } from '@/store/user'
+import type { PageResult } from '@/types'
+import { getErrorMessage } from '@/utils/error'
 
 const { getDictLabel,getDictItems } = useDict()
+const userStore = useUserStore()
 const router = useRouter()
 const loading = ref(false)
 const filter = reactive({ region: '', level: '', status: undefined as number | undefined, keyword: '' })
@@ -232,10 +235,16 @@ const formRules: FormRules = {
   ]
 }
 
+/** 切换每页条数时回到第一页重新查询 */
+const handleSizeChange = () => {
+  pageNum.value = 1
+  fetchData()
+}
+
 const fetchData = async () => {
   loading.value = true
   try {
-    const params: any = {
+    const params: { pageNum: number; pageSize: number; region?: string; level?: string; status?: number; keyword?: string } = {
       pageNum: pageNum.value,
       pageSize: pageSize.value
     }
@@ -244,7 +253,7 @@ const fetchData = async () => {
     if (filter.status !== undefined) params.status = filter.status
     if (filter.keyword) params.keyword = filter.keyword
 
-    const res:any = await storeApi.getList(params)
+    const res = await storeApi.getList(params) as PageResult<StoreItem>
     tableData.value = res.records || []
     total.value = res.total || 0
   } catch (error) {
@@ -295,8 +304,8 @@ const handleSubmit = async () => {
       }
       dialogVisible.value = false
       fetchData()
-    } catch (error: any) {
-      ElMessage.error(error.message || '操作失败')
+    } catch (error) {
+      ElMessage.error(getErrorMessage(error, '操作失败'))
     } finally {
       submitLoading.value = false
     }
@@ -307,9 +316,9 @@ const handleStatusChange = async (row: StoreItem) => {
   try {
     await storeApi.toggleStatus(row.id, row.status)
     ElMessage.success(`门店已${row.status === '0' ? '启用' : '禁用'}`)
-  } catch (error: any) {
+  } catch (error) {
     row.status = row.status === '0' ? '1' : '0'
-    ElMessage.error(error.message || '状态更新失败')
+    ElMessage.error(getErrorMessage(error, '状态更新失败'))
   }
 }
 
@@ -321,9 +330,9 @@ const handleDelete = async (row: StoreItem) => {
     await storeApi.delete(row.id)
     ElMessage.success('门店已删除')
     fetchData()
-  } catch (error: any) {
+  } catch (error) {
     if (error !== 'cancel') {
-      ElMessage.error(error.message || '删除失败')
+      ElMessage.error(getErrorMessage(error, '删除失败'))
     }
   }
 }

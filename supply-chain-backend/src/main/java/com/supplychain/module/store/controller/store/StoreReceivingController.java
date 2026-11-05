@@ -7,7 +7,6 @@ import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.ReceivingRecordDTO;
 import com.supplychain.module.store.dto.StorePendingReceivingDTO;
 import com.supplychain.module.store.service.StoreReceivingService;
-import com.supplychain.module.store.vo.StoreReceivingAbnormalVO;
 import com.supplychain.module.store.vo.StoreReceivingConfirmVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -53,15 +52,6 @@ public class StoreReceivingController {
     public Result<Void> confirm(@PathVariable Long id, @Valid @RequestBody StoreReceivingConfirmVO vo) {
         storeReceivingService.confirm(id, vo);
         log.info("门店确认收货, orderId: {}", id);
-        return Result.success();
-    }
-
-    @PostMapping("/{id}/report-abnormal")
-    @Operation(summary = "提交异常工单")
-    @OperationLog(module = "门店收货", operationType = "异常提交", description = "提交异常工单，订单ID: #{#id}")
-    public Result<Void> reportAbnormal(@PathVariable Long id, @Valid @RequestBody StoreReceivingAbnormalVO vo) {
-        storeReceivingService.reportAbnormal(id, vo);
-        log.info("门店提交异常工单, orderId: {}", id);
         return Result.success();
     }
 }

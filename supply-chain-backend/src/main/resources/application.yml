@@ -7,15 +7,20 @@ spring:
   application:
     name: supply-chain-backend
   profiles:
-    active: dev
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      # 与 FileUploadInfoServiceImpl 的 20MB 业务上限保持一致
+      max-file-size: 20MB
+      max-request-size: 25MB
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/supply_chain?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
-    username: root
-    password: root
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/supply_chain?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:root}
     hikari:
       minimum-idle: 5
       maximum-pool-size: 20
@@ -26,7 +31,7 @@ spring:
 # MyBatis-Plus
 mybatis-plus:
   mapper-locations: classpath:mapper/**/*.xml
-  type-aliases-package: com.supplychain.modules.*.entity
+  type-aliases-package: com.supplychain.module.*.entity
   global-config:
     db-config:
       id-type: auto
@@ -50,7 +55,7 @@ sa-token:
   token-style: uuid
   is-log: true
 
-# Knife4j
+# Knife4j，生产环境通过 prod 配置关闭
 springdoc:
   api-docs:
     enabled: true
@@ -66,29 +71,6 @@ logging:
   level:
     com.supplychain: debug
     com.baomidou.mybatisplus: debug
-
-# X-File-Storage 配置
-file-storage:
-  # 默认存储平台
-  default-platform: local
-  # 本地存储配置
-  local:
-    # 存储路径
-    storage-path: ${user.dir}/data/file-storage
-    # 访问域名（用于生成访问URL）
-    domain: http://localhost:8081
-    # 访问路径前缀
-    access-path: /api/admin/file/download/
-  # 本地缓存配置（可选）
-  local-cache:
-    enabled: true
-    cache-path: ${user.dir}/data/file-cache
-  # 配置密钥（文件路径加密用）
-  path-secret: supply-chain-file-storage-2024
-  # 是否使用时间路径（按日期分层存储）
-  use-time-path: true
-  # 是否自动格式化 URL
-  auto-format-url: true
 
 # 文件服务配置
 file:

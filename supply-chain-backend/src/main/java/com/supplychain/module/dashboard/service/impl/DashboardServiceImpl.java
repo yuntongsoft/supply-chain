@@ -108,7 +108,7 @@ public class DashboardServiceImpl implements DashboardService {
             Long pendingReview = dashboardMapper.countPendingRequests(
                     StatusEnum.AuditStatus.PENDING_AUDIT.getValue());
             log.info("待审核要货单数量: {}", pendingReview);
-            cards.add(createStatCard("待审核要货单", pendingReview.intValue(), "#2c5282",
+            cards.add(createStatCard("待审核要货单", pendingReview, "#2c5282",
                     pendingReview > 0 ? "较昨日+" + pendingReview : "与昨日持平"));
 
             // 2. 询价中（状态：0-待报价，1-已报价）
@@ -117,7 +117,7 @@ public class DashboardServiceImpl implements DashboardService {
                     StatusEnum.InquiryStatus.QUOTED.getValue());
             Long inquiring = dashboardMapper.countInquiringOrders(inquiringStatuses);
             log.info("询价中单据数量: {}", inquiring);
-            cards.add(createStatCard("询价中", inquiring.intValue(), "#2b6cb0", "今日新增" + inquiring));
+            cards.add(createStatCard("询价中", inquiring, "#2b6cb0", "今日新增" + inquiring));
 
             // 3. 待履约采购单（状态：0-待配送，1-待配货，2-配货完成，3-已发货，4-门店待收货）
             List<String> fulfillmentStatuses = Arrays.asList(
@@ -130,22 +130,22 @@ public class DashboardServiceImpl implements DashboardService {
             log.info("待履约采购单数量: {}", pendingFulfillment);
             String fulfillmentFooter = pendingFulfillment > 0 ?
                     String.format("待配送、待配货等共%d单", pendingFulfillment) : "暂无待履约订单";
-            cards.add(createStatCard("待履约采购单", pendingFulfillment.intValue(), "#3a6da0", fulfillmentFooter));
+            cards.add(createStatCard("待履约采购单", pendingFulfillment, "#3a6da0", fulfillmentFooter));
 
             // 4. 异常单据（状态：6-履约异常）
             Long abnormal = dashboardMapper.countOrdersByStatuses(
                     Collections.singletonList(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()));
             log.info("异常单据数量: {}", abnormal);
-            cards.add(createStatCard("异常单据", abnormal.intValue(), "#e53e3e",
+            cards.add(createStatCard("异常单据", abnormal, "#e53e3e",
                     abnormal > 0 ? "需及时处理" : "无异常单据"));
 
         } catch (Exception e) {
             log.error("构建统计卡片数据失败", e);
             // 返回默认卡片保证页面不报错
-            cards.add(createStatCard("待审核要货单", 0, "#2c5282", "数据加载失败"));
-            cards.add(createStatCard("询价中", 0, "#2b6cb0", "数据加载失败"));
-            cards.add(createStatCard("待履约采购单", 0, "#3a6da0", "数据加载失败"));
-            cards.add(createStatCard("异常单据", 0, "#e53e3e", "数据加载失败"));
+            cards.add(createStatCard("待审核要货单", 0L, "#2c5282", "数据加载失败"));
+            cards.add(createStatCard("询价中", 0L, "#2b6cb0", "数据加载失败"));
+            cards.add(createStatCard("待履约采购单", 0L, "#3a6da0", "数据加载失败"));
+            cards.add(createStatCard("异常单据", 0L, "#e53e3e", "数据加载失败"));
         }
 
         log.info("统计卡片数据构建完成，共 {} 个卡片", cards.size());
@@ -161,7 +161,7 @@ public class DashboardServiceImpl implements DashboardService {
      * @param footer 卡片底部提示文本
      * @return 统计卡片 DTO
      */
-    private DashboardStatCardDTO createStatCard(String label, int value, String color, String footer) {
+    private DashboardStatCardDTO createStatCard(String label, Long value, String color, String footer) {
         return DashboardStatCardDTO.builder()
                 .label(label)
                 .value(value)
@@ -298,17 +298,17 @@ public class DashboardServiceImpl implements DashboardService {
             }
 
             // 按日期顺序提取数据
-            List<Integer> amounts = new ArrayList<>();
+            List<Long> amounts = new ArrayList<>();
             List<Integer> quantities = new ArrayList<>();
             for (String date : dates) {
-                amounts.add(amountMap.get(date).intValue());
+                amounts.add(amountMap.get(date));
                 quantities.add(quantityMap.get(date));
             }
 
             log.info("近{}天采购趋势数据构建完成，金额范围: {} - {}, 数量范围: {} - {}",
                     TREND_DAYS,
-                    amounts.stream().min(Integer::compareTo).orElse(0),
-                    amounts.stream().max(Integer::compareTo).orElse(0),
+                    amounts.stream().min(Long::compareTo).orElse(0L),
+                    amounts.stream().max(Long::compareTo).orElse(0L),
                     quantities.stream().min(Integer::compareTo).orElse(0),
                     quantities.stream().max(Integer::compareTo).orElse(0));
 

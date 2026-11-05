@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,8 +60,7 @@ public class InquiryController {
     @Operation(summary = "自动创建询价单")
     @OperationLog(module = "询价管理", operationType = "新增", description = "自动创建询价单")
     public Result<Void> autoCreate(@Valid @RequestBody InquiryAutoCreateVO vo) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        LocalDateTime deadline = LocalDateTime.parse(vo.getDeadline(), formatter);
+        LocalDateTime deadline = parseDeadline(vo.getDeadline());
         
         // 如果有productIds，使用商品维度创建询价
         if (vo.getProductIds() != null && !vo.getProductIds().isEmpty()) {
@@ -76,8 +76,7 @@ public class InquiryController {
     @Operation(summary = "手动创建询价单")
     @OperationLog(module = "询价管理", operationType = "新增", description = "手动创建询价单")
     public Result<Void> manualCreate(@Valid @RequestBody InquiryManualCreateVO vo) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        LocalDateTime deadline = LocalDateTime.parse(vo.getDeadline(), formatter);
+        LocalDateTime deadline = parseDeadline(vo.getDeadline());
         
         // 如果有productIds，使用商品维度创建询价
         if (vo.getProductIds() != null && !vo.getProductIds().isEmpty()) {
@@ -173,8 +172,7 @@ public class InquiryController {
     @Operation(summary = "直接发起供应商询价（不依赖门店要货汇总）")
     @OperationLog(module = "询价管理", operationType = "新增", description = "直接发起供应商询价")
     public Result<Void> directCreate(@Valid @RequestBody DirectInquiryCreateVO vo) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        LocalDateTime deadline = LocalDateTime.parse(vo.getDeadline(), formatter);
+        LocalDateTime deadline = parseDeadline(vo.getDeadline());
         inquiryOrderService.directCreate(vo.getProductIds(), vo.getProductQuantities(), vo.getSupplierIds(), deadline,
                 vo.getValidDays(), vo.getSupplyRequirement());
         return Result.success();
@@ -233,5 +231,13 @@ public class InquiryController {
                                                               @RequestParam(defaultValue = "1") int page,
                                                               @RequestParam(defaultValue = "10") int size) {
         return Result.success(inquiryOrderService.getProductPriceHistory(productId, page, size));
+    }
+
+    private LocalDateTime parseDeadline(String deadline) {
+        try {
+            return LocalDateTime.parse(deadline, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        } catch (DateTimeParseException e) {
+            throw new BusinessException("询价截止时间格式不正确");
+        }
     }
 }

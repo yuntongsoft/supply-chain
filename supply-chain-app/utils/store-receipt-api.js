@@ -38,19 +38,6 @@ export function confirmReceiving(id, data) {
 }
 
 /**
- * 提交异常工单
- * @param {Number} id - 采购单ID
- * @param {Object} data - 异常数据
- */
-export function reportAbnormal(id, data) {
-  return request({
-    url: `/api/store/receiving/${id}/report-abnormal`,
-    method: 'POST',
-    data
-  })
-}
-
-/**
  * 获取采购单详情（包含明细）
  */
 export function getPurchaseOrderDetail(id) {

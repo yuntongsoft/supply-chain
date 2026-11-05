@@ -105,6 +105,7 @@ import { ElMessage } from 'element-plus'
 import { inquiryApi, purchaseRequestApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDateTime } from '@/utils/date'
+import { INQUIRY_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 import type { AggregateProduct, PageResult } from '../types'
 
 const props = defineProps<{
@@ -116,8 +117,6 @@ const emit = defineEmits<{
 }>()
 
 const { getDictLabel } = useDict()
-
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const loading = ref(false)
 const list = ref<AggregateProduct[]>([])
@@ -142,9 +141,7 @@ const INQUIRY_STATUS_TEXT: Record<number, string> = { 0: '待询价', 1: '已询
 const inquiryStatusText = (status: number) => INQUIRY_STATUS_TEXT[status] || '未知'
 
 /** 询价状态 → 标签色 */
-const INQUIRY_STATUS_TAGS: Record<number, TagType> = { 0: 'warning', 1: 'primary', 2: 'success' }
-
-const inquiryTagType = (status: number): TagType => INQUIRY_STATUS_TAGS[status] || 'warning'
+const inquiryTagType = (status: number) => getStatusTagType(INQUIRY_STATUS_TAGS, status)
 
 /** 组合分页与搜索词拉取汇总商品列表 */
 const loadList = async () => {

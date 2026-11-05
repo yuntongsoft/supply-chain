@@ -5,7 +5,6 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
-import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
@@ -23,7 +22,7 @@ public interface PurchaseOrderService {
     /**
      * 分页查询采购单
      */
-    PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, Boolean includeCompleted, String createTimeStart, String createTimeEnd);
+    PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, String createTimeStart, String createTimeEnd);
 
     /**
      * 根据ID获取采购单详情
@@ -39,11 +38,6 @@ public interface PurchaseOrderService {
      * 根据询价单中标状态自动生成采购单；携带采购价时先同步到报价明细，与建单同一事务
      */
     void autoCreateFromWonQuotes(PurchaseOrderCreateVO vo);
-
-    /**
-     * 标记异常
-     */
-    void markAbnormal(Long id, String type, String description, String action);
 
     /**
      * 获取履约进度

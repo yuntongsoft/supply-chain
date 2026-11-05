@@ -111,16 +111,21 @@
 	const currentPage = ref(1)
 	const pageSize = 20
 
-	const selectedCategory = ref(1)
+	// 0 表示「全部」，不使用真实分类 id，避免与后端分类主键冲突
+	const selectedCategory = ref(0)
 	const categories = ref([{
-		id: 1,
+		id: 0,
 		categoryName: '全部'
 	}])
 
-	const urgentLevels = getDictItems('urgency_level').map(item => ({
-		value: item.itemValue,
-		label: item.itemLabel
-	}))
+	const urgentLevels = (() => {
+		const items = getDictItems('urgency_level').map(item => ({
+			value: item.itemValue,
+			label: item.itemLabel
+		}))
+		// 字典未加载/为空时也要有可选项，否则模板取 [0] 会崩溃
+		return items.length > 0 ? items : [{ value: 'NORMAL', label: '普通' }]
+	})()
 
 	const urgentIndex = ref(0)
 
@@ -142,7 +147,7 @@
 
 	// 计算属性
 	const filteredGoods = computed(() => {
-		if (selectedCategory.value === 1) return allGoods.value
+		if (selectedCategory.value === 0) return allGoods.value
 		return allGoods.value.filter(g => g.categoryId === selectedCategory.value)
 	})
 
@@ -167,12 +172,12 @@
 		try {
 			const res = await getProductCategories()
 			if (res.code === 200 && res.data) {
-				// 确保有"全部"选项
+				// 确保有"全部"选项；真实分类全部保留
 				const allOption = {
-					id: 1,
+					id: 0,
 					categoryName: '全部'
 				}
-				categories.value = [allOption, ...res.data.filter(c => c.id !== 1)]
+				categories.value = [allOption, ...res.data]
 			}
 		} catch (e) {
 			console.error('获取分类失败', e)
@@ -180,15 +185,20 @@
 	}
 
 	// 获取商品列表
+	let goodsSeq = 0
 	async function fetchGoods(isRefresh = false) {
+		// 刷新（含切换分类）始终发起新请求，旧请求靠下面的 seq 比对丢弃，
+		// 否则上一个分类还在加载时切换分类会被 loading 直接吞掉
+		if (!isRefresh && (!hasMore.value || loadingMore.value || loading.value)) return
+
+		const seq = ++goodsSeq
 		if (isRefresh) {
-			if (loading.value) return
 			loading.value = true
+			loadingMore.value = false
 			currentPage.value = 1
 			hasMore.value = true
 			allGoods.value = []
 		} else {
-			if (!hasMore.value || loadingMore.value || loading.value) return
 			loadingMore.value = true
 		}
 
@@ -197,12 +207,13 @@
 				pageNum: currentPage.value,
 				pageSize: pageSize
 			}
-			// 只有当分类ID不为1时才传递categoryId参数
-			if (selectedCategory.value !== 1) {
+			// 只有选择了具体分类时才传递categoryId参数
+			if (selectedCategory.value !== 0) {
 				params.categoryId = selectedCategory.value
 			}
 
 			const res = await getProductList(params)
+			if (seq !== goodsSeq) return
 
 			if (res.code === 200 && res.data) {
 				const records = res.data.records || res.data || []
@@ -225,6 +236,7 @@
 				hasMore.value = false
 			}
 		} catch (e) {
+			if (seq !== goodsSeq) return
 			console.error('获取商品失败', e)
 			hasMore.value = false
 			// request 层已弹后端 msg，这里只兜本地异常
@@ -235,9 +247,8 @@
 				})
 			}
 		} finally {
-			if (isRefresh) {
+			if (seq === goodsSeq) {
 				loading.value = false
-			} else {
 				loadingMore.value = false
 			}
 		}

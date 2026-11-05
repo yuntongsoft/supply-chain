@@ -1,0 +1,4 @@
+/** 从未知异常中取出可展示的提示文案 */
+export function getErrorMessage(error: unknown, fallback = '操作失败'): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}

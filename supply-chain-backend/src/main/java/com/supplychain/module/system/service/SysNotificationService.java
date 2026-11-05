@@ -19,7 +19,7 @@ public interface SysNotificationService {
     /**
      * 分页查询消息列表
      */
-    PageResult<SysNotification> page(PageParam param, Integer receiverType, Long receiverId, String notifyType, 
+    PageResult<SysNotification> page(PageParam param, String receiverType, Long receiverId, String notifyType, 
                                       Boolean unreadOnly, String keyword, String isRead);
 
     /**
@@ -35,12 +35,14 @@ public interface SysNotificationService {
     /**
      * 全部标记已读
      */
-    void markAllRead(Long receiverId, Integer receiverType);
+    void markAllRead(Long receiverId, String receiverType);
 
     /**
      * 管理后台按筛选条件全部标记已读
+     *
+     * @return 本次标记为已读的消息条数
      */
-    void markAllReadByFilter(Integer receiverType, String notifyType, String keyword);
+    int markAllReadByFilter(String receiverType, String notifyType, String keyword);
 
     // ==================== 业务通知便捷方法 ====================
 
@@ -79,6 +81,12 @@ public interface SysNotificationService {
     
     /** 管理员标记异常 → 通知门店 + 供应商 + 管理员 */
     void notifyAbnormalToStoreAndSupplier(Long storeId, Long supplierId, String orderNo);
+
+    /** 供应商响应异常 → 通知门店 + 管理员 */
+    void notifyAbnormalResponded(Long storeId, String orderNo);
+
+    /** 异常超时自动升级 → 通知管理员 */
+    void notifyAbnormalEscalated(String orderNo, int escalationCount);
 
     /** 采购单终止 → 通知门店重新发起要货申请 */
     void notifyStoreReorderRequest(Long storeId, String orderNo, String reason);

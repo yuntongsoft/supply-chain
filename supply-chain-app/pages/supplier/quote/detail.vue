@@ -154,19 +154,7 @@ const inquiryId = ref('')
 
 const quoteStatusLabel = computed(() => {
   if (!quoteData.value) return ''
-  const status = quoteData.value.status
-  // 修正状态错位，与后端 StatusEnum.QuoteStatus 对齐
-  const map = {
-    '0': '待报价',
-    '1': '已报价',
-    '2': '平台比价中',
-    '3': '已中标',
-    '4': '未中标',
-    '5': '已过期',
-    '6': '部分中标',
-    '7': '已关闭'
-  }
-  return map[status] || '未知'
+  return getDictLabel('quote_status', quoteData.value.status, '未知')
 })
 
 const quoteStatusClass = computed(() => {

@@ -71,7 +71,7 @@
               link
               type="warning"
               size="small"
-              @click="handleProcess(row)"
+              @click="handleProcess(row.id)"
             >处理</el-button>
           </template>
         </el-table-column>
@@ -121,6 +121,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import StatCard from '@/components/StatCard.vue'
+import { ABNORMAL_STATUS_TAGS, ABNORMAL_TYPE_TAGS, getStatusTagType } from '@/utils/status'
 import AbnormalDetailDialog from './components/AbnormalDetailDialog.vue'
 import SupplierRespondDialog from './components/SupplierRespondDialog.vue'
 import AdminHandleDialog from './components/AdminHandleDialog.vue'
@@ -131,8 +132,6 @@ import { formatDateTimeMinute } from '@/utils/date'
 
 const { getDictLabel, getDictItems } = useDict()
 const route = useRoute()
-
-type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const filter = reactive({
   abnormalStatus: undefined as number | string | undefined,
@@ -166,30 +165,9 @@ const respondDialogVisible = ref(false)
 const handleDialogVisible = ref(false)
 const currentAbnormalId = ref<number>(0)
 
-/** 异常类型对应的标签色（与字典 abnormal_type 同步维护） */
-const ABNORMAL_TYPE_TAGS: Record<string, TagType> = {
-  QUALITY_ISSUE: 'danger',
-  QUANTITY_SHORTAGE: 'warning',
-  WRONG_PRODUCT: 'warning',
-  DELAY_DELIVERY: 'info',
-  OVERDUE_PICKING: 'danger',
-  OVERDUE_SHIPPING: 'danger',
-  PRICE_DISPUTE: 'warning',
-  OTHER: 'info'
-}
+const abnormalTypeTagType = (type?: string) => getStatusTagType(ABNORMAL_TYPE_TAGS, type)
 
-const abnormalTypeTagType = (type?: string): TagType => ABNORMAL_TYPE_TAGS[type || ''] || 'info'
-
-/** 处理状态对应的标签色：0 待处理 / 1 处理中 / 2 已解决 / 3 已关闭 / 4 已升级 */
-const STATUS_TAGS: Record<string, TagType> = {
-  '0': 'warning',
-  '1': 'info',
-  '2': 'success',
-  '3': 'success',
-  '4': 'danger'
-}
-
-const statusTagType = (status: number | string): TagType => STATUS_TAGS[String(status)] || 'info'
+const statusTagType = (status: number | string) => getStatusTagType(ABNORMAL_STATUS_TAGS, status)
 
 /** 组合分页与筛选条件后拉取异常列表 */
 const fetchList = async () => {
@@ -257,13 +235,13 @@ const handleViewDetail = (row: AbnormalRecord) => {
   detailDialogVisible.value = true
 }
 
-const handleRespond = (row: AbnormalRecord) => {
-  currentAbnormalId.value = row.id
+const handleRespond = (abnormalId: number) => {
+  currentAbnormalId.value = abnormalId
   respondDialogVisible.value = true
 }
 
-const handleProcess = (row: AbnormalRecord) => {
-  currentAbnormalId.value = row.id
+const handleProcess = (abnormalId: number) => {
+  currentAbnormalId.value = abnormalId
   handleDialogVisible.value = true
 }
 

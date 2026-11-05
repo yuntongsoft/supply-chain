@@ -23,32 +23,41 @@ public class Result<T> {
     private String msg;
     /** 业务数据，失败时为空 */
     private T data;
+    /** 业务错误码，成功时为空，供调用方按错误类型分支处理 */
+    private String errorCode;
 
     /**
      * 成功响应（带数据）
      */
     public static <T> Result<T> success(T data) {
-        return new Result<>(200, "success", data);
+        return new Result<>(200, "success", data, null);
     }
 
     /**
      * 成功响应（无数据）
      */
     public static <T> Result<T> success() {
-        return new Result<>(200, "success", null);
+        return new Result<>(200, "success", null, null);
     }
 
     /**
      * 失败响应（自定义状态码和消息）
      */
     public static <T> Result<T> error(int code, String msg) {
-        return new Result<>(code, msg, null);
+        return new Result<>(code, msg, null, null);
+    }
+
+    /**
+     * 失败响应（自定义状态码、业务错误码和消息）
+     */
+    public static <T> Result<T> error(int code, String errorCode, String msg) {
+        return new Result<>(code, msg, null, errorCode);
     }
 
     /**
      * 失败响应（默认500状态码）
      */
     public static <T> Result<T> error(String msg) {
-        return new Result<>(500, msg, null);
+        return new Result<>(500, msg, null, null);
     }
 }

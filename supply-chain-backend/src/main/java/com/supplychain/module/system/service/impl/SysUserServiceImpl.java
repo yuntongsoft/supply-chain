@@ -2,13 +2,14 @@ package com.supplychain.module.system.service.impl;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
-import com.supplychain.common.config.BusinessConfig;
+import com.supplychain.common.security.LoginAttemptGuard;
 import com.supplychain.common.util.PasswordUtil;
 import com.supplychain.module.system.dto.AdminLoginDTO;
 import com.supplychain.module.system.dto.AdminUserDTO;
@@ -35,10 +36,10 @@ public class SysUserServiceImpl implements SysUserService {
 
     /** 用户 Mapper，操作 sys_user 表 */
     private final SysUserMapper sysUserMapper;
-    /** 业务配置，重置密码时读取默认密码 */
-    private final BusinessConfig businessConfig;
     /** 角色服务，用户信息转换时补全角色编码 */
     private final SysRoleService sysRoleService;
+    /** 登录失败次数限制 */
+    private final LoginAttemptGuard loginAttemptGuard;
 
     /**
      * 分页查询后台用户，关键字匹配用户名或真实姓名，可按手机号、角色、状态过滤
@@ -52,8 +53,8 @@ public class SysUserServiceImpl implements SysUserService {
      */
     @Override
     public PageResult<AdminUserDTO> page(PageParam param, String keyword, String phone, Long roleId, Integer status) {
-        log.info("[系统用户分页查询] 开始查询，参数: pageNum={}, pageSize={}, keyword={}, phone={}, roleId={}, status={}", 
-                param.getPageNum(), param.getPageSize(), keyword, phone, roleId, status);
+        log.info("[系统用户分页查询] 开始查询，参数: pageNum={}, pageSize={}, keyword={}, roleId={}, status={}", 
+                param.getPageNum(), param.getPageSize(), keyword, roleId, status);
         
         Page<SysUser> page = new Page<>(param.getPageNum(), param.getPageSize());
         LambdaQueryWrapper<SysUser> wrapper = buildUserWrapper(keyword, phone, roleId, status);
@@ -156,6 +157,10 @@ public class SysUserServiceImpl implements SysUserService {
         if (existingUser == null) {
             throw new BusinessException("USER_NOT_FOUND", "用户不存在");
         }
+        if (!StatusEnum.CommontStatus.ENABLED.getValue().equals(status)
+                && !StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
+            throw new BusinessException("状态值不合法");
+        }
         
         SysUser user = new SysUser();
         user.setId(id);
@@ -166,13 +171,14 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     /**
-     * 将密码重置为配置中的默认密码（businessConfig.user.defaultPassword），并按 BCrypt 存储
+     * 将密码重置为随机密码（BCrypt 加密存储）
      *
      * @param id 用户ID
+     * @return 本次生成的明文密码，仅在当前响应中返回一次
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void resetPassword(Long id) {
+    public String resetPassword(Long id) {
         log.info("[系统用户密码重置] 开始重置，用户ID: {}", id);
         
         // 检查用户是否存在
@@ -181,16 +187,14 @@ public class SysUserServiceImpl implements SysUserService {
             throw new BusinessException("USER_NOT_FOUND", "用户不存在");
         }
         
-        // 从配置文件读取默认密码
-        String defaultPassword = businessConfig.getUser().getDefaultPassword();
-        log.debug("[系统用户密码重置] 使用默认密码: {}", defaultPassword);
-        
+        String rawPassword = RandomUtil.randomString(8);
         SysUser user = new SysUser();
         user.setId(id);
-        user.setPassword(encryptPassword(defaultPassword));
+        user.setPassword(encryptPassword(rawPassword));
         sysUserMapper.updateById(user);
         
         log.info("[系统用户密码重置] 重置成功，用户ID: {}", id);
+        return rawPassword;
     }
 
     /**
@@ -229,7 +233,8 @@ public class SysUserServiceImpl implements SysUserService {
     @Override
     public AdminLoginDTO login(String username, String password) {
         log.info("[系统用户登录] 开始登录，用户名: {}", username);
-        
+        loginAttemptGuard.checkAllowed("admin", username);
+
         // 查询用户
         SysUser user = findUserByUsername(username);
         
@@ -262,6 +267,7 @@ public class SysUserServiceImpl implements SysUserService {
                 .user(userDTO)
                 .build();
         
+        loginAttemptGuard.clear("admin", username);
         log.info("[系统用户登录] 登录成功，用户ID: {}, 用户名: {}", user.getId(), username);
         return loginDTO;
     }
@@ -379,6 +385,7 @@ public class SysUserServiceImpl implements SysUserService {
                 .eq(SysUser::getUsername, username);
         SysUser user = sysUserMapper.selectOne(wrapper);
         if (user == null) {
+            loginAttemptGuard.recordFailure("admin", username);
             throw new BusinessException("LOGIN_FAILED", "用户名或密码错误");
         }
         return user;
@@ -399,6 +406,7 @@ public class SysUserServiceImpl implements SysUserService {
      */
     private void validatePassword(SysUser user, String password) {
         if (!PasswordUtil.matches(password, user.getPassword())) {
+            loginAttemptGuard.recordFailure("admin", user.getUsername());
             throw new BusinessException("LOGIN_FAILED", "用户名或密码错误");
         }
     }

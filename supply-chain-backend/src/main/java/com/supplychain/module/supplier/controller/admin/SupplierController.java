@@ -160,9 +160,8 @@ public class SupplierController {
     @SaCheckPermission("supplier:account:edit")
     @Operation(summary = "重置供应商账号密码")
     @OperationLog(module = "供应商管理", operationType = "密码重置", description = "重置供应商账号密码")
-    public Result<Void> accountResetPassword(@PathVariable Long accountId) {
-        supplierAccountService.resetPassword(accountId);
-        return Result.success();
+    public Result<String> accountResetPassword(@PathVariable Long accountId) {
+        return Result.success(supplierAccountService.resetPassword(accountId));
     }
 
     @GetMapping("/{id}/statistics")

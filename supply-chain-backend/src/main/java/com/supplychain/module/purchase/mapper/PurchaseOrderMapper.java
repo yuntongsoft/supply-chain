@@ -6,6 +6,7 @@ import com.supplychain.module.store.dto.StorePendingReceivingDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import java.util.List;
 import java.util.Map;
 
@@ -88,4 +89,13 @@ public interface PurchaseOrderMapper extends BaseMapper<PurchaseOrder> {
      * @return Map，key为status，value为数量
      */
     List<Map<String, Object>> selectStatusStatistics();
+
+    /**
+     * 按主键锁定采购单行，串行化同一订单的收货、配货、发货与异常处理
+     *
+     * @param id 采购单 ID
+     * @return 加锁后的采购单，不存在时返回 null
+     */
+    @Select("SELECT * FROM purchase_order WHERE id = #{id} AND deleted = 0 FOR UPDATE")
+    PurchaseOrder selectByIdForUpdate(@Param("id") Long id);
 }

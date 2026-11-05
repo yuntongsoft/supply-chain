@@ -212,7 +212,7 @@ const handleLogin = async () => {
     }
 
     router.push('/dashboard')
-  } catch (error: any) {
+  } catch {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
     loading.value = false

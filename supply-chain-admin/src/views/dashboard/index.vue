@@ -111,6 +111,7 @@ import {
 import { dashboardApi } from '@/api'
 import { useUserStore } from '@/store/user'
 import { ElMessage } from 'element-plus'
+import { escapeHtml } from '@/utils/html'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -207,7 +208,7 @@ const hasCategory = computed(() => (categoryData.value || []).some(c => (c.value
 const fetchData = async () => {
   loading.value = true
   try {
-    const res = (await dashboardApi.getStatistics()) as unknown as DashboardStatistics
+    const res = (await dashboardApi.getStatistics()) as DashboardStatistics
     if (res) {
       // 记录降级标记，模板顶部提示用户
       degraded.value = res.degraded === true
@@ -331,7 +332,15 @@ const updateCharts = () => {
   if (pieChart && categoryData.value.length > 0) {
     pieChart.setOption({
       color: ['#006be6', '#3d8ee8', '#6aabef', '#97c8f5', '#6172f3', '#12b76a', '#3cc4b1', '#f79009', '#f04438'],
-      tooltip: { ...chartTooltip, trigger: 'item', formatter: '{b}：{c}（{d}%）' },
+      tooltip: {
+        ...chartTooltip,
+        trigger: 'item',
+        formatter: (params: echarts.TooltipComponentFormatterCallbackParams) => {
+          // item 触发时入参为单个对象
+          const param = params as echarts.DefaultLabelFormatterCallbackParams
+          return `${escapeHtml(param.name)}：${param.value}（${param.percent}%）`
+        }
+      },
       legend: {
         type: 'scroll',
         bottom: 0,

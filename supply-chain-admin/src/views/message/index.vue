@@ -74,14 +74,14 @@
       </el-table>
       <el-empty v-if="!notificationLoading && notificationList.length === 0" description="暂无通知" />
 
-      <!-- 分页 -->
-      <div class="pagination-bar" v-if="notificationList.length > 0">
+      <!-- 分页始终显示，筛空后仍能改页码 -->
+      <div class="pagination-bar">
         <el-pagination
           v-model:current-page="notificationPage.pageNum"
           v-model:page-size="notificationPage.pageSize"
           :total="notificationTotal"
           layout="total, sizes, prev, pager, next"
-          @size-change="fetchNotificationList"
+          @size-change="handleSizeChange"
           @current-change="fetchNotificationList"
         />
       </div>
@@ -314,11 +314,57 @@ import {
   ArrowDown // 加载更多图标
 } from '@element-plus/icons-vue'
 import { useDict } from '@/utils/dict'
+import type { PageResult } from '@/types'
+import type { StatusTagType } from '@/utils/status'
 
 const { getDictLabel, getDictItems, getBuiltinDictItems } = useDict()
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
+
+/** 通知列表行 */
+interface NotificationRow {
+  id: number
+  title: string
+  content: string
+  notifyType: string
+  notifyCode?: string
+  receiverType?: string
+  receiverName?: string
+  receiverAccount?: string
+  isRead: string
+  createTime: string
+}
+
+/** 通知配置（发送通知下拉用） */
+interface NoticeConfigRow {
+  id: number
+  noticeName: string
+  noticeCode: string
+  noticeType: string
+  status: string
+}
+
+/** 门店账号选项 */
+interface StoreAccountRow {
+  id: number
+  username: string
+  contactName?: string
+  phone?: string
+}
+
+/** RemoteSelect 远程查询参数 */
+interface RemoteQuery {
+  pageNum: number
+  pageSize: number
+  keyword: string
+  [key: string]: unknown
+}
+
+/** RemoteSelect 选项：类型别名带隐式索引签名，可直接作为 Record<string, string | number> */
+type StoreOption = { id: number; storeName: string }
+type SupplierOption = { id: number; supplierName: string }
+type AdminOption = { id: number; realName: string }
 
 /** 通知类型筛选项：优先用后端字典 notify_type，分类为空时回落到内置文案，避免下拉只剩「全部」 */
 const notifyTypeOptions = computed(() => {
@@ -328,13 +374,13 @@ const notifyTypeOptions = computed(() => {
 
 // 通知列表
 const notificationLoading = ref(false)
-const notificationList = ref<any[]>([])
+const notificationList = ref<NotificationRow[]>([])
 const notificationTotal = ref(0)
 const notificationPage = reactive({ pageNum: 1, pageSize: 10 })
-const notificationFilter = reactive({ keyword: '', readStatus: '' as any, notifyType: '' })
+const notificationFilter = reactive({ keyword: '', readStatus: '', notifyType: '' })
 
 // 配置信息缓存
-const configCache = ref<Map<string, any>>(new Map())
+const configCache = ref<Map<string, NoticeConfigRow>>(new Map())
 
 // 客户端过滤
 // 发送通知
@@ -342,7 +388,7 @@ const sendDialogVisible = ref(false)
 const sendFormRef = ref<FormInstance>()
 const sendLoading = ref(false)
 const noticeConfigLoading = ref(false) // 通知配置加载状态
-const noticeConfigList = ref<any[]>([]) // 通知配置列表
+const noticeConfigList = ref<NoticeConfigRow[]>([]) // 通知配置列表
 const noticeConfigPage = reactive({ pageNum: 1, pageSize: 20, total: 0 }) // 分页参数
 const noticeConfigHasMore = ref(true) // 是否还有更多数据
 
@@ -356,21 +402,21 @@ const sendForm = reactive({
 
 // 接收者选择相关
 const selectedStoreId = ref<number | null>(null)
-const storeAccountOptions = ref<any[]>([])
+const storeAccountOptions = ref<StoreAccountRow[]>([])
 const accountLoading = ref(false)
 
-const fetchStores = async (params: any) => {
-  const res: any = await storeApi.getList({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize })
+const fetchStores = async (params: RemoteQuery) => {
+  const res = await storeApi.getList({ keyword: params.keyword || undefined, status: 0, pageNum: params.pageNum, pageSize: params.pageSize }) as PageResult<StoreOption>
   return { records: res?.records || [], total: res?.total || 0 }
 }
 
-const fetchSuppliers = async (params: any) => {
-  const res: any = await supplierApi.getList({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize })
+const fetchSuppliers = async (params: RemoteQuery) => {
+  const res = await supplierApi.getList({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize }) as PageResult<SupplierOption>
   return { records: res?.records || [], total: res?.total || 0 }
 }
 
-const fetchAdmins = async (params: any) => {
-  const res: any = await systemApi.getUserList?.({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize })
+const fetchAdmins = async (params: RemoteQuery) => {
+  const res = await systemApi.getUserList?.({ keyword: params.keyword || undefined, status: '0', pageNum: params.pageNum, pageSize: params.pageSize }) as PageResult<AdminOption>
   return { records: res?.records || [], total: res?.total || 0 }
 }
 
@@ -380,8 +426,9 @@ const onStoreChange = async (storeId: number) => {
   if (!storeId) return
   accountLoading.value = true
   try {
-    const res: any = await storeAccountApi.getList({ storeId, pageNum: 1, pageSize: 100 })
-    storeAccountOptions.value = res?.records || (Array.isArray(res) ? res : [])
+    const res = await storeAccountApi.getList({ storeId, pageNum: 1, pageSize: 100 }) as PageResult<StoreAccountRow> | StoreAccountRow[]
+    // 接口历史上存在直接返回数组的分支
+    storeAccountOptions.value = Array.isArray(res) ? res : (res?.records || [])
   } finally { accountLoading.value = false }
 }
 const sendFormRules: FormRules = {
@@ -400,7 +447,7 @@ const formatTime = (time: string) => {
  * 获取通知类型标签颜色
  */
 const getTypeTagType = (type: string) => {
-  const types: Record<string, any> = {
+  const types: Record<string, StatusTagType> = {
     PURCHASE_REQUEST: 'warning',
     INQUIRY: 'primary',
     PURCHASE_ORDER: 'success',
@@ -425,9 +472,9 @@ const loadNoticeConfigList = async (isLoadMore = false) => {
       pageSize: noticeConfigPage.pageSize
     }
     
-    const res:any = await systemApi.getNoticeConfigList(params)
+    const res = await systemApi.getNoticeConfigList(params) as PageResult<NoticeConfigRow>
     const records = res.records || []
-    
+
     // 只显示启用的配置
     const enabledConfigs = records.filter(item => item.status === '0')
     
@@ -439,10 +486,11 @@ const loadNoticeConfigList = async (isLoadMore = false) => {
       noticeConfigList.value = enabledConfigs
     }
     
-    // 更新分页信息
+    // 按总页数判断是否还有更多：列表只保留启用配置，不能与总数直接比较
     noticeConfigPage.total = res.total || 0
+    const totalPages = Math.ceil(noticeConfigPage.total / noticeConfigPage.pageSize)
+    noticeConfigHasMore.value = noticeConfigPage.pageNum < totalPages
     noticeConfigPage.pageNum++
-    noticeConfigHasMore.value = noticeConfigList.value.length < noticeConfigPage.total
     
     // 如果有配置且未设置默认值，设置第一个为默认
     if (noticeConfigList.value.length > 0 && !sendForm.notifyCode) {
@@ -486,7 +534,7 @@ const getTypeTagTypeByCode = (code: string) => {
   if (!config) return 'info'
   
   // 根据 noticeType 设置颜色
-  const typeColors: Record<string, any> = {
+  const typeColors: Record<string, StatusTagType> = {
     business: 'warning',
     system: 'primary',
     warning: 'danger'
@@ -499,12 +547,12 @@ const getTypeTagTypeByCode = (code: string) => {
 const fetchNotificationList = async () => {
   notificationLoading.value = true
   try {
-    const params: any = { ...notificationPage }
+    const params: { pageNum: number; pageSize: number; keyword?: string; isRead?: string; notifyType?: string } = { ...notificationPage }
     // 传递过滤参数到后端
     if (notificationFilter.keyword) params.keyword = notificationFilter.keyword
     if (notificationFilter.readStatus) params.isRead = notificationFilter.readStatus
     if (notificationFilter.notifyType) params.notifyType = notificationFilter.notifyType
-    const res:any = await systemApi.getNotificationList(params)
+    const res = await systemApi.getNotificationList(params) as PageResult<NotificationRow>
     notificationList.value = res.records || []
     notificationTotal.value = res.total || 0
   } catch (error) {
@@ -515,15 +563,23 @@ const fetchNotificationList = async () => {
 }
 
 const resetAndFetch = () => {
+  // 筛选条件变化后回第一页，否则当前页可能已超出结果范围
+  notificationPage.pageNum = 1
   fetchNotificationList()
 }
 
 const resetNotificationFilter = () => {
   Object.assign(notificationFilter, { keyword: '', readStatus: '', notifyType: '' })
+  notificationPage.pageNum = 1
   fetchNotificationList()
 }
 
-const handleNotificationClick = async (row: any) => {
+const handleSizeChange = () => {
+  notificationPage.pageNum = 1
+  fetchNotificationList()
+}
+
+const handleNotificationClick = async (row: NotificationRow) => {
   // isRead 是字符串 '0'/'1'，点击时调后端置为已读并同步本地状态
   if (row.isRead !== '0') return
   try {
@@ -545,7 +601,7 @@ const handleMarkAllRead = async () => {
   }
   markingAll.value = true
   try {
-    const params: any = {}
+    const params: { keyword?: string; notifyType?: string } = {}
     if (notificationFilter.keyword) params.keyword = notificationFilter.keyword
     if (notificationFilter.notifyType) params.notifyType = notificationFilter.notifyType
     const count = (await systemApi.markAllNotificationRead(params)) as number | null
@@ -616,7 +672,7 @@ const handleSendNotification = async () => {
     
     sendLoading.value = true
     try {
-      const data: any = {
+      const data: { title: string; content: string; notifyCode: string; receiverType: string; receiverIds?: number[] } = {
         title: sendForm.title,
         content: sendForm.content,
         notifyCode: sendForm.notifyCode,
@@ -632,7 +688,7 @@ const handleSendNotification = async () => {
       sendDialogVisible.value = false
       resetSendForm()
       await fetchNotificationList()
-    } catch (error: any) {
+    } catch {
       // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
     } finally {
       sendLoading.value = false

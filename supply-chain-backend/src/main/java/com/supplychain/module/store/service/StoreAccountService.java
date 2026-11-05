@@ -40,7 +40,10 @@ public interface StoreAccountService {
     void updateStatus(Long id, String status);
 
     /**
-     * 重置密码
+     * 重置密码为随机密码
+     *
+     * @param id 账号 ID
+     * @return 生成的明文密码，仅用于本次返回给管理员
      */
-    void resetPassword(Long id);
+    String resetPassword(Long id);
 }

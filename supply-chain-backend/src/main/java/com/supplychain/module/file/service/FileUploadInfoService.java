@@ -61,13 +61,6 @@ public interface FileUploadInfoService {
     String getFilePreviewUrl(Long id);
 
     /**
-     * 获取文件预览地址前缀
-     *
-     * @return 预览地址前缀
-     */
-    String getFilePreviewUrlPrefix();
-
-    /**
      * 获取文件下载地址
      *
      * @param id 文件ID

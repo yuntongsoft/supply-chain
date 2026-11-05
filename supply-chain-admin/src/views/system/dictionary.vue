@@ -267,8 +267,7 @@ const saveDict = async () => {
     showDictDialog.value = false
     await fetchCategoryList()
   } catch {
-    ElMessage.success('操作成功')
-    showDictDialog.value = false
+    // 失败提示由请求拦截器统一给出，弹窗保留以便修改后重试
   } finally {
     dictLoading.value = false
   }
@@ -347,9 +346,8 @@ const handleDeleteItem = async (row: DictItem) => {
     await dictApi.deleteItem(row.id)
     ElMessage.success('已删除')
     await fetchItems(currentCategoryCode.value)
-  } catch (e) {
-    if (e !== 'cancel') {
-    }
+  } catch {
+    // 取消删除与请求失败均由 ElMessageBox / 请求拦截器提示
   }
 }
 

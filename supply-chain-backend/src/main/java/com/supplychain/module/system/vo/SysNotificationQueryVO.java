@@ -12,9 +12,9 @@ import lombok.Data;
 public class SysNotificationQueryVO {
 
     /**
-     * 接收类型
+     * 接收类型：0 门店、1 供应商、2 管理员
      */
-    private Integer receiverType;
+    private String receiverType;
 
     /**
      * 接收人ID
