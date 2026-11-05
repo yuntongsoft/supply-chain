@@ -1,5 +1,6 @@
 package com.supplychain.module.supplier.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -31,6 +32,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/supplier")
+@SaCheckPermission("supplier:view")
 @Tag(name = "SupplierController", description = "供应商管理")
 @RequiredArgsConstructor
 public class SupplierController {
@@ -65,6 +67,7 @@ public class SupplierController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("supplier:edit")
     @Operation(summary = "新增供应商")
     @OperationLog(module = "供应商管理", operationType = "新增", description = "新增供应商: #{#supplier.supplierName}")
     public Result<Void> save(@Valid @RequestBody Supplier supplier) {
@@ -73,6 +76,7 @@ public class SupplierController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("supplier:edit")
     @Operation(summary = "编辑供应商")
     @OperationLog(module = "供应商管理", operationType = "修改", description = "修改供应商: #{#supplier.supplierName}")
     public Result<Void> update(@Valid @RequestBody Supplier supplier) {
@@ -81,6 +85,7 @@ public class SupplierController {
     }
 
     @PostMapping("/{id}/audit")
+    @SaCheckPermission("supplier:audit")
     @Operation(summary = "入驻审核")
     @OperationLog(module = "供应商管理", operationType = "审核", description = "供应商入驻审核")
     public Result<Void> audit(@PathVariable Long id,
@@ -90,6 +95,7 @@ public class SupplierController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("supplier:edit")
     @Operation(summary = "禁用/启用供应商")
     @OperationLog(module = "供应商管理", operationType = "状态切换", description = "切换供应商状态")
     public Result<Void> toggleStatus(@PathVariable Long id,
@@ -123,6 +129,7 @@ public class SupplierController {
     }
 
     @PostMapping("/{id}/account-save")
+    @SaCheckPermission("supplier:account:edit")
     @Operation(summary = "新增供应商账号")
     @OperationLog(module = "供应商管理", operationType = "新增", description = "新增供应商账号")
     public Result<Void> accountSave(@PathVariable Long id, @Valid @RequestBody SupplierAccount account) {
@@ -132,6 +139,7 @@ public class SupplierController {
     }
 
     @PutMapping("/account-update")
+    @SaCheckPermission("supplier:account:edit")
     @Operation(summary = "编辑供应商账号")
     @OperationLog(module = "供应商管理", operationType = "修改", description = "修改供应商账号")
     public Result<Void> accountUpdate(@Valid @RequestBody SupplierAccount account) {
@@ -140,6 +148,7 @@ public class SupplierController {
     }
 
     @PostMapping("/account/{accountId}/toggle-status")
+    @SaCheckPermission("supplier:account:edit")
     @Operation(summary = "启用/禁用供应商账号")
     @OperationLog(module = "供应商管理", operationType = "状态切换", description = "切换供应商账号状态")
     public Result<Void> accountToggleStatus(@PathVariable Long accountId, @RequestParam String status) {
@@ -148,6 +157,7 @@ public class SupplierController {
     }
 
     @PostMapping("/account/{accountId}/reset-password")
+    @SaCheckPermission("supplier:account:edit")
     @Operation(summary = "重置供应商账号密码")
     @OperationLog(module = "供应商管理", operationType = "密码重置", description = "重置供应商账号密码")
     public Result<Void> accountResetPassword(@PathVariable Long accountId) {
@@ -174,6 +184,7 @@ public class SupplierController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("supplier:edit")
     @Operation(summary = "删除供应商")
     @OperationLog(module = "供应商管理", operationType = "删除", description = "删除供应商")
     public Result<Void> delete(@PathVariable Long id) {

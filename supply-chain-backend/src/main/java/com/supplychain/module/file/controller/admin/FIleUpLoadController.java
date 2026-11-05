@@ -1,5 +1,6 @@
 package com.supplychain.module.file.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -44,6 +45,7 @@ public class FIleUpLoadController {
      * @return
      */
     @Operation(summary = "分页")
+    @SaCheckPermission("file:list:view")
     @GetMapping("/page")
     public Result<PageResult<UploadFileDto>> page(@Valid PageParam pageParam, UploadFilePageVO uploadFilePageVO) {
         return Result.success(uploadService.page(pageParam,uploadFilePageVO));
@@ -55,6 +57,7 @@ public class FIleUpLoadController {
      * @return
      */
     @Operation(summary = "获取单条详情")
+    @SaCheckPermission("file:list:view")
     @GetMapping("/detail")
     public Result<UploadFileDto> findById(Long id) {
         return Result.success(uploadService.findById(id));
@@ -66,6 +69,7 @@ public class FIleUpLoadController {
      * @return
      */
     @Operation(summary = "删除")
+    @SaCheckPermission("file:delete")
     @DeleteMapping("/delete")
     @OperationLog(module = "文件管理", operationType = "删除", description = "删除文件")
     public Result<Void> delete(@RequestBody @Valid @NotEmpty(message = "集合不能为空")

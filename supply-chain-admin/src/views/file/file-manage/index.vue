@@ -9,7 +9,7 @@
           <el-button type="primary" @click="fetchData">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
           <el-button type="success" @click="showUploadDialog()">上传文件</el-button>
-          <el-button @click="handleBatchDelete" :disabled="selectedIds.length === 0">批量删除</el-button>
+          <el-button v-permission="'file:delete'" @click="handleBatchDelete" :disabled="selectedIds.length === 0">批量删除</el-button>
         </template>
       </FilterBar>
 
@@ -45,7 +45,7 @@
         <el-table-column label="操作" width="180" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="downloadFile(row)">下载</el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'file:delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

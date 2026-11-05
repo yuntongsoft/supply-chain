@@ -1,5 +1,6 @@
 package com.supplychain.module.system.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
@@ -25,6 +26,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/system/role")
+@SaCheckPermission("system:role:view")
 @Tag(name = "SysRoleController", description = "系统角色管理")
 @RequiredArgsConstructor
 public class SysRoleController {
@@ -58,6 +60,7 @@ public class SysRoleController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("system:role:add")
     @Operation(summary = "新增角色")
     @OperationLog(module = "角色管理", operationType = "新增", description = "新增角色: #{#role.roleName}")
     public Result<Void> save(@RequestBody SysRole role) {
@@ -77,6 +80,7 @@ public class SysRoleController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "编辑角色")
     @OperationLog(module = "角色管理", operationType = "修改", description = "修改角色信息: #{#role.roleName}")
     public Result<Void> update(@RequestBody SysRole role) {
@@ -93,6 +97,7 @@ public class SysRoleController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("system:role:delete")
     @Operation(summary = "删除角色")
     @OperationLog(module = "角色管理", operationType = "删除", description = "删除角色")
     public Result<Void> delete(@PathVariable Long id) {
@@ -105,6 +110,7 @@ public class SysRoleController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "启用/禁用角色")
     @OperationLog(module = "角色管理", operationType = "状态切换", description = "切换角色状态")
     public Result<Void> toggleStatus(@PathVariable Long id) {
@@ -117,6 +123,7 @@ public class SysRoleController {
     }
 
     @PostMapping("/{id}/assign-permissions")
+    @SaCheckPermission("system:role:assign")
     @Operation(summary = "分配菜单/权限")
     @OperationLog(module = "角色管理", operationType = "权限分配", description = "分配菜单/权限", recordParams = true)
     public Result<Void> assignPermissions(@PathVariable Long id, @RequestBody List<Long> menuIds) {

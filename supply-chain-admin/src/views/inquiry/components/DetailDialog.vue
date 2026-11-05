@@ -47,7 +47,7 @@
     </div>
     <template #footer>
       <div class="dialog-footer">
-        <el-button v-if="canClose" type="danger" @click="handleClose">关闭询价</el-button>
+        <el-button v-if="canClose" v-permission="'inquiry:award'" type="danger" @click="handleClose">关闭询价</el-button>
         <el-button @click="$emit('update:visible', false)">关闭</el-button>
       </div>
     </template>

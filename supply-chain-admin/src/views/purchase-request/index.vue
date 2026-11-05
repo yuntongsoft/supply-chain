@@ -44,8 +44,8 @@
 
       <div class="table-toolbar">
         <div class="toolbar-left">
-          <el-button type="primary" :disabled="!selectedRows.length" @click="handleBatchApprove">批量通过</el-button>
-          <el-button type="danger" plain :disabled="!selectedRows.length" @click="openBatchReject">批量驳回</el-button>
+          <el-button v-permission="'purchaseRequest:audit'" type="primary" :disabled="!selectedRows.length" @click="handleBatchApprove">批量通过</el-button>
+          <el-button v-permission="'purchaseRequest:audit'" type="danger" plain :disabled="!selectedRows.length" @click="openBatchReject">批量驳回</el-button>
           <el-button @click="summaryVisible = true">智能需求汇总</el-button>
         </div>
         <span class="selection-hint" :class="{ 'is-empty': !selectedRows.length }">
@@ -84,7 +84,7 @@
         <el-table-column label="操作" width="140" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="row.status === '0'" link type="success" size="small" @click="openReview(row)">审核</el-button>
+            <el-button v-if="row.status === '0'" v-permission="'purchaseRequest:audit'" link type="success" size="small" @click="openReview(row)">审核</el-button>
           </template>
         </el-table-column>
         <template #empty>

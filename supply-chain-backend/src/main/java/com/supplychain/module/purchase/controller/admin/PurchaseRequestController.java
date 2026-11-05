@@ -1,5 +1,6 @@
 package com.supplychain.module.purchase.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -31,6 +32,7 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/purchase-request")
+@SaCheckPermission("purchaseRequest:view")
 @Tag(name = "PurchaseRequestController", description = "要货单审核管理")
 @RequiredArgsConstructor
 public class PurchaseRequestController {
@@ -65,6 +67,7 @@ public class PurchaseRequestController {
     }
 
     @PostMapping("/review")
+    @SaCheckPermission("purchaseRequest:audit")
     @Operation(summary = "单条审核")
     @OperationLog(module = "要货审核", operationType = "审核", description = "审核要货单")
     public Result<Void> review(@RequestBody Map<String, Object> params) {
@@ -90,6 +93,7 @@ public class PurchaseRequestController {
     }
 
     @PostMapping("/batch-review")
+    @SaCheckPermission("purchaseRequest:audit")
     @Operation(summary = "批量审核")
     @OperationLog(module = "要货审核", operationType = "审核", description = "批量审核要货单")
     public Result<Void> batchReview(@RequestBody Map<String, Object> params) {
@@ -148,6 +152,7 @@ public class PurchaseRequestController {
     }
 
     @PostMapping("/import-aggregate")
+    @SaCheckPermission("purchaseRequest:import")
     @Operation(summary = "导入要货明细Excel生成需求汇总")
     @OperationLog(module = "要货审核", operationType = "导入汇总", description = "导入要货明细Excel")
     public Result<ImportAggregateResultVO> importAggregate(@RequestParam("file") MultipartFile file) {

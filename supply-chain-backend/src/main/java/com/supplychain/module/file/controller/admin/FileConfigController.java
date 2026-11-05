@@ -1,6 +1,7 @@
 package com.supplychain.module.file.controller.admin;
 
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/file/config")
+@SaCheckPermission("file:config:view")
 @Tag(name = "FileConfigController", description = "文件存储配置")
 @RequiredArgsConstructor
 public class FileConfigController {
@@ -42,6 +44,7 @@ public class FileConfigController {
      * @return
      */
     @PostMapping("/create")
+    @SaCheckPermission("file:config:edit")
     @Operation(summary = "创建文件配置")
     @OperationLog(module = "文件配置", operationType = "新增", description = "创建文件配置: #{#fileConfigAddVO.name}")
     public Result<Void> createFileConfig(@Valid @RequestBody FileConfigAddVO fileConfigAddVO) {
@@ -55,6 +58,7 @@ public class FileConfigController {
      * @return
      */
     @PostMapping("/update")
+    @SaCheckPermission("file:config:edit")
     @Operation(summary = "更新文件配置")
     @OperationLog(module = "文件配置", operationType = "修改", description = "更新文件配置: #{#fileConfigEditVO.name}")
     public Result<Void> updateFileConfig(@Valid @RequestBody FileConfigEditVO fileConfigEditVO) {
@@ -68,6 +72,7 @@ public class FileConfigController {
      * @return
      */
     @PutMapping("/update-master")
+    @SaCheckPermission("file:config:edit")
     @Operation(summary = "更新文件配置为 Master")
     @OperationLog(module = "文件配置", operationType = "设为主配置", description = "设为主配置，ID: #{#fileConfigIdVO.id}")
     public Result<Void> updateFileConfigMaster(@Valid @RequestBody FileConfigIdVO fileConfigIdVO) {
@@ -81,6 +86,7 @@ public class FileConfigController {
      * @return
      */
     @DeleteMapping("/delete")
+    @SaCheckPermission("file:config:edit")
     @Operation(summary = "删除文件配置")
     @OperationLog(module = "文件配置", operationType = "删除", description = "删除文件配置，ID: #{#fileConfigIdVO.id}")
     public Result<Void> deleteFileConfig(@Valid @RequestBody FileConfigIdVO fileConfigIdVO) {

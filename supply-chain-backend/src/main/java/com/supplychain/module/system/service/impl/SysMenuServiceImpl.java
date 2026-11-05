@@ -6,10 +6,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.system.entity.SysMenu;
-import com.supplychain.module.system.entity.SysUser;
+import com.supplychain.module.system.entity.SysRole;
 import com.supplychain.module.system.mapper.SysMenuMapper;
 import com.supplychain.module.system.mapper.SysRoleMenuMapper;
-import com.supplychain.module.system.mapper.SysUserMapper;
+import com.supplychain.module.system.service.PermissionService;
 import com.supplychain.module.system.service.SysMenuService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 系统菜单 Service 实现
@@ -33,10 +32,10 @@ public class SysMenuServiceImpl implements SysMenuService {
 
     /** 菜单 Mapper，操作 sys_menu 表 */
     private final SysMenuMapper sysMenuMapper;
-    /** 用户 Mapper，用于按登录用户取角色ID */
-    private final SysUserMapper sysUserMapper;
     /** 角色菜单关联 Mapper，用于取角色已分配的菜单ID */
     private final SysRoleMenuMapper sysRoleMenuMapper;
+    /** 权限查询服务，与 Sa-Token 鉴权共用同一套权限口径 */
+    private final PermissionService permissionService;
 
     /**
      * 查询全部菜单并按 parentId 组装成树，按排序号、ID 升序
@@ -169,36 +168,35 @@ public class SysMenuServiceImpl implements SysMenuService {
     public List<SysMenu> getUserMenuTree() {
         log.info("[获取用户菜单树] 开始查询");
         
-        // 1. 获取当前登录用户ID
         Long userId = StpUtil.getLoginIdAsLong();
         log.debug("[获取用户菜单树] 当前用户ID: {}", userId);
-        
-        // 2. 查询用户信息获取角色ID
-        SysUser user = sysUserMapper.selectById(userId);
-        if (user == null || user.getRoleId() == null) {
-            log.warn("[获取用户菜单树] 用户不存在或未分配角色，用户ID: {}", userId);
+
+        // 与接口鉴权同一口径：角色被禁用或删除时不返回菜单
+        SysRole role = permissionService.getEnabledRole(userId);
+        if (role == null) {
+            log.warn("[获取用户菜单树] 用户不存在、未分配角色或角色不可用，用户ID: {}", userId);
             return Collections.emptyList();
         }
         
-        // 3. 根据角色ID查询菜单ID列表
-        List<Long> menuIds = sysRoleMenuMapper.selectMenuIdsByRoleId(user.getRoleId());
+        // 补齐上级，避免只分配子节点时菜单树缺父级
+        List<Long> menuIds = permissionService.expandWithAncestors(
+                sysRoleMenuMapper.selectMenuIdsByRoleId(role.getId()));
         if (menuIds.isEmpty()) {
-            log.warn("[获取用户菜单树] 角色未分配菜单，角色ID: {}", user.getRoleId());
+            log.warn("[获取用户菜单树] 角色未分配菜单，角色ID: {}", role.getId());
             return Collections.emptyList();
         }
         
         log.debug("[获取用户菜单树] 角色菜单数: {}", menuIds.size());
         
-        // 4. 批量查询菜单详情（只查询启用的、可见的菜单）
         List<SysMenu> allMenus = sysMenuMapper.selectList(
                 new LambdaQueryWrapper<SysMenu>()
                         .in(SysMenu::getId, menuIds)
                         .eq(SysMenu::getStatus, StatusEnum.CommontStatus.ENABLED.getValue())  // 启用
                         .eq(SysMenu::getVisible, 0)  // 可见
+                        .ne(SysMenu::getMenuType, "button")  // 按钮只承载权限标识，不展示为页面
                         .orderByAsc(SysMenu::getSortOrder)
                         .orderByAsc(SysMenu::getId));
         
-        // 5. 构建菜单树
         List<SysMenu> menuTree = buildMenuTree(allMenus, 0L);
         
         log.info("[获取用户菜单树] 查询完成，菜单树节点数: {}", menuTree.size());
@@ -212,42 +210,9 @@ public class SysMenuServiceImpl implements SysMenuService {
      */
     @Override
     public List<String> getUserPermissions() {
-        log.info("[获取用户权限列表] 开始查询");
-        
-        // 1. 获取当前登录用户ID
         Long userId = StpUtil.getLoginIdAsLong();
-        log.debug("[获取用户权限列表] 当前用户ID: {}", userId);
-        
-        // 2. 查询用户信息获取角色ID
-        SysUser user = sysUserMapper.selectById(userId);
-        if (user == null || user.getRoleId() == null) {
-            log.warn("[获取用户权限列表] 用户不存在或未分配角色，用户ID: {}", userId);
-            return Collections.emptyList();
-        }
-        
-        // 3. 根据角色ID查询菜单ID列表
-        List<Long> menuIds = sysRoleMenuMapper.selectMenuIdsByRoleId(user.getRoleId());
-        if (menuIds.isEmpty()) {
-            log.warn("[获取用户权限列表] 角色未分配菜单，角色ID: {}", user.getRoleId());
-            return Collections.emptyList();
-        }
-        
-        // 4. 查询这些菜单的权限标识（只查询有 permission 字段的按钮类型）
-        List<SysMenu> menus = sysMenuMapper.selectList(
-                new LambdaQueryWrapper<SysMenu>()
-                        .in(SysMenu::getId, menuIds)
-                        .eq(SysMenu::getStatus, StatusEnum.CommontStatus.ENABLED.getValue())  // 启用
-                        .isNotNull(SysMenu::getPermission)
-                        .ne(SysMenu::getPermission, ""));
-        
-        // 5. 提取权限标识列表
-        List<String> permissions = menus.stream()
-                .map(SysMenu::getPermission)
-                .filter(StrUtil::isNotBlank)
-                .distinct()
-                .collect(Collectors.toList());
-        
-        log.info("[获取用户权限列表] 查询完成，权限数: {}", permissions.size());
+        List<String> permissions = permissionService.getPermissionCodes(userId);
+        log.info("[获取用户权限列表] 查询完成，用户ID={}，权限数={}", userId, permissions.size());
         return permissions;
     }
 }

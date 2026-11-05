@@ -24,7 +24,7 @@
         <template #extra>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
-          <el-button type="success" @click="showDialog()">新增参数</el-button>
+          <el-button v-permission="'system:config:edit'" type="success" @click="showDialog()">新增参数</el-button>
         </template>
       </FilterBar>
 
@@ -59,8 +59,8 @@
         <el-table-column prop="updateTime" label="更新时间" width="170" align="center" />
         <el-table-column label="操作" width="150" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'system:config:edit'" link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
+            <el-button v-permission="'system:config:edit'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

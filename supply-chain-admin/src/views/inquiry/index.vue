@@ -43,9 +43,9 @@
 
       <div class="table-toolbar">
         <div class="toolbar-left">
-          <el-button type="primary" @click="createVisible = true">新建询价</el-button>
-          <el-button @click="directVisible = true">直接询价</el-button>
-          <el-button @click="importVisible = true">导入要货</el-button>
+          <el-button v-permission="'inquiry:create'" type="primary" @click="createVisible = true">新建询价</el-button>
+          <el-button v-permission="'inquiry:create'" @click="directVisible = true">直接询价</el-button>
+          <el-button v-permission="'purchaseRequest:import'" @click="importVisible = true">导入要货</el-button>
         </div>
       </div>
 

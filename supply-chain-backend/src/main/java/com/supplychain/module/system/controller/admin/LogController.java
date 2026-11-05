@@ -1,5 +1,6 @@
 package com.supplychain.module.system.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
@@ -25,6 +26,7 @@ import java.time.format.DateTimeFormatter;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/log")
+@SaCheckPermission("system:logs:view")
 @Tag(name = "LogController", description = "系统日志管理")
 @RequiredArgsConstructor
 public class LogController {

@@ -1,5 +1,7 @@
 package com.supplychain.module.dict.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.dict.dto.DictCategoryDTO;
@@ -46,6 +48,7 @@ public class DictController {
     }
 
     @PostMapping("/category/save")
+    @SaCheckPermission("system:dictionary:edit")
     @Operation(summary = "新增字典分类")
     @OperationLog(module = "系统", operationType = "新增", description = "新增字典分类: #{#vo.categoryName}")
     public Result<Void> saveCategory(@Valid @RequestBody DictCategorySaveVO vo) {
@@ -54,6 +57,7 @@ public class DictController {
     }
 
     @PutMapping("/category/update/{id}")
+    @SaCheckPermission("system:dictionary:edit")
     @Operation(summary = "编辑字典分类")
     @OperationLog(module = "系统", operationType = "修改", description = "修改字典分类: #{#vo.categoryName}")
     public Result<Void> updateCategory(@PathVariable Long id, @Valid @RequestBody DictCategorySaveVO vo) {
@@ -62,6 +66,7 @@ public class DictController {
     }
 
     @DeleteMapping("/category/{id}")
+    @SaCheckPermission("system:dictionary:edit")
     @Operation(summary = "删除字典分类")
     @OperationLog(module = "系统", operationType = "删除", description = "删除字典分类")
     public Result<Void> deleteCategory(@PathVariable Long id) {
@@ -76,6 +81,7 @@ public class DictController {
     }
 
     @PostMapping("/item/save")
+    @SaCheckPermission("system:dictionary:edit")
     @Operation(summary = "新增字典项")
     @OperationLog(module = "系统", operationType = "新增", description = "新增字典项: #{#vo.itemLabel}")
     public Result<Void> saveItem(@Valid @RequestBody DictItemSaveVO vo) {
@@ -84,6 +90,7 @@ public class DictController {
     }
 
     @PutMapping("/item/update/{id}")
+    @SaCheckPermission("system:dictionary:edit")
     @Operation(summary = "编辑字典项")
     @OperationLog(module = "系统", operationType = "修改", description = "修改字典项: #{#vo.itemLabel}")
     public Result<Void> updateItem(@PathVariable Long id, @Valid @RequestBody DictItemSaveVO vo) {
@@ -92,6 +99,7 @@ public class DictController {
     }
 
     @DeleteMapping("/item/{id}")
+    @SaCheckPermission("system:dictionary:edit")
     @Operation(summary = "删除字典项")
     @OperationLog(module = "系统", operationType = "删除", description = "删除字典项")
     public Result<Void> deleteItem(@PathVariable Long id) {

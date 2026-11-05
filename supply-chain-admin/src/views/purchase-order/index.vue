@@ -87,8 +87,8 @@
               size="small"
               @click="openReceivings(row)"
             >收货进度</el-button>
-            <el-button v-if="canPreEdit(row)" type="primary" link size="small" @click="openPreEdit(row)">预编辑</el-button>
-            <el-button v-if="canReportException(row)" type="warning" link size="small" @click="openException(row)">异常</el-button>
+            <el-button v-if="canPreEdit(row)" v-permission="'purchaseOrder:edit'" type="primary" link size="small" @click="openPreEdit(row)">预编辑</el-button>
+            <el-button v-if="canReportException(row)" v-permission="'purchaseOrder:abnormal:handle'" type="warning" link size="small" @click="openException(row)">异常</el-button>
             <el-button link size="small" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
@@ -128,8 +128,8 @@
                   size="small"
                   @click="openReceivings(item)"
                 >收货进度</el-button>
-                <el-button v-if="canPreEdit(item)" type="primary" link size="small" @click="openPreEdit(item)">预编辑</el-button>
-                <el-button v-if="canReportException(item)" type="warning" link size="small" @click="openException(item)">异常</el-button>
+                <el-button v-if="canPreEdit(item)" v-permission="'purchaseOrder:edit'" type="primary" link size="small" @click="openPreEdit(item)">预编辑</el-button>
+                <el-button v-if="canReportException(item)" v-permission="'purchaseOrder:abnormal:handle'" type="warning" link size="small" @click="openException(item)">异常</el-button>
                 <el-button link size="small" @click="openDetail(item)">详情</el-button>
               </div>
             </div>

@@ -1,7 +1,9 @@
 package com.supplychain.common.exception;
 
 import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.exception.SaTokenException;
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.StrUtil;
 import com.supplychain.common.dto.Result;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +38,16 @@ public class GlobalExceptionHandler {
     public Result<Void> handleNotLogin(NotLoginException e) {
         log.warn("登录态失效: {}", e.getMessage());
         return Result.error(401, "未登录或登录已过期");
+    }
+
+    /**
+     * 处理权限不足：缺失的权限码只写日志，不回传内部权限结构
+     */
+    @ExceptionHandler(NotPermissionException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public Result<Void> handleNotPermission(NotPermissionException e) {
+        log.warn("权限不足，拒绝访问: userId={}, permission={}", StpUtil.getLoginIdAsLong(), e.getPermission());
+        return Result.error(403, "无权限执行该操作");
     }
 
     /**

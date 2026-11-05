@@ -1,5 +1,6 @@
 package com.supplychain.module.product.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -56,6 +57,7 @@ public class ProductController {
     }
 
     @GetMapping("/category/list")
+    @SaCheckPermission("product:category:view")
     @Operation(summary = "商品分类分页列表")
     public Result<PageResult<ProductCategory>> categoryList(@Valid PageParam param,
                                                             @RequestParam(required = false) String keyword) {
@@ -63,6 +65,7 @@ public class ProductController {
     }
 
     @PostMapping("/category/save")
+    @SaCheckPermission("product:category:edit")
     @Operation(summary = "新增商品分类")
     @OperationLog(module = "商品管理", operationType = "新增", description = "新增商品分类: #{#category.categoryName}")
     public Result<Void> saveCategory(@Valid @RequestBody ProductCategory category) {
@@ -71,6 +74,7 @@ public class ProductController {
     }
 
     @PutMapping("/category/update")
+    @SaCheckPermission("product:category:edit")
     @Operation(summary = "编辑商品分类")
     @OperationLog(module = "商品管理", operationType = "修改", description = "修改商品分类: #{#category.categoryName}")
     public Result<Void> updateCategory(@Valid @RequestBody ProductCategory category) {
@@ -79,6 +83,7 @@ public class ProductController {
     }
 
     @DeleteMapping("/category/{id}")
+    @SaCheckPermission("product:category:edit")
     @Operation(summary = "删除商品分类")
     @OperationLog(module = "商品管理", operationType = "删除", description = "删除商品分类")
     public Result<Void> deleteCategory(@PathVariable Long id) {
@@ -89,6 +94,7 @@ public class ProductController {
     // ========== 商品管理 ==========
 
     @GetMapping("/list")
+    @SaCheckPermission("product:list:view")
     @Operation(summary = "商品分页列表")
     public Result<PageResult<Product>> list(@Valid PageParam param,
                                             @RequestParam(required = false) Long categoryId,
@@ -98,12 +104,14 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
+    @SaCheckPermission("product:list:view")
     @Operation(summary = "获取商品详情")
     public Result<Product> detail(@PathVariable Long id) {
         return Result.success(productService.getById(id));
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("product:edit")
     @Operation(summary = "新增商品")
     @OperationLog(module = "商品管理", operationType = "新增", description = "新增商品: #{#product.productName}")
     public Result<Void> save(@Valid @RequestBody Product product) {
@@ -112,6 +120,7 @@ public class ProductController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("product:edit")
     @Operation(summary = "编辑商品")
     @OperationLog(module = "商品管理", operationType = "修改", description = "修改商品: #{#product.productName}")
     public Result<Void> update(@Valid @RequestBody Product product) {
@@ -120,6 +129,7 @@ public class ProductController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("product:edit")
     @Operation(summary = "上架/下架商品")
     @OperationLog(module = "商品管理", operationType = "状态切换", description = "上架/下架商品")
     public Result<Void> toggleStatus(@PathVariable Long id) {
@@ -128,6 +138,7 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("product:edit")
     @Operation(summary = "删除商品")
     @OperationLog(module = "商品管理", operationType = "删除", description = "删除商品")
     public Result<Void> delete(@PathVariable Long id) {
@@ -138,6 +149,7 @@ public class ProductController {
     // ========== 供应商绑定 ==========
 
     @GetMapping("/binding-list")
+    @SaCheckPermission("product:binding:view")
     @Operation(summary = "获取商品绑定列表")
     public Result<PageResult<ProductBindingListDTO>> bindingList(@Valid PageParam param,
                                                                   @RequestParam(required = false) Long categoryId,
@@ -146,12 +158,14 @@ public class ProductController {
     }
 
     @GetMapping("/{id}/supplier-bindings")
+    @SaCheckPermission("product:binding:view")
     @Operation(summary = "获取商品供应商绑定列表")
     public Result<List<ProductSupplierBindingDTO>> supplierBindings(@PathVariable Long id) {
         return Result.success(productSupplierBindingService.getByProductId(id));
     }
 
     @PostMapping("/supplier-binding/save")
+    @SaCheckPermission("product:binding:edit")
     @Operation(summary = "保存供应商绑定关系")
     @OperationLog(module = "商品管理", operationType = "修改", description = "保存商品供应商绑定关系")
     public Result<Void> saveBinding(@RequestBody Map<String, Object> params) {
@@ -176,6 +190,7 @@ public class ProductController {
     }
 
     @PostMapping("/{id}/supplier-binding/unbind-all")
+    @SaCheckPermission("product:binding:edit")
     @Operation(summary = "解绑所有供应商")
     @OperationLog(module = "商品管理", operationType = "删除", description = "解绑商品所有供应商")
     public Result<Void> unbindAll(@PathVariable Long id) {

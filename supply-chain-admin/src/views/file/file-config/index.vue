@@ -13,7 +13,7 @@
         <template #extra>
           <el-button type="primary" @click="fetchData">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
-          <el-button type="success" @click="showDialog()">新增配置</el-button>
+          <el-button v-permission="'file:config:edit'" type="success" @click="showDialog()">新增配置</el-button>
         </template>
       </FilterBar>
 
@@ -38,9 +38,9 @@
         <el-table-column prop="createTime" label="创建时间" width="170" align="center" />
         <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
-            <el-button v-if="!row.master" link type="primary" size="small" @click="setMaster(row)">设为主配置</el-button>
-            <el-button v-if="!row.master" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'file:config:edit'" link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
+            <el-button v-if="!row.master" v-permission="'file:config:edit'" link type="primary" size="small" @click="setMaster(row)">设为主配置</el-button>
+            <el-button v-if="!row.master" v-permission="'file:config:edit'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

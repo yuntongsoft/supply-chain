@@ -105,7 +105,7 @@
                     <span class="price">¥{{ getProductPrice(quote.id, currentProductId)?.toFixed(2) || '-' }}</span>
                   </template>
                   <!-- 供应商未报价时，采购员可直接设定采购价 -->
-                  <div v-else-if="!isReadOnly" class="manual-entry">
+                  <div v-else-if="!isReadOnly && canAward" class="manual-entry">
                     <el-input-number
                         v-model="manualEntries[`${quote.id}-${currentProductId}`].unitPrice"
                         :min="0" :precision="2" :step="0.1" size="small" style="width: 100px;"
@@ -126,7 +126,7 @@
                     if (item?.id) purchasePrices[String(item.id)] = val ?? item.unitPrice ?? 0
                   }"
                         :min="0" :precision="2" :step="0.1" size="small" style="width: 110px;"
-                        :disabled="isReadOnly"
+                        :disabled="isReadOnly || !canAward"
                         @focus="initPurchasePrice(quote.id, currentProductId)"
                     />
                   </template>
@@ -184,7 +184,7 @@
               <tr>
                 <td class="compare-item">实际供货量</td>
                 <td v-for="quote in getCurrentProductQuotes()" :key="quote.id" :class="['supplier-column', { selected: isQuoteSelected(quote.id) }]">
-                  <div v-if="hasProductInQuote(quote.id, currentProductId) && !isReadOnly" class="actual-supply-edit">
+                  <div v-if="hasProductInQuote(quote.id, currentProductId) && !isReadOnly && canAward" class="actual-supply-edit">
                     <el-input-number
                         v-model="getQuoteItemRef(quote.id, currentProductId!).actualSupplyQuantity"
                         :min="0"
@@ -201,7 +201,7 @@
                   {{ getMaxSupplyQuantity(quote.id, currentProductId!) }}{{ getProductUnit(currentProductId!) }}
                 </span>
                   <!-- 供应商未报价时，采购员可直接设定实际供货量 -->
-                  <div v-else-if="!isReadOnly" class="manual-entry">
+                  <div v-else-if="!isReadOnly && canAward" class="manual-entry">
                     <el-input-number
                         v-model="manualEntries[`${quote.id}-${currentProductId}`].actualSupplyQuantity"
                         :min="0"
@@ -226,6 +226,7 @@
                     </div>
                     <el-button
                         v-if="!isReadOnly && hasSupplierQuoted(quote.id, currentProductId!) && getMaxSupplyQuantity(quote.id, currentProductId!) > 0"
+                        v-permission="'inquiry:award'"
                         type="primary"
                         size="small"
                         @click="directAllocationDialogRef?.open(quote.id, currentProductId!)"
@@ -248,6 +249,7 @@
                     <!-- 非只读模式且已报价时才显示编辑/自动分配按钮 -->
                     <el-button
                         v-if="!isReadOnly && hasSupplierQuoted(quote.id, currentProductId!) && getMaxSupplyQuantity(quote.id, currentProductId!) > 0"
+                        v-permission="'inquiry:award'"
                         type="primary"
                         size="small"
                         @click="storeAllocationDialogRef?.open(quote.id, currentProductId!)"
@@ -310,6 +312,7 @@
                   <template v-if="!isReadOnly">
                     <el-button
                         v-if="!isQuoteSelected(quote.id)"
+                        v-permission="'inquiry:award'"
                         type="primary"
                         size="small"
                         @click="selectQuote(quote.id)"
@@ -319,6 +322,7 @@
                     </el-button>
                     <el-button
                         v-else-if="isProductWon(quote.id, currentProductId)"
+                        v-permission="'inquiry:award'"
                         type="danger"
                         size="small"
                         @click="cancelWonQuote(quote.id)"
@@ -327,6 +331,7 @@
                     </el-button>
                     <el-button
                         v-else
+                        v-permission="'inquiry:award'"
                         type="danger"
                         size="small"
                         @click="removeQuoteSelection(quote.id)"
@@ -348,7 +353,12 @@
             </div>
             <div class="actions" v-if="!isReadOnly">
               <el-button @click="showSelectedSummary = true">查看已选汇总</el-button>
-              <el-button type="primary" @click="validateBeforeConfirm" :disabled="selectedItems.length === 0">
+              <el-button
+                v-permission.all="['inquiry:award', 'purchaseOrder:create']"
+                type="primary"
+                @click="validateBeforeConfirm"
+                :disabled="selectedItems.length === 0"
+              >
                 确认生成采购单
               </el-button>
             </div>
@@ -435,6 +445,7 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { inquiryApi, purchaseOrderApi, fileApi, storeApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import { useUserStore } from '@/store/user'
 import CompareReportPanel from './CompareReportPanel.vue'
 import PriceHistoryDrawer from './PriceHistoryDrawer.vue'
 import SelectedSummaryDialog from './SelectedSummaryDialog.vue'
@@ -455,6 +466,9 @@ import type {
 } from '../types'
 
 const { getDictLabel } = useDict()
+const userStore = useUserStore()
+// 调价、供货量、门店分配都会写入 inquiry:award 权限下的接口，无权限时不允许编辑
+const canAward = computed(() => userStore.hasPermission('inquiry:award'))
 
 /** 数量 + 单位：单位缺失时只显示数量，避免出现「20-」 */
 const formatQuantityWithUnit = (quantity?: number, unit?: string) => {
@@ -518,6 +532,7 @@ const initPurchasePrice = (quoteId: number, productId: number | null) => {
 
 // 弹窗关闭时自动保存已修改的采购价到数据库
 const savePurchasePricesOnClose = async () => {
+  if (!canAward.value) return
   if (!props.inquiry) return
   const priceUpdates: Array<{ quoteItemId: number; purchasePrice: number }> = []
   // 遍历所有报价明细，找出用户修改过采购价的项
@@ -543,6 +558,7 @@ const savePurchasePricesOnClose = async () => {
 
 // 弹窗关闭时保存已修改的实际供货量
 const saveActualSupplyQuantityOnClose = async () => {
+  if (!canAward.value) return
   // 清除所有待执行的自动保存定时器（输入防抖期间遗留的）
   actualSupplyAutoSaveTimers.value.forEach((timer) => {
     clearTimeout(timer)
@@ -954,6 +970,7 @@ watch(
 
 // 保存采购员设定的采购价和供货量
 const saveManualEntriesOnClose = async () => {
+  if (!canAward.value) return
   if (pendingManualEntries.value.size === 0 || !props.inquiry) return
   const entries = Array.from(pendingManualEntries.value.entries())
   for (const [key, entry] of entries) {
@@ -1589,22 +1606,20 @@ const confirmOrder = async ({ deliveryMode, crossDock }: { deliveryMode: number;
 
       confirming.value = true
 
-      // 先同步采购价（协商后价格）到报价明细（直接询价模式）
+      // 采购价随建单一并提交，由后端在同一事务内落库
       const directPriceUpdates = selectedItems.value
           .filter(item => purchasePrices.value[String(item.id)] !== undefined && purchasePrices.value[String(item.id)] !== item.unitPrice)
           .map(item => ({
             quoteItemId: item.id,
             purchasePrice: purchasePrices.value[String(item.id)]
           }))
-      if (directPriceUpdates.length > 0) {
-        await inquiryApi.updatePurchasePrice(directPriceUpdates)
-      }
 
       await purchaseOrderApi.createFromDirectInquiry({
         inquiryId: props.inquiry!.id,
         deliveryMode,
         crossDock: crossDock ? 1 : 0,
-        storeQuantities: validStoreQuantities
+        storeQuantities: validStoreQuantities,
+        priceUpdates: directPriceUpdates
       })
 
       ElMessage.success('采购单生成成功')
@@ -1627,22 +1642,19 @@ const confirmOrder = async ({ deliveryMode, crossDock }: { deliveryMode: number;
 
     confirming.value = true
 
-    // 先同步采购价（协商后价格）到报价明细
+    // 采购价随建单一并提交，由后端在同一事务内落库
     const priceUpdates = selectedItems.value
         .filter(item => purchasePrices.value[String(item.id)] !== undefined && purchasePrices.value[String(item.id)] !== item.unitPrice)
         .map(item => ({
           quoteItemId: item.id,
           purchasePrice: purchasePrices.value[String(item.id)]
         }))
-    if (priceUpdates.length > 0) {
-      await inquiryApi.updatePurchasePrice(priceUpdates)
-    }
 
-    // 传递配送模式和越库标识参数
     await purchaseOrderApi.create({
       inquiryId: props.inquiry?.id,
       deliveryMode,
-      crossDock: crossDock ? 1 : 0 // 越库标识
+      crossDock: crossDock ? 1 : 0,
+      priceUpdates
     })
 
     ElMessage.success('采购单生成成功')

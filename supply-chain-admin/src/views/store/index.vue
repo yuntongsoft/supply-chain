@@ -35,7 +35,7 @@
         <el-button type="primary" :loading="loading" @click="fetchData">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
         <template #extra>
-          <el-button type="primary" @click="showAddDialog">新增门店</el-button>
+          <el-button v-permission="'store:edit'" type="primary" @click="showAddDialog">新增门店</el-button>
         </template>
       </FilterBar>
 
@@ -65,6 +65,7 @@
           <template #default="{ row }">
             <el-switch
               v-model="row.status"
+              :disabled="!userStore.hasPermission('store:edit')"
               active-value="0"
               inactive-value="1"
               @change="handleStatusChange(row)"
@@ -75,8 +76,8 @@
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="goDetail(row.id)">详情</el-button>
-            <el-button type="primary" link size="small" @click="showEditDialog(row)">编辑</el-button>
-            <el-button type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'store:edit'" type="primary" link size="small" @click="showEditDialog(row)">编辑</el-button>
+            <el-button v-permission="'store:edit'" type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -172,6 +173,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
+import { useUserStore } from '@/store/user'
 
 const { getDictLabel,getDictItems } = useDict()
 const router = useRouter()

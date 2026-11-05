@@ -33,7 +33,7 @@
           <el-button type="primary" :loading="loading" @click="fetchData()">查询</el-button>
           <el-button @click="resetFilters">重置</el-button>
           <template #extra>
-            <el-button type="primary" @click="handleCreate">新增商品</el-button>
+            <el-button v-permission="'product:edit'" type="primary" @click="handleCreate">新增商品</el-button>
           </template>
         </FilterBar>
 
@@ -64,8 +64,9 @@
           </el-table-column>
           <el-table-column label="操作" width="200" fixed="right">
             <template #default="{ row }">
-              <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
+              <el-button v-permission="'product:edit'" type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
               <el-button 
+                v-permission="'product:edit'"
                 :type="row.status === '0' ? 'warning' : 'success'"
                 link 
                 size="small" 
@@ -73,7 +74,7 @@
               >
                 {{ row.status === '0' ? '禁用' : '启用' }}
               </el-button>
-              <el-button type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
+              <el-button v-permission="'product:edit'" type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>

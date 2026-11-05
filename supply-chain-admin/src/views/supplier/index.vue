@@ -26,7 +26,7 @@
         <el-button type="primary" :loading="loading" @click="fetchData">查询</el-button>
         <el-button @click="resetFilters">重置</el-button>
         <template #extra>
-          <el-button type="primary" @click="showDialog()">新增供应商</el-button>
+          <el-button v-permission="'supplier:edit'" type="primary" @click="showDialog()">新增供应商</el-button>
         </template>
       </FilterBar>
 
@@ -60,6 +60,7 @@
           <template #default="{ row }">
             <el-switch
               v-model="row.status"
+              :disabled="!userStore.hasPermission('supplier:edit')"
               active-value="0"
               inactive-value="1"
               @change="handleToggleStatus(row)"
@@ -69,8 +70,8 @@
         <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="router.push('/supplier/detail/' + row.id)">详情</el-button>
-            <el-button link size="small" @click="showDialog(row)">编辑</el-button>
-            <el-button type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'supplier:edit'" link size="small" @click="showDialog(row)">编辑</el-button>
+            <el-button v-permission="'supplier:edit'" type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -139,6 +140,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
+import { useUserStore } from '@/store/user'
 
 const { getDictLabel,getDictItems } = useDict()
 const router = useRouter()

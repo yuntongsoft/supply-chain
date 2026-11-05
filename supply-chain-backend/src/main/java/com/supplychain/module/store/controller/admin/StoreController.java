@@ -1,5 +1,6 @@
 package com.supplychain.module.store.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/store")
+@SaCheckPermission("store:view")
 @Tag(name = "StoreController", description = "门店管理")
 @RequiredArgsConstructor
 public class StoreController {
@@ -54,6 +56,7 @@ public class StoreController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("store:edit")
     @Operation(summary = "新增门店")
     @OperationLog(module = "门店管理", operationType = "新增", description = "新增门店: #{#store.storeName}")
     public Result<Void> save(@Valid @RequestBody Store store) {
@@ -62,6 +65,7 @@ public class StoreController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("store:edit")
     @Operation(summary = "编辑门店")
     @OperationLog(module = "门店管理", operationType = "修改", description = "修改门店: #{#store.storeName}")
     public Result<Void> update(@Valid @RequestBody Store store) {
@@ -70,6 +74,7 @@ public class StoreController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("store:edit")
     @Operation(summary = "启用/禁用门店")
     @OperationLog(module = "门店管理", operationType = "状态切换", description = "切换门店状态")
     public Result<Void> toggleStatus(@PathVariable Long id,
@@ -110,6 +115,7 @@ public class StoreController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("store:edit")
     @Operation(summary = "删除门店")
     @OperationLog(module = "门店管理", operationType = "删除", description = "删除门店")
     public Result<Void> delete(@PathVariable Long id) {

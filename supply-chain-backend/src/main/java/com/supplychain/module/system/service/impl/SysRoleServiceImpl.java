@@ -12,10 +12,12 @@ import com.supplychain.module.system.entity.SysRole;
 import com.supplychain.module.system.entity.SysRoleMenu;
 import com.supplychain.module.system.mapper.SysRoleMapper;
 import com.supplychain.module.system.mapper.SysRoleMenuMapper;
+import com.supplychain.module.system.service.PermissionService;
 import com.supplychain.module.system.service.SysRoleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
@@ -35,6 +37,8 @@ public class SysRoleServiceImpl implements SysRoleService {
     private final SysRoleMapper sysRoleMapper;
     /** 角色菜单关联 Mapper，维护 sys_role_menu 关联记录 */
     private final SysRoleMenuMapper sysRoleMenuMapper;
+    /** 权限服务，用于补齐菜单上级 */
+    private final PermissionService permissionService;
 
     /**
      * 分页查询角色，关键字匹配角色名称或编码，按排序号升序、创建时间倒序
@@ -142,31 +146,28 @@ public class SysRoleServiceImpl implements SysRoleService {
     }
 
     /**
-     * 重新分配角色菜单：先清空旧关联，再批量写入新关联，传空列表即清空全部权限
-     *
-     * @param roleId 角色ID
-     * @param permissionIds 菜单ID列表
+     * 重新分配角色菜单，传空列表即清空全部权限
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void assignPermissions(Long roleId, List<Long> permissionIds) {
         SysRole role = sysRoleMapper.selectById(roleId);
         if (role == null) {
             throw new BusinessException("角色不存在");
         }
 
-        // 1. 删除该角色的所有旧关联
-        sysRoleMenuMapper.deleteByRoleId(roleId);
+        // 补齐上级，避免只勾选子节点时菜单树缺父级
+        List<Long> finalMenuIds = permissionService.expandWithAncestors(permissionIds);
 
-        // 2. 批量插入新关联
-        if (permissionIds != null && !permissionIds.isEmpty()) {
-            List<SysRoleMenu> list = permissionIds.stream()
+        sysRoleMenuMapper.deleteByRoleId(roleId);
+        if (!finalMenuIds.isEmpty()) {
+            List<SysRoleMenu> list = finalMenuIds.stream()
                     .map(menuId -> SysRoleMenu.builder().roleId(roleId).menuId(menuId).build())
                     .toList();
             sysRoleMenuMapper.batchInsert(list);
         }
 
-        log.info("分配角色权限完成, roleId: {}, 菜单数: {}", roleId,
-                permissionIds != null ? permissionIds.size() : 0);
+        log.info("分配角色权限完成, roleId: {}, 菜单数: {}", roleId, finalMenuIds.size());
     }
 
     /**
@@ -179,15 +180,15 @@ public class SysRoleServiceImpl implements SysRoleService {
     public List<Long> getAssignedMenuIds(Long roleId) {
         log.info("[查询角色已分配菜单] 开始查询，角色ID: {}", roleId);
         
-        // 校验角色是否存在
         SysRole role = sysRoleMapper.selectById(roleId);
         if (role == null) {
             log.warn("[查询角色已分配菜单] 角色不存在，角色ID: {}", roleId);
             return Collections.emptyList();
         }
-        
-        // 从角色-菜单关联表中查询菜单ID列表
-        List<Long> menuIds = sysRoleMenuMapper.selectMenuIdsByRoleId(roleId);
+
+        // 补齐上级，保证回显与实际生效范围一致
+        List<Long> menuIds = permissionService.expandWithAncestors(
+                sysRoleMenuMapper.selectMenuIdsByRoleId(roleId));
         
         log.info("[查询角色已分配菜单] 查询完成，角色ID: {}, 菜单数: {}", roleId, menuIds.size());
         return menuIds;

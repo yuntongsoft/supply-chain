@@ -1,5 +1,6 @@
 package com.supplychain.module.report.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.report.dto.PurchaseStatsDTO;
 import com.supplychain.module.report.dto.StoreStatsDTO;
@@ -26,6 +27,7 @@ import java.time.LocalDate;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/report")
+@SaCheckPermission("report:view")
 @Tag(name = "ReportController", description = "数据统计报表")
 @RequiredArgsConstructor
 public class ReportController {
@@ -58,6 +60,7 @@ public class ReportController {
     }
 
     @GetMapping("/export")
+    @SaCheckPermission("report:export")
     @Operation(summary = "报表导出")
     public void export(
             @RequestParam String reportType,

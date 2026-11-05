@@ -21,7 +21,7 @@
         @clear="handleSearch"
       />
       <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>
-      <el-button type="success" :disabled="!selectedIds.length" @click="openInquiryDialog">发起询价</el-button>
+      <el-button v-permission="'inquiry:create'" type="success" :disabled="!selectedIds.length" @click="openInquiryDialog">发起询价</el-button>
       <span class="selection-hint" :class="{ 'is-empty': !selectedIds.length }">
         已选 {{ selectedIds.length }} 项
       </span>
@@ -89,7 +89,7 @@
       </el-form>
       <template #footer>
         <el-button @click="inquiryVisible = false">取消</el-button>
-        <el-button type="primary" :loading="inquiryLoading" @click="submitInquiry">确认发起询价</el-button>
+        <el-button v-permission="'inquiry:create'" type="primary" :loading="inquiryLoading" @click="submitInquiry">确认发起询价</el-button>
       </template>
     </el-dialog>
   </el-dialog>

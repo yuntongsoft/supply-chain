@@ -4,7 +4,7 @@
 
     <ContentCard>
       <div class="toolbar">
-        <el-button type="primary" @click="showDialog()">新增一级菜单</el-button>
+        <el-button v-permission="'system:menu:add'" type="primary" @click="showDialog()">新增一级菜单</el-button>
       </div>
 
       <el-table
@@ -43,9 +43,9 @@
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
-            <el-button v-if="row.menuType !== 'button'" link type="primary" size="small" @click="showDialog(null, row)">新增下级</el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'system:menu:edit'" link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
+            <el-button v-if="row.menuType !== 'button'" v-permission="'system:menu:add'" link type="primary" size="small" @click="showDialog(null, row)">新增下级</el-button>
+            <el-button v-permission="'system:menu:delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

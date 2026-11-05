@@ -1,5 +1,6 @@
 package com.supplychain.module.purchase.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.ReceivingRecordDTO;
 import com.supplychain.module.store.service.StoreReceivingService;
@@ -23,6 +24,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/purchase-order")
+@SaCheckPermission("purchaseOrder:view")
 @Tag(name = "ReceivingAdminController", description = "采购单收货记录")
 @RequiredArgsConstructor
 public class ReceivingAdminController {

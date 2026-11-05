@@ -36,8 +36,8 @@
           <el-table-column prop="backupSuppliers" label="备选供应商" min-width="180" show-overflow-tooltip />
           <el-table-column label="操作" width="200" fixed="right">
             <template #default="{ row }">
-              <el-button type="primary" link size="small" @click="handleEdit(row)">编辑绑定</el-button>
-              <el-button type="danger" link size="small" @click="handleUnbind(row)" :disabled="row.bindCount === 0">解绑</el-button>
+              <el-button v-permission="'product:binding:edit'" type="primary" link size="small" @click="handleEdit(row)">编辑绑定</el-button>
+              <el-button v-permission="'product:binding:edit'" type="danger" link size="small" @click="handleUnbind(row)" :disabled="row.bindCount === 0">解绑</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -127,7 +127,7 @@
           </el-table-column>
           <el-table-column label="操作" width="70" align="center">
             <template #default="{ row }">
-              <el-button type="danger" link size="small" @click="removeBinding(row)">移除</el-button>
+              <el-button v-permission="'product:binding:edit'" type="danger" link size="small" @click="removeBinding(row)">移除</el-button>
             </template>
           </el-table-column>
         </el-table>

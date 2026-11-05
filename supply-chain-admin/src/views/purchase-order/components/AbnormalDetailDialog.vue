@@ -81,6 +81,7 @@
       <el-button @click="$emit('update:visible', false)">关闭</el-button>
       <el-button
         v-if="abnormal && abnormal.abnormalStatus === '0'"
+        v-permission="'purchaseOrder:abnormal:handle'"
         type="success"
         @click="$emit('respond', abnormal)"
       >
@@ -88,6 +89,7 @@
       </el-button>
       <el-button
         v-if="abnormal && (abnormal.abnormalStatus === '0' || abnormal.abnormalStatus === '1')"
+        v-permission="'purchaseOrder:abnormal:handle'"
         type="primary"
         @click="$emit('process', abnormal)"
       >
@@ -95,6 +97,7 @@
       </el-button>
       <el-button
         v-if="abnormal && ['0', '1', '4'].includes(String(abnormal.abnormalStatus))"
+        v-permission="'purchaseOrder:abnormal:handle'"
         type="warning"
         @click="handleClose"
       >

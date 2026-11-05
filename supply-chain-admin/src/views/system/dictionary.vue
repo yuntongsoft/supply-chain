@@ -6,14 +6,14 @@
       <ContentCard class="dict-left">
         <div class="dict-toolbar">
           <span class="toolbar-title">字典列表</span>
-          <el-button type="primary" size="small" @click="handleAddDict">新增字典</el-button>
+          <el-button v-permission="'system:dictionary:edit'" type="primary" size="small" @click="handleAddDict">新增字典</el-button>
         </div>
         <el-table :data="dictList" border stripe highlight-current-row @row-click="handleDictClick" v-loading="loading">
           <el-table-column prop="categoryName" label="字典名称" min-width="120" />
           <el-table-column prop="categoryCode" label="编码" width="100" />
           <el-table-column label="操作" width="80" align="center">
             <template #default="{ row }">
-              <el-button type="primary" link size="small" @click.stop="handleEditDict(row)">编辑</el-button>
+              <el-button v-permission="'system:dictionary:edit'" type="primary" link size="small" @click.stop="handleEditDict(row)">编辑</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -22,7 +22,7 @@
       <ContentCard class="dict-right">
         <div class="dict-toolbar">
           <span class="toolbar-title">字典项明细 - <span class="highlight">{{ currentDictName }}</span></span>
-          <el-button type="primary" size="small" @click="handleAddItem" :disabled="!currentCategoryId">新增数据项</el-button>
+          <el-button v-permission="'system:dictionary:edit'" type="primary" size="small" @click="handleAddItem" :disabled="!currentCategoryId">新增数据项</el-button>
         </div>
         <el-table :data="dictItems" border stripe v-loading="itemLoading" highlight-current-row>
           <el-table-column type="index" label="序号" width="60" align="center" />
@@ -37,8 +37,8 @@
           </el-table-column>
           <el-table-column label="操作" width="120" align="center" fixed="right">
             <template #default="{ row }">
-              <el-button type="primary" link size="small" @click="handleEditItem(row)">编辑</el-button>
-              <el-button type="danger" link size="small" @click="handleDeleteItem(row)">删除</el-button>
+              <el-button v-permission="'system:dictionary:edit'" type="primary" link size="small" @click="handleEditItem(row)">编辑</el-button>
+              <el-button v-permission="'system:dictionary:edit'" type="danger" link size="small" @click="handleDeleteItem(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>

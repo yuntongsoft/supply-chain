@@ -1787,6 +1787,24 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public void updateQuoteItemPurchasePrices(Map<Long, BigDecimal> purchasePrices) {
+        if (purchasePrices == null || purchasePrices.isEmpty()) {
+            return;
+        }
+        purchasePrices.forEach(this::updateQuoteItemPurchasePrice);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateQuoteItemActualSupplyQuantities(Map<Long, BigDecimal> quantities) {
+        if (quantities == null || quantities.isEmpty()) {
+            return;
+        }
+        quantities.forEach(this::updateQuoteItemActualSupplyQuantity);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void manualSetQuoteItemPrice(Long inquiryId, Long supplierId, Long productId,
                                         BigDecimal unitPrice, BigDecimal actualSupplyQuantity) {
         log.info("[采购员设定采购价] inquiryId: {}, supplierId: {}, productId: {}, unitPrice: {}, actualSupplyQuantity: {}",

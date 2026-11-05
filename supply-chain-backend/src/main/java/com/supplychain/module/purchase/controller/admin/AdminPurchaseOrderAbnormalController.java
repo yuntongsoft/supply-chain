@@ -1,5 +1,6 @@
 package com.supplychain.module.purchase.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -27,6 +28,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/purchase-order-abnormal")
+@SaCheckPermission("purchaseOrder:abnormal:view")
 @Tag(name = "AdminPurchaseOrderAbnormalController", description = "管理端-采购单异常管理")
 @RequiredArgsConstructor
 public class AdminPurchaseOrderAbnormalController {
@@ -37,6 +39,7 @@ public class AdminPurchaseOrderAbnormalController {
     private final PurchaseOrderAbnormalService abnormalService;
 
     @PostMapping("/mark/{orderId}")
+    @SaCheckPermission("purchaseOrder:abnormal:handle")
     @Operation(summary = "管理员标记异常（通知门店+供应商）")
     @OperationLog(module = "异常管理", operationType = "异常标记", description = "管理员标记异常，订单ID: #{#orderId}")
     public Result<Void> adminMarkAbnormal(@PathVariable Long orderId,
@@ -46,6 +49,7 @@ public class AdminPurchaseOrderAbnormalController {
     }
 
     @PostMapping("/handle/{abnormalId}")
+    @SaCheckPermission("purchaseOrder:abnormal:handle")
     @Operation(summary = "管理员处理异常")
     @OperationLog(module = "异常管理", operationType = "处理", description = "管理员处理异常，异常ID: #{#abnormalId}")
     public Result<Void> adminHandle(@PathVariable Long abnormalId,
@@ -55,6 +59,7 @@ public class AdminPurchaseOrderAbnormalController {
     }
 
     @PostMapping("/close/{abnormalId}")
+    @SaCheckPermission("purchaseOrder:abnormal:handle")
     @Operation(summary = "管理员关闭异常工单")
     @OperationLog(module = "异常管理", operationType = "关闭", description = "管理员关闭异常，异常ID: #{#abnormalId}")
     public Result<Void> close(@PathVariable Long abnormalId,
@@ -90,6 +95,7 @@ public class AdminPurchaseOrderAbnormalController {
     }
 
     @PostMapping("/supplier/respond/{abnormalId}")
+    @SaCheckPermission("purchaseOrder:abnormal:handle")
     @Operation(summary = "代供应商响应异常")
     @OperationLog(module = "异常管理", operationType = "响应", description = "代供应商响应异常，异常ID: #{#abnormalId}")
     public Result<Void> supplierRespond(@PathVariable Long abnormalId,

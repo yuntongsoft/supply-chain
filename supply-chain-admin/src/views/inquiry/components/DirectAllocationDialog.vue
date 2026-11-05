@@ -99,7 +99,7 @@
 
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="success" @click="saveDirectAllocation" :disabled="!!directAllocationValidationError">保存并选中</el-button>
+      <el-button v-permission="'inquiry:award'" type="success" @click="saveDirectAllocation" :disabled="!!directAllocationValidationError">保存并选中</el-button>
     </template>
   </el-dialog>
 </template>

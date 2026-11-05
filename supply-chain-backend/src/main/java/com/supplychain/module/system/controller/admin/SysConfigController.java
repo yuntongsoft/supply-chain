@@ -1,5 +1,6 @@
 package com.supplychain.module.system.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/system/config")
+@SaCheckPermission("system:config:view")
 @Tag(name = "SysConfigController", description = "系统参数配置")
 @RequiredArgsConstructor
 public class SysConfigController {
@@ -41,6 +43,7 @@ public class SysConfigController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("system:config:edit")
     @Operation(summary = "新增参数")
     @OperationLog(module = "系统", operationType = "新增", description = "新增系统参数: #{#config.configKey}")
     public Result<Void> save(@RequestBody SysConfigAddVO config) {
@@ -56,6 +59,7 @@ public class SysConfigController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("system:config:edit")
     @Operation(summary = "编辑参数")
     @OperationLog(module = "系统", operationType = "修改", description = "修改系统参数: #{#config.configKey}")
     public Result<Void> update(@RequestBody SysConfigUpdateVO config) {
@@ -68,6 +72,7 @@ public class SysConfigController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("system:config:edit")
     @Operation(summary = "删除参数")
     @OperationLog(module = "系统", operationType = "删除", description = "删除系统参数")
     public Result<Void> delete(@PathVariable Long id) {

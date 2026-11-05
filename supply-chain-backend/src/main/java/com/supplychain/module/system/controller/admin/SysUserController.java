@@ -1,5 +1,6 @@
 package com.supplychain.module.system.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
 import com.supplychain.common.annotation.OperationLog;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/system/user")
+@SaCheckPermission("system:user:view")
 @Tag(name = "SysUserController", description = "系统用户管理")
 @RequiredArgsConstructor
 public class SysUserController {
@@ -64,10 +66,16 @@ public class SysUserController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("system:user:add")
     @Operation(summary = "新增用户")
     @OperationLog(module = "用户管理", operationType = "新增", description = "新增用户: #{#vo.username}")
     public Result<Void> save(@Valid @RequestBody SysUserCreateVO vo) {
         log.info("[系统用户新增] 接收请求，用户名: {}", vo.getUsername());
+        
+        // 指定角色即授权，防止仅有用户管理权限的账号创建超级管理员
+        if (vo.getRoleId() != null) {
+            StpUtil.checkPermission("system:role:assign");
+        }
         
         // 转换为Entity
         SysUser user = BeanUtil.copyProperties(vo, SysUser.class);
@@ -79,6 +87,7 @@ public class SysUserController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("system:user:edit")
     @Operation(summary = "编辑用户")
     @OperationLog(module = "用户管理", operationType = "修改", description = "修改用户信息: #{#vo.username}")
     public Result<Void> update(@Valid @RequestBody SysUserUpdateVO vo) {
@@ -90,6 +99,11 @@ public class SysUserController {
         
         // 先查询现有用户信息
         AdminUserDTO existingUser = sysUserService.getById(vo.getId());
+        
+        // 变更角色即授权，防止通过编辑用户提升权限
+        if (vo.getRoleId() != null && !vo.getRoleId().equals(existingUser.getRoleId())) {
+            StpUtil.checkPermission("system:role:assign");
+        }
         
         // 转换为Entity，只更新非空字段
         SysUser user = new SysUser();
@@ -108,6 +122,7 @@ public class SysUserController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("system:user:edit")
     @Operation(summary = "启用/禁用用户")
     @OperationLog(module = "用户管理", operationType = "状态切换", description = "切换用户状态")
     public Result<Void> toggleStatus(@PathVariable Long id) {
@@ -132,6 +147,7 @@ public class SysUserController {
     }
 
     @PostMapping("/{id}/reset-password")
+    @SaCheckPermission("system:user:reset-password")
     @Operation(summary = "重置密码")
     @OperationLog(module = "用户管理", operationType = "密码重置", description = "重置用户密码")
     public Result<Void> resetPassword(@PathVariable Long id) {
@@ -145,6 +161,7 @@ public class SysUserController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("system:user:delete")
     @Operation(summary = "删除用户")
     @OperationLog(module = "用户管理", operationType = "删除", description = "删除用户")
     public Result<Void> delete(@PathVariable Long id) {

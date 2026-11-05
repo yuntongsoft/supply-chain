@@ -22,7 +22,7 @@
         style="width: 260px"
       />
       <template #extra>
-        <el-button type="primary" plain :loading="exportLoading" @click="handleExport">导出当前报表</el-button>
+        <el-button v-permission="'report:export'" type="primary" plain :loading="exportLoading" @click="handleExport">导出当前报表</el-button>
       </template>
     </FilterBar>
 

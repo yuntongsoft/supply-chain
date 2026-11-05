@@ -17,7 +17,7 @@
         <template #extra>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
-          <el-button type="success" @click="showDialog()">新增配置</el-button>
+          <el-button v-permission="'system:message:edit'" type="success" @click="showDialog()">新增配置</el-button>
         </template>
       </FilterBar>
 
@@ -38,6 +38,7 @@
               v-model="row.smsEnabled"
               active-value="0"
               inactive-value="1"
+              :disabled="!userStore.hasPermission('system:message:edit')"
               @change="handleToggleChannel(row, 'sms', row.smsEnabled)"
             />
           </template>
@@ -48,6 +49,7 @@
               v-model="row.sysEnabled"
               active-value="0"
               inactive-value="1"
+              :disabled="!userStore.hasPermission('system:message:edit')"
               @change="handleToggleChannel(row, 'sys', row.sysEnabled)"
             />
           </template>
@@ -58,6 +60,7 @@
               v-model="row.emailEnabled"
               active-value="0"
               inactive-value="1"
+              :disabled="!userStore.hasPermission('system:message:edit')"
               @change="handleToggleChannel(row, 'email', row.emailEnabled)"
             />
           </template>
@@ -72,8 +75,8 @@
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'system:message:edit'" link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
+            <el-button v-permission="'system:message:edit'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -148,10 +151,12 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
 import { useRoute } from 'vue-router'
+import { useUserStore } from '@/store/user'
 
 type TagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 const route = useRoute()
+const userStore = useUserStore()
 const { getDictLabel,getDictItems } = useDict()
 const loading = ref(false)
 const submitLoading = ref(false)

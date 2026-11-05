@@ -41,6 +41,10 @@ public class DirectPurchaseOrderCreateVO {
     @Schema(description = "门店要货数量明细", required = true)
     private List<StoreQuantityItem> storeQuantities;
 
+    @Valid
+    @Schema(description = "下单前需要同步的采购价，可为空")
+    private List<PurchasePriceUpdateItem> priceUpdates;
+
     /**
      * 门店数量明细项
      */

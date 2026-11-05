@@ -121,6 +121,12 @@ public interface InquiryOrderService {
      */
     void updateQuoteItemActualSupplyQuantity(Long quoteItemId, BigDecimal actualSupplyQuantity);
 
+    /** 批量更新报价明细采购价，整批事务 */
+    void updateQuoteItemPurchasePrices(Map<Long, BigDecimal> purchasePrices);
+
+    /** 批量更新报价明细实际供货量，整批事务 */
+    void updateQuoteItemActualSupplyQuantities(Map<Long, BigDecimal> quantities);
+
     /**
      * 采购员设定采购价和实际供货量（供应商未报价时也可直接设定）
      */

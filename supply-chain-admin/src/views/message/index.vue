@@ -31,7 +31,7 @@
           <el-button @click="resetNotificationFilter">重置</el-button>
           <!-- 按消息 id 标记已读，读过的消息不再计入未读 -->
           <el-button @click="handleMarkAllRead" :loading="markingAll">全部标记已读</el-button>
-          <el-button type="success" @click="showSendDialog()">发送通知</el-button>
+          <el-button v-permission="'system:message:send'" type="success" @click="showSendDialog()">发送通知</el-button>
         </template>
       </FilterBar>
 

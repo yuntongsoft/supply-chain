@@ -1,5 +1,6 @@
 package com.supplychain.module.system.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -35,6 +36,7 @@ public class SysNotificationController {
     private final SysNotificationService sysNotificationService;
 
     @GetMapping("/list")
+    @SaCheckPermission("system:message:view")
     @Operation(summary = "消息列表")
     public Result<PageResult<SysNotification>> list(@Valid PageParam param,
                                                     @ModelAttribute SysNotificationQueryVO queryVO) {
@@ -48,6 +50,7 @@ public class SysNotificationController {
 
 
     @PostMapping("/{id}/read")
+    @SaCheckPermission("system:message:view")
     @Operation(summary = "标记单条消息已读")
     public Result<Void> read(@PathVariable Long id) {
         sysNotificationService.markRead(id, null);
@@ -55,6 +58,7 @@ public class SysNotificationController {
     }
 
     @PostMapping("/read-all")
+    @SaCheckPermission("system:message:view")
     @Operation(summary = "全部标记已读（按筛选条件）")
     @OperationLog(module = "消息管理", operationType = "全部已读", description = "全部标记已读")
     public Result<Void> readAll(@RequestParam(required = false) Integer receiverType,
@@ -65,6 +69,7 @@ public class SysNotificationController {
     }
 
     @PostMapping("/send-notice")
+    @SaCheckPermission("system:message:send")
     @Operation(summary = "发送通知（管理后台简化接口）")
     @OperationLog(module = "消息管理", operationType = "发送通知", description = "发送通知: #{#dto.title}")
     public Result<Void> sendNotice(@RequestBody AdminSendNoticeDTO dto) {

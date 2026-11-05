@@ -61,8 +61,8 @@
 
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" @click="autoAllocateStores" :loading="autoAllocateLoading">自动分配</el-button>
-      <el-button type="success" @click="saveStoreAllocation" :disabled="!!allocationValidationError">保存分配</el-button>
+      <el-button v-permission="'inquiry:award'" type="primary" @click="autoAllocateStores" :loading="autoAllocateLoading">自动分配</el-button>
+      <el-button v-permission="'inquiry:award'" type="success" @click="saveStoreAllocation" :disabled="!!allocationValidationError">保存分配</el-button>
     </template>
   </el-dialog>
 </template>

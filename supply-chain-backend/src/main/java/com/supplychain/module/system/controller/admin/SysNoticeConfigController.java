@@ -1,5 +1,7 @@
 package com.supplychain.module.system.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaMode;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -32,6 +34,8 @@ public class SysNoticeConfigController {
     private final SysNoticeConfigService sysNoticeConfigService;
 
     @GetMapping("/list")
+    // 消息管理页也要读配置，持有任一消息页面权限即可
+    @SaCheckPermission(value = {"system:message:view", "system:message:config:view"}, mode = SaMode.OR)
     @Operation(summary = "配置列表")
     public Result<PageResult<SysNoticeConfig>> list(@Valid PageParam param,
                                                      @RequestParam(required = false) String noticeType,
@@ -40,12 +44,14 @@ public class SysNoticeConfigController {
     }
 
     @GetMapping("/all")
+    @SaCheckPermission(value = {"system:message:view", "system:message:config:view"}, mode = SaMode.OR)
     @Operation(summary = "所有启用的配置")
     public Result<List<SysNoticeConfig>> listAll() {
         return Result.success(sysNoticeConfigService.listAll());
     }
 
     @GetMapping("/{id}")
+    @SaCheckPermission("system:message:config:view")
     @Operation(summary = "获取配置详情")
     public Result<SysNoticeConfig> getById(@PathVariable Long id) {
         SysNoticeConfig config = sysNoticeConfigService.getById(id);
@@ -56,6 +62,7 @@ public class SysNoticeConfigController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("system:message:edit")
     @Operation(summary = "新增配置")
     @OperationLog(module = "通知配置", operationType = "新增", description = "新增通知配置: #{#config.noticeCode}")
     public Result<Void> save(@RequestBody SysNoticeConfig config) {
@@ -71,6 +78,7 @@ public class SysNoticeConfigController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("system:message:edit")
     @Operation(summary = "编辑配置")
     @OperationLog(module = "通知配置", operationType = "修改", description = "编辑通知配置，ID: #{#config.id}")
     public Result<Void> update(@RequestBody SysNoticeConfig config) {
@@ -83,6 +91,7 @@ public class SysNoticeConfigController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("system:message:edit")
     @Operation(summary = "删除配置")
     @OperationLog(module = "通知配置", operationType = "删除", description = "删除通知配置，ID: #{#id}")
     public Result<Void> delete(@PathVariable Long id) {
@@ -92,6 +101,7 @@ public class SysNoticeConfigController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("system:message:edit")
     @Operation(summary = "启用/禁用配置")
     @OperationLog(module = "通知配置", operationType = "状态切换", description = "切换通知配置状态，ID: #{#id}")
     public Result<Void> toggleStatus(@PathVariable Long id) {
@@ -100,6 +110,7 @@ public class SysNoticeConfigController {
     }
 
     @PostMapping("/{id}/toggle-channel")
+    @SaCheckPermission("system:message:edit")
     @Operation(summary = "切换通知渠道")
     public Result<Void> toggleChannel(@PathVariable Long id,
                                        @RequestParam String channel,

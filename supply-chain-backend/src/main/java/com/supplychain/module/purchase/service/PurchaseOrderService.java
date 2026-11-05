@@ -7,6 +7,7 @@ import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
+import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
 
 import java.util.List;
@@ -35,16 +36,9 @@ public interface PurchaseOrderService {
     void createFromQuotes(List<Long> quoteItemIds);
 
     /**
-     * 自动择优下单（只传询价单ID，根据中标状态自动生成采购单）
-     * 
-     * 业务逻辑：
-     * 1. 查询该询价单的所有报价及明细
-     * 2. 筛选出中标的报价明细（quote_item.status = 1）
-     * 3. 按供应商分组，为每个供应商创建采购单
-     * 4. 创建采购单明细、履约记录
-     * 5. 更新询价单和报价单状态
+     * 根据询价单中标状态自动生成采购单；携带采购价时先同步到报价明细，与建单同一事务
      */
-    void autoCreateFromWonQuotes(Long inquiryId);
+    void autoCreateFromWonQuotes(PurchaseOrderCreateVO vo);
 
     /**
      * 标记异常

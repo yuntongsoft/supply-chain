@@ -1,5 +1,6 @@
 package com.supplychain.module.inquiry.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
@@ -29,9 +30,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 询价管理 Controller
@@ -42,6 +46,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/inquiry")
+@SaCheckPermission("inquiry:view")
 @Tag(name = "InquiryController", description = "询价管理")
 @RequiredArgsConstructor
 public class InquiryController {
@@ -50,6 +55,7 @@ public class InquiryController {
     private final InquiryOrderService inquiryOrderService;
 
     @PostMapping("/auto-create")
+    @SaCheckPermission("inquiry:create")
     @Operation(summary = "自动创建询价单")
     @OperationLog(module = "询价管理", operationType = "新增", description = "自动创建询价单")
     public Result<Void> autoCreate(@Valid @RequestBody InquiryAutoCreateVO vo) {
@@ -66,6 +72,7 @@ public class InquiryController {
     }
 
     @PostMapping("/manual-create")
+    @SaCheckPermission("inquiry:create")
     @Operation(summary = "手动创建询价单")
     @OperationLog(module = "询价管理", operationType = "新增", description = "手动创建询价单")
     public Result<Void> manualCreate(@Valid @RequestBody InquiryManualCreateVO vo) {
@@ -104,6 +111,7 @@ public class InquiryController {
     }
 
     @PostMapping("/{id}/supplier-adjust")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "调整供应商")
     public Result<Void> supplierAdjust(@PathVariable Long id,
                                        @Valid @RequestBody InquirySupplierAdjustVO vo) {
@@ -112,6 +120,7 @@ public class InquiryController {
     }
 
     @PostMapping("/{id}/close")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "关闭询价单")
     public Result<Void> close(@PathVariable Long id) {
         inquiryOrderService.closeInquiry(id);
@@ -119,6 +128,7 @@ public class InquiryController {
     }
 
     @PostMapping("/quote/select")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "选中报价（标记为已中标）")
     public Result<Void> selectQuote(@Valid @RequestBody QuoteSelectVO vo) {
         inquiryOrderService.selectQuote(vo.getQuoteId(), vo.getProductId(), vo.getPurchaseQuantity());
@@ -126,6 +136,7 @@ public class InquiryController {
     }
 
     @PostMapping("/quote/cancel-selection")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "取消报价选中（取消中标状态）")
     public Result<Void> cancelQuoteSelection(@Valid @RequestBody QuoteSelectVO vo) {
         inquiryOrderService.cancelQuoteSelection(vo.getQuoteId(), vo.getProductId());
@@ -139,6 +150,7 @@ public class InquiryController {
     }
 
     @PostMapping("/quote-item/update-store-allocation")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "更新报价明细的门店分配（评标时使用）")
     public Result<Void> updateQuoteItemStoreAllocation(@Valid @RequestBody QuoteItemStoreAllocationVO vo) {
         inquiryOrderService.updateQuoteItemStoreAllocation(vo);
@@ -147,6 +159,7 @@ public class InquiryController {
     }
 
     @PostMapping("/quote-item/auto-allocate-stores")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "自动分配门店需求（按中标数量比例）")
     public Result<List<QuoteItemStoreAllocationVO.StoreAllocation>> autoAllocateStores(
             @RequestParam Long quoteItemId) {
@@ -156,6 +169,7 @@ public class InquiryController {
     }
 
     @PostMapping("/direct-create")
+    @SaCheckPermission("inquiry:create")
     @Operation(summary = "直接发起供应商询价（不依赖门店要货汇总）")
     @OperationLog(module = "询价管理", operationType = "新增", description = "直接发起供应商询价")
     public Result<Void> directCreate(@Valid @RequestBody DirectInquiryCreateVO vo) {
@@ -175,25 +189,31 @@ public class InquiryController {
     }
 
     @PostMapping("/update-purchase-price")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "批量更新报价明细采购价")
     public Result<Void> updatePurchasePrice(@Valid @RequestBody QuoteItemPriceUpdateVO vo) {
+        Map<Long, BigDecimal> prices = new LinkedHashMap<>();
         for (QuoteItemPriceUpdateVO.Item item : vo.getItems()) {
-            inquiryOrderService.updateQuoteItemPurchasePrice(item.getQuoteItemId(), item.getPurchasePrice());
+            prices.put(item.getQuoteItemId(), item.getPurchasePrice());
         }
+        inquiryOrderService.updateQuoteItemPurchasePrices(prices);
         return Result.success();
     }
 
     @PostMapping("/update-actual-supply-quantity")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "批量更新报价明细实际供货量")
     public Result<Void> updateActualSupplyQuantity(@Valid @RequestBody QuoteItemSupplyUpdateVO vo) {
+        Map<Long, BigDecimal> quantities = new LinkedHashMap<>();
         for (QuoteItemSupplyUpdateVO.Item item : vo.getItems()) {
-            inquiryOrderService.updateQuoteItemActualSupplyQuantity(
-                    item.getQuoteItemId(), item.getActualSupplyQuantity());
+            quantities.put(item.getQuoteItemId(), item.getActualSupplyQuantity());
         }
+        inquiryOrderService.updateQuoteItemActualSupplyQuantities(quantities);
         return Result.success();
     }
 
     @PostMapping("/manual-set-quote-item-price")
+    @SaCheckPermission("inquiry:award")
     @Operation(summary = "采购员设定采购价和实际供货量")
     public Result<Void> manualSetQuoteItemPrice(@Valid @RequestBody ManualQuoteItemPriceVO vo) {
         inquiryOrderService.manualSetQuoteItemPrice(vo.getInquiryId(), vo.getSupplierId(), vo.getProductId(),

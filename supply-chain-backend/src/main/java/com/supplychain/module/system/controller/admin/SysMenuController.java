@@ -1,5 +1,6 @@
 package com.supplychain.module.system.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.system.entity.SysMenu;
@@ -56,6 +57,7 @@ public class SysMenuController {
     }
 
     @GetMapping("/{id}")
+    @SaCheckPermission("system:menu:view")
     @Operation(summary = "获取菜单详情")
     public Result<SysMenu> getById(@PathVariable Long id) {
         log.info("[菜单详情查询] 开始查询，ID: {}", id);
@@ -65,6 +67,7 @@ public class SysMenuController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("system:menu:add")
     @Operation(summary = "新增菜单")
     @OperationLog(module = "菜单管理", operationType = "新增", description = "新增菜单: #{#menu.menuName}")
     public Result<Void> save(@RequestBody SysMenu menu) {
@@ -79,6 +82,7 @@ public class SysMenuController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("system:menu:edit")
     @Operation(summary = "编辑菜单")
     @OperationLog(module = "菜单管理", operationType = "修改", description = "修改菜单: #{#menu.menuName}")
     public Result<Void> update(@RequestBody SysMenu menu) {
@@ -90,6 +94,7 @@ public class SysMenuController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("system:menu:delete")
     @Operation(summary = "删除菜单")
     @OperationLog(module = "菜单管理", operationType = "删除", description = "删除菜单")
     public Result<Void> delete(@PathVariable Long id) {
@@ -98,6 +103,7 @@ public class SysMenuController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("system:menu:edit")
     @Operation(summary = "启用/禁用菜单")
     @OperationLog(module = "菜单管理", operationType = "状态切换", description = "切换菜单状态")
     public Result<Void> toggleStatus(@PathVariable Long id) {

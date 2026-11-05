@@ -87,7 +87,7 @@
 
         <el-tab-pane label="账号管理" name="account">
           <div class="account-toolbar">
-            <el-button type="primary" @click="showAccountDialog()">新增账号</el-button>
+            <el-button v-permission="'store:account:edit'" type="primary" @click="showAccountDialog()">新增账号</el-button>
           </div>
           <el-table :data="accountData" border stripe v-loading="accountLoading">
             <el-table-column type="index" label="序号" width="60" align="center" :index="(i: number) => (accountPage.pageNum - 1) * accountPage.pageSize + i + 1" />
@@ -100,6 +100,7 @@
                   v-model="row.status"
                   active-value="0"
                   inactive-value="1"
+                  :disabled="!userStore.hasPermission('store:account:edit')"
                   @change="handleAccountStatusChange(row)"
                 />
               </template>
@@ -107,8 +108,8 @@
             <el-table-column prop="createTime" label="创建时间" width="180" align="center" />
             <el-table-column label="操作" width="200" fixed="right">
               <template #default="{ row }">
-                <el-button type="primary" link size="small" @click="showAccountDialog(row)">编辑</el-button>
-                <el-button type="warning" link size="small" @click="handleResetPassword(row)">重置密码</el-button>
+                <el-button v-permission="'store:account:edit'" type="primary" link size="small" @click="showAccountDialog(row)">编辑</el-button>
+                <el-button v-permission="'store:account:edit'" type="warning" link size="small" @click="handleResetPassword(row)">重置密码</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -173,6 +174,7 @@
                       inactive-value="1"
                       active-text="启用"
                       inactive-text="禁用"
+                      :disabled="!userStore.hasPermission('store:edit')"
                     />
                   </el-form-item>
                 </el-col>
@@ -181,7 +183,7 @@
                 <el-input v-model="accountInfo.remark" type="textarea" :rows="3" />
               </el-form-item>
               <el-form-item>
-                <el-button type="primary" :loading="updateLoading" @click="handleUpdate">更新档案信息</el-button>
+                <el-button v-permission="'store:edit'" type="primary" :loading="updateLoading" @click="handleUpdate">更新档案信息</el-button>
                 <el-button @click="fetchStoreInfo">重置</el-button>
               </el-form-item>
             </el-form>
@@ -273,8 +275,10 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import StatCard from '@/components/StatCard.vue'
 import { useDict } from '@/utils/dict'
+import { useUserStore } from '@/store/user'
 
 const { getDictLabel,getDictItems } = useDict()
+const userStore = useUserStore()
 const route = useRoute()
 const loading = ref(false)
 const requestLoading = ref(false)

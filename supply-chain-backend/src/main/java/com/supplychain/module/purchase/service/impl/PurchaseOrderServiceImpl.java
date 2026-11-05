@@ -24,6 +24,7 @@ import com.supplychain.module.inquiry.mapper.InquiryOrderItemMapper;
 import com.supplychain.module.inquiry.mapper.InquiryOrderMapper;
 import com.supplychain.module.inquiry.mapper.QuoteItemMapper;
 import com.supplychain.module.inquiry.mapper.QuoteMapper;
+import com.supplychain.module.inquiry.service.InquiryOrderService;
 import com.supplychain.module.purchase.entity.*;
 import com.supplychain.module.purchase.mapper.*;
 import com.supplychain.module.store.entity.Store;
@@ -36,7 +37,9 @@ import com.supplychain.module.purchase.service.PurchaseOrderService;
 import com.supplychain.module.supplier.service.SupplierManagementService;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
+import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
+import com.supplychain.module.purchase.vo.PurchasePriceUpdateItem;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -120,6 +123,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
      * 分布式锁，防止同一询价单重复生成采购单
      */
     private final DistributedLock distributedLock;
+    /**
+     * 询价单服务，下单前在同一事务内同步采购价
+     */
+    private final InquiryOrderService inquiryOrderService;
 
     // ==================== 分页查询 ====================
 
@@ -724,16 +731,37 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         private BigDecimal totalAmount;
     }
 
+    private void applyPriceUpdates(Long inquiryId, List<PurchasePriceUpdateItem> priceUpdates) {
+        if (priceUpdates == null || priceUpdates.isEmpty()) {
+            return;
+        }
+        log.info("[下单合并] 同步采购价 {} 条，询价单ID: {}", priceUpdates.size(), inquiryId);
+        for (PurchasePriceUpdateItem item : priceUpdates) {
+            QuoteItem quoteItem = quoteItemMapper.selectById(item.getQuoteItemId());
+            if (quoteItem == null) {
+                throw new BusinessException("RESOURCE_NOT_FOUND", "报价明细不存在");
+            }
+            Quote quote = quoteMapper.selectById(quoteItem.getQuoteId());
+            if (quote == null || !inquiryId.equals(quote.getInquiryId())) {
+                throw new BusinessException("PARAM_INVALID", "报价明细不属于当前询价单，无法调整采购价");
+            }
+            inquiryOrderService.updateQuoteItemPurchasePrice(item.getQuoteItemId(), item.getPurchasePrice());
+        }
+    }
+
     /**
-     * 自动择优下单（只传询价单ID，根据中标状态自动生成采购单）
+     * 自动择优下单：先同步采购价，再按中标状态生成采购单
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void autoCreateFromWonQuotes(Long inquiryId) {
+    public void autoCreateFromWonQuotes(PurchaseOrderCreateVO vo) {
+        Long inquiryId = vo.getInquiryId();
         log.info("[自动择优下单] 开始，询价单ID: {}", inquiryId);
 
         // 1. 校验询价单是否存在
         InquiryOrder inquiry = validateInquiryExists(inquiryId);
+        // 采购价与建单同一事务，建单失败时价格一并回滚
+        applyPriceUpdates(inquiryId, vo.getPriceUpdates());
 
         // 2. 查询该询价单的所有报价及明细（含中标状态）
         List<QuoteDTO> quotes = quoteMapper.selectByInquiryId(inquiryId);
@@ -986,6 +1014,16 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 }
             }
             
+            // 总部核定过采购价时优先使用，未定价才回退到供应商报价
+            BigDecimal effectivePrice = quoteItem.getPurchasePrice() != null
+                    && quoteItem.getPurchasePrice().signum() > 0
+                    ? quoteItem.getPurchasePrice()
+                    : quoteItem.getUnitPrice();
+            if (effectivePrice == null || effectivePrice.signum() <= 0) {
+                throw new BusinessException("PARAM_INVALID",
+                        "商品「" + quoteItem.getProductName() + "」采购价与报价单价均无效，无法生成采购单，请核实报价数据");
+            }
+
             // 为每个合并后的门店创建一条采购单明细
             for (StoreAllocationInfo allocation : mergedAllocations.values()) {
                 PurchaseOrderItem orderItem = new PurchaseOrderItem();
@@ -1006,8 +1044,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 
                 // 使用汇总后的门店要货数量
                 orderItem.setQuantity(allocation.getQuantity());
-                orderItem.setUnitPrice(quoteItem.getUnitPrice());
-                orderItem.setSubtotal(quoteItem.getUnitPrice().multiply(allocation.getQuantity()));
+                orderItem.setUnitPrice(effectivePrice);
+                orderItem.setSubtotal(effectivePrice.multiply(allocation.getQuantity()));
                 
                 // 初始化配货状态
                 orderItem.setPickingStatus(StatusEnum.PickingStatus.UNPICKED.getValue()); // 0-未配货
@@ -1332,6 +1370,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BusinessException("OPERATION_NOT_ALLOWED", "该询价单正在生成采购单，请稍后重试");
         }
         try {
+            // 采购价与建单同一事务，建单失败时价格一并回滚
+            applyPriceUpdates(vo.getInquiryId(), vo.getPriceUpdates());
             doCreateFromDirectInquiry(vo);
         } finally {
             distributedLock.unlock(lockKey);

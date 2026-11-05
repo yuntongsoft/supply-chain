@@ -1,5 +1,6 @@
 package com.supplychain.module.store.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/store-account")
+@SaCheckPermission("store:view")
 @Tag(name = "StoreAccountController", description = "门店账号管理")
 @RequiredArgsConstructor
 public class StoreAccountController {
@@ -45,6 +47,7 @@ public class StoreAccountController {
     }
 
     @PostMapping("/save")
+    @SaCheckPermission("store:account:edit")
     @Operation(summary = "新增门店账号")
     @OperationLog(module = "门店管理", operationType = "新增", description = "新增门店账号: #{#vo.username}")
     public Result<Void> save(@Valid @RequestBody StoreAccountSaveVO vo) {
@@ -53,6 +56,7 @@ public class StoreAccountController {
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("store:account:edit")
     @Operation(summary = "编辑门店账号")
     @OperationLog(module = "门店管理", operationType = "修改", description = "修改门店账号: #{#vo.username}")
     public Result<Void> update(@Valid @RequestBody StoreAccountUpdateVO vo) {
@@ -61,6 +65,7 @@ public class StoreAccountController {
     }
 
     @PostMapping("/{id}/toggle-status")
+    @SaCheckPermission("store:account:edit")
     @Operation(summary = "启用/禁用账号")
     @OperationLog(module = "门店管理", operationType = "状态切换", description = "切换门店账号状态")
     public Result<Void> toggleStatus(@PathVariable Long id,
@@ -70,6 +75,7 @@ public class StoreAccountController {
     }
 
     @PostMapping("/{id}/reset-password")
+    @SaCheckPermission("store:account:edit")
     @Operation(summary = "重置密码")
     @OperationLog(module = "门店管理", operationType = "密码重置", description = "重置门店账号密码")
     public Result<Void> resetPassword(@PathVariable Long id) {

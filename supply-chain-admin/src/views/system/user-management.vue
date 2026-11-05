@@ -21,7 +21,7 @@
         <template #extra>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
-          <el-button type="success" @click="showDialog()">新增用户</el-button>
+          <el-button v-permission="'system:user:add'" type="success" @click="showDialog()">新增用户</el-button>
         </template>
       </FilterBar>
 
@@ -46,12 +46,12 @@
         <el-table-column prop="createTime" label="创建时间" width="170" align="center" />
         <el-table-column label="操作" width="250" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
-            <el-button link type="warning" size="small" @click="handleResetPwd(row)">重置密码</el-button>
-            <el-button link :type="row.status === '0' ? 'danger' : 'success'" size="small" @click="handleToggleStatus(row)">
+            <el-button v-permission="'system:user:edit'" link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
+            <el-button v-permission="'system:user:reset-password'" link type="warning" size="small" @click="handleResetPwd(row)">重置密码</el-button>
+            <el-button v-permission="'system:user:edit'" link :type="row.status === '0' ? 'danger' : 'success'" size="small" @click="handleToggleStatus(row)">
               {{ row.status === '0' ? '禁用' : '启用' }}
             </el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="'system:user:delete'" link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

@@ -17,7 +17,7 @@
         <template #extra>
           <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button @click="resetFilter">重置</el-button>
-          <el-button type="success" @click="showDialog()">新增角色</el-button>
+          <el-button v-permission="'system:role:add'" type="success" @click="showDialog()">新增角色</el-button>
         </template>
       </FilterBar>
 
@@ -37,9 +37,9 @@
         <el-table-column prop="createTime" label="创建时间" width="170" align="center" />
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
-            <el-button link type="primary" size="small" @click="showPermissionDialog(row)">功能权限</el-button>
-            <el-button link :type="row.status === '0' ? 'danger' : 'success'" size="small" @click="handleToggleStatus(row)">
+            <el-button v-permission="'system:role:edit'" link type="primary" size="small" @click="showDialog(row)">编辑</el-button>
+            <el-button v-permission="'system:role:assign'" link type="primary" size="small" @click="showPermissionDialog(row)">功能权限</el-button>
+            <el-button v-permission="'system:role:edit'" link :type="row.status === '0' ? 'danger' : 'success'" size="small" @click="handleToggleStatus(row)">
               {{ row.status === '0' ? '禁用' : '启用' }}
             </el-button>
           </template>
@@ -93,9 +93,9 @@
           :data="permissionTree"
           :props="{ label: 'menuName', children: 'children' }"
           show-checkbox
+          check-strictly
           node-key="id"
           :default-expand-all="true"
-          :default-checked-keys="checkedKeys"
         />
       </div>
       <template #footer>
@@ -119,7 +119,9 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { useDict } from '@/utils/dict'
+import { useUserStore } from '@/store/user'
 
+const userStore = useUserStore()
 const { getDictLabel,getDictItems } = useDict()
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -190,7 +192,6 @@ const formRules: FormRules = {
 const tableData = ref<SysRole[]>([])
 const currentRole = ref<SysRole | null>(null)
 const permissionTree = ref<Menu[]>([])
-const checkedKeys = ref<number[]>([])
 
 /** 组合筛选与分页条件拉取角色列表 */
 const fetchData = async () => {
@@ -326,16 +327,13 @@ const showPermissionDialog = async (row: SysRole) => {
   permissionDialogVisible.value = true
 
   try {
-    // 1. 加载菜单树
     await fetchPermissions()
 
-    // 2. 加载已分配的菜单ID列表
     const assignedMenuIds = ((await systemApi.getAssignedMenus(row.id)) as number[] | null) || []
 
-    // 3. 使用 setCheckedKeys 方法设置选中状态（必须在树渲染完成后）
+    // 独立勾选模式下按已存ID精确回显，必须等树渲染完成
     await nextTick()
-    if (treeRef.value && assignedMenuIds.length > 0) {
-      // 第二个参数 false 表示不触发父子联动，精确还原保存的状态
+    if (treeRef.value) {
       treeRef.value.setCheckedKeys(assignedMenuIds, false)
     }
   } catch (error) {
@@ -348,14 +346,22 @@ const handleSavePermissions = async () => {
   if (!currentRole.value?.id) return
   submitLoading.value = true
   try {
-    // 只获取真正选中的节点ID（不包括半选中的父节点）
+    // 独立勾选模式下，勾选结果即最终授权范围；后端会再补齐上级菜单
     const checkedMenuIds = (treeRef.value?.getCheckedKeys() || []) as number[]
 
-    // 直接传数组给后端
     await systemApi.assignPermissions(currentRole.value.id, checkedMenuIds)
 
     ElMessage.success('权限分配成功')
     permissionDialogVisible.value = false
+
+    // 若改的是当前账号所属角色，权限与菜单要立即生效，否则页面还按旧权限渲染
+    const permissionsBefore = JSON.stringify(userStore.permissions)
+    const menusBefore = JSON.stringify(userStore.menus)
+    await userStore.fetchUserMenusAndPermissions()
+    if (JSON.stringify(userStore.permissions) !== permissionsBefore
+        || JSON.stringify(userStore.menus) !== menusBefore) {
+      window.location.reload()
+    }
   } catch (error) {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {

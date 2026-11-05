@@ -232,7 +232,10 @@ export const inquiryApi = {
 
 // ==================== 5. 采购履约 PurchaseOrder ====================
 export const purchaseOrderApi = {
-  create(data: { inquiryId?: number; }) {
+  create(data: {
+    inquiryId?: number;
+    priceUpdates?: Array<{ quoteItemId: number; purchasePrice: number }>;
+  }) {
     return request.post('/purchase-order/create', data)
   },
   // 直接询价模式生成采购单（中标后手动填写门店要货数量）
@@ -241,6 +244,7 @@ export const purchaseOrderApi = {
     deliveryMode?: number;
     crossDock?: number;
     storeQuantities: Array<{ quoteItemId: number; storeId: number; quantity: number; purchasePrice?: number }>;
+    priceUpdates?: Array<{ quoteItemId: number; purchasePrice: number }>;
   }) {
     return request.post('/purchase-order/create-from-direct-inquiry', data)
   },

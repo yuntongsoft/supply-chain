@@ -1,5 +1,7 @@
 package com.supplychain.module.purchase.controller.admin;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.stp.StpUtil;
 import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -31,6 +33,7 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/purchase-order")
+@SaCheckPermission("purchaseOrder:view")
 @Tag(name = "PurchaseOrderController", description = "采购单管理")
 @RequiredArgsConstructor
 public class PurchaseOrderController {
@@ -41,6 +44,7 @@ public class PurchaseOrderController {
     private final PurchaseOrderService purchaseOrderService;
 
     @PostMapping("/create")
+    @SaCheckPermission("purchaseOrder:create")
     @Operation(summary = "择优下单")
     @OperationLog(module = "采购管理", operationType = "下单", description = "择优下单，询价单ID: #{#vo.inquiryId}")
     public Result<Void> create(@Valid @RequestBody PurchaseOrderCreateVO vo) {
@@ -48,9 +52,13 @@ public class PurchaseOrderController {
         if (inquiryId == null) {
             throw new IllegalArgumentException("询价单ID不能为空");
         }
+        // 携带采购价时相当于执行定标改价，需要额外的询价动作权限
+        if (vo.getPriceUpdates() != null && !vo.getPriceUpdates().isEmpty()) {
+            StpUtil.checkPermission("inquiry:award");
+        }
 
         log.info("[自动择优下单] 询价单ID: {}", inquiryId);
-        purchaseOrderService.autoCreateFromWonQuotes(inquiryId);
+        purchaseOrderService.autoCreateFromWonQuotes(vo);
         log.info("[自动择优下单] 完成");
         return Result.success();
     }
@@ -89,6 +97,7 @@ public class PurchaseOrderController {
     }
 
     @PostMapping("/{id}/mark-abnormal")
+    @SaCheckPermission("purchaseOrder:abnormal:handle")
     @Operation(summary = "异常标记")
     @OperationLog(module = "采购管理", operationType = "异常标记", description = "采购单异常标记，订单ID: #{#id}")
     public Result<Void> markAbnormal(@PathVariable Long id,
@@ -110,6 +119,7 @@ public class PurchaseOrderController {
     }
 
     @PostMapping("/pre-edit-update")
+    @SaCheckPermission("purchaseOrder:edit")
     @Operation(summary = "预编辑更新采购单")
     @OperationLog(module = "采购管理", operationType = "修改", description = "预编辑更新采购单，订单ID: #{#vo.orderId}")
     public Result<Void> preEditUpdate(@Valid @RequestBody PurchaseOrderPreEditVO vo) {
@@ -120,9 +130,14 @@ public class PurchaseOrderController {
     }
 
     @PostMapping("/create-from-direct-inquiry")
+    @SaCheckPermission("purchaseOrder:create")
     @Operation(summary = "直接询价模式生成采购单")
     @OperationLog(module = "采购管理", operationType = "下单", description = "直接询价下单，询价单ID: #{#vo.inquiryId}")
     public Result<Void> createFromDirectInquiry(@Valid @RequestBody DirectPurchaseOrderCreateVO vo) {
+        // 携带采购价时相当于执行定标改价，需要额外的询价动作权限
+        if (vo.getPriceUpdates() != null && !vo.getPriceUpdates().isEmpty()) {
+            StpUtil.checkPermission("inquiry:award");
+        }
         purchaseOrderService.createFromDirectInquiry(vo);
         return Result.success();
     }
