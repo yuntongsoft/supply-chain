@@ -187,7 +187,8 @@ const quoteStatusClass = computed(() => {
 
 // 与后端 doWithdraw 白名单一致——询价未结束/关闭/过期、截止前、报价为已报价或比价中
 const canWithdraw = computed(() => {
-  if (!quoteData.value || quoteData.value.quoted !== true) return false
+  // 报价接口不返回 quoted 字段，可撤回状态以后端白名单为准（已报价/比价中）
+  if (!quoteData.value) return false
   const qs = String(quoteData.value.status)
   if (qs !== '1' && qs !== '2') return false
   const is = String(inquiryDetail.value.status ?? '')

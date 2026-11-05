@@ -73,8 +73,17 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         LambdaQueryWrapper<PurchaseOrder> wrapper = new LambdaQueryWrapper<PurchaseOrder>()
                 // MyBatis-Plus 自动添加 WHERE deleted = 0，无需手动指定
                 .eq(PurchaseOrder::getSupplierId, supplierId)
-                .eq(status != null && !status.isEmpty(), PurchaseOrder::getStatus, status)
                 .orderByDesc(PurchaseOrder::getCreateTime);
+        // 「待配货」Tab 需要同时匹配待配送(0)与待配货(1)，按逗号拆分后多状态查询
+        if (status != null && !status.isBlank()) {
+            List<String> statusList = Arrays.stream(status.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+            if (!statusList.isEmpty()) {
+                wrapper.in(PurchaseOrder::getStatus, statusList);
+            }
+        }
         
         Page<PurchaseOrder> result = purchaseOrderMapper.selectPage(page, wrapper);
 
