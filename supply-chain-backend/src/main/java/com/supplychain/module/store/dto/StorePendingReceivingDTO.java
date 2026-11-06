@@ -44,4 +44,25 @@ public class StorePendingReceivingDTO {
 
     @Schema(description = "总金额")
     private BigDecimal totalAmount;
+
+    @Schema(description = "最近一次收货时间")
+    private LocalDateTime receiptTime;
+
+    @Schema(description = "最近一次收货状态：0-待收货 1-已收货 2-部分收货 3-异常")
+    private String receiptStatus;
+
+    @Schema(description = "异常类型")
+    private String abnormalType;
+
+    @Schema(description = "异常状态：0-待处理 1-处理中 2-已解决 3-已关闭 4-已升级")
+    private String abnormalStatus;
+
+    @Schema(description = "异常处理方式")
+    private String resolveMethod;
+
+    @Schema(description = "异常处理结果")
+    private String handleResult;
+
+    @Schema(description = "管理员处理备注")
+    private String adminRemark;
 }

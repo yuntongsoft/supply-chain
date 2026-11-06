@@ -71,13 +71,16 @@
             <view class="qty-line">
               <text class="qty-pill">采购 {{ item.quantity }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
               <text class="qty-pill">发货 {{ item.shippedQuantity }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
-              <view class="qty-receive">
+              <!-- 已收货订单展示服务端落库的实收与破损，不再让门店重新录入 -->
+              <text v-if="isOrderReceived(order)" class="qty-pill qty-pill-done">
+                已收 {{ resolveActualQty(item) }}{{ getDictLabelStr('product_unit', item.unit) }}
+              </text>
+              <text v-if="isOrderReceived(order) && Number(item.damagedQuantity) > 0" class="qty-pill qty-pill-bad">
+                破损 {{ item.damagedQuantity }}{{ getDictLabelStr('product_unit', item.unit) }}
+              </text>
+              <view v-if="!isOrderReceived(order)" class="qty-receive">
                 <text class="qty-receive-label">实收</text>
-                <!-- 已收货订单只显示实收，不可编辑 -->
-                <template v-if="order.originalStatus === '5'">
-                  <text class="qty-receive-value">{{ resolveActualQty(item) }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
-                </template>
-                <view v-else class="stepper">
+                <view class="stepper">
                   <view class="step-btn" @tap="decreaseQty(order.id, item.id)">−</view>
                   <input
                       class="step-input"
@@ -91,7 +94,7 @@
             </view>
 
             <!-- 验收结果：门店现场点数，不合格必须说明破损量与差异原因，总部据此对账 -->
-            <view v-if="order.originalStatus !== '5'" class="accept-block">
+            <view v-if="!isOrderReceived(order)" class="accept-block">
               <view class="accept-row">
                 <text class="accept-label">验收结果</text>
                 <view class="accept-toggle">
@@ -135,11 +138,11 @@
 
             <!-- 包装物核对（仅约定了包装物时显示） -->
             <view v-if="item.containerQuantity || item.containerDepositPrice || item.grossWeight || item.netWeight" class="pack-block">
-              <text class="pack-head">{{ order.originalStatus === '5' ? '包装物核对信息' : '包装物核对' }}</text>
+              <text class="pack-head">{{ isOrderReceived(order) ? '包装物核对信息' : '包装物核对' }}</text>
               <view v-if="item.containerQuantity" class="pack-row">
                 <text class="pack-label">包装物数量</text>
                 <text class="pack-agreed">约定 {{ item.containerQuantity }}</text>
-                <template v-if="order.originalStatus === '5'">
+                <template v-if="isOrderReceived(order)">
                   <text class="pack-actual">实收 {{ item.actualContainerQuantity || '-' }}</text>
                 </template>
                 <input v-else class="pack-input" type="digit" v-model="item.actualContainerQuantity" placeholder="实际" />
@@ -147,7 +150,7 @@
               <view v-if="item.grossWeight" class="pack-row">
                 <text class="pack-label">毛重(kg)</text>
                 <text class="pack-agreed">约定 {{ item.grossWeight }}</text>
-                <template v-if="order.originalStatus === '5'">
+                <template v-if="isOrderReceived(order)">
                   <text class="pack-actual">实收 {{ item.actualGrossWeight || '-' }}</text>
                 </template>
                 <input v-else class="pack-input" type="digit" v-model="item.actualGrossWeight" placeholder="实际" />
@@ -155,7 +158,7 @@
               <view v-if="item.netWeight" class="pack-row">
                 <text class="pack-label">皮重(kg)</text>
                 <text class="pack-agreed">约定 {{ item.netWeight }}</text>
-                <template v-if="order.originalStatus === '5'">
+                <template v-if="isOrderReceived(order)">
                   <text class="pack-actual">实收 {{ item.actualNetWeight || '-' }}</text>
                 </template>
                 <input v-else class="pack-input" type="digit" v-model="item.actualNetWeight" placeholder="实际" />
@@ -169,8 +172,20 @@
           </view>
         </view>
 
+        <!-- 收货与异常处理结果：结案后门店仍能看到实收、破损与处理结论 -->
+        <view v-if="order.receiptTime || order.abnormalType" class="result-block">
+          <view v-if="order.receiptTime" class="result-row">
+            <text class="result-label">最近收货</text>
+            <text class="result-value">{{ formatShipTime(order.receiptTime) }}</text>
+          </view>
+          <view v-if="order.abnormalType" class="result-row">
+            <text class="result-label">异常处理</text>
+            <text class="result-value" :class="{ 'is-danger': isAbnormalOpen(order) }">{{ abnormalText(order) }}</text>
+          </view>
+        </view>
+
         <!-- 待收货：提示 + 备注 + 操作 -->
-        <template v-if="order.originalStatus !== '5'">
+        <template v-if="!isOrderReceived(order)">
           <view class="tip-row" :class="order.deliveryMode === 1 ? 'tip-wms' : 'tip-direct'">
             {{ order.deliveryMode === 1 ? '此订单通过总部仓分拣配送，请验货后确认收货' : '此订单由供应商直接配送，请验货后确认收货' }}
           </view>
@@ -194,7 +209,7 @@
         <!-- 已收货：收货信息 -->
         <view v-else class="received-row">
           <text class="received-text">已确认收货</text>
-          <text v-if="order.receiveTime" class="received-time">{{ order.receiveTime }}</text>
+          <text v-if="order.receiptTime" class="received-time">{{ formatShipTime(order.receiptTime) }}</text>
         </view>
       </view>
 
@@ -242,17 +257,37 @@ function getDictLabelStr(categoryCode, value){
 }
 
 /**
- * 实收数量：0 是有效值（门店可确认整行未到货），只在字段缺失时才回落到发货/采购数量
+ * 实收数量：优先取服务端累计实收；0 是有效值（门店可确认整行未到货），
+ * 仅在字段缺失（尚未收货）时才回落到发货/采购数量
  */
 function resolveActualQty(item) {
   if (!item) return 0
-  const raw = item.actualQty
+  const raw = item.pickedQuantity ?? item.actualQty
   if (raw !== null && raw !== undefined && raw !== '') {
     const value = Number(raw)
     if (Number.isFinite(value)) return value
   }
   const fallback = Number(item.shippedQuantity ?? item.quantity)
   return Number.isFinite(fallback) ? fallback : 0
+}
+
+/** 本门店是否已提交过收货记录：已收货的订单只读，避免重复提交被后端拦截 */
+function isOrderReceived(order) {
+  return !!(order && order.receiptTime)
+}
+
+/** 异常工单是否仍未结案 */
+function isAbnormalOpen(order) {
+  return ['0', '1', '4'].includes(String(order && order.abnormalStatus))
+}
+
+/** 异常处理结论：优先处理结果，其次管理员备注 */
+function abnormalText(order) {
+  if (isAbnormalOpen(order)) return '处理中，等待总部处理'
+  const method = order.resolveMethod || ''
+  const result = order.handleResult || order.adminRemark || ''
+  if (method && result) return `${method}：${result}`
+  return result || method || '已处理'
 }
 
 /** 可编辑字段快照：既用于判断是否改过，也用于刷新后回填未提交的录入 */
@@ -347,11 +382,12 @@ async function fetchPendingList(isLoadMore = false) {
       
       // 转换数据格式，适配页面显示
       const mappedOrders = records.map(order => {
+        const received = !!order.receiptTime
         const itemsWithQty = (order.items || [])
           .filter(item => item != null)
           .map(item => ({
             ...item,
-            // 实收默认值=后端已记录的实收；缺失时以发货数量为基准
+            // 实收默认值=后端已记录的累计实收；缺失时以发货数量为基准
             actualQty: resolveActualQty(item),
             // 发货数量（供应商配货时填写，默认等于采购数量）
             shippedQuantity: item.shippedQuantity ?? item.quantity ?? 0,
@@ -359,9 +395,11 @@ async function fetchPendingList(isLoadMore = false) {
             actualContainerQuantity: item.actualContainerQuantity ?? item.containerQuantity ?? '',
             actualGrossWeight: item.actualGrossWeight ?? item.grossWeight ?? '',
             actualNetWeight: item.actualNetWeight ?? item.netWeight ?? '',
-            // 验收结果：默认合格，门店点出问题再改；破损数量为空表示未登记
-            qualityStatus: 'QUALIFIED',
-            damagedQuantity: '',
+            // 验收结果：已收货按落库的破损/异常结果回显，未收货默认合格
+            qualityStatus: Number(item.damagedQuantity) > 0 || String(item.receivingResult) === '1'
+                ? 'UNQUALIFIED' : 'QUALIFIED',
+            // 已收货保留服务端登记的破损数量，未收货时为空表示未登记
+            damagedQuantity: received ? (item.damagedQuantity ?? '') : '',
             diffReason: ''
           }))
 
@@ -371,6 +409,13 @@ async function fetchPendingList(isLoadMore = false) {
           supplierName: order.supplierName,
           status: getDictLabel('purchase_order_status', order.status),
           shipTime: formatShipTime(order.shipTime),
+          receiptTime: order.receiptTime || null,
+          receiptStatus: order.receiptStatus || null,
+          abnormalType: order.abnormalType || null,
+          abnormalStatus: order.abnormalStatus || null,
+          resolveMethod: order.resolveMethod || null,
+          handleResult: order.handleResult || null,
+          adminRemark: order.adminRemark || null,
           remark: '',
           items: itemsWithQty,
           originalStatus: String(order.status ?? ''),
@@ -753,6 +798,7 @@ onShow(onPageShow)
 .sc-tag-green { background: #e9f9f1; color: #0e9f6e; }
 .sc-tag-orange { background: #fff4e5; color: #b45309; }
 .sc-tag-blue { background: #e8edff; color: #3b5bdb; }
+.sc-tag-red { background: #fdecec; color: #d64545; }
 
 .mode-row { margin-top: 12rpx; }
 
@@ -862,6 +908,18 @@ onShow(onPageShow)
   border-radius: 999rpx;
   font-size: 21rpx;
   color: #6b7280;
+}
+
+.qty-pill-done {
+  background: #e9f9f1;
+  color: #0e9f6e;
+  font-weight: 600;
+}
+
+.qty-pill-bad {
+  background: #fdecec;
+  color: #d64545;
+  font-weight: 600;
 }
 
 .qty-receive {
@@ -1144,6 +1202,39 @@ onShow(onPageShow)
 .btn-primary:active {
   opacity: 0.9;
 }
+
+/* 收货与异常处理结果 */
+.result-block {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
+}
+
+.result-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.result-row + .result-row { margin-top: 10rpx; }
+
+.result-label {
+  width: 140rpx;
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: #8a94a6;
+}
+
+.result-value {
+  flex: 1;
+  font-size: 23rpx;
+  color: #1f2937;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.result-value.is-danger { color: #d64545; }
 
 /* 已收货 */
 .received-row {

@@ -131,6 +131,13 @@
         <result column="total_amount" property="totalAmount"/>
         <result column="goods_summary" property="goodsSummary"/>
         <result column="ship_time" property="shipTime"/>
+        <result column="receipt_time" property="receiptTime"/>
+        <result column="receipt_status" property="receiptStatus"/>
+        <result column="abnormal_type" property="abnormalType"/>
+        <result column="abnormal_status" property="abnormalStatus"/>
+        <result column="resolve_method" property="resolveMethod"/>
+        <result column="handle_result" property="handleResult"/>
+        <result column="admin_remark" property="adminRemark"/>
 
         <!-- 商品明细集合 -->
         <collection property="items" ofType="com.supplychain.module.purchase.dto.PendingReceivingItemDTO">
@@ -141,8 +148,13 @@
             <result column="specification" property="specification"/>
             <result column="unit" property="unit"/>
             <result column="quantity" property="quantity"/>
+            <result column="shipped_quantity" property="shippedQuantity"/>
             <result column="unit_price" property="unitPrice"/>
             <result column="subtotal" property="subtotal"/>
+            <result column="picking_status" property="pickingStatus"/>
+            <result column="picked_quantity" property="pickedQuantity"/>
+            <result column="damaged_total" property="damagedQuantity"/>
+            <result column="receiving_result" property="receivingResult"/>
         </collection>
     </resultMap>
 
@@ -165,8 +177,23 @@
             poi.specification,
             poi.unit,
             poi.quantity,
+            poi.actual_shipped_quantity AS shipped_quantity,
             poi.unit_price,
             poi.subtotal,
+            poi.picking_status,
+            poi.picked_quantity,
+            -- 破损数量按累计值统计，多次收货不能只看最近一次
+            (SELECT IFNULL(SUM(ri3.damaged_quantity), 0)
+             FROM receiving_item ri3
+             WHERE ri3.order_item_id = poi.id AND ri3.deleted = 0) AS damaged_total,
+            ri.result AS receiving_result,
+            rr.receiving_time AS receipt_time,
+            rr.status AS receipt_status,
+            pa.abnormal_type,
+            pa.abnormal_status,
+            pa.resolve_method,
+            pa.handle_result,
+            pa.admin_remark,
             -- 状态转换：根据门店明细状态确定显示的状态
             CASE
                 WHEN po.status IN ('7', '8') THEN
@@ -249,6 +276,25 @@
         ) AS temp
         INNER JOIN purchase_order po ON temp.id = po.id
         INNER JOIN purchase_order_item poi ON po.id = poi.order_id
+        <!-- 每条明细最近一次收货结果 -->
+        LEFT JOIN receiving_item ri ON ri.id = (
+            SELECT ri2.id FROM receiving_item ri2
+            WHERE ri2.order_item_id = poi.id AND ri2.deleted = 0
+            ORDER BY ri2.id DESC LIMIT 1
+        )
+        <!-- 本门店最近一次收货记录 -->
+        LEFT JOIN receiving_record rr ON rr.id = (
+            SELECT rr2.id FROM receiving_record rr2
+            WHERE rr2.order_id = po.id AND rr2.store_id = #{storeId} AND rr2.deleted = 0
+            ORDER BY rr2.id DESC LIMIT 1
+        )
+        <!-- 本门店最近一次异常工单，用于展示处理结果 -->
+        LEFT JOIN purchase_order_abnormal pa ON pa.id = (
+            SELECT pa2.id FROM purchase_order_abnormal pa2
+            WHERE pa2.order_id = po.id AND pa2.deleted = 0
+              AND (pa2.store_id = #{storeId} OR pa2.store_id IS NULL)
+            ORDER BY pa2.id DESC LIMIT 1
+        )
         WHERE poi.store_id = #{storeId}
           AND poi.deleted = 0
         ORDER BY po.create_time DESC, po.id DESC

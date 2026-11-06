@@ -23,7 +23,9 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -139,6 +141,13 @@ public class AbnormalHandleSupport {
         abnormal.setCompensationAmount(vo.getCompensationAmount() != null ? vo.getCompensationAmount() : BigDecimal.ZERO);
         abnormalMapper.updateById(abnormal);
 
+        // 线上沟通/部分退款/赔偿视为收货结果落定，收口门店收货状态并回算订单；
+        // 终止重采与全额退款保留履约异常终态，不做回算
+        if (handleMethod == 0 || handleMethod == 2 || handleMethod == 4) {
+            settleReceiptOnResolve(order.getId(), abnormal.getStoreId());
+            receivingStatusUpdater.update(order.getId());
+        }
+
         // 重新计算供应商评分
         supplierManagementService.recalculateSupplierStats(order.getSupplierId());
 
@@ -150,34 +159,75 @@ public class AbnormalHandleSupport {
      * 根据异常记录的门店ID恢复对应的采购明细状态，并重新计算订单状态
      */
     private void handleOnlineCommunication(PurchaseOrderAbnormal abnormal, PurchaseOrder order, AdminAbnormalHandleVO vo) {
-        restoreExceptionState(order.getId(), abnormal.getStoreId());
-
         abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.RESOLVED.getCode());
         abnormal.setHandleResult("线上沟通解决，已恢复正常");
         abnormalMapper.updateById(abnormal);
 
-        receivingStatusUpdater.update(order.getId());
-
-        log.info("[线上沟通解决] 采购单{}恢复正常状态", order.getId());
+        log.info("[线上沟通解决] 采购单{}异常结案，待收口收货状态", order.getId());
     }
 
     /**
-     * 恢复异常前的履约状态：异常明细回到待收货，占位/被覆盖的收货记录恢复
+     * 异常结案后收口收货状态：
+     * 有实际收货明细的明细按实收数量落为已收货/部分收货，仅为异常占位、从未收货的明细恢复待收货。
+     * 真实收货记录保留，门店仍能在收货页看到实收与破损数量。
      *
      * @param orderId 采购单 ID
      * @param storeId 门店 ID；为空时处理整单
      */
-    private void restoreExceptionState(Long orderId, Long storeId) {
-        PurchaseOrderItem updateItem = new PurchaseOrderItem();
-        updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue());
-        LambdaQueryWrapper<PurchaseOrderItem> itemWrapper = new LambdaQueryWrapper<PurchaseOrderItem>()
-                .eq(PurchaseOrderItem::getOrderId, orderId)
-                .eq(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue())
-                .eq(storeId != null, PurchaseOrderItem::getStoreId, storeId);
-        purchaseOrderItemMapper.update(updateItem, itemWrapper);
+    private void settleReceiptOnResolve(Long orderId, Long storeId) {
+        List<ReceivingRecord> records = receivingRecordMapper.selectList(
+                new LambdaQueryWrapper<ReceivingRecord>()
+                        .eq(ReceivingRecord::getOrderId, orderId)
+                        .eq(storeId != null, ReceivingRecord::getStoreId, storeId));
+        for (ReceivingRecord record : records) {
+            if (Integer.valueOf(1).equals(record.getAbnormalPlaceholder())) {
+                // 仅为上报异常而建的占位记录，没有实际收货，解除后删除
+                receivingItemMapper.delete(new LambdaQueryWrapper<ReceivingItem>()
+                        .eq(ReceivingItem::getReceivingId, record.getId()));
+                receivingRecordMapper.deleteById(record.getId());
+                continue;
+            }
+            if (!StatusEnum.ReceivingStatus.EXCEPTION.getValue().equals(record.getStatus())) {
+                continue;
+            }
+            // 真实收货记录只撤销异常标记：有异常前状态的按原状态恢复，否则视为已收货
+            String restoreStatus = record.getPreAbnormalStatus() != null
+                    ? record.getPreAbnormalStatus()
+                    : StatusEnum.ReceivingStatus.RECEIVED.getValue();
+            receivingRecordMapper.update(null, new LambdaUpdateWrapper<ReceivingRecord>()
+                    .set(ReceivingRecord::getStatus, restoreStatus)
+                    .set(ReceivingRecord::getPreAbnormalStatus, null)
+                    .eq(ReceivingRecord::getId, record.getId()));
+        }
 
-        restoreReceivingRecords(orderId, storeId);
-        log.info("[异常状态恢复] 订单ID: {}, 门店ID: {}", orderId, storeId);
+        Map<Long, BigDecimal> receivedByItem = new HashMap<>();
+        if (!records.isEmpty()) {
+            List<Long> recordIds = records.stream().map(ReceivingRecord::getId).toList();
+            receivingItemMapper.selectList(new LambdaQueryWrapper<ReceivingItem>()
+                            .in(ReceivingItem::getReceivingId, recordIds))
+                    .forEach(item -> receivedByItem.merge(item.getOrderItemId(),
+                            item.getActualQuantity() != null ? item.getActualQuantity() : BigDecimal.ZERO,
+                            BigDecimal::add));
+        }
+
+        List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
+                new LambdaQueryWrapper<PurchaseOrderItem>()
+                        .eq(PurchaseOrderItem::getOrderId, orderId)
+                        .eq(storeId != null, PurchaseOrderItem::getStoreId, storeId));
+        for (PurchaseOrderItem orderItem : orderItems) {
+            BigDecimal received = receivedByItem.get(orderItem.getId());
+            PurchaseOrderItem updateItem = new PurchaseOrderItem();
+            updateItem.setId(orderItem.getId());
+            if (received == null) {
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue());
+            } else if (orderItem.getQuantity() != null && received.compareTo(orderItem.getQuantity()) >= 0) {
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.RECEIVED.getValue());
+            } else {
+                updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PARTIALLY_RECEIVED.getValue());
+            }
+            purchaseOrderItemMapper.updateById(updateItem);
+        }
+        log.info("[异常结案收口] 订单ID: {}, 门店ID: {}", orderId, storeId);
     }
 
     /**
@@ -206,7 +256,7 @@ public class AbnormalHandleSupport {
             throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
         }
 
-        restoreExceptionState(order.getId(), abnormal.getStoreId());
+        settleReceiptOnResolve(order.getId(), abnormal.getStoreId());
 
         String trimmedReason = reason == null ? "" : reason.trim();
         abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.CLOSED.getCode());
@@ -233,31 +283,6 @@ public class AbnormalHandleSupport {
         }
         if (orderAmount != null && amount.compareTo(orderAmount) > 0) {
             throw new BusinessException("INVALID_AMOUNT", label + "不能超过订单金额");
-        }
-    }
-
-    /**
-     * 异常解除后恢复收货记录：临时占位记录删除，被异常覆盖的收货记录恢复原状态
-     */
-    private void restoreReceivingRecords(Long orderId, Long storeId) {
-        List<ReceivingRecord> exceptionRecords = receivingRecordMapper.selectList(
-                new LambdaQueryWrapper<ReceivingRecord>()
-                        .eq(ReceivingRecord::getOrderId, orderId)
-                        .eq(storeId != null, ReceivingRecord::getStoreId, storeId)
-                        .eq(ReceivingRecord::getStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue()));
-        for (ReceivingRecord record : exceptionRecords) {
-            // 占位记录与升级前遗留的异常记录（无原状态）直接删除，避免门店无法再次收货
-            if (Integer.valueOf(1).equals(record.getAbnormalPlaceholder())
-                    || record.getPreAbnormalStatus() == null) {
-                receivingItemMapper.delete(new LambdaQueryWrapper<ReceivingItem>()
-                        .eq(ReceivingItem::getReceivingId, record.getId()));
-                receivingRecordMapper.deleteById(record.getId());
-            } else {
-                receivingRecordMapper.update(null, new LambdaUpdateWrapper<ReceivingRecord>()
-                        .set(ReceivingRecord::getStatus, record.getPreAbnormalStatus())
-                        .set(ReceivingRecord::getPreAbnormalStatus, null)
-                        .eq(ReceivingRecord::getId, record.getId()));
-            }
         }
     }
 
