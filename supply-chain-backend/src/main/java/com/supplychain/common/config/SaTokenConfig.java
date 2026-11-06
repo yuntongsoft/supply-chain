@@ -29,6 +29,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
             "/api/supplier/auth/logout",
             "/api/admin/file/file/preview/**",
             "/api/admin/file/preview/**",
+            "/api/admin/file/download/**",
             "/auth/captcha",
             "/doc.html",
             "/swagger-ui/**",
@@ -48,7 +49,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
 
                     SaRouter.match("/api/admin/**")
                             .notMatch("/api/admin/auth/login", "/api/admin/dict/all",
-                                    "/api/admin/file/preview/**", "/api/admin/file/file/preview/**")
+                                    "/api/admin/file/preview/**", "/api/admin/file/file/preview/**",
+                                    "/api/admin/file/download/**")
                             .check(r -> requireSource("admin"));
                     SaRouter.match("/api/store/**")
                             .notMatch("/api/store/auth/login", "/api/store/auth/logout")
