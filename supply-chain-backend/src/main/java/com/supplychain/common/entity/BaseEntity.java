@@ -47,9 +47,9 @@ public class BaseEntity {
      * - logic-not-delete-value: 0
      * 
      * 注意：
-     * 1. 查询时自动添加 WHERE deleted = 0，无需手动指定
-     * 2. 调用 mapper.deleteById() 时自动执行 UPDATE SET deleted = 1
-     * 3. 自定义 XML 查询仍需手动添加 deleted = 0 条件
+     * - 查询时自动添加 WHERE deleted = 0，无需手动指定
+     * - 调用 mapper.deleteById() 时自动执行 UPDATE SET deleted = 1
+     * - 自定义 XML 查询仍需手动添加 deleted = 0 条件
      */
     @TableLogic
     @JsonProperty("deleted")

@@ -51,13 +51,12 @@ public class InquiryAwardSupport {
     public void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity) {
         log.info("[选中报价] 开始，报价单ID: {}, 商品ID: {}, 采购数量: {}", quoteId, productId, purchaseQuantity);
         
-        // 1. 查询报价单
         Quote quote = quoteMapper.selectById(quoteId);
         if (quote == null) {
             throw new BusinessException("QUOTE_NOT_FOUND", "报价单不存在");
         }
         
-        // 2. 更新报价明细状态为"已中标"（商品级别）
+        //更新报价明细状态为"已中标"（商品级别）
         int updated = quoteItemMapper.update(null,
                 new LambdaUpdateWrapper<QuoteItem>()
                         .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.WON.getValue()) // 3-已中标
@@ -71,12 +70,12 @@ public class InquiryAwardSupport {
                     String.format("未找到对应的报价明细，报价单ID: %d, 商品ID: %d", quoteId, productId));
         }
         
-        // 3. 检查该报价单是否所有商品都已评标（全部中标或未中标）
+        //检查该报价单是否所有商品都已评标（全部中标或未中标）
         updateQuoteStatusIfNeeded(quoteId);
         
         log.info("[选中报价] 完成，报价单ID: {}, 商品ID: {} 已标记为已中标", quoteId, productId);
 
-        // 4. 重新计算供应商统计指标（中标次数、中标率等）
+        //重新计算供应商统计指标（中标次数、中标率等）
         supplierManagementService.recalculateSupplierStats(quote.getSupplierId());
     }
 
@@ -88,7 +87,6 @@ public class InquiryAwardSupport {
     public void cancelQuoteSelection(Long quoteId, Long productId) {
         log.info("[取消报价选中] 开始，报价单ID: {}, 商品ID: {}", quoteId, productId);
         
-        // 1. 查询报价单
         Quote quote = quoteMapper.selectById(quoteId);
         if (quote == null) {
             throw new BusinessException("QUOTE_NOT_FOUND", "报价单不存在");
@@ -102,7 +100,7 @@ public class InquiryAwardSupport {
                     "该询价单已生成采购单，不能取消中标；如需调整请先作废采购单");
         }
 
-        // 2. 更新报价明细状态为"待评标"（商品级别，0-待评标）
+        //更新报价明细状态为"待评标"（商品级别，0-待评标）
         int updated = quoteItemMapper.update(null,
                 new LambdaUpdateWrapper<QuoteItem>()
                         .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.PENDING_QUOTE.getValue())
@@ -115,12 +113,12 @@ public class InquiryAwardSupport {
                     String.format("未找到对应的报价明细，报价单ID: %d, 商品ID: %d", quoteId, productId));
         }
         
-        // 3. 检查该报价单是否所有商品都已评标
+        //检查该报价单是否所有商品都已评标
         updateQuoteStatusIfNeeded(quoteId);
         
         log.info("[取消报价选中] 完成，报价单ID: {}, 商品ID: {} 已标记为待评标", quoteId, productId);
 
-        // 4. 重新计算供应商统计指标（中标次数、中标率等）
+        //重新计算供应商统计指标（中标次数、中标率等）
         supplierManagementService.recalculateSupplierStats(quote.getSupplierId());
     }
 
@@ -135,7 +133,6 @@ public class InquiryAwardSupport {
      * - 还未开始评标 → 报价单状态 = "1-已报价"
      */
     private void updateQuoteStatusIfNeeded(Long quoteId) {
-        // 1. 查询该报价单的所有明细
         List<QuoteItem> items = quoteItemMapper.selectList(
                 new LambdaQueryWrapper<QuoteItem>()
                         .eq(QuoteItem::getQuoteId, quoteId));
@@ -147,7 +144,7 @@ public class InquiryAwardSupport {
             
         long totalCount = items.size();
             
-        // 2. 统计各种状态的明细数量
+        //统计各种状态的明细数量
         long wonCount = items.stream()
                 .filter(item -> StatusEnum.QuoteStatus.WON.getValue().equals(item.getStatus())) // 3-已中标
                 .count();
@@ -158,7 +155,7 @@ public class InquiryAwardSupport {
             
         long pendingCount = totalCount - wonCount - lostCount; // 待评标的数量
             
-        // 3. 根据统计结果确定报价单状态
+        //根据统计结果确定报价单状态
         String newStatus;
         if (pendingCount > 0) {
             // 还有商品待评标，保持"平台比价中"
@@ -174,7 +171,7 @@ public class InquiryAwardSupport {
             newStatus = StatusEnum.QuoteStatus.LOST.getValue();
         }
             
-        // 4. 更新报价单状态
+        //更新报价单状态
         Quote quote = quoteMapper.selectById(quoteId);
         if (quote != null && !newStatus.equals(quote.getStatus())) {
             quote.setStatus(newStatus);

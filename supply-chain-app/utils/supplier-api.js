@@ -232,7 +232,7 @@ export function getUnreadCount() {
   })
 }
 
-// ==================== 异常管理接口 ====================
+// 异常管理接口
 
 // 获取供应商异常列表
 export function getSupplierAbnormalList(params) {

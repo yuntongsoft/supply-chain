@@ -19,9 +19,20 @@
         </choose>
     </sql>
 
+    <!-- 列表只取页面展示与状态判断所需列；证据 JSON/管理员备注属详情字段，
+         列表返回会成倍放大传输与内存占用 -->
+    <sql id="abnormalListColumns">
+        poa.id, poa.order_id, poa.abnormal_type, poa.description, poa.handle_method,
+        poa.handle_result, poa.operator_id, poa.operator_name, poa.create_time, poa.update_time,
+        poa.deleted, poa.abnormal_status, poa.supplier_response, poa.supplier_response_time,
+        poa.admin_handle_time, poa.refund_amount, poa.compensation_amount,
+        poa.resolve_time, poa.resolve_method, poa.escalation_count,
+        poa.last_escalation_time, poa.store_id
+    </sql>
+
     <!-- 管理员分页查询异常列表（防SQL注入） -->
     <select id="pageWithKeyword" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
-        SELECT poa.*
+        SELECT <include refid="abnormalListColumns"/>
         FROM purchase_order_abnormal poa
         <where>
             poa.deleted = 0
@@ -45,7 +56,7 @@
 
     <!-- 供应商分页查询异常列表（防SQL注入） -->
     <select id="pageBySupplierWithKeyword" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
-        SELECT poa.*
+        SELECT <include refid="abnormalListColumns"/>
         FROM purchase_order_abnormal poa
         INNER JOIN purchase_order po ON poa.order_id = po.id
         <where>
@@ -66,7 +77,7 @@
 
     <!-- 门店分页查询异常列表（防SQL注入，用 EXISTS 避免一单多明细产生重复行） -->
     <select id="pageByStore" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
-        SELECT poa.*
+        SELECT <include refid="abnormalListColumns"/>
         FROM purchase_order_abnormal poa
         INNER JOIN purchase_order po ON poa.order_id = po.id
         <where>
@@ -84,9 +95,9 @@
         ORDER BY poa.create_time DESC
     </select>
 
-    <!-- 统计供应商异常数量（防SQL注入） -->
+    <!-- 统计供应商异常数量（防SQL注入）：只需状态用于分组，避免拉取正文与证据字段 -->
     <select id="countBySupplierId" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
-        SELECT poa.*
+        SELECT poa.abnormal_status
         FROM purchase_order_abnormal poa
         INNER JOIN purchase_order po ON poa.order_id = po.id
         WHERE poa.deleted = 0
@@ -94,9 +105,9 @@
           AND po.supplier_id = #{supplierId}
     </select>
 
-    <!-- 统计门店异常数量（防SQL注入，与列表同口径） -->
+    <!-- 统计门店异常数量（防SQL注入，与列表同口径）：只取状态列 -->
     <select id="countByStoreId" resultType="com.supplychain.module.purchase.entity.PurchaseOrderAbnormal">
-        SELECT poa.*
+        SELECT poa.abnormal_status
         FROM purchase_order_abnormal poa
         INNER JOIN purchase_order po ON poa.order_id = po.id
         WHERE poa.deleted = 0

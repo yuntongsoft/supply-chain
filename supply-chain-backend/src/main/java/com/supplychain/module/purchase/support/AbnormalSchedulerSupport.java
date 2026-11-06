@@ -69,7 +69,7 @@ public class AbnormalSchedulerSupport {
         try {
             log.info("[定时任务] 开始检测逾期订单");
 
-            // 1. 查询超过24小时未配货的订单
+            //查询超过24小时未配货的订单
             List<PurchaseOrder> overduePickingOrders = purchaseOrderMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrder>()
                             .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue())
@@ -82,7 +82,7 @@ public class AbnormalSchedulerSupport {
                         "订单超过24小时未配货，系统自动标记异常");
             }
 
-            // 2. 查询超过48小时未发货的订单
+            //查询超过48小时未发货的订单
             List<PurchaseOrder> overdueShippingOrders = purchaseOrderMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrder>()
                             .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.PICKED.getValue())

@@ -1,6 +1,6 @@
 package com.supplychain.module.store.service.impl;
 
-import cn.hutool.core.util.RandomUtil;
+import cn.dev33.satoken.stp.StpUtil;
 import com.supplychain.common.util.PasswordUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -118,6 +118,10 @@ public class StoreAccountServiceImpl implements StoreAccountService {
         account.setId(id);
         account.setStatus(status);
         storeAccountMapper.updateById(account);
+
+        if (StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
+            StpUtil.logout(id, "store");
+        }
     }
 
     /**
@@ -128,11 +132,12 @@ public class StoreAccountServiceImpl implements StoreAccountService {
      */
     @Override
     public String resetPassword(Long id) {
-        String rawPassword = RandomUtil.randomString(8);
+        String rawPassword = PasswordUtil.randomPassword();
         StoreAccount account = new StoreAccount();
         account.setId(id);
         account.setPassword(PasswordUtil.encode(rawPassword));
         storeAccountMapper.updateById(account);
+        StpUtil.logout(id, "store");
         return rawPassword;
     }
 }

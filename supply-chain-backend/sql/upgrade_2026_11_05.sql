@@ -13,6 +13,7 @@
 --   7) 管理端接口级权限（RBAC）补齐：按钮权限菜单 + 角色授权
 --   8) 消息权限码整理
 --   9) 角色菜单数据清理
+--  10) 查询索引补齐
 -- 说明：
 --   - 全部幂等，可重复执行；需要 MySQL 8.0.13+（函数索引）。
 --   - 第 1 部分只做检查、不改数据；若返回结果，需先人工确认保留哪条，
@@ -548,6 +549,80 @@ WHERE r.`role_code` = 'PURCHASE_OP'
 DELETE rm FROM `sys_role_menu` rm
 LEFT JOIN `sys_menu` m ON m.`id` = rm.`menu_id`
 WHERE m.`id` IS NULL;
+
+
+-- ============================================================
+-- 10) 查询索引补齐
+-- 背景：以下查询在实际使用中为高频路径，缺少对应索引会随数据量线性变慢：
+--   - file_upload_info 按 对象类型/对象ID/状态 过滤并按 create_time 倒序，原表只有主键索引；
+--   - purchase_order 管理端列表固定 deleted = 0 并按创建时间倒序；
+--   - purchase_order_abnormal 门店端列表按 store_id + deleted 过滤；
+--   - purchase_order_item 报表按 product_id 聚合。
+-- 说明：幂等，可重复执行；不加唯一约束，不影响现有数据。
+-- ============================================================
+
+SET @ddl = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `file_upload_info` ADD INDEX `idx_object_type_time` (`object_type`, `status`, `create_time`)',
+    'SELECT 1')
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'file_upload_info'
+    AND INDEX_NAME = 'idx_object_type_time');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `file_upload_info` ADD INDEX `idx_object_id_time` (`object_id`, `status`, `create_time`)',
+    'SELECT 1')
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'file_upload_info'
+    AND INDEX_NAME = 'idx_object_id_time');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `file_upload_info` ADD INDEX `idx_status_time` (`status`, `create_time`)',
+    'SELECT 1')
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'file_upload_info'
+    AND INDEX_NAME = 'idx_status_time');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `file_upload_info` ADD INDEX `idx_filename` (`filename`)',
+    'SELECT 1')
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'file_upload_info'
+    AND INDEX_NAME = 'idx_filename');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `purchase_order` ADD INDEX `idx_deleted_create_time` (`deleted`, `create_time`)',
+    'SELECT 1')
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'purchase_order'
+    AND INDEX_NAME = 'idx_deleted_create_time');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `purchase_order_abnormal` ADD INDEX `idx_store_time` (`store_id`, `deleted`, `create_time`)',
+    'SELECT 1')
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'purchase_order_abnormal'
+    AND INDEX_NAME = 'idx_store_time');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (
+  SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE `purchase_order_item` ADD INDEX `idx_product` (`product_id`)',
+    'SELECT 1')
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'purchase_order_item'
+    AND INDEX_NAME = 'idx_product');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 
 -- ============================================================

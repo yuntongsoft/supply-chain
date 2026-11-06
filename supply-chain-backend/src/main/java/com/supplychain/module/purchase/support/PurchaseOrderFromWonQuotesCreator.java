@@ -130,7 +130,6 @@ public class PurchaseOrderFromWonQuotesCreator {
         Long inquiryId = vo.getInquiryId();
         log.info("[自动择优下单] 开始，询价单ID: {}", inquiryId);
 
-        // 1. 校验询价单是否存在
         InquiryOrder inquiry = creationSupport.validateInquiryExists(inquiryId);
         Long createdCount = purchaseOrderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
                 .eq(PurchaseOrder::getInquiryId, inquiryId));
@@ -141,13 +140,13 @@ public class PurchaseOrderFromWonQuotesCreator {
         // 采购价与建单同一事务，建单失败时价格一并回滚
         creationSupport.applyPriceUpdates(inquiryId, vo.getPriceUpdates());
 
-        // 2. 查询该询价单的所有报价及明细（含中标状态）
+        //查询该询价单的所有报价及明细（含中标状态）
         List<QuoteDTO> quotes = quoteMapper.selectByInquiryId(inquiryId);
         if (quotes == null || quotes.isEmpty()) {
             throw new BusinessException("NO_QUOTES_FOUND", "该询价单还没有供应商报价");
         }
 
-        // 3. 筛选出中标的报价明细，按供应商分组
+        //筛选出中标的报价明细，按供应商分组
         Map<Long, List<QuoteItemDTO>> wonItemsBySupplier = new HashMap<>();
         Map<Long, QuoteDTO> quoteBySupplier = new HashMap<>(); // 记录每个供应商的报价单
         
@@ -173,7 +172,7 @@ public class PurchaseOrderFromWonQuotesCreator {
 
         log.info("[自动择优下单] 找到 {} 个供应商的中标商品", wonItemsBySupplier.size());
 
-        // 4. 为每个有中标商品的供应商创建采购单
+        //为每个有中标商品的供应商创建采购单
         Map<Long, String> createdOrderNos = new HashMap<>(); // 记录创建的采购单号
         for (Map.Entry<Long, List<QuoteItemDTO>> entry : wonItemsBySupplier.entrySet()) {
             Long supplierId = entry.getKey();
@@ -185,18 +184,17 @@ public class PurchaseOrderFromWonQuotesCreator {
                 continue;
             }
 
-            // 创建单个供应商的采购单
             String orderNo = createPurchaseOrderFromWonItems(inquiry, quote, wonItems);
             createdOrderNos.put(supplierId, orderNo);
         }
 
-        // 5. 更新所有报价明细的状态（中标/未中标）
+        //更新所有报价明细的状态（中标/未中标）
         creationSupport.updateAllQuoteItemStatus(inquiryId, wonItemsBySupplier);
 
-        // 6. 更新所有报价单的状态（中标/未中标）
+        //更新所有报价单的状态（中标/未中标）
         creationSupport.updateAllQuoteStatus(inquiryId, wonItemsBySupplier.keySet());
 
-        // 7. 更新询价单状态为"已完成"
+        //更新询价单状态为"已完成"
         inquiry.setStatus(StatusEnum.InquiryStatus.COMPLETED.getValue());
         inquiryOrderMapper.updateById(inquiry);
         log.info("[自动择优下单] 询价单 {} 状态已更新为\"已完成\"", inquiry.getInquiryNo());
@@ -233,7 +231,6 @@ public class PurchaseOrderFromWonQuotesCreator {
     private String createPurchaseOrderFromWonItems(InquiryOrder inquiry, QuoteDTO quote, List<QuoteItemDTO> wonItems) {
         log.info("[创建采购单] 供应商: {}, 中标商品数: {}", quote.getSupplierName(), wonItems.size());
 
-        // 1. 创建采购单主记录
         PurchaseOrder purchaseOrder = new PurchaseOrder();
         purchaseOrder.setOrderNo("PO" + IdUtil.fastSimpleUUID().substring(0, 16).toUpperCase());
         purchaseOrder.setInquiryId(inquiry.getId());
@@ -246,7 +243,7 @@ public class PurchaseOrderFromWonQuotesCreator {
         purchaseOrder.setCrossDock(0);
         purchaseOrderMapper.insert(purchaseOrder);
 
-        // 2. 使用评标时保存的门店分配信息创建采购单明细
+        //使用评标时保存的门店分配信息创建采购单明细
         Map<Long, List<StoreAllocation>> savedAllocationsByQuoteItem = loadSavedAllocations(wonItems);
         Map<Long, String> savedStoreAddressMap = loadStoreAddresses(savedAllocationsByQuoteItem.values());
         FallbackAllocationSources fallbackSources = loadFallbackAllocationSources(wonItems);
@@ -305,12 +302,10 @@ public class PurchaseOrderFromWonQuotesCreator {
                 orderItem.setOrderId(purchaseOrder.getId());
                 orderItem.setQuoteItemId(quoteItem.getId()); // 填充上游明细ID
                 
-                // 填充门店信息
                 orderItem.setStoreId(allocation.getStoreId());
                 orderItem.setStoreName(allocation.getStoreName());
                 orderItem.setStoreAddress(allocation.getStoreAddress());
                 
-                // 填充商品信息
                 orderItem.setProductId(quoteItem.getProductId());
                 orderItem.setProductName(quoteItem.getProductName());
                 orderItem.setProductCode(quoteItem.getProductCode());
@@ -337,14 +332,13 @@ public class PurchaseOrderFromWonQuotesCreator {
                     "中标商品未分配有效门店数量，无法生成采购单，请先完成门店分配");
         }
 
-        // 3. 更新采购单总金额
+        //更新采购单总金额
         purchaseOrder.setTotalAmount(totalAmount);
         purchaseOrderMapper.updateById(purchaseOrder);
 
-        // 4. 创建履约记录
         creationSupport.createFulfillmentRecord(purchaseOrder.getId());
 
-        // 5. 更新报价单状态为“已中标”
+        //更新报价单状态为“已中标”
         quote.setStatus(StatusEnum.QuoteStatus.WON.getValue());
         quoteMapper.updateById(BeanUtil.copyProperties(quote, Quote.class));
         log.info("[创建采购单] 订单号: {}, 供应商: {}, 总金额: {}",

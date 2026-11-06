@@ -179,12 +179,12 @@ public class StoreServiceImpl implements StoreService {
     public StoreStatisticsDTO getStatistics(Long storeId) {
         log.info("[门店统计] 查询门店ID: {} 的统计数据", storeId);
         
-        // 1. 要货单总数
+        //要货单总数
         long requestCount = purchaseRequestMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseRequest>()
                         .eq(PurchaseRequest::getStoreId, storeId));
 
-        // 2. 收货次数 & 累计采购金额：按门店明细级别统计
+        //收货次数 & 累计采购金额：按门店明细级别统计
     List<PurchaseOrderItem> receivedItems = purchaseOrderItemMapper.selectList(
             new LambdaQueryWrapper<PurchaseOrderItem>()
                     .eq(PurchaseOrderItem::getStoreId, storeId)
@@ -213,7 +213,7 @@ public class StoreServiceImpl implements StoreService {
             .filter(item -> monthOrderIds.contains(item.getOrderId()))
             .collect(Collectors.toList()));
 
-        // 4. 账号数量
+        //账号数量
         long accountCount = storeAccountMapper.selectCount(
                 new LambdaQueryWrapper<StoreAccount>()
                         .eq(StoreAccount::getStoreId, storeId));

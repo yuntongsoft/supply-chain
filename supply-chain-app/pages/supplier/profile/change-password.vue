@@ -11,7 +11,7 @@
       </view>
       <view class="field">
         <text class="field-label">确认新密码</text>
-        <input class="field-input" type="password" v-model="formData.confirmPassword" placeholder="请再次输入新密码" maxlength="20" />
+        <input class="field-input" type="password" v-model="formData.confirmPassword" placeholder="请再次输入新密码" maxlength="32" />
       </view>
     </view>
 

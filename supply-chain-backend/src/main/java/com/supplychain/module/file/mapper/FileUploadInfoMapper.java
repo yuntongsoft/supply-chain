@@ -135,13 +135,13 @@ public interface FileUploadInfoMapper extends BaseMapper<FileUploadInfo> {
      */
     @Select("""
             <script>
-            SELECT product_image AS candidate FROM product
+            SELECT product_image AS candidate FROM quote_item
             WHERE deleted = 0 AND
             <foreach collection="fileIds" item="id" open="(" separator=" OR " close=")">
                 product_image LIKE CONCAT('%', #{id}, '%')
             </foreach>
             UNION ALL
-            SELECT product_video AS candidate FROM product
+            SELECT product_video AS candidate FROM quote_item
             WHERE deleted = 0 AND
             <foreach collection="fileIds" item="id" open="(" separator=" OR " close=")">
                 product_video LIKE CONCAT('%', #{id}, '%')

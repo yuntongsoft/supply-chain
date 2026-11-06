@@ -138,7 +138,11 @@ CREATE TABLE `file_upload_info`  (
   `update_time` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` tinyint NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
   `status` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT NULL COMMENT '状态',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_object_type_time`(`object_type` ASC, `status` ASC, `create_time` ASC) USING BTREE,
+  INDEX `idx_object_id_time`(`object_id` ASC, `status` ASC, `create_time` ASC) USING BTREE,
+  INDEX `idx_status_time`(`status` ASC, `create_time` ASC) USING BTREE,
+  INDEX `idx_filename`(`filename` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 109 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_bin COMMENT = '系统文件记录' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -350,7 +354,8 @@ CREATE TABLE `purchase_order`  (
   UNIQUE INDEX `uk_inquiry_supplier`(`inquiry_id` ASC, `supplier_id` ASC, (IF(`deleted` = 0, 0, NULL))) USING BTREE,
   INDEX `idx_supplier`(`supplier_id` ASC) USING BTREE,
   INDEX `idx_inquiry`(`inquiry_id` ASC) USING BTREE,
-  INDEX `idx_status`(`status` ASC) USING BTREE
+  INDEX `idx_status`(`status` ASC) USING BTREE,
+  INDEX `idx_deleted_create_time`(`deleted` ASC, `create_time` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 41 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '采购单表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -395,7 +400,8 @@ CREATE TABLE `purchase_order_abnormal`  (
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_order`(`order_id` ASC) USING BTREE,
   INDEX `idx_abnormal_status`(`abnormal_status` ASC) USING BTREE,
-  INDEX `idx_create_time`(`create_time` ASC) USING BTREE
+  INDEX `idx_create_time`(`create_time` ASC) USING BTREE,
+  INDEX `idx_store_time`(`store_id` ASC, `deleted` ASC, `create_time` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 16 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '采购异常处理表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
@@ -479,7 +485,8 @@ CREATE TABLE `purchase_order_item`  (
   INDEX `idx_order`(`order_id` ASC) USING BTREE,
   INDEX `idx_order_store`(`order_id` ASC, `store_id` ASC) USING BTREE,
   INDEX `idx_store`(`store_id` ASC) USING BTREE,
-  INDEX `idx_quote_item`(`quote_item_id` ASC) USING BTREE
+  INDEX `idx_quote_item`(`quote_item_id` ASC) USING BTREE,
+  INDEX `idx_product`(`product_id` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 97 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '采购单明细表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------

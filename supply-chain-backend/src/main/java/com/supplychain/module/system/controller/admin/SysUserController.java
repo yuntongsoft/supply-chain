@@ -135,7 +135,6 @@ public class SysUserController {
             throw new BusinessException("OPERATION_NOT_ALLOWED", "不能禁用当前登录用户");
         }
         
-        // 获取当前状态并切换
         AdminUserDTO user = sysUserService.getById(id);
         String newStatus = user.getStatus() != null && StatusEnum.CommontStatus.ENABLED.getValue().equals(user.getStatus()) ?
                 StatusEnum.CommontStatus.DISABLED.getValue() : StatusEnum.CommontStatus.ENABLED.getValue();

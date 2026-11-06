@@ -118,8 +118,8 @@ router.beforeEach(async (to, _from, next) => {
     const normalize = (p: string) => (p.startsWith('/') ? p : `/${p}`)
 
     // 检查当前路径是否可访问：
-    // 1) 精确命中已分配给当前用户的菜单路径；
-    // 2) 或确实命中已注册路由（动态路由只注册已分配菜单，静态详情页在上方白名单单独放行）。
+    //精确命中已分配给当前用户的菜单路径；
+    //或确实命中已注册路由（动态路由只注册已分配菜单，静态详情页在上方白名单单独放行）。
     // 只放行精确命中的菜单路径，或已注册的非通配路由；
     // 父菜单不自动放行其下未分配给当前用户的页面
     const inMenus = accessiblePaths.some(path => normalize(path) === normalize(to.path))

@@ -114,6 +114,30 @@ public class DistributedLock {
     }
 
     /**
+     * 续期当前线程持有的锁，长事务在关键阶段前调用，避免业务未完成时锁先过期被其他实例抢占
+     *
+     * @param lockKey        锁的唯一标识
+     * @param timeoutSeconds 续期后的有效期（秒）
+     * @return 锁仍由当前线程持有时为 true
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean renew(String lockKey, int timeoutSeconds) {
+        HeldLock heldLock = heldLocks.get().get(lockKey);
+        if (heldLock == null) {
+            return false;
+        }
+        String sql = "UPDATE sys_distributed_lock SET expire_time = ? WHERE lock_key = ? AND lock_id = ?";
+        int rows = jdbcTemplate.update(sql, LocalDateTime.now().plusSeconds(timeoutSeconds),
+                toStorageKey(lockKey), heldLock.lockId);
+        if (rows == 0) {
+            log.warn("[分布式锁] 续期失败，锁已不属于当前线程，lockKey: {}", lockKey);
+            return false;
+        }
+        log.debug("[分布式锁] 续期成功，lockKey: {}, timeout: {}s", lockKey, timeoutSeconds);
+        return true;
+    }
+
+    /**
      * 释放分布式锁，仅删除当前线程持有的锁记录
      *
      * 存在事务时延迟到事务结束后再删除：锁先释放而业务数据尚未提交，

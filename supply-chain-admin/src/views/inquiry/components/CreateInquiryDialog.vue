@@ -336,7 +336,7 @@ const fetchSuppliersByProducts = async () => {
 
 const handleNext = () => {
   if (currentStep.value === 0) {
-    // 第一步：配置参数，检查截止日期和有效天数
+    //配置参数，检查截止日期和有效天数
     if (!config.deadline) {
       ElMessage.warning('请选择截止日期')
       return
@@ -353,7 +353,7 @@ const handleNext = () => {
     demandPage.pageNum = 1
     fetchDemandList()
   } else if (currentStep.value === 1) {
-    // 第二步：选择商品需求
+    //选择商品需求
     if (selectedDemands.value.length === 0) {
       ElMessage.warning('请至少选择一项需求')
       return
@@ -363,7 +363,7 @@ const handleNext = () => {
       fetchSuppliersByProducts()
     }
   } else if (currentStep.value === 2 && config.mode === '1') {
-    // 第三步：手动询价需要选择供应商
+    //手动询价需要选择供应商
     if (selectedSuppliers.value.length === 0) {
       ElMessage.warning('请至少选择一家供应商')
       return

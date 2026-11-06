@@ -57,7 +57,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import { getStoreInfo, storeLogout } from '../../../utils/store-api'
 import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
@@ -172,6 +172,12 @@ onShow(() => {
   // 状态栏底色与浅色头部同色，深色文字
   applyStatusBar({ background: HEAD_TOP_COLOR, light: false })
   fetchStoreInfo()
+})
+
+// pages.json 已开启下拉刷新，缺少该回调会一直停在「刷新中」
+onPullDownRefresh(async () => {
+  await fetchStoreInfo()
+  uni.stopPullDownRefresh()
 })
 </script>
 <style scoped>

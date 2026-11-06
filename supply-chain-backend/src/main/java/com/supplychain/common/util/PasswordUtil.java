@@ -1,5 +1,6 @@
 package com.supplychain.common.util;
 
+import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.digest.BCrypt;
 import cn.hutool.crypto.digest.DigestUtil;
@@ -17,9 +18,42 @@ import java.util.regex.Pattern;
  */
 public final class PasswordUtil {
 
+    /** 新密码长度区间，前后端与小程序必须保持一致 */
+    public static final int MIN_LENGTH = 8;
+    public static final int MAX_LENGTH = 32;
+
+    public static final String POLICY_MESSAGE = "密码需为8-32位，且同时包含字母和数字";
+
+    private static final String POLICY_REGEX = "^(?=.*[A-Za-z])(?=.*\\d).{8,32}$";
+
     private static final Pattern LEGACY_MD5_PATTERN = Pattern.compile("^[a-fA-F0-9]{32}$");
 
+    private static final Pattern POLICY_PATTERN = Pattern.compile(POLICY_REGEX);
+
+    private static final String PASSWORD_CHARS =
+            "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
     private PasswordUtil() {
+    }
+
+    /**
+     * 新密码是否符合长度与字符组合要求
+     */
+    public static boolean isPolicyCompliant(String rawPassword) {
+        return rawPassword != null && POLICY_PATTERN.matcher(rawPassword).matches();
+    }
+
+    /**
+     * 生成符合密码策略的随机明文密码，用于管理员重置账号密码
+     */
+    public static String randomPassword() {
+        for (int i = 0; i < 10; i++) {
+            String candidate = RandomUtil.randomString(PASSWORD_CHARS, 12);
+            if (isPolicyCompliant(candidate)) {
+                return candidate;
+            }
+        }
+        return "Aa1b2C3d4E5f";
     }
 
     /**

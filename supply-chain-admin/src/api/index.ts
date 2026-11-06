@@ -197,6 +197,9 @@ export const inquiryApi = {
   getQuoteComparison(id: number) {
     return request.get(`/inquiry/${id}/quote-comparison`)
   },
+  startEvaluation(id: number) {
+    return request.post(`/inquiry/${id}/evaluate`)
+  },
   selectQuote(data: { quoteId: number; productId: number; purchaseQuantity: number }) {
     return request.post('/inquiry/quote/select', data)
   },

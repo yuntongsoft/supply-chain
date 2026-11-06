@@ -532,10 +532,10 @@ const initPurchasePrice = (quoteId: number, productId: number | null) => {
   }
 }
 
-// 弹窗关闭时自动保存已修改的采购价到数据库
-const savePurchasePricesOnClose = async () => {
-  if (!canAward.value) return
-  if (!props.inquiry) return
+// 保存已修改的采购价，返回保存失败的明细数；失败项保留在本地状态，便于下次重试
+const savePurchasePricesOnClose = async (): Promise<number> => {
+  if (!canAward.value) return 0
+  if (!props.inquiry) return 0
   const itemMap = new Map<number, QuoteItem>()
   quoteList.value.forEach(quote => {
     quote.items?.forEach(item => {
@@ -552,7 +552,7 @@ const savePurchasePricesOnClose = async () => {
     }
   })
   if (priceUpdates.length === 0) {
-    return
+    return 0
   }
   try {
     await inquiryApi.updatePurchasePrice(priceUpdates)
@@ -560,14 +560,15 @@ const savePurchasePricesOnClose = async () => {
       const item = itemMap.get(quoteItemId)
       if (item) item.purchasePrice = purchasePrice
     })
+    return 0
   } catch {
-    // 静默：采购价保存失败不阻塞弹窗关闭
+    return priceUpdates.length
   }
 }
 
-// 弹窗关闭时保存已修改的实际供货量
-const saveActualSupplyQuantityOnClose = async () => {
-  if (!canAward.value) return
+// 保存已修改的实际供货量，返回保存失败的明细数；失败项保留在本地状态，便于下次重试
+const saveActualSupplyQuantityOnClose = async (): Promise<number> => {
+  if (!canAward.value) return 0
   // 清除所有待执行的自动保存定时器（输入防抖期间遗留的）
   actualSupplyAutoSaveTimers.value.forEach((timer) => {
     clearTimeout(timer)
@@ -599,27 +600,35 @@ const saveActualSupplyQuantityOnClose = async () => {
 
   if (changedItems.length === 0) {
     pendingActualSupplyUpdates.value.clear()
-    return
+    return 0
   }
 
-  // 并行提交所有变更，避免串行 await 耗时
-  await Promise.all(changedItems.map(([quoteItemId, actualSupplyQuantity]) =>
-      inquiryApi.updateActualSupplyQuantity(quoteItemId, actualSupplyQuantity).catch(() => {
-        // 静默：单条保存失败不影响其余明细并行提交
-      })
-  ))
+  // 并行提交所有变更，避免串行 await 耗时；单条失败不影响其余明细
+  const failedIds = new Set<number>()
+  await Promise.all(changedItems.map(async ([quoteItemId, actualSupplyQuantity]) => {
+    try {
+      await inquiryApi.updateActualSupplyQuantity(quoteItemId, actualSupplyQuantity)
+    } catch {
+      failedIds.add(quoteItemId)
+    }
+  }))
 
-  // 更新基线值，避免下次 savePendingChanges 重复提交未变更的项
+  // 仅推进保存成功项的基线值，失败项下次仍会被识别为待保存
   quoteList.value.forEach(quote => {
     quote.items?.forEach(item => {
-      if (item?.id == null) return
+      if (item?.id == null || failedIds.has(item.id)) return
       const key = `${quote.id}-${item.productId}`
       if (actualSupplyOriginalValues.value.has(key)) {
         actualSupplyOriginalValues.value.set(key, item.actualSupplyQuantity ?? item.maxSupplyQuantity ?? 0)
       }
     })
   })
-  pendingActualSupplyUpdates.value.clear()
+  Array.from(pendingActualSupplyUpdates.value.keys()).forEach(id => {
+    if (id != null && !failedIds.has(id)) {
+      pendingActualSupplyUpdates.value.delete(id)
+    }
+  })
+  return failedIds.size
 }
 
 const productList = computed<ProductInfo[]>(() => {
@@ -934,7 +943,6 @@ const onActualSupplyQuantityChange = async (quoteId: number, productId: number, 
 const manualEntries = ref<Record<string, { unitPrice: number; actualSupplyQuantity: number }>>({})
 const pendingManualEntries = ref<Map<string, { supplierId: number; productId: number; unitPrice: number; actualSupplyQuantity: number }>>(new Map())
 
-// 初始化手动录入状态
 const initManualEntry = (quoteId: number, productId: number) => {
   const key = `${quoteId}-${productId}`
   if (!manualEntries.value[key]) {
@@ -974,11 +982,12 @@ watch(
     { deep: true }
 )
 
-// 保存采购员设定的采购价和供货量
-const saveManualEntriesOnClose = async () => {
-  if (!canAward.value) return
-  if (pendingManualEntries.value.size === 0 || !props.inquiry) return
+// 保存采购员设定的采购价和供货量，返回保存失败的明细数；失败项保留待重试
+const saveManualEntriesOnClose = async (): Promise<number> => {
+  if (!canAward.value) return 0
+  if (pendingManualEntries.value.size === 0 || !props.inquiry) return 0
   const entries = Array.from(pendingManualEntries.value.entries())
+  const failedKeys: string[] = []
   for (const [key, entry] of entries) {
     try {
       await inquiryApi.manualSetQuoteItemPrice({
@@ -989,10 +998,11 @@ const saveManualEntriesOnClose = async () => {
         actualSupplyQuantity: entry.actualSupplyQuantity
       })
     } catch {
-      // 静默：单条采购价保存失败不影响其余明细
+      failedKeys.push(key)
     }
   }
-  pendingManualEntries.value.clear()
+  failedKeys.forEach(key => pendingManualEntries.value.delete(key))
+  return failedKeys.length
 }
 
 // 从门店分配汇总得到采购数量
@@ -1276,16 +1286,24 @@ const getStoreAllocationCount = (quoteId: number, productId: number) => {
   return merged.length
 }
 
-// 保存所有待保存的修改（采购价、实际供货量、手动录入）
-const savePendingChanges = async () => {
-  await savePurchasePricesOnClose()
-  await saveActualSupplyQuantityOnClose()
-  await saveManualEntriesOnClose()
+// 保存所有待保存的修改（采购价、实际供货量、手动录入），任一项失败时返回 false
+const savePendingChanges = async (): Promise<boolean> => {
+  const priceFailures = await savePurchasePricesOnClose()
+  const quantityFailures = await saveActualSupplyQuantityOnClose()
+  const manualFailures = await saveManualEntriesOnClose()
+  const failures = priceFailures + quantityFailures + manualFailures
+  if (failures > 0) {
+    ElMessage.error(`${failures} 项修改保存失败，已保留未保存内容，请重试`)
+    return false
+  }
+  return true
 }
 
 const selectQuote = async (quoteId: number) => {
-  // 先保存采购价和实际供货量的修改
-  await savePendingChanges()
+  // 先保存采购价和实际供货量的修改，保存失败时中止本次选择，避免按过期数据下单
+  if (!await savePendingChanges()) {
+    return
+  }
 
   const quote = quoteList.value.find(q => q.id === quoteId)
   const item = quote?.items?.find(item => item.productId === currentProductId.value)
@@ -1578,7 +1596,6 @@ const confirmOrder = async ({ deliveryMode, crossDock }: { deliveryMode: number;
   try {
     // 直接询价模式：校验门店要货数量并调用 createFromDirectInquiry
     if (isDirectInquiry.value) {
-      // 校验门店要货数量
       const validStoreQuantities: Array<{ quoteItemId: number; storeId: number; quantity: number; purchasePrice: number }> = []
       for (const item of selectedItems.value) {
         const sqs = getDirectStoreQuantities(item.id)
@@ -1693,7 +1710,7 @@ const confirmOrder = async ({ deliveryMode, crossDock }: { deliveryMode: number;
   }
 }
 
-// ==================== 多维度比价报告 & 历史价格 ====================
+// 多维度比价报告 & 历史价格
 const activeCompareTab = ref('compare')
 
 // 多维比价报告：首次切到报表 tab 时按需加载
@@ -1743,6 +1760,13 @@ const fetchQuoteComparison = async () => {
   loading.value = true
   try {
     selectedItems.value = []
+    if (props.inquiry.status === '1') {
+      try {
+        await inquiryApi.startEvaluation(props.inquiry.id)
+      } catch {
+        // 错误提示由 request 拦截器统一弹出，评标状态未推进时仍允许查看报价
+      }
+    }
     const res = (await inquiryApi.getQuoteComparison(props.inquiry.id)) as Quote[]
     // 丢弃没有商品信息的空明细，避免生成无名商品标签和空供应商列
     quoteList.value = (res || []).map(quote => ({

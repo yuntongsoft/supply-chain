@@ -39,7 +39,7 @@ public class QuoteComparisonReportDTO {
     /** 商品横向比价矩阵（一行一个商品，列为各供应商报价） */
     private List<ProductCompareMatrix> productMatrix;
 
-    // ===================== 内部类 =====================
+    // 内部类
 
     /**
      * 供应商报价汇总行

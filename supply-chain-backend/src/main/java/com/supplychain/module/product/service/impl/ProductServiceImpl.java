@@ -279,7 +279,6 @@ public class ProductServiceImpl implements ProductService {
         List<Long> ids = new java.util.ArrayList<>();
         ids.add(parentId);
         
-        // 查询直接子分类
         LambdaQueryWrapper<ProductCategory> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ProductCategory::getParentId, parentId);
         List<ProductCategory> children = productCategoryMapper.selectList(wrapper);

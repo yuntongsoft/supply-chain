@@ -47,10 +47,8 @@ public class FileDetailRecorderHandler implements FileRecorder {
             // 使用BeanUtil复制属性，提高代码可读性
             FileUploadInfo uploadInfo = BeanUtil.copyProperties(fileInfo, FileUploadInfo.class);
             
-            // 设置状态字段
             uploadInfo.setStatus(StatusEnum.CommontStatus.ENABLED.getValue());
             
-            // 保存到数据库
             fileUploadInfoMapper.insert(uploadInfo);
             
             // 将数据库ID设置回FileInfo对象，供后续使用
@@ -71,8 +69,8 @@ public class FileDetailRecorderHandler implements FileRecorder {
      * 根据 URL 获取文件记录
      * <p>
      * 支持两种方式：
-     * 1. URL为数字ID，直接根据ID查询
-     * 2. URL为文件访问地址，根据URL查询
+     * - URL为数字ID，直接根据ID查询
+     * - URL为文件访问地址，根据URL查询
      * </p>
      *
      * @param url 文件URL或ID

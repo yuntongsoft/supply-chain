@@ -190,7 +190,6 @@ async function fetchDetail(id) {
 	}
 }
 
-// 构建时间轴
 function buildTimeline(data) {
 	const timeline = []
 	const status = String(data.status)

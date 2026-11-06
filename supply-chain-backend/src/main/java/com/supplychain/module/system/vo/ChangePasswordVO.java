@@ -2,6 +2,7 @@ package com.supplychain.module.system.vo;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -21,6 +22,7 @@ public class ChangePasswordVO {
 
     @Schema(description = "新密码", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "新密码不能为空")
-    @Size(min = 32, max = 32, message = "密码格式不正确")
+    @Size(min = 8, max = 32, message = "密码需为8-32位")
+    @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,32}$", message = "密码需同时包含字母和数字")
     private String newPassword;
 }

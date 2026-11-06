@@ -182,8 +182,12 @@ const handleSizeChange = () => {
   fetchData()
 }
 
+/** 请求序号：连续筛选/翻页时只采用最后一次请求的结果，避免旧响应覆盖新条件 */
+let fetchSeq = 0
+
 /** 组合分页与筛选条件后拉取询价单列表 */
 const fetchData = async () => {
+  const seq = ++fetchSeq
   loading.value = true
   try {
     const res = (await inquiryApi.getList({
@@ -193,12 +197,13 @@ const fetchData = async () => {
       deadlineStart: filter.deadlineRange?.[0] || undefined,
       deadlineEnd: filter.deadlineRange?.[1] || undefined
     })) as unknown as { records: InquiryItem[]; total: number }
+    if (seq !== fetchSeq) return
     tableData.value = res.records || []
     total.value = res.total || 0
   } catch {
-    tableData.value = []
+    // 错误提示由 request 拦截器统一弹出，保留上一次列表让用户知道是加载失败而非无数据
   } finally {
-    loading.value = false
+    if (seq === fetchSeq) loading.value = false
   }
 }
 

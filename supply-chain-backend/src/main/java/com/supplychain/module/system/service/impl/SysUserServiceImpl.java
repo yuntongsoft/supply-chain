@@ -2,7 +2,6 @@ package com.supplychain.module.system.service.impl;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
-import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.exception.BusinessException;
@@ -166,6 +165,11 @@ public class SysUserServiceImpl implements SysUserService {
         user.setId(id);
         user.setStatus(status);
         sysUserMapper.updateById(user);
+
+        // 禁用后立即失效已签发的会话，避免旧 Token 继续访问
+        if (StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
+            StpUtil.logout(id);
+        }
         
         log.info("[系统用户状态更新] 更新成功，用户ID: {}", id);
     }
@@ -187,11 +191,13 @@ public class SysUserServiceImpl implements SysUserService {
             throw new BusinessException("USER_NOT_FOUND", "用户不存在");
         }
         
-        String rawPassword = RandomUtil.randomString(8);
+        String rawPassword = PasswordUtil.randomPassword();
         SysUser user = new SysUser();
         user.setId(id);
         user.setPassword(encryptPassword(rawPassword));
         sysUserMapper.updateById(user);
+
+        StpUtil.logout(id);
         
         log.info("[系统用户密码重置] 重置成功，用户ID: {}", id);
         return rawPassword;
@@ -218,6 +224,8 @@ public class SysUserServiceImpl implements SysUserService {
         if (!success) {
             throw new BusinessException("DELETE_FAILED", "删除失败");
         }
+
+        StpUtil.logout(id);
         
         log.info("[系统用户删除] 删除成功，用户ID: {}", id);
     }
@@ -238,10 +246,8 @@ public class SysUserServiceImpl implements SysUserService {
         // 查询用户
         SysUser user = findUserByUsername(username);
         
-        // 校验账号状态
         validateUserStatus(user);
         
-        // 校验密码
         validatePassword(user, password);
 
         // 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
@@ -304,7 +310,6 @@ public class SysUserServiceImpl implements SysUserService {
     public void changePassword(Long userId, String oldPassword, String newPassword) {
         log.info("[修改密码] 开始修改，用户ID: {}", userId);
         
-        // 查询用户
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException("USER_NOT_FOUND", "用户不存在");
@@ -319,6 +324,9 @@ public class SysUserServiceImpl implements SysUserService {
         updateUser.setId(userId);
         updateUser.setPassword(PasswordUtil.encode(newPassword));
         sysUserMapper.updateById(updateUser);
+
+        // 改密后原 Token 全部失效，强制使用新密码重新登录
+        StpUtil.logout(userId);
         
         log.info("[修改密码] 修改成功，用户ID: {}", userId);
     }

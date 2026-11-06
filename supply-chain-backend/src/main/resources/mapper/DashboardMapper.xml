@@ -86,7 +86,7 @@
             c.category_name AS categoryName,
             COUNT(*) AS productCount
         FROM product p
-        INNER JOIN product_category c ON p.category_id = c.id
+        INNER JOIN product_category c ON p.category_id = c.id AND c.deleted = 0
         WHERE p.deleted = 0
           AND p.category_id IS NOT NULL
         GROUP BY p.category_id, c.category_name

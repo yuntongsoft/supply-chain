@@ -106,17 +106,14 @@ public class OperationLogAspect {
      */
     private void saveLog(JoinPoint joinPoint, Object result, boolean success) {
         try {
-            // 获取方法签名
             MethodSignature signature = (MethodSignature) joinPoint.getSignature();
             Method method = signature.getMethod();
             
-            // 获取注解信息
             OperationLog operationLog = method.getAnnotation(OperationLog.class);
             if (operationLog == null) {
                 return;
             }
             
-            // 创建日志对象
             SysLog sysLog = new SysLog();
             
             // 设置操作人信息（支持多端）
@@ -125,7 +122,6 @@ public class OperationLogAspect {
             sysLog.setOperatorName(operator.name() != null ? operator.name() : "未知用户");
             sysLog.setSource(operator.source());
             
-            // 设置模块和操作类型
             sysLog.setModule(operationLog.module());
             sysLog.setOperationType(operationLog.operationType());
             
@@ -138,16 +134,13 @@ public class OperationLogAspect {
                 sysLog.setOperationContent(generateDefaultDescription(joinPoint));
             }
             
-            // 设置操作结果
             sysLog.setResult(success ? StatusEnum.SuccessStatus.SUCCESS.getValue() : StatusEnum.SuccessStatus.FAIL.getValue());
             
-            // 设置操作时间
             sysLog.setOperationTime(LocalDateTime.now());
             
             // 获取请求信息
             jakarta.servlet.http.HttpServletRequest request = getRequest();
             if (request != null) {
-                // 设置 IP
                 sysLog.setIp(getClientIp(request));
                 
                 // 如果需要记录参数

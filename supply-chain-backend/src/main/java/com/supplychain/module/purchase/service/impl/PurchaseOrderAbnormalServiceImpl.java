@@ -21,7 +21,6 @@ import com.supplychain.module.purchase.support.AbnormalHandleSupport;
 import com.supplychain.module.purchase.support.AbnormalQuerySupport;
 import com.supplychain.module.purchase.support.AbnormalSchedulerSupport;
 import com.supplychain.module.purchase.support.AbnormalSubmitSupport;
-import com.supplychain.module.purchase.support.PurchaseOrderReceivingStatusUpdater;
 import com.supplychain.module.purchase.vo.AdminAbnormalHandleVO;
 import com.supplychain.module.purchase.vo.StoreAbnormalSubmitVO;
 import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
@@ -62,10 +61,6 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
      * 系统通知服务，异常响应后通知门店
      */
     private final SysNotificationService sysNotificationService;
-    /**
-     * 采购单收货状态推进器，与门店收货链路共用同一套状态规则
-     */
-    private final PurchaseOrderReceivingStatusUpdater receivingStatusUpdater;
     /**
      * 异常提交支撑，门店提报与管理员标记异常
      */
@@ -177,35 +172,7 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void closeAbnormal(Long abnormalId, String reason) {
-        // 与处理异常共用同一行锁，避免关闭与退款处理并发时互相覆盖状态
-        PurchaseOrderAbnormal abnormal = abnormalMapper.selectOne(
-                new LambdaQueryWrapper<PurchaseOrderAbnormal>()
-                        .eq(PurchaseOrderAbnormal::getId, abnormalId)
-                        .last("FOR UPDATE"));
-        if (abnormal == null) {
-            throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
-        }
-        String status = abnormal.getAbnormalStatus();
-        boolean closable = StatusEnum.AbnormalStatus.PENDING.getCode().equals(status)
-                || StatusEnum.AbnormalStatus.PROCESSING.getCode().equals(status)
-                || StatusEnum.AbnormalStatus.ESCALATED.getCode().equals(status);
-        if (!closable) {
-            throw new BusinessException("ABNORMAL_STATUS_NOT_CLOSABLE", "当前状态不允许关闭工单");
-        }
-
-        String trimmedReason = reason == null ? "" : reason.trim();
-        abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.CLOSED.getCode());
-        abnormal.setResolveMethod("人工关闭");
-        abnormal.setResolveTime(LocalDateTime.now());
-        abnormal.setAdminRemark(trimmedReason.isEmpty() ? "人工关闭，不再跟进" : trimmedReason);
-        abnormal.setAdminHandleTime(LocalDateTime.now());
-        abnormalMapper.updateById(abnormal);
-
-        // 关闭后按最新收货记录回算采购单状态，避免订单停留在过期状态
-        purchaseOrderMapper.selectByIdForUpdate(abnormal.getOrderId());
-        receivingStatusUpdater.update(abnormal.getOrderId());
-
-        log.info("[管理员关闭异常] 异常ID: {}, 原因: {}", abnormalId, abnormal.getAdminRemark());
+        abnormalHandleSupport.closeAbnormal(abnormalId, reason);
     }
 
     /**

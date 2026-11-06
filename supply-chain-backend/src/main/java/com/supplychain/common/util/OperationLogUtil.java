@@ -79,7 +79,6 @@ public class OperationLogUtil {
             sysLog.setOperatorName(username != null ? username : "未知用户");
             sysLog.setSource(source);
             
-            // 设置基本信息
             sysLog.setModule(module);
             sysLog.setOperationType(operationType);
             sysLog.setOperationContent(content);

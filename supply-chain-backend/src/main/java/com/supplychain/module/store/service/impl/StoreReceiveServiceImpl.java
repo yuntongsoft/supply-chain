@@ -40,14 +40,12 @@ public class StoreReceiveServiceImpl implements StoreReceiveService {
         // 计算偏移量
         int offset = (param.getPageNum() - 1) * param.getPageSize();
         
-        // 查询总数
         long total = purchaseOrderItemMapper.selectStoreReceiveListCount(storeId);
         
         if (total == 0) {
             return PageResult.of(new ArrayList<>(), 0L, param.getPageNum(), param.getPageSize());
         }
         
-        // 查询分页数据
         List<StorePurchaseOrderDTO> dtoList = purchaseOrderItemMapper.selectStoreReceiveList(
             storeId, offset, param.getPageSize());
         

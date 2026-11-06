@@ -3,6 +3,8 @@ package com.supplychain.module.supplier.vo;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -59,14 +61,20 @@ public class SupplierQuoteSubmitVO {
         private String unit;
 
         @NotNull(message = "单价不能为空")
+        @DecimalMin(value = "0.01", message = "单价必须大于0")
+        @Digits(integer = 8, fraction = 2, message = "单价最多8位整数、2位小数")
         @Schema(description = "单价", required = true)
         private BigDecimal unitPrice;
 
         @NotNull(message = "数量不能为空")
+        @DecimalMin(value = "0", message = "数量不能为负数")
+        @Digits(integer = 8, fraction = 2, message = "数量最多8位整数、2位小数")
         @Schema(description = "数量", required = true)
         private BigDecimal quantity;
 
         @NotNull(message = "最大供货数量不能为空")
+        @DecimalMin(value = "0.01", message = "最大供货数量必须大于0")
+        @Digits(integer = 8, fraction = 2, message = "最大供货数量最多8位整数、2位小数")
         @Schema(description = "数量", required = true)
         private BigDecimal maxSupplyQuantity;
 

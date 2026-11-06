@@ -36,7 +36,6 @@ public class InquiryOrderConverter {
     public InquiryOrderDetailDTO convertToDetailDTOWithItems(InquiryOrder order) {
         InquiryOrderDetailDTO dto = convertToDetailDTO(order);
         
-        // 查询明细
         List<InquiryOrderItem> items = inquiryOrderItemMapper.selectList(
                 new LambdaQueryWrapper<InquiryOrderItem>()
                         .eq(InquiryOrderItem::getInquiryId, order.getId()));

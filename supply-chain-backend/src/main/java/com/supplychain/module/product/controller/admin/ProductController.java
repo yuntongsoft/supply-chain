@@ -48,7 +48,7 @@ public class ProductController {
      */
     private final ProductSupplierBindingService productSupplierBindingService;
 
-    // ========== 分类管理 ==========
+    // 分类管理
 
     @GetMapping("/category/tree")
     @Operation(summary = "获取商品分类树")
@@ -91,7 +91,7 @@ public class ProductController {
         return Result.success();
     }
 
-    // ========== 商品管理 ==========
+    // 商品管理
 
     @GetMapping("/list")
     @SaCheckPermission("product:list:view")
@@ -146,7 +146,7 @@ public class ProductController {
         return Result.success();
     }
 
-    // ========== 供应商绑定 ==========
+    // 供应商绑定
 
     @GetMapping("/binding-list")
     @SaCheckPermission("product:binding:view")

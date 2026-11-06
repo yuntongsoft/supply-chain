@@ -94,7 +94,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
      */
     private final DistributedLock distributedLock;
 
-    // ==================== 分页查询 ====================
+    // 分页查询
 
     /**
      * 要货单分页查询，支持按门店、单号关键字、状态、紧急程度与创建时间区间过滤，按创建时间倒序
@@ -141,7 +141,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         return request;
     }
 
-    // ==================== 审核功能 ====================
+    // 审核功能
 
     /**
      * 审核门店要货单：通过后自动进入需求汇总，驳回必须填写原因
@@ -151,7 +151,6 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     public void review(Long id, String result, String rejectReason) {
         log.info("[要货单审核] 开始，ID: {}, 结果: {}", id, result);
 
-        // 1. 查询要货单
         PurchaseRequest request = purchaseRequestMapper.selectById(id);
         if (request == null) {
             throw new BusinessException("PURCHASE_REQUEST_NOT_FOUND", "要货单不存在");
@@ -163,7 +162,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                     "要货单当前状态[" + StatusEnum.AuditStatus.getLabel(request.getStatus()) + "]不允许审核");
         }
 
-        // 3. 根据审核结果更新状态
+        //根据审核结果更新状态
         Integer reviewResult;
         String newStatus;
 
@@ -181,13 +180,15 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             throw new BusinessException("INVALID_REVIEW_RESULT", "无效的审核结果，仅支持pass/reject");
         }
 
-        // 4. 更新要货单状态
-        PurchaseRequest update = new PurchaseRequest();
-        update.setId(id);
-        update.setStatus(newStatus);
-        purchaseRequestMapper.updateById(update);
+        //带状态条件更新，并发审核时只有一个请求能推进状态
+        int updated = purchaseRequestMapper.update(null, new LambdaUpdateWrapper<PurchaseRequest>()
+                .set(PurchaseRequest::getStatus, newStatus)
+                .eq(PurchaseRequest::getId, id)
+                .eq(PurchaseRequest::getStatus, StatusEnum.AuditStatus.PENDING_AUDIT.getValue()));
+        if (updated == 0) {
+            throw new BusinessException("INVALID_STATUS", "要货单状态已变更，请刷新后重试");
+        }
 
-        // 5. 记录审核日志
         saveReviewLog(id, reviewResult, rejectReason);
 
         // 通过后立即进入需求汇总，总部基于汇总结果展开询价；驳回则通知门店
@@ -242,7 +243,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         log.info("[批量审核] 完成，成功数量: {}", ids.size());
     }
 
-    // ==================== 需求汇总 ====================
+    // 需求汇总
 
     /**
      * 智能需求汇总：把审核通过且未汇总的要货明细按商品聚合，生成需求汇总记录与明细，
@@ -267,7 +268,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     private List<DemandAggregateItem> doGetAggregate() {
         log.info("[智能需求汇总] 开始");
 
-        // 1. 批量查询所有**未汇总**的审核通过要货单
+        //批量查询所有**未汇总**的审核通过要货单
         List<PurchaseRequest> requests = purchaseRequestMapper.selectList(
                 new LambdaQueryWrapper<PurchaseRequest>()
                         .eq(PurchaseRequest::getStatus, StatusEnum.AuditStatus.APPROVED.getValue())
@@ -278,7 +279,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             return Collections.emptyList();
         }
 
-        // 2. 批量查询所有要货单明细
+        //批量查询所有要货单明细
         List<Long> requestIds = requests.stream()
                 .map(PurchaseRequest::getId)
                 .collect(Collectors.toList());
@@ -292,23 +293,22 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             return Collections.emptyList();
         }
 
-        // 3. 预查询所有要货单信息，建立映射
+        //预查询所有要货单信息，建立映射
         Map<Long, PurchaseRequest> requestMap = requests.stream()
                 .collect(Collectors.toMap(PurchaseRequest::getId, request -> request, (a, b) -> a));
 
-        // 4. 按商品分组
+        //按商品分组
         Map<Long, List<PurchaseRequestItem>> grouped = allItems.stream()
                 .collect(Collectors.groupingBy(PurchaseRequestItem::getProductId));
 
-        // 5. 创建需求汇总主记录
         DemandAggregate aggregate = createDemandAggregate();
         log.info("[智能需求汇总] 已创建需求汇总记录，ID: {}, 编号: {}",
                 aggregate.getId(), aggregate.getAggregateNo());
 
-        // 6. 批量创建需求汇总明细（传入requestMap建立关联）
+        //批量创建需求汇总明细（传入requestMap建立关联）
         List<DemandAggregateItem> aggregateItems = createAggregateItemsBatch(aggregate.getId(), grouped, requestMap);
 
-        // 6. 条件更新为已汇总：只有仍处于未汇总状态的记录会被更新，抢不到说明已被其他汇总任务消费
+        //条件更新为已汇总：只有仍处于未汇总状态的记录会被更新，抢不到说明已被其他汇总任务消费
         int marked = purchaseRequestMapper.update(null, new LambdaUpdateWrapper<PurchaseRequest>()
                 .set(PurchaseRequest::getAggregated, StatusEnum.AggregatedStatus.AGGREGATED.getValue())
                 .in(PurchaseRequest::getId, requestIds)
@@ -382,7 +382,6 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                 aggregateItem.setStoreName(request != null ? request.getStoreName() : null);
                 aggregateItem.setStoreCount(storeIds.size());
 
-                // 获取商品分类
                 Product product = productMap.get(item.getProductId());
                 aggregateItem.setCategoryName(product != null && product.getCategoryName() != null
                         ? product.getCategoryName() : "未分类");
@@ -401,7 +400,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         return aggregateItems;
     }
 
-    // ==================== 需求汇总列表查询 ====================
+    // 需求汇总列表查询
     /**
      * 需求汇总商品列表：按商品维度聚合汇总数量与涉及门店数，支持按商品名称与询价状态过滤
      *
@@ -426,7 +425,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     }
 
 
-    // ==================== 审核日志查询 ====================
+    // 审核日志查询
 
     /**
      * 查询审核日志，传入要货单 ID 时只看该单据，否则返回全部，按审核时间倒序
@@ -448,7 +447,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         return logs;
     }
 
-    // ==================== 要货明细 Excel 导入 ====================
+    // 要货明细 Excel 导入
 
     /**
      * 导入要货明细 Excel 生成需求汇总

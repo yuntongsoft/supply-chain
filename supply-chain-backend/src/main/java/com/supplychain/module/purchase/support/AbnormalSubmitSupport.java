@@ -135,10 +135,9 @@ public class AbnormalSubmitSupport {
     public void submitAbnormal(Long orderId, StoreAbnormalSubmitVO vo) {
         log.info("[门店提交异常] 采购单ID: {}, 异常类型: {}", orderId, vo.getAbnormalType());
 
-        // 1. 校验采购单状态
         PurchaseOrder order = validateOrderForAbnormal(orderId);
 
-        // 2. 检查是否已有未处理的同类型异常
+        //检查是否已有未处理的同类型异常
         Long count = abnormalMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrderAbnormal>()
                         .eq(PurchaseOrderAbnormal::getOrderId, orderId)
@@ -152,7 +151,7 @@ public class AbnormalSubmitSupport {
             throw new BusinessException("DUPLICATE_ABNORMAL", "该类型异常已存在且未处理，请勿重复提交");
         }
 
-        // 3. 获取当前门店信息
+        //获取当前门店信息
         OperatorInfo operator = getCurrentOperator();
         Long operatorId = operator.id();
         String operatorName = operator.name();
@@ -162,11 +161,9 @@ public class AbnormalSubmitSupport {
             throw new BusinessException("PERMISSION_DENIED", "只有门店用户可以提交异常");
         }
 
-        // 获取门店ID
         StoreAccount storeAccount = (StoreAccount) StpUtil.getTokenSession().get("account");
         Long storeId = storeAccount.getStoreId();
         
-        // 校验门店ID
         if (storeId == null) {
             throw new BusinessException("STORE_ID_NULL", "门店ID为空，无法提交异常");
         }
@@ -180,24 +177,23 @@ public class AbnormalSubmitSupport {
             throw new BusinessException("ORDER_NOT_BELONG_TO_STORE", "该采购单不属于当前门店");
         }
 
-        // 4. 创建异常记录
         PurchaseOrderAbnormal abnormal = insertAbnormal(orderId, storeId, vo.getAbnormalType(),
                 vo.getDescription(), vo.getEvidenceImages(), vo.getEvidenceFiles(), operatorId, operatorName);
 
-        // 5. 创建异常收货记录（用于状态判断）
+        //创建异常收货记录（用于状态判断）
         Store store = storeMapper.selectById(storeId);
         saveAbnormalReceivingRecord(orderId, storeId,
                 store != null ? store.getStoreName() : null,
                 vo.getDescription() != null ? vo.getDescription() : "门店上报异常",
                 operatorId, operatorName);
 
-        // 6. 更新采购单状态（需要判断是部分异常还是全部异常）
+        //更新采购单状态（需要判断是部分异常还是全部异常）
         updateOrderStatusByAbnormal(orderId, storeId);
 
-        // 7. 发送通知
+        //发送通知
         sysNotificationService.notifyAbnormal(order.getSupplierId(), order.getOrderNo());
 
-        // 8. 重新计算供应商评分
+        //重新计算供应商评分
         supplierManagementService.recalculateSupplierStats(order.getSupplierId());
 
         log.info("[门店提交异常] 完成，异常ID: {}", abnormal.getId());
@@ -213,10 +209,9 @@ public class AbnormalSubmitSupport {
     public void adminMarkAbnormal(Long orderId, StoreAbnormalSubmitVO vo) {
         log.info("[管理员标记异常] 采购单ID: {}, 异常类型: {}", orderId, vo.getAbnormalType());
 
-        // 1. 校验采购单状态
         PurchaseOrder order = validateOrderForAbnormal(orderId);
 
-        // 2. 检查是否已有未处理的同类型异常
+        //检查是否已有未处理的同类型异常
         Long count = abnormalMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrderAbnormal>()
                         .eq(PurchaseOrderAbnormal::getOrderId, orderId)
@@ -230,17 +225,16 @@ public class AbnormalSubmitSupport {
             throw new BusinessException("DUPLICATE_ABNORMAL", "该类型异常已存在且未处理，请勿重复提交");
         }
 
-        // 3. 获取当前用户信息（支持管理员、供应商、门店）
+        //获取当前用户信息（支持管理员、供应商、门店）
         OperatorInfo operator = getCurrentOperator();
         Long operatorId = operator.id();
         String operatorName = operator.name();
 
-        // 4. 创建异常记录
         PurchaseOrderAbnormal abnormal = insertAbnormal(orderId, null, vo.getAbnormalType(),
                 "[管理员标记] " + vo.getDescription(), vo.getEvidenceImages(), vo.getEvidenceFiles(),
                 operatorId, operatorName);
 
-        // 5. 获取采购单关联的所有门店ID（通过采购单明细表）
+        //获取采购单关联的所有门店ID（通过采购单明细表）
         List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderItem>()
                         .eq(PurchaseOrderItem::getOrderId, orderId)
@@ -252,7 +246,7 @@ public class AbnormalSubmitSupport {
                 .filter(storeId -> storeId != null)
                 .collect(Collectors.toSet());
 
-        // 6. 为每个门店创建异常收货记录（管理员标记整单异常）
+        //为每个门店创建异常收货记录（管理员标记整单异常）
         Map<Long, String> storeNameMap = storeIds.isEmpty() ? Collections.emptyMap()
                 : storeMapper.selectBatchIds(storeIds).stream()
                         .collect(Collectors.toMap(Store::getId, Store::getStoreName, (a, b) -> a));
@@ -261,10 +255,10 @@ public class AbnormalSubmitSupport {
                     "[管理员标记] " + vo.getDescription(), operatorId, operatorName);
         }
 
-        // 7. 更新采购单状态（需要判断是部分异常还是全部异常）- 管理员标记不传门店ID
+        //更新采购单状态（需要判断是部分异常还是全部异常）- 管理员标记不传门店ID
         updateOrderStatusByAbnormal(orderId, null);
 
-        // 8. 发送通知（同时通知所有相关门店和供应商）
+        //发送通知（同时通知所有相关门店和供应商）
         for (Long storeId : storeIds) {
             sysNotificationService.notifyAbnormalToStoreAndSupplier(
                     storeId,
@@ -273,7 +267,7 @@ public class AbnormalSubmitSupport {
             );
         }
 
-        // 8. 重新计算供应商评分
+        //重新计算供应商评分
         supplierManagementService.recalculateSupplierStats(order.getSupplierId());
 
         log.info("[管理员标记异常] 完成，异常ID: {}", abnormal.getId());
@@ -371,7 +365,6 @@ public class AbnormalSubmitSupport {
      * @param storeId 门店ID（可选，门店上报异常时传入；不传则表示整单异常）
      */
     private void updateOrderStatusByAbnormal(Long orderId, Long storeId) {
-        // 更新采购明细状态
         PurchaseOrderItem updateItem = new PurchaseOrderItem();
         updateItem.setPickingStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
         

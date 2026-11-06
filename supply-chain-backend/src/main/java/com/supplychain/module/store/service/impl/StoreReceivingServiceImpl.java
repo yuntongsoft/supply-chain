@@ -5,7 +5,7 @@ import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.constant.Constants;
-import com.supplychain.common.exception.BusinessException; // 添加BusinessException导入
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
@@ -191,7 +191,6 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
                     String.format("采购单状态不允许收货，当前状态: %s", order.getStatus()));
         }
 
-        // 创建收货记录
         ReceivingRecord record = new ReceivingRecord();
         record.setOrderId(id);
         record.setStoreId(storeId);

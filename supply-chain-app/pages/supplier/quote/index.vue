@@ -473,7 +473,6 @@ function onMaterialError(productIndex, imgIndex) {
  * 上传单个素材（图片/视频）：上传→记 ID→上屏本地临时文件→后台补签名预览地址
  */
 async function handleMaterialFile(index, file) {
-  // 检查图片数量限制
   if (productList.value[index].images.length >= 3) {
     return
   }
@@ -481,7 +480,6 @@ async function handleMaterialFile(index, file) {
   uni.showLoading({ title: '上传中...', mask: true })
 
   try {
-    // 调用后端接口上传素材
     const uploadResult = (await uploadQuoteMaterial(file.tempFilePath)) || {}
 
     // 上传成功后，获取返回的文件ID

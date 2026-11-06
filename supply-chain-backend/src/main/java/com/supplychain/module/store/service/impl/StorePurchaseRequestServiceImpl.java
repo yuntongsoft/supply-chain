@@ -428,7 +428,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     private List<PurchaseRequestTimelineDTO> buildTimelineOptimized(PurchaseRequest request, List<PurchaseRequestItem> items) {
         List<PurchaseRequestTimelineDTO> timeline = new ArrayList<>();
 
-        // 1. 要货单提交
+        //要货单提交
         timeline.add(PurchaseRequestTimelineDTO.builder()
                 .title("提交要货申请")
                 .detail("门店提交了要货申请")
@@ -439,7 +439,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 .relatedNo(request.getRequestNo())
                 .build());
 
-        // 2. 审核状态（使用正确的枚举值，逐个状态显式匹配，避免未知状态被当成审核通过）
+        //审核状态（使用正确的枚举值，逐个状态显式匹配，避免未知状态被当成审核通过）
         if (StatusEnum.AuditStatus.REJECTED.getValue().equals(request.getStatus())) {
             // 查询驳回原因
             String rejectReason = getLatestRejectReason(request.getId());
@@ -472,10 +472,10 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                     .build());
         }
 
-        // 3. 批量查询流程数据
+        //批量查询流程数据
         FlowData flowData = batchQueryFlowData(items);
 
-        // 4. 添加询价节点
+        //添加询价节点
         for (InquiryOrder inquiry : flowData.inquiries) {
             String detail = String.format("已发起询价，涉及%d个商品", flowData.inquiryItemCountMap.getOrDefault(inquiry.getId(), 0));
             timeline.add(PurchaseRequestTimelineDTO.builder()
@@ -489,7 +489,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                     .build());
         }
 
-        // 5. 添加报价节点
+        //添加报价节点
         for (Quote quote : flowData.quotes) {
             if (quote.getQuoteSubmitTime() != null) {
                 String supplierName = flowData.supplierNameMap.getOrDefault(quote.getSupplierId(), "未知供应商");
@@ -505,7 +505,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             }
         }
 
-        // 6. 添加采购节点
+        //添加采购节点
         for (PurchaseOrder order : flowData.purchaseOrders) {
             String detail = String.format("已生成采购单，总金额￥%.2f",
                     order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO);
@@ -520,7 +520,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                     .build());
         }
 
-        // 7. 正确获取关联的采购单状态（而非使用 PurchaseRequest 的状态）
+        //正确获取关联的采购单状态（而非使用 PurchaseRequest 的状态）
         if (!flowData.purchaseOrders.isEmpty()) {
             // 获取最新的采购单状态作为流程状态
             PurchaseOrder latestOrder = flowData.purchaseOrders.stream()
@@ -598,7 +598,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     private FlowData batchQueryFlowData(List<PurchaseRequestItem> items) {
         FlowData flowData = new FlowData();
     
-        // 1. 获取所有要货明细ID
+        //获取所有要货明细ID
         List<Long> requestItemIds = items.stream()
                 .map(PurchaseRequestItem::getId)
                 .collect(Collectors.toList());
@@ -607,7 +607,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             return flowData;
         }
     
-        // 2. 批量查询汇总明细
+        //批量查询汇总明细
         List<DemandAggregateItem> aggregateItems = demandAggregateItemMapper.selectList(
                 new LambdaQueryWrapper<DemandAggregateItem>()
                         .in(DemandAggregateItem::getRequestItemId, requestItemIds));
@@ -616,7 +616,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             return flowData;
         }
 
-        // 3. 通过 aggregateId 批量查询询价单
+        //通过 aggregateId 批量查询询价单
         Set<Long> aggregateIds = aggregateItems.stream()
                 .map(DemandAggregateItem::getAggregateId)
                 .filter(Objects::nonNull)
@@ -637,7 +637,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
 
         flowData.inquiries = relatedInquiries;
 
-        // 4. 通过 inquiryId 批量查询询价明细
+        //通过 inquiryId 批量查询询价明细
         Set<Long> inquiryIds = relatedInquiries.stream()
                 .map(InquiryOrder::getId)
                 .collect(Collectors.toSet());
@@ -671,7 +671,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
 
         flowData.inquiryItemCountMap = inquiryItemCountMap;
 
-        // 5. 批量查询报价明细和报价单
+        //批量查询报价明细和报价单
         List<Long> inquiryItemIdList = new ArrayList<>(inquiryItemToQuoteItemIds.keySet());
         if (!inquiryItemIdList.isEmpty()) {
             List<QuoteItem> quoteItems = quoteItemMapper.selectList(
@@ -699,7 +699,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                             .collect(Collectors.toMap(Supplier::getId, Supplier::getSupplierName));
                 }
 
-                // 6. 批量查询采购明细和采购单
+                //批量查询采购明细和采购单
                 List<Long> quoteItemIds = quoteItems.stream()
                         .map(QuoteItem::getId)
                         .collect(Collectors.toList());

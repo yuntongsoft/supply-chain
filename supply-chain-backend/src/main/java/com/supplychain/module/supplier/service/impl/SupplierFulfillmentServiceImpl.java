@@ -149,7 +149,6 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                 .stream()
                 .collect(Collectors.toMap(PurchaseOrderFulfillment::getStoreId, f -> f, (a, b) -> a));
 
-        // 构建门店配送列表
         List<PurchaseOrderDetailDTO.StoreShipmentDTO> storeShipments = new ArrayList<>();
         for (Map.Entry<Long, List<PurchaseOrderItem>> entry : itemsByStore.entrySet()) {
             Long storeId = entry.getKey();
@@ -182,7 +181,6 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                     .collect(Collectors.toCollection(ArrayList::new));
 
             PurchaseOrderFulfillment shipped = shippedByStore.get(storeId);
-            // 构建门店配送信息
             PurchaseOrderDetailDTO.StoreShipmentDTO storeShipment = PurchaseOrderDetailDTO.StoreShipmentDTO.builder()
                     .storeId(storeId)
                     .storeName(storeName)
@@ -229,7 +227,6 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             throw new BusinessException("INVALID_STATUS", "采购单当前状态不允许配货登记，当前状态：" + currentStatus);
         }
 
-        // 创建履约记录
         PurchaseOrderFulfillment fulfillment = new PurchaseOrderFulfillment();
         fulfillment.setOrderId(id);
         fulfillment.setStage(StatusEnum.StageStatus.PICKED.getValue());

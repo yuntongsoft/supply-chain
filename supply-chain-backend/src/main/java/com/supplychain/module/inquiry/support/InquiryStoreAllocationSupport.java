@@ -50,27 +50,22 @@ public class InquiryStoreAllocationSupport {
 
     /**
      * 更新报价明细的门店分配（评标时使用）
-     * 
-     * 业务流程：
-     * 1. 验证报价明细是否存在
-     * 2. 将门店分配列表转换为JSON格式
-     * 3. 保存到 quote_item.store_allocations 字段
      */
     public void updateQuoteItemStoreAllocation(QuoteItemStoreAllocationVO vo) {
         log.info("[评标-更新门店分配] 开始处理，quoteItemId: {}", vo.getQuoteItemId());
         
-        // 1. 验证报价明细是否存在
+        //验证报价明细是否存在
         QuoteItem quoteItem = quoteItemMapper.selectById(vo.getQuoteItemId());
         if (quoteItem == null) {
             throw new BusinessException("QUOTE_ITEM_NOT_FOUND", "报价明细不存在");
         }
         
-        // 2. 验证门店分配数据
+        //验证门店分配数据
         if (vo.getStoreAllocations() == null || vo.getStoreAllocations().isEmpty()) {
             throw new BusinessException("STORE_ALLOCATIONS_EMPTY", "门店分配列表不能为空");
         }
         
-        // 3. 门店需求以服务端汇总结果为准，前端传入值仅在直接询价（未关联需求汇总）时使用
+        //门店需求以服务端汇总结果为准，前端传入值仅在直接询价（未关联需求汇总）时使用
         Map<Long, BigDecimal> demandByStore = getStoreDemandByStore(quoteItem.getInquiryItemId());
         Map<Long, BigDecimal> allocatedByOtherSuppliers =
                 getAlreadyAllocatedQuantity(quoteItem.getInquiryItemId(), quoteItem.getId());
@@ -110,7 +105,7 @@ public class InquiryStoreAllocationSupport {
             totalDemand = totalDemand.add(demand);
         }
 
-        // 4. 验证总分配数量不能超过目标分配量（min(最大供货量, 门店总需求)）
+        //验证总分配数量不能超过目标分配量（min(最大供货量, 门店总需求)）
         BigDecimal maxSupplyQuantity = quoteItem.getMaxSupplyQuantity();
         if (maxSupplyQuantity == null || maxSupplyQuantity.compareTo(BigDecimal.ZERO) == 0) {
             throw new BusinessException("MAX_SUPPLY_QUANTITY_ZERO", "最大供货数量为0，无法分配");
@@ -127,10 +122,10 @@ public class InquiryStoreAllocationSupport {
                             maxSupplyQuantity.doubleValue(), totalDemand.doubleValue()));
         }
         
-        // 5. 将门店分配列表转换为JSON格式
+        //将门店分配列表转换为JSON格式
         String allocationsJson = JSONUtil.toJsonStr(vo.getStoreAllocations());
         
-        // 6. 更新报价明细的门店分配字段
+        //更新报价明细的门店分配字段
         QuoteItem updateItem = new QuoteItem();
         updateItem.setId(vo.getQuoteItemId());
         updateItem.setStoreAllocations(allocationsJson);
@@ -214,36 +209,27 @@ public class InquiryStoreAllocationSupport {
 
     /**
      * 自动分配门店需求（按剩余需求比例）
-     * 
-     * 业务流程：
-     * 1. 查询报价明细，获取中标数量和询价单明细ID
-     * 2. 通过询价单明细追溯到需求汇总明细，获取所有门店的原始需求
-     * 3. 查询该商品其他供应商已分配的数量，计算各门店剩余需求
-     * 4. 按剩余需求比例分配到各门店
-     * 5. 返回分配结果供前端展示和编辑
      */
     public List<QuoteItemStoreAllocationVO.StoreAllocation> autoAllocateStores(Long quoteItemId) {
         log.info("[评标-自动分配] 开始处理，quoteItemId: {}", quoteItemId);
         
-        // 1. 查询报价明细
         QuoteItem quoteItem = quoteItemMapper.selectById(quoteItemId);
         if (quoteItem == null) {
             throw new BusinessException("QUOTE_ITEM_NOT_FOUND", "报价明细不存在");
         }
         
-        // 2. 查询询价单明细
         InquiryOrderItem inquiryItem = inquiryOrderItemMapper.selectById(quoteItem.getInquiryItemId());
         if (inquiryItem == null) {
             throw new BusinessException("INQUIRY_ITEM_NOT_FOUND", "询价单明细不存在");
         }
         
-        // 3. 解析需求汇总明细ID列表
+        //解析需求汇总明细ID列表
         List<Long> aggregateItemIds = IdListParser.parse(inquiryItem.getAggregateItemIds());
         if (aggregateItemIds.isEmpty()) {
             throw new BusinessException("NO_AGGREGATE_ITEMS", "该询价单明细未关联需求汇总");
         }
         
-        // 4. 批量查询需求汇总明细，避免N+1查询
+        //批量查询需求汇总明细，避免N+1查询
         List<DemandAggregateItem> allAggregateItems = demandAggregateItemMapper.selectBatchIds(aggregateItemIds);
         
         // 计算总需求
@@ -255,11 +241,11 @@ public class InquiryStoreAllocationSupport {
             throw new BusinessException("TOTAL_DEMAND_ZERO", "总需求为0，无法分配");
         }
         
-        // 5. 查询该商品其他供应商已分配的数量
+        //查询该商品其他供应商已分配的数量
         Map<Long, BigDecimal> allocatedByStore = getAlreadyAllocatedQuantity(quoteItem.getInquiryItemId(), quoteItem.getId());
         log.info("[评标-自动分配] 已分配数量: {}", allocatedByStore);
         
-        // 6. 计算各门店剩余需求和总剩余需求
+        //计算各门店剩余需求和总剩余需求
         Map<Long, BigDecimal> remainingDemandByStore = new LinkedHashMap<>();
         BigDecimal totalRemainingDemand = BigDecimal.ZERO;
         
@@ -276,7 +262,7 @@ public class InquiryStoreAllocationSupport {
         
         log.info("[评标-自动分配] 剩余需求: {}, 总剩余需求: {}", remainingDemandByStore, totalRemainingDemand);
         
-        // 7. 计算目标分配量：取最大供货数量和剩余需求的较小值
+        //计算目标分配量：取最大供货数量和剩余需求的较小值
         BigDecimal maxSupplyQuantity = quoteItem.getMaxSupplyQuantity();
         if (maxSupplyQuantity == null || maxSupplyQuantity.compareTo(BigDecimal.ZERO) == 0) {
             throw new BusinessException("MAX_SUPPLY_QUANTITY_ZERO", "最大供货数量为0，无法分配");
@@ -293,7 +279,7 @@ public class InquiryStoreAllocationSupport {
         log.info("[评标-自动分配] 商品: {}, 总需求: {}, 剩余需求: {}, 最大供货量: {}, 目标分配量: {}, 分配比例: {}",
                 quoteItem.getProductName(), totalDemand, totalRemainingDemand, maxSupplyQuantity, targetAllocationQuantity, allocationRatio);
         
-        // 8. 按门店ID合并相同门店的需求（保留原始需求，显示给用户）
+        //按门店ID合并相同门店的需求（保留原始需求，显示给用户）
         Map<Long, QuoteItemStoreAllocationVO.StoreAllocation> storeAllocationMap = new LinkedHashMap<>();
         
         for (DemandAggregateItem aggregateItem : allAggregateItems) {
@@ -314,14 +300,13 @@ public class InquiryStoreAllocationSupport {
             }
         }
         
-        // 9. 按剩余需求比例分配到各门店
+        //按剩余需求比例分配到各门店
         List<QuoteItemStoreAllocationVO.StoreAllocation> mergedAllocations = new ArrayList<>(storeAllocationMap.values());
         BigDecimal allocatedTotal = BigDecimal.ZERO;
         
         for (int i = 0; i < mergedAllocations.size(); i++) {
             QuoteItemStoreAllocationVO.StoreAllocation allocation = mergedAllocations.get(i);
             
-            // 获取该门店的剩余需求
             BigDecimal remainingDemand = remainingDemandByStore.getOrDefault(allocation.getStoreId(), BigDecimal.ZERO);
             
             // 按剩余需求比例计算该门店的分配数量

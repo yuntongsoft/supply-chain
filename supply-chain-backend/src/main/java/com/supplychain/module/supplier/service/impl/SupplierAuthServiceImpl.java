@@ -51,15 +51,14 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
         log.info("[供应商登录] 开始登录流程, username: {}", vo.getUsername());
         loginAttemptGuard.checkAllowed("supplier", vo.getUsername());
 
-        // 1. 查询供应商账号
         SupplierAccount account = querySupplierAccount(vo.getUsername());
 
-        // 2. 验证账号状态
+        //验证账号状态
         validateAccountStatus(account);
 
-        // 3. 验证密码
+        //验证密码
         validatePassword(vo.getUsername(), vo.getPassword(), account.getPassword());
-        // 3.1 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
+        // 存量 MD5 密码自动升级为 BCrypt（仅当本次输入为明文时）
         if (PasswordUtil.shouldUpgrade(vo.getPassword(), account.getPassword())) {
             SupplierAccount upgrade = new SupplierAccount();
             upgrade.setId(account.getId());
@@ -67,7 +66,6 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
             supplierAccountMapper.updateById(upgrade);
             log.info("[供应商登录] 旧版密码哈希已升级为BCrypt, accountId: {}", account.getId());
         }
-        // 4. 获取供应商信息
         Supplier supplier = getSupplierInfo(account.getSupplierId());
 
         if(supplier == null) {
@@ -78,12 +76,11 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
             log.warn("[供应商登录] 供应商已禁用, supplierId: {}", account.getSupplierId());
             throw new BusinessException("NOT_FOUND", "供应商不存在");
         }
-        // 5. 执行登录
+        //执行登录
         SaTokenInfo tokenInfo = executeLogin(account.getId());
-        // 6. 设置会话信息
+        //设置会话信息
         setupSession(account, supplier);
 
-        // 7. 构建返回数据
         SupplierLoginDTO result = buildLoginResponse(tokenInfo, account, supplier);
         loginAttemptGuard.clear("supplier", vo.getUsername());
 
@@ -126,22 +123,22 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
     public void changePassword(SupplierChangePasswordVO vo) {
         log.info("[修改密码] 开始修改密码流程");
 
-        // 1. 获取当前账号
+        //获取当前账号
         SupplierAccount account = getCurrentAccount();
 
-        // 2. 验证旧密码
+        //验证旧密码
         validateOldPassword(vo.getOldPassword(), account.getPassword());
 
-        // 3. 验证新密码一致性
+        //验证新密码一致性
         validateNewPasswordConsistency(vo.getNewPassword(), vo.getConfirmPassword());
 
-        // 4. 更新密码
         updatePassword(account.getId(), vo.getNewPassword());
+        StpUtil.logout(account.getId(), "supplier");
 
         log.info("[修改密码] 修改成功, accountId: {}", account.getId());
     }
 
-    // ==================== 私有方法 ====================
+    // 私有方法
 
     /**
      * 查询供应商账号
@@ -200,7 +197,6 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
         StpUtil.login(accountId, "supplier");
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
 
-        // 设置来源标识
         StpUtil.getTokenSession().set("source", "supplier");
 
         return tokenInfo;

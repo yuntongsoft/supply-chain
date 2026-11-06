@@ -86,7 +86,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
      */
     private final DirectPurchaseOrderCreator directPurchaseOrderCreator;
 
-    // ==================== 分页查询 ====================
+    // 分页查询
 
     /**
      * 采购单分页查询，支持单状态、多状态、单号关键字与时间区间过滤，
@@ -158,21 +158,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return dto;
     }
 
-    // ==================== 择优下单 ====================
-
-    /**
-     * 按选中的报价明细下单：依次完成参数校验、数据准备、创建采购单与明细、
-     * 生成履约记录并回写询价单和报价单状态
-     *
-     * @param quoteItemIds 选中的报价明细 ID 列表
-     */
-    @Override
-    @Transactional(rollbackFor = Exception.class, timeout = 30)
-    public void createFromQuotes(List<Long> quoteItemIds) {
-        creationSupport.createFromQuotes(quoteItemIds);
-    }
-
-    // ==================== 履约进度 ====================
+    // 履约进度
 
     /**
      * 查询采购单履约进度，按阶段升序返回并批量回填门店名称
@@ -182,7 +168,6 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
      */
     @Override
     public List<PurchaseOrderFulfillmentDTO> getFulfillmentProgress(Long id) {
-        // 查询履约记录
         List<PurchaseOrderFulfillmentDTO> fulfillments = fulfillmentMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderFulfillment>()
                         .eq(PurchaseOrderFulfillment::getOrderId, id)
@@ -220,7 +205,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return fulfillments;
     }
 
-    // ==================== 履约看板 ====================
+    // 履约看板
 
     /**
      * 履约看板数据：取待配货、配货中、配货完成、已发货、门店待收货等履约中订单，
@@ -273,7 +258,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return dtoList;
     }
 
-    // ==================== 采购单统计 ====================
+    // 采购单统计
 
     /**
      * 采购单统计：用一条聚合 SQL 统计各状态数量，再归并为待配货、配货、已发货、
@@ -315,7 +300,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return statistics;
     }
 
-    // ==================== 多供应商采购下单 ====================
+    // 多供应商采购下单
 
     /**
      * 自动择优下单入口：以询价单 ID 加分布式锁，防止重复点击或并发下重复建单
@@ -325,7 +310,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         wonQuotesCreator.createFromWonQuotes(vo);
     }
 
-    // ==================== 预编辑更新 ====================
+    // 预编辑更新
 
     /**
      * 采购单预编辑：仅待配货、配货中、配货完成状态可用，更新预计到货时间与备注，
@@ -338,20 +323,20 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     public void preEditUpdate(PurchaseOrderPreEditVO vo) {
         log.info("[采购单预编辑] 开始更新，订单ID: {}", vo.getOrderId());
 
-        // 1. 校验采购单是否存在
+        //校验采购单是否存在
         PurchaseOrder order = purchaseOrderMapper.selectById(vo.getOrderId());
         if (order == null) {
             throw new BusinessException("PURCHASE_ORDER_NOT_FOUND", "采购单不存在");
         }
 
-        // 2. 校验状态（只有待配货、配货中、配货完成可以预编辑）
+        //校验状态（只有待配货、配货中、配货完成可以预编辑）
         if (!StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue().equals(order.getStatus()) &&
             !StatusEnum.PurchaseOrderStatus.PICKING.getValue().equals(order.getStatus()) &&
             !StatusEnum.PurchaseOrderStatus.PICKED.getValue().equals(order.getStatus())) {
             throw new BusinessException("INVALID_STATUS", "当前状态不允许预编辑");
         }
 
-        // 3. 更新采购单主表（预计到货日、备注）
+        //更新采购单主表（预计到货日、备注）
         PurchaseOrder updateOrder = new PurchaseOrder();
         updateOrder.setId(vo.getOrderId());
         
@@ -389,7 +374,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             log.info("[采购单预编辑] 更新主表成功，订单ID: {}", vo.getOrderId());
         }
 
-        // 4. 更新商品明细单价
+        //更新商品明细单价
         boolean priceChanged = false;
         if (vo.getItems() != null && !vo.getItems().isEmpty()) {
             // 批量查询明细，避免循环内逐条查询，并校验明细归属
@@ -433,7 +418,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             log.info("[采购单预编辑] 更新明细成功，订单ID: {}, 更新明细数: {}", vo.getOrderId(), vo.getItems().size());
         }
 
-        // 5. 单价变动后重算订单总额，保证主表金额与明细小计一致
+        //单价变动后重算订单总额，保证主表金额与明细小计一致
         if (priceChanged) {
             List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrderItem>()
@@ -452,7 +437,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         log.info("[采购单预编辑] 更新完成，订单ID: {}", vo.getOrderId());
     }
 
-    // ==================== 直接询价下单 ====================
+    // 直接询价下单
 
     /**
      * 直接询价模式下按门店要货数量生成采购单

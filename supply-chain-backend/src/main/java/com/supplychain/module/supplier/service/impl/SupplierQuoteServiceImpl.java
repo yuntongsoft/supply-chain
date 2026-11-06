@@ -32,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +52,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SupplierQuoteServiceImpl implements SupplierQuoteService {
+
+    /** 与 quote_item.subtotal / quote.total_amount 的 decimal(12,2) 精度对齐 */
+    private static final BigDecimal MAX_SUBTOTAL = new BigDecimal("9999999999.99");
 
     /** 报价单 Mapper，含按询价单与供应商联表查询报价及明细的自定义 SQL */
     private final QuoteMapper quoteMapper;
@@ -123,7 +127,7 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         }
     
         try {
-            // ========== 1. 校验询价单 ==========
+            // 校验询价单
             InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
             if (inquiry == null) {
                 log.warn("询价单不存在: inquiryId={}", inquiryId);
@@ -136,7 +140,7 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             }
             log.debug("询价单校验通过: {}", inquiry.getInquiryNo());
     
-            // ========== 2. 获取供应商信息并校验绑定关系 ==========
+            // 获取供应商信息并校验绑定关系
             Supplier supplier = supplierMapper.selectById(supplierId);
             if (supplier == null) {
                 log.error("供应商信息不存在: supplierId={}", supplierId);
@@ -148,7 +152,7 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
                 
             log.debug("供应商信息: {}", supplier.getSupplierName());
     
-            // ========== 3. 校验是否已报价（同一询价单同一供应商只能报价一次） ==========
+            // 校验是否已报价（同一询价单同一供应商只能报价一次）
             QuoteDTO existingQuote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
                 
             if (existingQuote != null) {
@@ -184,35 +188,37 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
                 }
             }
     
-            // ========== 4. 更新报价单基本信息 ==========
+            // 更新报价单基本信息
             updateQuoteBasicInfo(quote, vo);
                 
-            // ========== 5. 删除旧明细和素材 ==========
+            // 删除旧明细和素材
             if (isUpdate) {
                 deleteOldQuoteItems(quote.getId());
             }
     
-            // ========== 6. 插入新明细和素材，计算总金额 ==========
+            // 插入新明细和素材，计算总金额
+            // 明细重建前续期，避免批量写入耗时超过初始租约后锁被其他实例抢占
+            distributedLock.renew(lockKey, 30);
             BigDecimal totalAmount = insertNewQuoteItems(quote, vo.getItems());
                 
-            // ========== 7. 更新报价单总金额和状态 ==========
+            // 更新报价单总金额和状态
             quote.setTotalAmount(totalAmount);
             quote.setStatus(StatusEnum.QuoteStatus.QUOTED.getValue()); // 已报价（平台比价中）
             // 设置报价提交时间（供应商完成报价的时刻）
             quote.setQuoteSubmitTime(LocalDateTime.now());
             quoteMapper.updateById(quote);
                 
-            // ========== 8. 更新询价单状态为“已报价” ==========
+            // 更新询价单状态为“已报价”
             updateInquiryOrderStatus(inquiryId);
                 
             log.info("========== 报价提交成功 ==========");
             log.info("操作类型: {}, 报价单ID: {}, 供应商: {}, 总金额: {}", 
                     isUpdate ? "更新" : "新建", quote.getId(), supplier.getSupplierName(), totalAmount);
     
-            // ========== 9. 重新计算供应商统计指标（报价次数、中标率等） ==========
+            // 重新计算供应商统计指标（报价次数、中标率等）
             supplierManagementService.recalculateSupplierStats(supplierId);
     
-            // ========== 10. 通知管理员供应商已报价 ==========
+            // 通知管理员供应商已报价
             sysNotificationService.notifyQuoteSubmit(supplier.getSupplierName(), inquiry.getInquiryNo());
         } finally {
             // 确保释放锁
@@ -460,7 +466,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             }
         }
         
-        // 删除所有旧明细
         int deletedItems = quoteItemMapper.delete(
                 new LambdaQueryWrapper<QuoteItem>()
                         .eq(QuoteItem::getQuoteId, quoteId));
@@ -493,7 +498,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             itemIndex++;
             log.debug("处理第 {} 条明细", itemIndex);
             
-            // 构建报价明细对象
             QuoteItem item = new QuoteItem();
             item.setQuoteId(quote.getId());
             item.setInquiryItemId(itemVO.getInquiryItemId());
@@ -503,15 +507,21 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             item.setSpecification(itemVO.getSpecification() != null ? itemVO.getSpecification() : "");
             item.setUnit(itemVO.getUnit() != null ? itemVO.getUnit() : "");
             
-            // 设置单价和数量
             item.setUnitPrice(itemVO.getUnitPrice());
             item.setQuantity(itemVO.getQuantity());
             item.setMaxSupplyQuantity(itemVO.getMaxSupplyQuantity());
             
-            // 计算小计
+            // 计算小计，金额上限与 subtotal decimal(12,2) 列保持一致
             if (item.getUnitPrice() != null && item.getQuantity() != null) {
-                item.setSubtotal(item.getUnitPrice().multiply(item.getQuantity()));
-                totalAmount = totalAmount.add(item.getSubtotal());
+                BigDecimal subtotal = item.getUnitPrice().multiply(item.getQuantity()).setScale(2, RoundingMode.HALF_UP);
+                if (subtotal.compareTo(MAX_SUBTOTAL) > 0) {
+                    throw new BusinessException("报价金额超出上限，请核对单价与数量");
+                }
+                item.setSubtotal(subtotal);
+                totalAmount = totalAmount.add(subtotal);
+                if (totalAmount.compareTo(MAX_SUBTOTAL) > 0) {
+                    throw new BusinessException("报价总金额超出上限，请核对单价与数量");
+                }
                 log.trace("明细 {}: 单价={}, 数量={}, 小计={}", 
                         itemIndex, item.getUnitPrice(), item.getQuantity(), item.getSubtotal());
             }
@@ -520,7 +530,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             item.setRemark(itemVO.getRemark() != null ? itemVO.getRemark() : "");
             item.setProductImage(itemVO.getProductImage());
             item.setProductVideo(itemVO.getProductVideo());
-            // 保存明细
             quoteItemMapper.insert(item);
             log.debug("保存明细 {} 成功: 产品={}, 金额={}", itemIndex, item.getProductName(), item.getSubtotal());
 

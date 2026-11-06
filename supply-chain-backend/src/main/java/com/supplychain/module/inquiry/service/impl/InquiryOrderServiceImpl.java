@@ -96,7 +96,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
     /** 比价报告与历史价格参考 */
     private final InquiryReportSupport inquiryReportSupport;
 
-    // ==================== 分页查询 ====================
+    // 分页查询
 
     /**
      * 分页查询询价单列表
@@ -156,7 +156,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                         Collectors.counting()));
     }
 
-    // ==================== 详情查询 ====================
+    // 详情查询
 
     /**
      * 根据ID查询询价单详情
@@ -183,7 +183,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         return getById(id);
     }
 
-    // ==================== 更新操作 ====================
+    // 更新操作
 
     /**
      * 更新询价单备注
@@ -217,7 +217,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         log.info("[关闭询价单] 关闭成功");
     }
 
-    // ==================== 自动创建询价单 ====================
+    // 自动创建询价单
 
     /**
      * 按商品维度自动创建询价单。
@@ -230,19 +230,10 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         inquiryQuoteInitializer.createByProducts(productIds, deadline, validDays, supplyRequirement);
     }
 
-    // ==================== 手动创建询价单 ====================
+    // 手动创建询价单
 
     /**
      * 手动创建询价单（商品维度）- 标准对外接口
-     * 
-     * 业务逻辑：
-     * 1. 校验商品与指定供应商的绑定关系
-     * 2. 查询所有商品的待询价明细
-     * 3. 创建1个询价单（所有商品共用）
-     * 4. 为每个商品创建询价明细（汇总数量）
-     * 5. 只为指定的供应商初始化报价单
-     * 6. 更新明细状态为已询价
-     *
      * @param productIds 商品ID列表
      * @param supplierIds 指定的供应商ID列表
      * @param deadline 截止时间（当前未使用，保留用于后续扩展）
@@ -256,7 +247,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         inquiryQuoteInitializer.createByProductsWithSuppliers(productIds, supplierIds, deadline, validDays, supplyRequirement);
     }
 
-    // ==================== 报价对比 ====================
+    // 报价对比
 
     /**
      * 获取报价对比
@@ -265,17 +256,23 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
     public List<QuoteDTO> getQuoteComparison(Long inquiryId) {
         log.info("[报价对比] 开始，询价单ID: {}", inquiryId);
         
-        // 1. 查询所有供应商的报价（含明细）
         List<QuoteDTO> quotes = quoteMapper.selectByInquiryId(inquiryId);
-        
-        // 2. 更新询价单状态为“评标中”
-        inquiryAwardSupport.updateInquiryStatusToEvaluating(inquiryId);
-        
         log.info("[报价对比] 完成，返回 {} 个供应商的报价", quotes.size());
         return quotes;
     }
 
-    // ==================== 统计数据 ====================
+    /**
+     * 进入评标状态，由用户在打开报价对比时显式触发
+     *
+     * @param inquiryId 询价单 ID
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void startEvaluation(Long inquiryId) {
+        inquiryAwardSupport.updateInquiryStatusToEvaluating(inquiryId);
+    }
+
+    // 统计数据
 
     /**
      * 获取询价单统计数据
@@ -322,7 +319,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
                 .build();
     }
 
-    // ==================== 过期处理 ====================
+    // 过期处理
 
     /**
      * 处理过期询价单
@@ -345,7 +342,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         inquiryExpirySupport.expireInquiry(id);
     }
 
-    // ==================== 报价选中 ====================
+    // 报价选中
 
     /**
      * 选中报价（标记为已中标）。
@@ -369,15 +366,10 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         inquiryAwardSupport.cancelQuoteSelection(quoteId, productId);
     }
 
-    // ==================== 评标门店分配功能 ====================
+    // 评标门店分配功能
 
     /**
      * 更新报价明细的门店分配（评标时使用）
-     * 
-     * 业务流程：
-     * 1. 验证报价明细是否存在
-     * 2. 将门店分配列表转换为JSON格式
-     * 3. 保存到 quote_item.store_allocations 字段
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -387,20 +379,13 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
 
     /**
      * 自动分配门店需求（按剩余需求比例）
-     * 
-     * 业务流程：
-     * 1. 查询报价明细，获取中标数量和询价单明细ID
-     * 2. 通过询价单明细追溯到需求汇总明细，获取所有门店的原始需求
-     * 3. 查询该商品其他供应商已分配的数量，计算各门店剩余需求
-     * 4. 按剩余需求比例分配到各门店
-     * 5. 返回分配结果供前端展示和编辑
      */
     @Override
     public List<QuoteItemStoreAllocationVO.StoreAllocation> autoAllocateStores(Long quoteItemId) {
         return inquiryStoreAllocationSupport.autoAllocateStores(quoteItemId);
     }
 
-    // ==================== 直接发起供应商询价 ====================
+    // 直接发起供应商询价
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -550,7 +535,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         return inquiryStoreAllocationSupport.getDemandItemsForAllocation(quoteItemId, startDate, endDate);
     }
 
-    // ==================== 采购价 / 实际供货量 ====================
+    // 采购价 / 实际供货量
 
     /**
      * 更新报价明细的采购价，采购价须大于 0
@@ -595,7 +580,7 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         inquiryPriceSupport.manualSetQuoteItemPrice(inquiryId, supplierId, productId, unitPrice, actualSupplyQuantity);
     }
 
-    // ==================== 多维比价报告 ====================
+    // 多维比价报告
 
     /**
      * 生成询价单的多维比价报告

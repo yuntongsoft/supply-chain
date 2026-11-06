@@ -48,7 +48,6 @@ public class StoreAuthServiceImpl implements StoreAuthService {
     @Override
     public StoreLoginDTO login(StoreLoginVO vo) {
         loginAttemptGuard.checkAllowed("store", vo.getUsername());
-        // 查询门店账号
         StoreAccount account = storeAccountMapper.selectOne(
                 new LambdaQueryWrapper<StoreAccount>()
                         .eq(StoreAccount::getAccount, vo.getUsername()));
@@ -72,7 +71,6 @@ public class StoreAuthServiceImpl implements StoreAuthService {
             storeAccountMapper.updateById(upgrade);
             log.info("[门店登录] 旧版密码哈希已升级为BCrypt, accountId: {}", account.getId());
         }
-        // 获取门店信息
         Store store = storeMapper.selectById(account.getStoreId());
         if(store== null){
             throw new BusinessException("STORE_NOT_FOUND", "门店不存在");
@@ -119,7 +117,6 @@ public class StoreAuthServiceImpl implements StoreAuthService {
         // 获取当前登录的门店账号ID
         Long accountId = StpUtil.getLoginIdAsLong();
         
-        // 查询账号信息
         StoreAccount account = storeAccountMapper.selectById(accountId);
         if (account == null) {
             throw new BusinessException("ACCOUNT_NOT_FOUND", "账号不存在");
@@ -140,6 +137,8 @@ public class StoreAuthServiceImpl implements StoreAuthService {
         updateAccount.setId(accountId);
         updateAccount.setPassword(PasswordUtil.encode(vo.getNewPassword()));
         storeAccountMapper.updateById(updateAccount);
+
+        StpUtil.logout(accountId, "store");
         
         log.info("门店账号修改密码成功, accountId: {}", accountId);
     }

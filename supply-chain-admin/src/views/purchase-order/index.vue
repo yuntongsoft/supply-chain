@@ -239,8 +239,12 @@ const canPreEdit = (order: PurchaseOrder) => ['0', '1', '2'].includes(order.stat
 /** 终态（已完结及之后）不再允许上报履约异常 */
 const canReportException = (order: PurchaseOrder) => !['5', '6', '7', '8'].includes(order.status)
 
+/** 请求序号：连续筛选/翻页时只采用最后一次请求的结果，避免旧响应覆盖新条件 */
+let fetchSeq = 0
+
 /** 组合分页与筛选条件后拉取采购单列表 */
 const fetchData = async () => {
+  const seq = ++fetchSeq
   loading.value = true
   try {
     const res = (await purchaseOrderApi.getList({
@@ -252,12 +256,13 @@ const fetchData = async () => {
       createTimeStart: filter.createTimeRange?.[0] || undefined,
       createTimeEnd: filter.createTimeRange?.[1] || undefined
     })) as unknown as { records: PurchaseOrder[]; total: number }
+    if (seq !== fetchSeq) return
     tableData.value = res.records || []
     total.value = res.total || 0
   } catch {
-    tableData.value = []
+    // 错误提示由 request 拦截器统一弹出，保留上一次列表让用户知道是加载失败而非无数据
   } finally {
-    loading.value = false
+    if (seq === fetchSeq) loading.value = false
   }
 }
 

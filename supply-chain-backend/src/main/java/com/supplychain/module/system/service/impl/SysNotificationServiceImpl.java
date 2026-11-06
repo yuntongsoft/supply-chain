@@ -180,7 +180,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         return count;
     }
 
-    // ==================== 业务通知便捷方法 ====================
+    // 业务通知便捷方法
 
     /**
      * 门店提交要货申请后，通知平台管理员审核
@@ -397,7 +397,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         log.info("[通知] 已通知门店 {} 重新发起要货申请，原采购单: {}", storeId, orderNo);
     }
 
-    // ==================== 管理后台便捷方法实现 ====================
+    // 管理后台便捷方法实现
 
     /**
      * 管理后台发送通知：按通知编码校验配置与站内信开关后，向全部、指定类型或指定账号批量投递
@@ -555,7 +555,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         }
     }
 
-    // ==================== 配置关联查询方法实现 ====================
+    // 配置关联查询方法实现
 
     /**
      * 将通知类型编码转换为配置编码（兼容旧逻辑）
@@ -584,7 +584,7 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         return notifyType;
     }
 
-    // ==================== 私有辅助方法 ====================
+    // 私有辅助方法
 
     /**
      * 发送通知给门店：根据门店ID查找对应账号，向每个账号各发一条

@@ -76,7 +76,7 @@
               <el-input
                 v-model="passwordForm.newPassword"
                 type="password"
-                placeholder="请输入新密码（6-20位）"
+                placeholder="请输入新密码（8-32位，含字母和数字）"
                 show-password
               />
             </el-form-item>
@@ -106,7 +106,7 @@
               <template #default>
                 <ul class="tips-list">
                   <li>建议定期修改密码，提高账户安全性</li>
-                  <li>密码长度为6-20位，建议包含字母、数字和特殊字符</li>
+                  <li>密码长度为8-32位，且需同时包含字母和数字</li>
                   <li>请勿使用过于简单的密码（如123456、password等）</li>
                 </ul>
               </template>
@@ -169,7 +169,8 @@ const passwordRules: FormRules = {
   ],
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, max: 20, message: '密码长度为6-20位', trigger: 'blur' }
+    { min: 8, max: 32, message: '密码长度为8-32位', trigger: 'blur' },
+    { pattern: /^(?=.*[A-Za-z])(?=.*\d).{8,32}$/, message: '密码需同时包含字母和数字', trigger: 'blur' }
   ],
   confirmPassword: [
     { required: true, message: '请确认新密码', trigger: 'blur' },

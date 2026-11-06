@@ -123,7 +123,7 @@ public class InquiryQuoteInitializer {
 
     private void doCreateByProducts(List<Long> productIds, LocalDateTime deadline,
                                     Integer validDays, String supplyRequirement) {
-        // 1. 批量查询所有商品的明细
+        //批量查询所有商品的明细
         List<DemandAggregateItem> allItems = demandAggregateItemMapper.selectList(
                 new LambdaQueryWrapper<DemandAggregateItem>()
                         .in(DemandAggregateItem::getProductId, productIds)
@@ -134,11 +134,11 @@ public class InquiryQuoteInitializer {
             return;
         }
 
-        // 2. 按商品ID分组
+        //按商品ID分组
         Map<Long, List<DemandAggregateItem>> itemsByProductId = allItems.stream()
                 .collect(Collectors.groupingBy(DemandAggregateItem::getProductId));
 
-        // 3. 一次性查出所有商品的启用供应商绑定
+        //一次性查出所有商品的启用供应商绑定
         Set<Long> boundProductIds = productSupplierBindingMapper.selectList(
                         new LambdaQueryWrapper<ProductSupplierBinding>()
                                 .in(ProductSupplierBinding::getProductId, productIds)
@@ -160,7 +160,7 @@ public class InquiryQuoteInitializer {
             }
         }
 
-        // 4. 如果有商品没有供应商绑定，直接抛出异常（避免创建孤儿询价单）
+        //如果有商品没有供应商绑定，直接抛出异常（避免创建孤儿询价单）
         if (!noBindingProducts.isEmpty()) {
             throw new BusinessException("NO_SUPPLIER_BINDING",
                     "以下商品未绑定任何供应商，无法创建询价单: " + noBindingProducts);
@@ -173,14 +173,12 @@ public class InquiryQuoteInitializer {
 
         log.debug("[批量创建询价单] 待处理商品数: {}", itemsByProductId.size());
 
-        // 5. 获取第一个商品的汇总ID
         Long firstAggregateId = allItems.get(0).getAggregateId();
 
-        // 6. 创建1个询价单
         InquiryOrder inquiryOrder = createInquiryOrder(firstAggregateId, deadline, validDays, supplyRequirement, true);
         log.info("[批量创建询价单] 已创建询价单，ID: {}, 单号: {}", inquiryOrder.getId(), inquiryOrder.getInquiryNo());
 
-        // 7. 为每个商品创建询价单明细并初始化报价单
+        //为每个商品创建询价单明细并初始化报价单
         for (Long productId : productIds) {
             List<DemandAggregateItem> items = itemsByProductId.get(productId);
             if (items == null || items.isEmpty()) {
@@ -194,15 +192,6 @@ public class InquiryQuoteInitializer {
 
     /**
      * 手动创建询价单（商品维度）- 标准对外接口
-     * 
-     * 业务逻辑：
-     * 1. 校验商品与指定供应商的绑定关系
-     * 2. 查询所有商品的待询价明细
-     * 3. 创建1个询价单（所有商品共用）
-     * 4. 为每个商品创建询价明细（汇总数量）
-     * 5. 只为指定的供应商初始化报价单
-     * 6. 更新明细状态为已询价
-     *
      * @param productIds 商品ID列表
      * @param supplierIds 指定的供应商ID列表
      * @param deadline 截止时间（当前未使用，保留用于后续扩展）
@@ -221,10 +210,10 @@ public class InquiryQuoteInitializer {
             throw new BusinessException("INVALID_PARAMS", "供应商列表不能为空");
         }
         
-        // 1. 校验每个商品是否有所指定的供应商绑定，并复用校验时查出的绑定关系
+        //校验每个商品是否有所指定的供应商绑定，并复用校验时查出的绑定关系
         Map<Long, Set<Long>> boundSuppliersByProduct = validateProductSupplierBinding(productIds, supplierIds);
         
-        // 2. 批量查询所有商品的明细
+        //批量查询所有商品的明细
         List<DemandAggregateItem> allItems = demandAggregateItemMapper.selectList(
                 new LambdaQueryWrapper<DemandAggregateItem>()
                         .in(DemandAggregateItem::getProductId, productIds));
@@ -233,11 +222,11 @@ public class InquiryQuoteInitializer {
             throw new BusinessException("NO_ITEMS_FOUND", "未找到任何商品明细");
         }
 
-        // 3. 按商品ID分组
+        //按商品ID分组
         Map<Long, List<DemandAggregateItem>> itemsByProductId = allItems.stream()
                 .collect(Collectors.groupingBy(DemandAggregateItem::getProductId));
 
-        // 4. 检查是否所有商品都有待询价明细
+        //检查是否所有商品都有待询价明细
         List<Long> missingProducts = productIds.stream()
                 .filter(productId -> !itemsByProductId.containsKey(productId))
                 .collect(Collectors.toList());
@@ -249,19 +238,19 @@ public class InquiryQuoteInitializer {
 
         log.debug("[手动创建询价单] 待处理商品数: {}", itemsByProductId.size());
 
-        // 5. 获取第一个商品的汇总ID（用于关联询价单）
+        //获取第一个商品的汇总ID（用于关联询价单）
         Long firstAggregateId = allItems.get(0).getAggregateId();
         log.info("[手动创建询价单] 关联汇总ID: {}", firstAggregateId);
 
-        // 6. 创建1个询价单（所有商品共用）
+        //创建1个询价单（所有商品共用）
         InquiryOrder inquiryOrder = createInquiryOrder(firstAggregateId, deadline, validDays, supplyRequirement, false);
         log.info("[手动创建询价单] 已创建询价单，ID: {}, 单号: {}",
                 inquiryOrder.getId(), inquiryOrder.getInquiryNo());
 
-        // 6.1 报价单按供应商缓存，多个商品共用同一供应商的报价单
+        // 报价单按供应商缓存，多个商品共用同一供应商的报价单
         Map<Long, Long> quoteIdBySupplier = new HashMap<>();
 
-        // 7. 为每个商品创建询价单明细并初始化指定供应商的报价单
+        //为每个商品创建询价单明细并初始化指定供应商的报价单
         int successCount = 0;
         for (Long productId : productIds) {
             List<DemandAggregateItem> items = itemsByProductId.get(productId);
@@ -283,7 +272,7 @@ public class InquiryQuoteInitializer {
             }
         }
 
-        // 8. 更新所有相关明细的状态为"已询价"（已在 addProductToInquiryWithSuppliers 中完成）
+        //更新所有相关明细的状态为"已询价"（已在 addProductToInquiryWithSuppliers 中完成）
         log.info("[手动创建询价单(商品维度)] 完成，询价单ID: {}, 成功添加商品: {}/{}",
                 inquiryOrder.getId(), successCount, productIds.size());
     }
@@ -306,12 +295,12 @@ public class InquiryQuoteInitializer {
                     String.format("商品 %d 未绑定任何供应商，无法创建询价单明细", productId));
         }
 
-        // 1. 计算汇总数量
+        //计算汇总数量
         BigDecimal totalQuantity = productItems.stream()
                 .map(DemandAggregateItem::getTotalQuantity)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 2. 创建询价单明细
+        //创建询价单明细
         DemandAggregateItem firstItem = productItems.get(0);
 
         List<Long> aggregateItemIds = productItems.stream()
@@ -330,10 +319,10 @@ public class InquiryQuoteInitializer {
         inquiryItem.setQuantity(totalQuantity);
         inquiryOrderItemMapper.insert(inquiryItem);
 
-        // 3. 初始化报价单（如果失败会回滚整个事务）
+        //初始化报价单（如果失败会回滚整个事务）
         initializeQuotesForProduct(inquiryId, inquiryItem.getId(), productId, totalQuantity);
 
-        // 4. 批量更新明细状态
+        //批量更新明细状态
         List<Long> productItemIds = productItems.stream().map(DemandAggregateItem::getId).collect(Collectors.toList());
         demandAggregateItemMapper.update(null,
                 new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<DemandAggregateItem>()
@@ -484,18 +473,18 @@ public class InquiryQuoteInitializer {
         log.debug("[添加商品到询价单(手动)] 询价单ID: {}, 商品ID: {}, 指定供应商数: {}",
                 inquiryId, productId, supplierIds.size());
 
-        // 1. 计算汇总数量
+        //计算汇总数量
         BigDecimal totalQuantity = productItems.stream()
                 .map(DemandAggregateItem::getTotalQuantity)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 2. 收集需求汇总明细ID（用于后续追溯）
+        //收集需求汇总明细ID（用于后续追溯）
         List<Long> aggregateItemIds = productItems.stream()
                 .map(DemandAggregateItem::getId)
                 .collect(Collectors.toList());
         String aggregateItemIdsJson = JSONUtil.toJsonStr(aggregateItemIds);
 
-        // 3. 创建1条询价单明细
+        //创建1条询价单明细
         DemandAggregateItem firstItem = productItems.get(0);
         InquiryOrderItem inquiryItem = new InquiryOrderItem();
         inquiryItem.setInquiryId(inquiryId);
@@ -510,18 +499,18 @@ public class InquiryQuoteInitializer {
 
         log.debug("[添加商品到询价单(手动)] 已创建询价单明细，数量: {}", totalQuantity);
 
-        // 4. 过滤出与当前商品有绑定关系的供应商（手动询价的核心逻辑）
+        //过滤出与当前商品有绑定关系的供应商（手动询价的核心逻辑）
         List<Long> filteredSupplierIds = supplierIds.stream()
                 .filter(boundSupplierIds::contains)
                 .distinct()
                 .collect(Collectors.toList());
         log.debug("[添加商品到询价单(手动)] 商品 {} 过滤后供应商数: {}", productId, filteredSupplierIds.size());
 
-        // 5. 只为与商品有绑定关系的指定供应商初始化报价单
+        //只为与商品有绑定关系的指定供应商初始化报价单
         initializeQuotesForProductWithSuppliers(inquiryOrder, inquiryItem.getId(), productId, totalQuantity,
                 filteredSupplierIds, quoteIdBySupplier);
 
-        // 6. 批量更新该商品的所有明细状态为已询价
+        //批量更新该商品的所有明细状态为已询价
         List<Long> productItemIds = productItems.stream().map(DemandAggregateItem::getId).collect(Collectors.toList());
         demandAggregateItemMapper.update(null,
                 new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<DemandAggregateItem>()
@@ -603,7 +592,7 @@ public class InquiryQuoteInitializer {
     private Map<Long, Set<Long>> validateProductSupplierBinding(List<Long> productIds, List<Long> supplierIds) {
         log.debug("[校验商品供应商绑定] 商品数: {}, 供应商数: {}", productIds.size(), supplierIds.size());
         
-        // 1. 查询这些商品的所有供应商绑定关系
+        //查询这些商品的所有供应商绑定关系
         List<ProductSupplierBinding> bindings = productSupplierBindingMapper.selectList(
                 new LambdaQueryWrapper<ProductSupplierBinding>()
                         .in(ProductSupplierBinding::getProductId, productIds)
@@ -613,13 +602,13 @@ public class InquiryQuoteInitializer {
             throw new BusinessException("NO_SUPPLIER_BINDING", "所选商品均未绑定供应商");
         }
         
-        // 2. 按商品ID分组
+        //按商品ID分组
         Map<Long, Set<Long>> suppliersByProduct = bindings.stream()
                 .collect(Collectors.groupingBy(
                         ProductSupplierBinding::getProductId,
                         Collectors.mapping(ProductSupplierBinding::getSupplierId, Collectors.toSet())));
         
-        // 3. 校验每个商品是否有至少一个指定的供应商
+        //校验每个商品是否有至少一个指定的供应商
         List<String> errors = new ArrayList<>();
         for (Long productId : productIds) {
             Set<Long> boundSupplierIds = suppliersByProduct.get(productId);

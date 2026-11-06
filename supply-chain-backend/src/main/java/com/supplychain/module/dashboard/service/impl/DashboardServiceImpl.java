@@ -104,14 +104,14 @@ public class DashboardServiceImpl implements DashboardService {
         List<DashboardStatCardDTO> cards = new ArrayList<>();
 
         try {
-            // 1. 待审核要货单（状态：0-待审核）
+            //待审核要货单（状态：0-待审核）
             Long pendingReview = dashboardMapper.countPendingRequests(
                     StatusEnum.AuditStatus.PENDING_AUDIT.getValue());
             log.info("待审核要货单数量: {}", pendingReview);
             cards.add(createStatCard("待审核要货单", pendingReview, "#2c5282",
                     pendingReview > 0 ? "较昨日+" + pendingReview : "与昨日持平"));
 
-            // 2. 询价中（状态：0-待报价，1-已报价）
+            //询价中（状态：0-待报价，1-已报价）
             List<String> inquiringStatuses = Arrays.asList(
                     StatusEnum.InquiryStatus.PENDING_QUOTE.getValue(),
                     StatusEnum.InquiryStatus.QUOTED.getValue());
@@ -119,7 +119,7 @@ public class DashboardServiceImpl implements DashboardService {
             log.info("询价中单据数量: {}", inquiring);
             cards.add(createStatCard("询价中", inquiring, "#2b6cb0", "今日新增" + inquiring));
 
-            // 3. 待履约采购单（状态：0-待配送，1-待配货，2-配货完成，3-已发货，4-门店待收货）
+            //待履约采购单（状态：0-待配送，1-待配货，2-配货完成，3-已发货，4-门店待收货）
             List<String> fulfillmentStatuses = Arrays.asList(
                     StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue(),
                     StatusEnum.PurchaseOrderStatus.PICKING.getValue(),
@@ -132,7 +132,7 @@ public class DashboardServiceImpl implements DashboardService {
                     String.format("待配送、待配货等共%d单", pendingFulfillment) : "暂无待履约订单";
             cards.add(createStatCard("待履约采购单", pendingFulfillment, "#3a6da0", fulfillmentFooter));
 
-            // 4. 异常单据（状态：6-履约异常）
+            //异常单据（状态：6-履约异常）
             Long abnormal = dashboardMapper.countOrdersByStatuses(
                     Collections.singletonList(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()));
             log.info("异常单据数量: {}", abnormal);
@@ -182,7 +182,7 @@ public class DashboardServiceImpl implements DashboardService {
         List<DashboardPendingItemDTO> pendingList = new ArrayList<>();
 
         try {
-            // 1. 待审核的要货单，最多取3条
+            //待审核的要货单，最多取3条
             List<PurchaseRequest> pendingRequests = dashboardMapper.listPendingRequests(
                     StatusEnum.AuditStatus.PENDING_AUDIT.getValue(), PENDING_REQUEST_LIMIT);
             log.info("查询到待审核要货单数量: {}", pendingRequests.size());
@@ -202,7 +202,7 @@ public class DashboardServiceImpl implements DashboardService {
             }
 
 
-            // 2. 报价中的询价单，最多取2条
+            //报价中的询价单，最多取2条
             List<String> inquiringStatuses = Arrays.asList(
                     StatusEnum.InquiryStatus.PENDING_QUOTE.getValue(),
                     StatusEnum.InquiryStatus.QUOTED.getValue());
@@ -223,7 +223,7 @@ public class DashboardServiceImpl implements DashboardService {
                         .build());
             }
 
-            // 3. 待履约的采购单，最多取2条
+            //待履约的采购单，最多取2条
             List<String> fulfillmentStatuses = Arrays.asList(
                     StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue(),
                     StatusEnum.PurchaseOrderStatus.PICKING.getValue(),

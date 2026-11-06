@@ -30,11 +30,6 @@ public interface PurchaseOrderService {
     PurchaseOrderAdminDTO getById(Long id);
 
     /**
-     * 择优下单（根据报价选标生成采购单）- 旧版，支持单个供应商
-     */
-    void createFromQuotes(List<Long> quoteItemIds);
-
-    /**
      * 根据询价单中标状态自动生成采购单；携带采购价时先同步到报价明细，与建单同一事务
      */
     void autoCreateFromWonQuotes(PurchaseOrderCreateVO vo);

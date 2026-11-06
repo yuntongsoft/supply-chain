@@ -109,6 +109,13 @@ public class InquiryController {
         return Result.success(inquiryOrderService.getQuoteComparison(id));
     }
 
+    @PostMapping("/{id}/evaluate")
+    @Operation(summary = "进入评标")
+    public Result<Void> startEvaluation(@PathVariable Long id) {
+        inquiryOrderService.startEvaluation(id);
+        return Result.success();
+    }
+
     @PostMapping("/{id}/supplier-adjust")
     @SaCheckPermission("inquiry:award")
     @Operation(summary = "调整供应商")

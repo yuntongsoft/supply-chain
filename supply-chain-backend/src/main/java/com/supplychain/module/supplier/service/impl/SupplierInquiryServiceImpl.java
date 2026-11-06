@@ -150,7 +150,6 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
             throw new BusinessException("NO_PERMISSION", "无权查看此询价单");
         }
 
-        // 查询询价单基本信息
         InquiryOrder inquiry = inquiryOrderMapper.selectById(id);
         if (inquiry == null) {
             throw new BusinessException("INQUIRY_NOT_FOUND", "询价单不存在");
@@ -280,7 +279,6 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
                 dto.setCountdown("已截止");
             }
         }
-        // 查询该供应商的报价记录
         Quote quote = quoteMapper.selectOne(
                 new LambdaQueryWrapper<Quote>()
                         .eq(Quote::getInquiryId, inquiry.getId())

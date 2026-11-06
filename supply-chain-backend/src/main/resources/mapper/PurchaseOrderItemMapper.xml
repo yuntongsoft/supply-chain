@@ -30,6 +30,7 @@
                 WHERE poi2.order_id = po.id
                     AND poi2.store_id = #{storeId}
                     AND poi2.picking_status = '1'
+                    AND poi2.deleted = 0
                 LIMIT 3
             ) AS product_summary
         FROM purchase_order po
@@ -37,6 +38,7 @@
         WHERE poi.store_id = #{storeId}
             AND poi.picking_status = '1'
             AND poi.deleted = 0
+            AND po.deleted = 0
         GROUP BY po.id, po.order_no, po.supplier_name, po.total_amount, po.status, po.create_time
         ORDER BY create_time DESC
         LIMIT #{pageSize} OFFSET #{offset}
@@ -50,6 +52,7 @@
         WHERE poi.store_id = #{storeId}
             AND poi.picking_status = '1'
             AND poi.deleted = 0
+            AND po.deleted = 0
     </select>
 
     <!-- 查询商品历史成交记录（分页，仅已完结采购单） -->

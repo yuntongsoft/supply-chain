@@ -101,7 +101,6 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
     public StorePurchaseOrderDTO getOrderDetail(Long orderId, Long storeId) {
         log.info("[采购单详情] 查询订单ID: {}, 门店ID: {}", orderId, storeId);
         
-        // 查询采购单
         PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
         if (order == null) {
             throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
@@ -239,7 +238,6 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
             return;
         }
         
-        // 设置itemCount
         dto.setItemCount(dto.getItems().size());
         
         // 生成商品摘要（截取前3个商品）

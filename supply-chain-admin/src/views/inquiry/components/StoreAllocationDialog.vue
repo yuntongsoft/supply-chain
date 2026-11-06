@@ -85,7 +85,7 @@ const props = defineProps<{
   quoteList: Quote[]
   productList: ProductInfo[]
   selectedItems: QuoteItem[]
-  savePendingChanges: () => Promise<void>
+  savePendingChanges: () => Promise<boolean>
 }>()
 
 const { getDictLabel } = useDict()
@@ -143,7 +143,9 @@ const currentAllocationUnit = computed(() => {
 
 /** 打开弹窗：优先回显已保存的分配，没有则自动分配 */
 const open = async (quoteId: number, productId: number) => {
-  await props.savePendingChanges()
+  if (!await props.savePendingChanges()) {
+    return
+  }
 
   currentAllocationQuoteId.value = quoteId
   currentAllocationProductId.value = productId

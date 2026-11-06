@@ -123,7 +123,7 @@ const props = defineProps<{
   selectedItems: QuoteItem[]
   directStoreQuantities: DirectStoreQty[]
   storeList: StoreOption[]
-  savePendingChanges: () => Promise<void>
+  savePendingChanges: () => Promise<boolean>
   fetchStoreList: () => Promise<void>
 }>()
 
@@ -253,7 +253,9 @@ const syncTableSelection = async () => {
 
 /** 打开弹窗：先落盘未保存的改动，再查询该商品的要货汇总 */
 const open = async (quoteId: number, productId: number) => {
-  await props.savePendingChanges()
+  if (!await props.savePendingChanges()) {
+    return
+  }
 
   directAllocationQuoteId.value = quoteId
   directAllocationProductId.value = productId
@@ -333,7 +335,7 @@ const saveDirectAllocation = async () => {
   const productId = directAllocationProductId.value!
   const itemId = directAllocationItemId.value!
 
-  // 1. 就地更新 directStoreQuantities（替换该报价明细的旧数据，保持数组引用不变）
+  //就地更新 directStoreQuantities（替换该报价明细的旧数据，保持数组引用不变）
   const kept = props.directStoreQuantities.filter(sq => sq.quoteItemId !== itemId)
   props.directStoreQuantities.splice(0, props.directStoreQuantities.length, ...kept)
   for (const alloc of validAllocations) {
@@ -344,7 +346,7 @@ const saveDirectAllocation = async () => {
     })
   }
 
-  // 2. 保存到后端（storeAllocations + 勾选门店对应的要货明细 ID）
+  //保存到后端（storeAllocations + 勾选门店对应的要货明细 ID）
   const demandItemIds: number[] = []
   validAllocations.forEach(alloc => {
     const demandItem = directAllocationDemandItems.value.find(d => d.storeId === alloc.storeId)
@@ -362,7 +364,7 @@ const saveDirectAllocation = async () => {
     ElMessage.warning('保存后端分配数据失败，前端数据已更新')
   }
 
-  // 3. 标记该供应商中标，成功后再同步本地数据，避免前端状态领先于后端
+  //标记该供应商中标，成功后再同步本地数据，避免前端状态领先于后端
   const quote = props.quoteList.find(q => q.id === quoteId)
   const item = quote?.items?.find(i => i.productId === productId)
   if (item) {

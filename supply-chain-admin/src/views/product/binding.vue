@@ -354,7 +354,6 @@ const handleEdit = async (row: BindingProductRow) => {
   try {
     const res = await productApi.getSupplierBindings(row.productId) as SupplierBindingRow[]
     currentBindings.value = res || []
-    // 初始化编辑列表为现有绑定
     bindingEditList.value = currentBindings.value.map((b) => ({ ...b }))
   } catch {
     currentBindings.value = []

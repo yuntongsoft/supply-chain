@@ -88,7 +88,7 @@ export interface Quote {
   images: string[]
 }
 
-// ==================== API 通用类型 ====================
+// API 通用类型
 export interface AjaxJson<T = unknown> {
   code: number
   data: T

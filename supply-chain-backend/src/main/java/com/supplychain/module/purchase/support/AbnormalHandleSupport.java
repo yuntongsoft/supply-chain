@@ -11,7 +11,9 @@ import com.supplychain.module.purchase.mapper.PurchaseOrderAbnormalMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.purchase.vo.AdminAbnormalHandleVO;
+import com.supplychain.module.store.entity.ReceivingItem;
 import com.supplychain.module.store.entity.ReceivingRecord;
+import com.supplychain.module.store.mapper.ReceivingItemMapper;
 import com.supplychain.module.store.mapper.ReceivingRecordMapper;
 import com.supplychain.module.supplier.service.SupplierManagementService;
 import com.supplychain.module.system.service.SysNotificationService;
@@ -52,6 +54,10 @@ public class AbnormalHandleSupport {
      * 收货记录 Mapper，异常解除后恢复收货记录
      */
     private final ReceivingRecordMapper receivingRecordMapper;
+    /**
+     * 收货明细 Mapper，删除异常占位收货记录时同步清理其明细
+     */
+    private final ReceivingItemMapper receivingItemMapper;
     /**
      * 供应商管理服务，异常处理后重新计算供应商评分
      */
@@ -144,44 +150,75 @@ public class AbnormalHandleSupport {
      * 根据异常记录的门店ID恢复对应的采购明细状态，并重新计算订单状态
      */
     private void handleOnlineCommunication(PurchaseOrderAbnormal abnormal, PurchaseOrder order, AdminAbnormalHandleVO vo) {
-        // 1. 获取异常关联的门店ID
-        Long storeId = abnormal.getStoreId();
-        
-        // 2. 如果有门店ID，恢复该门店的采购明细状态；否则恢复所有明细状态
-        if (storeId != null) {
-            // 门店级别异常：只恢复该门店因异常被置为异常的明细
-            PurchaseOrderItem updateItem = new PurchaseOrderItem();
-            updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue());
-            purchaseOrderItemMapper.update(updateItem,
-                    new LambdaQueryWrapper<PurchaseOrderItem>()
-                            .eq(PurchaseOrderItem::getOrderId, order.getId())
-                            .eq(PurchaseOrderItem::getStoreId, storeId)
-                            .eq(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue()));
+        restoreExceptionState(order.getId(), abnormal.getStoreId());
 
-            restoreReceivingRecords(order.getId(), storeId);
-            log.info("[线上沟通解决] 恢复门店{}的采购明细状态，订单ID: {}", storeId, order.getId());
-        } else {
-            // 整单级别异常：恢复所有因异常被置为异常的明细
-            PurchaseOrderItem updateItem = new PurchaseOrderItem();
-            updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue());
-            purchaseOrderItemMapper.update(updateItem,
-                    new LambdaQueryWrapper<PurchaseOrderItem>()
-                            .eq(PurchaseOrderItem::getOrderId, order.getId())
-                            .eq(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue()));
-
-            restoreReceivingRecords(order.getId(), null);
-            log.info("[线上沟通解决] 恢复订单ID: {} 的采购明细状态", order.getId());
-        }
-        
-        // 3. 更新异常记录状态为已解决
         abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.RESOLVED.getCode());
         abnormal.setHandleResult("线上沟通解决，已恢复正常");
         abnormalMapper.updateById(abnormal);
-        
-        // 4. 重新计算采购单状态
+
         receivingStatusUpdater.update(order.getId());
-    
+
         log.info("[线上沟通解决] 采购单{}恢复正常状态", order.getId());
+    }
+
+    /**
+     * 恢复异常前的履约状态：异常明细回到待收货，占位/被覆盖的收货记录恢复
+     *
+     * @param orderId 采购单 ID
+     * @param storeId 门店 ID；为空时处理整单
+     */
+    private void restoreExceptionState(Long orderId, Long storeId) {
+        PurchaseOrderItem updateItem = new PurchaseOrderItem();
+        updateItem.setPickingStatus(StatusEnum.ReceivingStatus.PENDING_RECEIVE.getValue());
+        LambdaQueryWrapper<PurchaseOrderItem> itemWrapper = new LambdaQueryWrapper<PurchaseOrderItem>()
+                .eq(PurchaseOrderItem::getOrderId, orderId)
+                .eq(PurchaseOrderItem::getPickingStatus, StatusEnum.ReceivingStatus.EXCEPTION.getValue())
+                .eq(storeId != null, PurchaseOrderItem::getStoreId, storeId);
+        purchaseOrderItemMapper.update(updateItem, itemWrapper);
+
+        restoreReceivingRecords(orderId, storeId);
+        log.info("[异常状态恢复] 订单ID: {}, 门店ID: {}", orderId, storeId);
+    }
+
+    /**
+     * 管理员关闭异常工单：恢复异常前的收货状态并回算采购单，避免剩余门店无法继续履约
+     *
+     * @param abnormalId 异常记录 ID
+     * @param reason     关闭原因
+     */
+    public void closeAbnormal(Long abnormalId, String reason) {
+        PurchaseOrderAbnormal abnormal = abnormalMapper.selectOne(
+                new LambdaQueryWrapper<PurchaseOrderAbnormal>()
+                        .eq(PurchaseOrderAbnormal::getId, abnormalId)
+                        .last("FOR UPDATE"));
+        if (abnormal == null) {
+            throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
+        }
+        String status = abnormal.getAbnormalStatus();
+        boolean closable = StatusEnum.AbnormalStatus.PENDING.getCode().equals(status)
+                || StatusEnum.AbnormalStatus.PROCESSING.getCode().equals(status)
+                || StatusEnum.AbnormalStatus.ESCALATED.getCode().equals(status);
+        if (!closable) {
+            throw new BusinessException("ABNORMAL_STATUS_NOT_CLOSABLE", "当前状态不允许关闭工单");
+        }
+        PurchaseOrder order = purchaseOrderMapper.selectByIdForUpdate(abnormal.getOrderId());
+        if (order == null) {
+            throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
+        }
+
+        restoreExceptionState(order.getId(), abnormal.getStoreId());
+
+        String trimmedReason = reason == null ? "" : reason.trim();
+        abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.CLOSED.getCode());
+        abnormal.setResolveMethod("人工关闭");
+        abnormal.setResolveTime(LocalDateTime.now());
+        abnormal.setAdminRemark(trimmedReason.isEmpty() ? "人工关闭，不再跟进" : trimmedReason);
+        abnormal.setAdminHandleTime(LocalDateTime.now());
+        abnormalMapper.updateById(abnormal);
+
+        receivingStatusUpdater.update(order.getId());
+
+        log.info("[管理员关闭异常] 异常ID: {}, 原因: {}", abnormalId, abnormal.getAdminRemark());
     }
 
     /**
@@ -212,6 +249,8 @@ public class AbnormalHandleSupport {
             // 占位记录与升级前遗留的异常记录（无原状态）直接删除，避免门店无法再次收货
             if (Integer.valueOf(1).equals(record.getAbnormalPlaceholder())
                     || record.getPreAbnormalStatus() == null) {
+                receivingItemMapper.delete(new LambdaQueryWrapper<ReceivingItem>()
+                        .eq(ReceivingItem::getReceivingId, record.getId()));
                 receivingRecordMapper.deleteById(record.getId());
             } else {
                 receivingRecordMapper.update(null, new LambdaUpdateWrapper<ReceivingRecord>()
@@ -226,14 +265,14 @@ public class AbnormalHandleSupport {
      * 终止并重新采购
      */
     private void handleTerminateAndRepurchase(PurchaseOrderAbnormal abnormal, PurchaseOrder order, AdminAbnormalHandleVO vo) {
-        // 1. 保持采购单为异常状态，标记为已终止
+        //保持采购单为异常状态，标记为已终止
         PurchaseOrder orderUpdate = new PurchaseOrder();
         orderUpdate.setId(order.getId());
         orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue());
         orderUpdate.setRemark("异常处理：终止并重新采购。" + (vo.getAdminRemark() != null ? vo.getAdminRemark() : ""));
         purchaseOrderMapper.updateById(orderUpdate);
 
-        // 2. 获取该采购单关联的所有门店ID（通过采购单明细表）
+        //获取该采购单关联的所有门店ID（通过采购单明细表）
         List<PurchaseOrderItem> orderItems = purchaseOrderItemMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrderItem>()
                         .eq(PurchaseOrderItem::getOrderId, order.getId())
@@ -245,7 +284,7 @@ public class AbnormalHandleSupport {
                 .filter(storeId -> storeId != null)
                 .collect(Collectors.toSet());
 
-        // 3. 通知所有相关门店：原采购单已终止，需要重新发起要货申请
+        //通知所有相关门店：原采购单已终止，需要重新发起要货申请
         for (Long storeId : storeIds) {
             sysNotificationService.notifyStoreReorderRequest(
                     storeId,
@@ -285,7 +324,6 @@ public class AbnormalHandleSupport {
      * 根据异常记录的门店ID处理对应的采购明细
      */
     private void handleFullRefund(PurchaseOrderAbnormal abnormal, PurchaseOrder order, AdminAbnormalHandleVO vo) {
-        // 获取异常关联的门店ID
         Long storeId = abnormal.getStoreId();
         
         // 标记全额退款状态，记录退款金额和说明

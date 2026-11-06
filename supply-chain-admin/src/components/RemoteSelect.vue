@@ -32,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 
 /** 选项值：与 el-option 的 value 类型保持一致 */
 type RemoteOptionValue = string | number
@@ -87,7 +87,9 @@ const loading = ref(false)
 const pageNum = ref(1)
 const total = ref(0)
 const keyword = ref('')
-const scrollListenerAttached = ref(false)
+
+/** 请求序号：搜索/翻页并发时只采用最后一次请求，避免旧结果混入当前列表 */
+let requestSeq = 0
 
 const noMore = ref(false)
 
@@ -113,6 +115,7 @@ const displayOptions = computed<RemoteOption[]>(() => {
 
 /** 加载数据 */
 async function loadData(reset = false) {
+  const seq = ++requestSeq
   if (reset) {
     pageNum.value = 1
     options.value = []
@@ -128,6 +131,7 @@ async function loadData(reset = false) {
       keyword: keyword.value,
       ...props.extraParams
     })
+    if (seq !== requestSeq) return
     const records = res.records || []
     total.value = res.total || 0
     if (reset) {
@@ -144,7 +148,7 @@ async function loadData(reset = false) {
   } catch (e) {
     console.error('RemoteSelect loadData error:', e)
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
@@ -171,14 +175,22 @@ function handleVisibleChange(visible: boolean) {
   }
 }
 
+/** 已绑定滚动监听的容器，卸载前需要精确解绑，避免组件销毁后回调仍持有实例 */
+let attachedPopper: HTMLElement | null = null
+
 /** 附加滚动到底部加载更多监听 */
 function attachScrollListener() {
-  if (scrollListenerAttached.value) return
-  const popper = document.querySelector(`.${popperId} .el-select-dropdown__wrap`)
-  if (popper) {
-    popper.addEventListener('scroll', handleScroll)
-    scrollListenerAttached.value = true
-  }
+  const popper = document.querySelector(`.${popperId} .el-select-dropdown__wrap`) as HTMLElement | null
+  if (!popper || popper === attachedPopper) return
+  detachScrollListener()
+  popper.addEventListener('scroll', handleScroll)
+  attachedPopper = popper
+}
+
+function detachScrollListener() {
+  if (!attachedPopper) return
+  attachedPopper.removeEventListener('scroll', handleScroll)
+  attachedPopper = null
 }
 
 function handleScroll(e: Event) {
@@ -220,6 +232,13 @@ watch(() => props.extraParams, () => {
 onMounted(() => {
   // 预加载第一页数据
   loadData(true)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  detachScrollListener()
+  // 让仍在途的请求结果直接丢弃，避免组件销毁后写入状态
+  requestSeq++
 })
 </script>
 

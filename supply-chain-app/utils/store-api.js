@@ -186,7 +186,7 @@ export function getUnreadCount() {
   })
 }
 
-// ==================== 异常管理接口 ====================
+// 异常管理接口
 
 // 门店提交异常
 export function submitAbnormal(orderId, data) {
@@ -222,7 +222,7 @@ export function getAbnormalDetail(id) {
   })
 }
 
-// ==================== 文件上传接口 ====================
+// 文件上传接口
 
 /**
  * 上传异常证据图片
@@ -283,7 +283,7 @@ export function getFilePreviewUrl(id) {
   })
 }
 
-// ==================== WMS 仓储管理接口 ====================
+// WMS 仓储管理接口
 
 /**
  * 门店库存列表
@@ -465,7 +465,7 @@ export function cancelStoreInventoryCheck(id) {
   })
 }
 
-// ==================== 分拣作业接口 ====================
+// 分拣作业接口
 
 /**
  * 拣货任务列表
@@ -562,7 +562,7 @@ export function getStoreInventoryLogList(params) {
   })
 }
 
-// ==================== 商城订单管理接口 ====================
+// 商城订单管理接口
 
 /**
  * 商城订单列表（按当前门店过滤）

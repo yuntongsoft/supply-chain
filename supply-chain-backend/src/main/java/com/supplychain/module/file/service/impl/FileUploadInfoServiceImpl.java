@@ -283,7 +283,6 @@ public class FileUploadInfoServiceImpl implements FileUploadInfoService {
 
             log.info("文件上传成功: id={}, filename={}", fileInfo.getId(), fileInfo.getOriginalFilename());
 
-            // 查询数据库记录
             FileUploadInfo uploadInfo = fileUploadInfoMapper.selectById(Long.parseLong(fileInfo.getId()));
             if (uploadInfo != null) {
                 return convertToDto(uploadInfo);

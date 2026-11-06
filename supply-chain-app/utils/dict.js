@@ -26,7 +26,6 @@ function loadFromStorage() {
       const now = Date.now()
       const age = now - timestamp
       
-      // 检查缓存是否过期
       if (age < CACHE_EXPIRE_TIME) {
         dictCache = cachedData
         dictLoaded = true
@@ -97,7 +96,6 @@ export async function loadAllDict() {
         dictCache = res.data
         dictLoaded = true
         
-        // 保存到本地存储
         saveToStorage()
         
         resolve(dictCache)

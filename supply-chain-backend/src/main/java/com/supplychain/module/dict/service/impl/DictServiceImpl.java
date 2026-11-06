@@ -115,7 +115,6 @@ public class DictServiceImpl implements DictService {
         for (SysDictItem item : allItems) {
             String code = idToCodeMap.get(item.getCategoryId());
             if (code != null) {
-                // 构建单个分类的缓存
                 Map<Long, String> singleCategoryCache = new HashMap<>();
                 singleCategoryCache.put(item.getCategoryId(), code);
                 result.computeIfAbsent(code, k -> new ArrayList<>())

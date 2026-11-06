@@ -3,7 +3,9 @@ const devFallbackBaseUrl = import.meta.env.DEV ? 'http://192.168.3.10:8081' : ''
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || devFallbackBaseUrl).replace(/\/+$/, '')
 
 if (!apiBaseUrl) {
-  throw new Error('未配置 VITE_API_BASE_URL，生产环境无法请求后端')
+  // 模块加载阶段抛错会让小程序直接白屏，现场无从判断是配置缺失；
+  // 改为请求时提示，错误文案落到用户可见的位置
+  console.error('[request] 未配置 VITE_API_BASE_URL，生产环境无法请求后端')
 }
 
 /** 当前请求基地址 */
@@ -68,6 +70,13 @@ const handleForbidden = (msg) => {
 
 const request = (options) => {
   return new Promise((resolve, reject) => {
+    if (!apiBaseUrl) {
+      const msg = '未配置后端服务地址，请联系管理员'
+      uni.showToast({ title: msg, icon: 'none' })
+      reject({ code: 'CONFIG', msg })
+      return
+    }
+
     const token = uni.getStorageSync('token')
 
     // GET 请求过滤掉 null/undefined 的参数值，避免序列化为字符串 "null"/"undefined"

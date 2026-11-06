@@ -68,7 +68,7 @@ public class StoreNotificationController {
         return Result.success();
     }
 
-    // ==================== 通知偏好 ====================
+    // 通知偏好
 
     @GetMapping("/preference")
     @Operation(summary = "获取通知偏好")

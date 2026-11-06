@@ -200,7 +200,6 @@ const handleLogin = async () => {
     })
     ElMessage.success('登录成功')
 
-    // 保存记住我信息
     saveRememberedInfo()
 
     // 加载字典数据

@@ -2,8 +2,8 @@
  * 采购异常类型统一映射
  *
  * 背景：提交页使用后端枚举（QUALITY_ISSUE / QUANTITY_SHORTAGE ...），但
- * 1. 字典表 abnormal_type 缺少 OVERDUE_PICKING / OVERDUE_SHIPPING 两项；
- * 2. 历史数据中存在旧枚举（QUALITY / SHORTAGE ...），字典查不到会直接显示原始值。
+ * - 字典表 abnormal_type 缺少 OVERDUE_PICKING / OVERDUE_SHIPPING 两项；
+ * - 历史数据中存在旧枚举（QUALITY / SHORTAGE ...），字典查不到会直接显示原始值。
  * 这里集中提供「字典 → 内置枚举 → 旧值兜底」的翻译，供列表与详情共用。
  */
 import { getDictLabel } from './dict'

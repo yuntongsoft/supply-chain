@@ -183,10 +183,8 @@ public class InquiryExpirySupport {
 
         LocalDateTime now = LocalDateTime.now();
         
-        // 更新询价单状态
         batchUpdateInquiryStatus(Collections.singletonList(id), StatusEnum.InquiryStatus.EXPIRED.getValue(), now);
 
-        // 更新相关报价单状态
         batchUpdateQuoteStatus(Collections.singletonList(id), StatusEnum.QuoteStatus.EXPIRED.getValue());
         
         log.info("[手动过期] 询价单 {} 已设置为过期", order.getInquiryNo());

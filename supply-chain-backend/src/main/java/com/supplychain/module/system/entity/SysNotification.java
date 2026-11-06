@@ -75,7 +75,7 @@ public class SysNotification extends BaseEntity {
     @TableField("push_channel")
     private String pushChannel;
 
-    // ==================== 非数据库字段（管理端展示用） ====================
+    // 非数据库字段（管理端展示用）
 
     /**
      * 接收人名称（瞬态字段，由 Controller 层填充）

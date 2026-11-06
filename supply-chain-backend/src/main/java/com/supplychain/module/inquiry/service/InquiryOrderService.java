@@ -55,6 +55,11 @@ public interface InquiryOrderService {
     List<QuoteDTO> getQuoteComparison(Long inquiryId);
 
     /**
+     * 进入评标状态，已报价的询价单在开始查看/处理报价时显式调用
+     */
+    void startEvaluation(Long inquiryId);
+
+    /**
      * 自动检查并处理过期的询价单
      */
     void processExpiredInquiries();

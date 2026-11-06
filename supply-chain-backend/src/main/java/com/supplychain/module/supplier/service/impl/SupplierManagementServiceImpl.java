@@ -227,12 +227,12 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
     public SupplierStatisticsDTO getStatistics(Long supplierId) {
         log.info("[供应商统计] 查询供应商ID: {} 的统计数据", supplierId);
 
-        // 1. 绑定商品数
+        //绑定商品数
         long boundProductCount = productSupplierBindingMapper.selectCount(
                 new LambdaQueryWrapper<ProductSupplierBinding>()
                         .eq(ProductSupplierBinding::getSupplierId, supplierId));
 
-        // 2. 评分（从供应商表获取）
+        //评分（从供应商表获取）
         Supplier supplier = supplierMapper.selectById(supplierId);
         BigDecimal score = (supplier != null && supplier.getPerformanceScore() != null)
                 ? supplier.getPerformanceScore() : BigDecimal.ZERO;
@@ -268,7 +268,6 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         List<Long> quoteIds = quotes.stream().map(Quote::getId).collect(Collectors.toList());
         Map<Long, Quote> quoteMap = quotes.stream().collect(Collectors.toMap(Quote::getId, q -> q));
 
-        // 查询询价单号
         List<Long> inquiryIds = quotes.stream().map(Quote::getInquiryId).distinct().collect(Collectors.toList());
         Map<Long, String> inquiryNoMap = new HashMap<>();
         if (!inquiryIds.isEmpty()) {
@@ -387,13 +386,13 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
         log.info("[供应商评分重算] 开始，供应商ID: {}", supplierId);
 
         // 使用单次 SQL 查询获取所有统计数据，避免多次数据库交互
-        // 1. quote_count: 已提交的报价单数量（status != '0' 表示已提交）
+        //quote_count: 已提交的报价单数量（status != '0' 表示已提交）
         long quoteCount = quoteMapper.selectCount(
                 new LambdaQueryWrapper<Quote>()
                         .eq(Quote::getSupplierId, supplierId)
                         .isNotNull(Quote::getQuoteSubmitTime)); // 排除“待报价”
 
-       // 2. win_count: 中标数量
+       //win_count: 中标数量
 
         List<String> statuses = Arrays.asList(
                 StatusEnum.QuoteStatus.WON.getValue(),
@@ -403,7 +402,7 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
                         .in(Quote::getStatus, statuses)
                         .eq(Quote::getSupplierId, supplierId)); // 1-已中标
 
-        // 3. win_rate: 中标率 = win_count / quote_count * 100
+        //win_rate: 中标率 = win_count / quote_count * 100
         BigDecimal winRate = BigDecimal.ZERO;
         if (quoteCount > 0) {
             winRate = BigDecimal.valueOf(winCount)
@@ -411,7 +410,7 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
                     .divide(BigDecimal.valueOf(quoteCount), 2, RoundingMode.HALF_UP);
         }
 
-        // 4. performance_score: 履约评分（最大 5 分）
+        //performance_score: 履约评分（最大 5 分）
         // 公式: completed / (completed + abnormal) * 5
         long completedOrders = purchaseOrderMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrder>()
@@ -433,7 +432,6 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
             performanceScore = new BigDecimal("2.50"); // 默认中间分
         }
 
-        // 5. 更新供应商表
         Supplier update = new Supplier();
         update.setId(supplierId);
         update.setQuoteCount((int) quoteCount);

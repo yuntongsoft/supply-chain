@@ -211,7 +211,6 @@ function formatTime(dateStr) {
   }
   const date = new Date(str)
   
-  // 检查日期是否有效
   if (isNaN(date.getTime())) {
     console.error('无效日期格式:', dateStr)
     return dateStr

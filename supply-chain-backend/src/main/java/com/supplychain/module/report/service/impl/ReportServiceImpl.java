@@ -133,7 +133,8 @@ public class ReportServiceImpl implements ReportService {
             List<PurchaseOrderItem> allStoreItems = purchaseOrderItemMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrderItem>()
                             .in(PurchaseOrderItem::getStoreId, storeIds)
-                            .select(PurchaseOrderItem::getStoreId, PurchaseOrderItem::getOrderId));
+                            .select(PurchaseOrderItem::getStoreId, PurchaseOrderItem::getOrderId,
+                                    PurchaseOrderItem::getSubtotal));
             // 按门店分组，得到每个门店关联的orderId集合
             Map<Long, Set<Long>> orderIdsByStore = allStoreItems.stream()
                     .collect(Collectors.groupingBy(
@@ -153,16 +154,24 @@ public class ReportServiceImpl implements ReportService {
                         .forEach(o -> orderMap.put(o.getId(), o));
             }
 
+            // 单张采购单可能拆给多个门店，门店金额只能按明细小计汇总，不能重复累加整单金额
+            Map<Long, BigDecimal> amountByStore = new HashMap<>();
+            for (PurchaseOrderItem item : allStoreItems) {
+                if (!orderMap.containsKey(item.getOrderId())) {
+                    continue;
+                }
+                amountByStore.merge(item.getStoreId(),
+                        item.getSubtotal() != null ? item.getSubtotal() : BigDecimal.ZERO, BigDecimal::add);
+            }
+
             for (Store store : stores) {
                 long requestCount = requestCountByStore.getOrDefault(store.getId(), 0L);
                 Set<Long> storeOrderIds = orderIdsByStore.getOrDefault(store.getId(), Collections.emptySet());
 
-                BigDecimal storeAmount = BigDecimal.ZERO;
+                BigDecimal storeAmount = amountByStore.getOrDefault(store.getId(), BigDecimal.ZERO);
                 int orderCount = 0;
                 for (Long oid : storeOrderIds) {
-                    PurchaseOrder o = orderMap.get(oid);
-                    if (o != null) {
-                        storeAmount = storeAmount.add(o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO);
+                    if (orderMap.containsKey(oid)) {
                         orderCount++;
                     }
                 }
@@ -413,7 +422,6 @@ public class ReportServiceImpl implements ReportService {
         Map<Long, List<PurchaseOrder>> ordersBySupplier = allOrders.stream()
                 .collect(Collectors.groupingBy(PurchaseOrder::getSupplierId));
 
-        // 构建结果
         List<SupplierStatsDTO.SupplierRecord> records = new ArrayList<>();
         for (Supplier supplier : suppliers) {
             // 报价次数只统计已提交的报价单，中标次数按报价单状态计（与供应商评分重算口径一致）
@@ -499,7 +507,7 @@ public class ReportServiceImpl implements ReportService {
         }
     }
 
-    // ==================== Excel 生成辅助方法 ====================
+    // Excel 生成辅助方法
 
     /**
      * 创建表头样式：加粗、浅蓝底色、细边框、居中

@@ -246,7 +246,6 @@ public class FileConfigServiceImpl implements FileConfigService {
         // 先取消所有主配置
         fileStorageConfigMapper.clearMaster();
 
-        // 设置当前配置为主配置
         config.setMaster(true);
         fileStorageConfigMapper.updateById(config);
 

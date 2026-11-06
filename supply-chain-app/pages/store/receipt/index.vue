@@ -255,6 +255,57 @@ function resolveActualQty(item) {
   return Number.isFinite(fallback) ? fallback : 0
 }
 
+/** 可编辑字段快照：既用于判断是否改过，也用于刷新后回填未提交的录入 */
+function snapshotEditable(item) {
+  return {
+    actualQty: item.actualQty,
+    actualContainerQuantity: item.actualContainerQuantity,
+    actualGrossWeight: item.actualGrossWeight,
+    actualNetWeight: item.actualNetWeight,
+    qualityStatus: item.qualityStatus,
+    damagedQuantity: item.damagedQuantity,
+    diffReason: item.diffReason
+  }
+}
+
+const sameValue = (a, b) => String(a ?? '') === String(b ?? '')
+
+function isItemEdited(item) {
+  const base = item.base
+  if (!base) return false
+  const current = snapshotEditable(item)
+  return Object.keys(current).some((key) => !sameValue(current[key], base[key]))
+}
+
+/** 刷新前收集已修改但未提交的内容，避免 onShow 重新拉取把现场录入清空 */
+function captureDrafts() {
+  const drafts = new Map()
+  receiveOrders.value.forEach((order) => {
+    const items = {}
+    order.items.forEach((item) => {
+      if (isItemEdited(item)) items[item.id] = snapshotEditable(item)
+    })
+    if (Object.keys(items).length > 0 || order.remark) {
+      drafts.set(order.id, { items, remark: order.remark })
+    }
+  })
+  return drafts
+}
+
+/** 回填草稿；基线仍取服务端最新值，之后再次刷新仍能识别出未提交修改 */
+function applyDrafts(orders, drafts) {
+  if (!drafts || drafts.size === 0) return
+  orders.forEach((order) => {
+    const draft = drafts.get(order.id)
+    if (!draft) return
+    order.remark = draft.remark
+    order.items.forEach((item) => {
+      const saved = draft.items[item.id]
+      if (saved) Object.assign(item, saved)
+    })
+  })
+}
+
 /**
  * 加载待收货列表
  * @param {boolean} isLoadMore - 是否为加载更多
@@ -270,6 +321,8 @@ async function fetchPendingList(isLoadMore = false) {
 
   const seq = ++listSeq
   const requestPage = isLoadMore ? pageNum.value + 1 : 1
+  // 整页刷新前留存现场录入，拉取完成后回填
+  const drafts = isLoadMore ? null : captureDrafts()
 
   try {
     const params = {
@@ -324,6 +377,14 @@ async function fetchPendingList(isLoadMore = false) {
           deliveryMode: order.deliveryMode // 配送模式
         }
       })
+
+      // 记录服务端基线，用于区分「用户改过」和「未动过」
+      mappedOrders.forEach(order => {
+        order.items.forEach(item => {
+          item.base = snapshotEditable(item)
+        })
+      })
+      applyDrafts(mappedOrders, drafts)
       
       if (isLoadMore) {
         receiveOrders.value = [...receiveOrders.value, ...mappedOrders]
@@ -561,6 +622,9 @@ async function handleConfirmReceive(order) {
 
           uni.hideLoading()
           uni.showToast({ title: '收货确认成功', icon: 'success' })
+
+          // 先移出本地列表，避免已提交内容被当作草稿回填
+          receiveOrders.value = receiveOrders.value.filter(o => o.id !== order.id)
 
           // 刷新列表
           pageNum.value = 1
