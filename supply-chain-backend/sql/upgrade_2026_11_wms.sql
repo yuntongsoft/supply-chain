@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS `wms_inbound_order` (
   `order_id` bigint NULL DEFAULT NULL COMMENT '采购单ID',
   `supplier_id` bigint NULL DEFAULT NULL COMMENT '供应商ID',
   `supplier_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '供应商名称',
-  `total_qty` decimal(10, 2) NOT NULL DEFAULT 0.00 COMMENT '入库总数量（合格量合计）',
+  `total_qty` decimal(10, 2) NOT NULL DEFAULT 0.00 COMMENT '入库数量合计（商品单位不统一，仅作账面登记，不可跨行展示）',
   `total_amount` decimal(12, 2) NOT NULL DEFAULT 0.00 COMMENT '入库总金额',
   `inbound_time` datetime NULL DEFAULT NULL COMMENT '入库时间',
   `status` varchar(32) NOT NULL DEFAULT '2' COMMENT '状态: 2-已入库 3-已作废',
@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS `wms_inventory_log` (
   `change_qty` decimal(10, 2) NOT NULL DEFAULT 0.00 COMMENT '变动数量（正数入库，负数出库）',
   `before_qty` decimal(10, 2) NOT NULL DEFAULT 0.00 COMMENT '变动前数量',
   `after_qty` decimal(10, 2) NOT NULL DEFAULT 0.00 COMMENT '变动后数量',
-  `source_type` varchar(50) NOT NULL DEFAULT '' COMMENT '来源单据类型',
+  `source_type` varchar(50) NOT NULL DEFAULT '' COMMENT '来源单据类型: wms_inbound_order-入库单 init-期初回补入库单',
   `source_id` bigint NULL DEFAULT NULL COMMENT '来源单据ID',
   `source_no` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '来源单据编号',
   `operator_id` bigint NULL DEFAULT NULL COMMENT '操作人ID',
@@ -167,6 +167,8 @@ WHERE s.deleted = 0
 -- ------------------------------------------------------------
 -- 3) 期初回补
 --    3.1 入库单：一条已结案收货记录对应一张期初入库单
+--    回补只处理上线前的历史收货；收货确认已自动生成入库单的记录必须排除，
+--    否则同一批收货会再进一次流水而库存行不再增加，账实对不上
 -- ------------------------------------------------------------
 INSERT INTO `wms_inbound_order`
     (`inbound_no`, `warehouse_id`, `store_id`, `inbound_type`, `source_type`, `source_id`, `source_no`,
@@ -190,7 +192,9 @@ WHERE r.deleted = 0
   AND r.status IN ('1', '2')
   AND IFNULL(r.abnormal_placeholder, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM `wms_inbound_order` b
-                  WHERE b.deleted = 0 AND b.source_type = 'init' AND b.source_id = r.id);
+                  WHERE b.deleted = 0 AND b.source_type = 'init' AND b.source_id = r.id)
+  AND NOT EXISTS (SELECT 1 FROM `wms_inbound_order` b
+                  WHERE b.deleted = 0 AND b.source_type = 'receiving_record' AND b.source_id = r.id);
 
 --    3.2 入库明细：按收货明细逐行落，破损只记数量不进库存
 INSERT INTO `wms_inbound_item`

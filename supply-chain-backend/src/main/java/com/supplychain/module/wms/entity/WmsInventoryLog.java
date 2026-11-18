@@ -1,0 +1,125 @@
+package com.supplychain.module.wms.entity;
+
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.supplychain.common.entity.BaseEntity;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * 库存流水实体类，对应 wms_inventory_log 表
+ * 库存行的数量应恒等于该仓库+商品全部流水 change_qty 之和，账实核对以此为准
+ *
+ * @author supply-chain
+ * @since 2026-11-18
+ */
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("wms_inventory_log")
+public class WmsInventoryLog extends BaseEntity {
+
+    /**
+     * 仓库ID（关联wms_warehouse）
+     */
+    @TableField("warehouse_id")
+    private Long warehouseId;
+
+    /**
+     * 门店ID（关联store），冗余自仓库，便于门店端免联表查询
+     */
+    @TableField("store_id")
+    private Long storeId;
+
+    /**
+     * 商品ID（关联product），与 warehouseId 共同定位受影响的库存行
+     */
+    @TableField("product_id")
+    private Long productId;
+
+    /**
+     * 商品编码快照
+     */
+    @TableField("product_code")
+    private String productCode;
+
+    /**
+     * 商品名称快照
+     */
+    @TableField("product_name")
+    private String productName;
+
+    /**
+     * 计量单位（字典 product_unit），本表三个数量字段均以该单位计量
+     */
+    @TableField("unit")
+    private String unit;
+
+    /**
+     * 变动类型：1-6 为入库方向、7-13 为出库方向，与 StatusEnum.WmsChangeType 一致
+     */
+    @TableField("change_type")
+    private String changeType;
+
+    /**
+     * 带符号变动数量：入库为正、出库为负
+     */
+    @TableField("change_qty")
+    private BigDecimal changeQty;
+
+    /**
+     * 变动前数量
+     */
+    @TableField("before_qty")
+    private BigDecimal beforeQty;
+
+    /**
+     * 变动后数量，满足 afterQty = beforeQty + changeQty
+     */
+    @TableField("after_qty")
+    private BigDecimal afterQty;
+
+    /**
+     * 来源单据类型：wms_inbound_order-入库单 init-期初回补入库单
+     */
+    @TableField("source_type")
+    private String sourceType;
+
+    /**
+     * 来源单据ID，与 sourceType 一起指向 wms_inbound_order 的主键
+     */
+    @TableField("source_id")
+    private Long sourceId;
+
+    /**
+     * 来源单据编号，即入库单号
+     */
+    @TableField("source_no")
+    private String sourceNo;
+
+    /**
+     * 操作人ID
+     */
+    @TableField("operator_id")
+    private Long operatorId;
+
+    /**
+     * 操作人名称快照
+     */
+    @TableField("operator_name")
+    private String operatorName;
+
+    /**
+     * 操作时间，取业务发生时间（收货完成时间），期初回补取原收货时间
+     */
+    @TableField("operate_time")
+    private LocalDateTime operateTime;
+
+    /**
+     * 备注，如「采购收货入库」「期初回补」
+     */
+    @TableField("remark")
+    private String remark;
+}
