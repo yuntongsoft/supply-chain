@@ -32,6 +32,7 @@ import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.store.service.StoreReceivingService;
 import com.supplychain.module.supplier.service.SupplierManagementService;
 import com.supplychain.module.store.vo.StoreReceivingConfirmVO;
+import com.supplychain.module.wms.support.ReceivingInboundSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -79,6 +80,8 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
     private final SysNotificationService sysNotificationService;
     /** 采购单收货状态推进器，与异常处理链路共用同一套状态规则 */
     private final PurchaseOrderReceivingStatusUpdater receivingStatusUpdater;
+    /** 收货入库支撑，确认收货后按实收-破损生成门店入库单并加库存 */
+    private final ReceivingInboundSupport receivingInboundSupport;
 
     /**
      * 分页查询当前门店的待收货采购单，状态由联表 SQL 一并过滤
@@ -237,6 +240,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         // 保存收货明细
         boolean hasAbnormal = false;
         List<String> abnormalDescriptions = new ArrayList<>();
+        List<ReceivingItem> savedReceivingItems = new ArrayList<>();
         boolean hasDamaged = false;
         boolean hasUnqualified = false;
         for (StoreReceivingConfirmVO.ItemQuantityVO itemVO : vo.getItems()) {
@@ -303,6 +307,7 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             boolean isAbnormal = isUnqualified || damaged.signum() > 0 || shortage.signum() > 0;
             item.setResult(isAbnormal ? Constants.ACCEPTANCE_RESULT_EXCEPTION : Constants.ACCEPTANCE_RESULT_NORMAL);
             receivingItemMapper.insert(item);
+            savedReceivingItems.add(item);
 
             if (isAbnormal) {
                 hasAbnormal = true;
@@ -361,6 +366,9 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
 
         // 综合所有门店情况更新采购单状态
         receivingStatusUpdater.update(id);
+
+        // 收货即入库：合格数量落到门店仓库存并留痕，破损部分只记账不进库存
+        receivingInboundSupport.createFromReceiving(record, savedReceivingItems, order, orderItemMap);
 
         // 重新计算供应商统计指标（履约评分等）
         if (order.getSupplierId() != null) {

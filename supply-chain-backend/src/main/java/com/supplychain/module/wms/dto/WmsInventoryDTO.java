@@ -1,0 +1,57 @@
+package com.supplychain.module.wms.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * 库存列表行
+ *
+ * @author supply-chain
+ * @since 2026-11-18
+ */
+@Data
+@Schema(description = "门店库存行")
+public class WmsInventoryDTO {
+
+    @Schema(description = "库存行ID")
+    private Long id;
+
+    @Schema(description = "仓库ID")
+    private Long warehouseId;
+
+    @Schema(description = "门店ID")
+    private Long storeId;
+
+    @Schema(description = "门店名称，仅管理端跨门店查询时回填")
+    private String storeName;
+
+    @Schema(description = "商品ID")
+    private Long productId;
+
+    @Schema(description = "商品编码")
+    private String productCode;
+
+    @Schema(description = "商品名称")
+    private String productName;
+
+    @Schema(description = "规格")
+    private String specification;
+
+    @Schema(description = "计量单位，字典 product_unit")
+    private String unit;
+
+    @Schema(description = "账面在库数量，单位为 unit")
+    private BigDecimal quantity;
+
+    @Schema(description = "占用数量，本期恒为 0")
+    private BigDecimal lockedQty;
+
+    @Schema(description = "可用数量 = 库存数量 - 占用数量")
+    private BigDecimal availableQty;
+
+    @Schema(description = "最近变动时间")
+    private LocalDateTime updateTime;
+}
