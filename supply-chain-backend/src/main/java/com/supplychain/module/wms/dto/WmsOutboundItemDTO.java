@@ -1,0 +1,50 @@
+package com.supplychain.module.wms.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+import java.math.BigDecimal;
+
+/**
+ * 出库明细行
+ *
+ * @author supply-chain
+ * @since 2026-11-19
+ */
+@Data
+@Schema(description = "出库明细行")
+public class WmsOutboundItemDTO {
+
+    @Schema(description = "明细ID")
+    private Long id;
+
+    @Schema(description = "采购单明细ID，采购退货用于按行核对已退数量")
+    private Long orderItemId;
+
+    @Schema(description = "商品ID")
+    private Long productId;
+
+    @Schema(description = "商品编码")
+    private String productCode;
+
+    @Schema(description = "商品名称")
+    private String productName;
+
+    @Schema(description = "规格")
+    private String specification;
+
+    @Schema(description = "计量单位，字典 product_unit")
+    private String unit;
+
+    @Schema(description = "出库数量")
+    private BigDecimal outboundQty;
+
+    @Schema(description = "出库单价，取该商品最近一次合格入库单价")
+    private BigDecimal unitPrice;
+
+    @Schema(description = "出库金额 = 出库数量 × 出库单价")
+    private BigDecimal amount;
+
+    @Schema(description = "备注")
+    private String remark;
+}
