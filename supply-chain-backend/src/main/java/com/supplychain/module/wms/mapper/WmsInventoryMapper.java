@@ -1,0 +1,39 @@
+package com.supplychain.module.wms.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.supplychain.module.wms.entity.WmsInventory;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.math.BigDecimal;
+
+/**
+ * 库存 Mapper 接口
+ *
+ * @author supply-chain
+ * @since 2026-11-18
+ */
+@Mapper
+public interface WmsInventoryMapper extends BaseMapper<WmsInventory> {
+
+    /**
+     * 行锁读取库存行，串行化同一仓库同一商品的并发出入库
+     */
+    @Select("SELECT * FROM wms_inventory WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} "
+            + "AND deleted = 0 FOR UPDATE")
+    WmsInventory selectForUpdate(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
+
+    /**
+     * 按增量更新库存数量并推进版本号；条件带上充足校验，扣不够时返回 0 行而不是把库存扣成负数
+     *
+     * @return 实际更新行数
+     */
+    @Update("UPDATE wms_inventory SET quantity = quantity + #{deltaQty}, version = version + 1, "
+            + "update_time = NOW() "
+            + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0 "
+            + "AND quantity + #{deltaQty} >= 0")
+    int updateQuantityIfEnough(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
+                               @Param("deltaQty") BigDecimal deltaQty);
+}
