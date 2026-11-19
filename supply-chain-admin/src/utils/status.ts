@@ -66,6 +66,29 @@ export const URGENCY_TAGS: Record<string, StatusTagType> = {
   URGENT: 'danger'
 }
 
+// 入库单状态标签色（StatusEnum.WmsInboundStatus）
+export const WMS_INBOUND_STATUS_TAGS: Record<string, StatusTagType> = {
+  '2': 'success',
+  '3': 'info'
+}
+
+// 库存流水变动类型标签色（StatusEnum.WmsChangeType），1-6 为入库方向
+export const WMS_CHANGE_TYPE_TAGS: Record<string, StatusTagType> = {
+  '1': 'success',
+  '2': 'success',
+  '3': 'success',
+  '4': 'primary',
+  '5': 'info',
+  '6': 'warning',
+  '7': 'danger',
+  '8': 'danger',
+  '9': 'warning',
+  '10': 'warning',
+  '11': 'warning',
+  '12': 'info',
+  '13': 'danger'
+}
+
 /**
  * 按标签色映射取 Element Plus 标签类型，未知状态回落 fallback
  */

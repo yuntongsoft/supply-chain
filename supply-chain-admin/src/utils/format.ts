@@ -29,3 +29,14 @@ export const isFiniteNumber = (value?: number | string | null): boolean => {
   if (value === null || value === undefined || value === '') return false
   return Number.isFinite(Number(value))
 }
+
+/**
+ * 数量展示：整数量不带小数，称重数量保留两位并去尾零（10.50 → 10.5）。
+ * 商品单位不统一（斤/箱/罐），只能逐行使用，不同商品的数量不可相加后再展示。
+ */
+export const formatQty = (value?: number | string | null): string => {
+  if (value === null || value === undefined || value === '') return '-'
+  const num = Number(value)
+  if (!Number.isFinite(num)) return '-'
+  return num.toFixed(2).replace(/\.?0+$/, '')
+}

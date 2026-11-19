@@ -598,6 +598,35 @@ export const logApi = {
   },
 }
 
+// ==================== 门店仓储 WMS ====================
+export const wmsApi = {
+  getInventoryList(params?: PageParam & { storeId?: number; keyword?: string }) {
+    return request.get('/wms/inventory/list', { params })
+  },
+  getInventoryLogList(params?: PageParam & {
+    storeId?: number
+    productId?: number
+    changeType?: string
+    startTime?: string
+    endTime?: string
+  }) {
+    return request.get('/wms/inventory/log/list', { params })
+  },
+  getInboundList(params?: PageParam & {
+    storeId?: number
+    inboundType?: string
+    status?: string
+    keyword?: string
+    startTime?: string
+    endTime?: string
+  }) {
+    return request.get('/wms/inbound/list', { params })
+  },
+  getInboundDetail(id: number) {
+    return request.get(`/wms/inbound/${id}`)
+  },
+}
+
 // ==================== 文件管理 File ====================
 export const fileApi = {
   // 文件配置
