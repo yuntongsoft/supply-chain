@@ -85,7 +85,8 @@ const menuGroups = computed(() => [
     items: [
       { label: '新建要货', icon: '/static/icon/ms_inbound.png', action: goNewOrder },
       { label: '要货进度', icon: '/static/icon/ms_truck.png', action: goProgress },
-      { label: '收货管理', icon: '/static/icon/ms_bag.png', action: goReceipt }
+      { label: '收货管理', icon: '/static/icon/ms_bag.png', action: goReceipt },
+      { label: '库存管理', icon: '/static/icon/ms_shelf.png', action: goInventory }
     ]
   },
   {
@@ -109,6 +110,10 @@ function goProgress() {
 
 function goReceipt() {
   uni.reLaunch({ url: '/pages/store/receipt/index', fail: () => uni.navigateTo({ url: '/pages/store/receipt/index' }) })
+}
+
+function goInventory() {
+  uni.navigateTo({ url: '/pages/store/inventory/index' })
 }
 
 function goMessage() {

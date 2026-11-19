@@ -159,6 +159,24 @@
       }
     },
     {
+      "path": "pages/store/inventory/index",
+      "style": {
+        "navigationBarTitleText": "库存管理"
+      }
+    },
+    {
+      "path": "pages/store/inventory/log",
+      "style": {
+        "navigationBarTitleText": "库存流水"
+      }
+    },
+    {
+      "path": "pages/store/inventory/inbound-detail",
+      "style": {
+        "navigationBarTitleText": "入库单详情"
+      }
+    },
+    {
       "path": "pages/store/mine/index",
       "style": {
         "navigationBarTitleText": "我的",

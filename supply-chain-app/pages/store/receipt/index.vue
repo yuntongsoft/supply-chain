@@ -37,7 +37,7 @@
         </view>
         <view v-if="order.deliveryMode !== undefined" class="mode-row">
           <view class="mode-tag" :class="order.deliveryMode === 1 ? 'mode-wms' : 'mode-direct'">
-            {{ order.deliveryMode === 1 ? 'WMS 入库' : '直配收货' }}
+            {{ order.deliveryMode === 1 ? '集采集配' : '直配' }}
           </view>
         </view>
 
@@ -187,7 +187,7 @@
         <!-- 待收货：提示 + 备注 + 操作 -->
         <template v-if="!isOrderReceived(order)">
           <view class="tip-row" :class="order.deliveryMode === 1 ? 'tip-wms' : 'tip-direct'">
-            {{ order.deliveryMode === 1 ? '此订单通过总部仓分拣配送，请验货后确认收货' : '此订单由供应商直接配送，请验货后确认收货' }}
+            {{ order.deliveryMode === 1 ? '此订单由总部统一采购安排配送，请验货后确认收货' : '此订单由供应商直接配送，请验货后确认收货' }}
           </view>
 
           <view class="remark-box">
@@ -206,10 +206,16 @@
           </view>
         </template>
 
-        <!-- 已收货：收货信息 -->
-        <view v-else class="received-row">
-          <text class="received-text">已确认收货</text>
-          <text v-if="order.receiptTime" class="received-time">{{ formatShipTime(order.receiptTime) }}</text>
+        <!-- 已收货：收货信息 + 入库记录入口 -->
+        <view v-else class="received-row" @tap="goInbound(order)">
+          <view class="received-left">
+            <text class="received-text">已确认收货</text>
+            <text v-if="order.receiptTime" class="received-time">{{ formatShipTime(order.receiptTime) }}</text>
+          </view>
+          <view class="received-more">
+            <text class="received-more-text">入库记录</text>
+            <view class="sc-arrow"></view>
+          </view>
         </view>
       </view>
 
@@ -614,6 +620,15 @@ function onDiffReasonChange(event, item) {
 function handleReportAbnormal(order) {
   uni.navigateTo({
     url: `/pages/store/mine/abnormal-submit?orderId=${order.id}`
+  })
+}
+
+/**
+ * 查看该采购单生成的入库单：入库单以来源单号（采购单号）回查
+ */
+function goInbound(order) {
+  uni.navigateTo({
+    url: `/pages/store/inventory/index?tab=inbound&keyword=${encodeURIComponent(order.poNo || '')}`
   })
 }
 
@@ -1241,10 +1256,30 @@ onShow(onPageShow)
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
   margin-top: 20rpx;
   padding: 16rpx 20rpx;
   background: #e9f9f1;
   border-radius: 16rpx;
+}
+
+.received-left {
+  display: flex;
+  align-items: baseline;
+  gap: 16rpx;
+  min-width: 0;
+}
+
+.received-more {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+}
+
+.received-more-text {
+  font-size: 22rpx;
+  color: #0e9f6e;
 }
 
 .received-text {

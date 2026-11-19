@@ -53,3 +53,63 @@ export const STORE_RECEIPT_FILTERS = [
   { label: '待收货', status: '4' },
   { label: '已收货', status: '5' }
 ]
+
+// 入库类型，取值与 StatusEnum.WmsInboundType 一致
+export const WMS_INBOUND_TYPE = {
+  '1': '采购入库',
+  '2': '退货入库',
+  '3': '盘盈入库',
+  '4': '调拨入库',
+  '5': '期初入库',
+  '6': '其他入库'
+}
+
+// 入库单状态，取值与 StatusEnum.WmsInboundStatus 一致
+export const WMS_INBOUND_STATUS = {
+  '2': '已入库',
+  '3': '已作废'
+}
+
+// 库存流水变动类型，取值与 StatusEnum.WmsChangeType 一致
+export const WMS_CHANGE_TYPE = {
+  '1': '采购入库',
+  '2': '期初入库',
+  '3': '盘盈入库',
+  '4': '调拨入库',
+  '5': '其他入库',
+  '6': '退货入库',
+  '7': '报损出库',
+  '8': '盘亏出库',
+  '9': '调拨出库',
+  '10': '退供出库',
+  '11': '领用出库',
+  '12': '其他出库',
+  '13': '入库作废回滚'
+}
+
+export function getWmsInboundTypeLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_INBOUND_TYPE[String(value)] || defaultLabel
+}
+
+export function getWmsInboundStatusLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_INBOUND_STATUS[String(value)] || defaultLabel
+}
+
+export function getWmsChangeTypeLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_CHANGE_TYPE[String(value)] || defaultLabel
+}
+
+/** 1-6 为入库方向（数量为正），其余为出库方向 */
+export function isWmsInboundChange(value) {
+  const code = Number(value)
+  return code >= 1 && code <= 6
+}
