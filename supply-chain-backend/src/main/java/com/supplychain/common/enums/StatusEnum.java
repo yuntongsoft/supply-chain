@@ -545,4 +545,112 @@ public class StatusEnum {
             };
         }
     }
+
+    /**
+     * 仓库类型
+     * 0-门店仓 1-总仓
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsWarehouseType {
+        STORE("0", "门店仓"),
+        HEAD_QUARTERS("1", "总仓");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsWarehouseType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 入库类型
+     * 1-采购入库 2-退货入库 3-盘盈入库 4-调拨入库 5-期初入库 6-其他入库
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsInboundType {
+        PURCHASE("1", "采购入库"),
+        RETURN("2", "退货入库"),
+        STOCKTAKE_PROFIT("3", "盘盈入库"),
+        TRANSFER("4", "调拨入库"),
+        INIT("5", "期初入库"),
+        OTHER("6", "其他入库");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsInboundType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 入库单状态
+     * 门店收货确认即完成入库，单据不设待审核/上架中间态
+     * 2-已入库 3-已作废
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsInboundStatus {
+        RECEIVED("2", "已入库"),
+        CANCELLED("3", "已作废");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsInboundStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 库存流水变动类型
+     * 1-6 为入库（数量为正），7-12 为出库（数量为负）
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsChangeType {
+        PURCHASE_IN("1", "采购入库"),
+        INIT_IN("2", "期初入库"),
+        STOCKTAKE_PROFIT_IN("3", "盘盈入库"),
+        TRANSFER_IN("4", "调拨入库"),
+        OTHER_IN("5", "其他入库"),
+        RETURN_IN("6", "退货入库"),
+        LOSS_OUT("7", "报损出库"),
+        STOCKTAKE_LOSS_OUT("8", "盘亏出库"),
+        TRANSFER_OUT("9", "调拨出库"),
+        RETURN_SUPPLIER_OUT("10", "退供出库"),
+        REQUISITION_OUT("11", "领用出库"),
+        OTHER_OUT("12", "其他出库"),
+        INBOUND_CANCEL_OUT("13", "入库作废回滚");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsChangeType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
 }
