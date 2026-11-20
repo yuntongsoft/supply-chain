@@ -84,8 +84,34 @@ export const WMS_CHANGE_TYPE = {
   '10': '退供出库',
   '11': '领用出库',
   '12': '其他出库',
-  '13': '入库作废回滚'
+  '13': '入库作废回滚',
+  '14': '出库作废回滚'
 }
+
+// 出库类型，取值与 StatusEnum.WmsOutboundType 一致
+export const WMS_OUTBOUND_TYPE = {
+  '0': '门店配送',
+  '1': '采购退货',
+  '2': '调拨出库',
+  '3': '其他出库',
+  '4': '报损出库',
+  '5': '领用出库'
+}
+
+// 出库单状态，取值与 StatusEnum.WmsOutboundStatus 一致
+export const WMS_OUTBOUND_STATUS = {
+  '0': '待审核',
+  '1': '已出库',
+  '2': '已驳回',
+  '3': '已作废'
+}
+
+/** 门店可自主发起的出库类型：配送与调拨属调拨期，退供由总部绑定采购单登记 */
+export const STORE_OUTBOUND_TYPES = [
+  { value: '4', label: '报损出库' },
+  { value: '5', label: '领用出库' },
+  { value: '3', label: '其他出库' }
+]
 
 export function getWmsInboundTypeLabel(value, defaultLabel = '未知') {
   if (value === null || value === undefined || value === '') {
@@ -112,4 +138,18 @@ export function getWmsChangeTypeLabel(value, defaultLabel = '未知') {
 export function isWmsInboundChange(value) {
   const code = Number(value)
   return code >= 1 && code <= 6
+}
+
+export function getWmsOutboundTypeLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_OUTBOUND_TYPE[String(value)] || defaultLabel
+}
+
+export function getWmsOutboundStatusLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_OUTBOUND_STATUS[String(value)] || defaultLabel
 }

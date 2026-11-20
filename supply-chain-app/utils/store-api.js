@@ -283,7 +283,7 @@ export function getFilePreviewUrl(id) {
   })
 }
 
-// WMS 仓储管理接口：门店端只有查询，收货确认即自动入库，没有审核/上架/库位/拣货环节
+// WMS 仓储管理接口：入库由收货确认自动生成，门店端只查询；出库申请由门店发起、总部审核
 
 /**
  * 门店库存列表
@@ -335,6 +335,106 @@ export function getStoreInventoryLogList(params) {
     url: '/api/store/wms/inventory/log/list',
     method: 'GET',
     params
+  })
+}
+
+// 出库申请接口：门店只发起与撤回，扣库存由总部审核触发
+
+/**
+ * 本店出库单列表
+ */
+export function getStoreOutboundList(params) {
+  return request({
+    url: '/api/store/wms/outbound/list',
+    method: 'GET',
+    params
+  })
+}
+
+/**
+ * 出库单详情
+ */
+export function getStoreOutboundDetail(id) {
+  return request({
+    url: `/api/store/wms/outbound/${id}`,
+    method: 'GET'
+  })
+}
+
+/**
+ * 发起出库申请
+ */
+export function createStoreOutbound(data) {
+  return request({
+    url: '/api/store/wms/outbound/create',
+    method: 'POST',
+    data
+  })
+}
+
+/**
+ * 撤回待审核的出库申请
+ */
+export function withdrawStoreOutbound(id) {
+  return request({
+    url: `/api/store/wms/outbound/${id}/withdraw`,
+    method: 'POST'
+  })
+}
+
+/**
+ * 上传出库凭证图片
+ * @param {string} filePath - 本地文件路径
+ * @returns {Promise} 返回上传结果，含文件 ID
+ */
+export function uploadOutboundImage(filePath) {
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url: getBaseUrl() + '/api/store/wms/outbound/material/upload',
+      filePath: filePath,
+      name: 'file',
+      // 超时兜底：上传凭证图片时避免永久挂起
+      timeout: 30000,
+      header: {
+        'Authorization': 'Bearer ' + uni.getStorageSync('token')
+      },
+      success: (res) => {
+        let data
+        try {
+          data = JSON.parse(res.data)
+        } catch (e) {
+          // 网关/代理异常时可能返回 HTML，解析失败必须 reject，否则页面一直卡在「上传中」
+          reject(new Error('上传响应异常，请重试'))
+          return
+        }
+        if (data.code === 200) {
+          resolve(data.data)
+        } else {
+          reject(new Error(data.msg || '上传失败'))
+        }
+      },
+      fail: (err) => {
+        reject(err)
+      }
+    })
+  })
+}
+
+/**
+ * 获取出库凭证预览地址
+ * @param {number} id - 文件ID
+ * @returns {Promise} 返回预览地址URL
+ */
+export function getOutboundPreviewUrl(id) {
+  return request({
+    url: '/api/store/wms/outbound/material/getFilePreviewUrl',
+    method: 'GET',
+    params: { id }
+  }).then(res => {
+    if (res && res.data) {
+      res.data = resolveFilePreviewUrl(res.data)
+    }
+    return res
   })
 }
 

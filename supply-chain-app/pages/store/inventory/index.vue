@@ -8,7 +8,7 @@
           <input
               class="search-input"
               v-model="keyword"
-              :placeholder="currentTab === 'stock' ? '请输入商品名称或编码' : '请输入入库单号或来源单号'"
+              :placeholder="searchPlaceholder"
               confirm-type="search"
               @confirm="onSearch"
           />
@@ -66,7 +66,7 @@
       </template>
 
       <!-- 入库单列表 -->
-      <template v-else>
+      <template v-else-if="currentTab === 'inbound'">
         <view v-for="order in inboundOrders" :key="order.id" class="card doc" @tap="goInboundDetail(order)">
           <view class="card-head">
             <text class="doc-no">{{ order.inboundNo }}</text>
@@ -97,6 +97,43 @@
         <EmptyState v-if="inboundOrders.length === 0 && !loading" title="暂无入库单" desc="确认收货后自动生成入库单" />
       </template>
 
+      <!-- 出库单列表：报损/领用等由门店发起，总部审核后扣库存 -->
+      <template v-else>
+        <view class="create-bar">
+          <text class="create-tip">审核通过后才会扣减库存</text>
+          <view class="create-btn" @tap="goOutboundCreate">发起出库申请</view>
+        </view>
+
+        <view v-for="order in outboundOrders" :key="order.id" class="card doc" @tap="goOutboundDetail(order)">
+          <view class="card-head">
+            <text class="doc-no">{{ order.outboundNo }}</text>
+            <view class="sc-tag" :class="outboundStatusClass(order.status)">
+              {{ getWmsOutboundStatusLabel(order.status) }}
+            </view>
+          </view>
+          <view class="type-row">
+            <view class="type-tag">{{ getWmsOutboundTypeLabel(order.outboundType) }}</view>
+            <text class="doc-time">{{ formatTime(order.outboundTime || order.createTime, true) }}</text>
+          </view>
+          <view class="meta-block">
+            <view v-if="order.supplierName" class="meta-row">
+              <text class="meta-label">供应商</text>
+              <text class="meta-value">{{ order.supplierName }}</text>
+            </view>
+            <view class="meta-row">
+              <text class="meta-label">出库金额</text>
+              <text class="meta-value">¥{{ Number(order.totalAmount || 0).toFixed(2) }}</text>
+            </view>
+            <view v-if="order.remark" class="meta-row">
+              <text class="meta-label">出库事由</text>
+              <text class="meta-value">{{ order.remark }}</text>
+            </view>
+          </view>
+        </view>
+
+        <EmptyState v-if="outboundOrders.length === 0 && !loading" title="暂无出库单" desc="报损、领用等出库可在此发起申请" />
+      </template>
+
       <view v-if="loadingMore" class="load-tip">加载中...</view>
       <view v-else-if="!hasMore && currentList.length > 0 && !loading" class="load-tip">没有更多数据了</view>
       <view class="bottom-space"></view>
@@ -108,9 +145,14 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import EmptyState from '../../../components/EmptyState.vue'
-import { getStoreInboundList, getStoreInventoryList, getStoreInventorySummary } from '../../../utils/store-api'
+import { getStoreInboundList, getStoreInventoryList, getStoreInventorySummary, getStoreOutboundList } from '../../../utils/store-api'
 import { formatQty, getUnitLabel } from '../../../utils/dict'
-import { getWmsInboundStatusLabel, getWmsInboundTypeLabel } from '../../../utils/status.js'
+import {
+  getWmsInboundStatusLabel,
+  getWmsInboundTypeLabel,
+  getWmsOutboundStatusLabel,
+  getWmsOutboundTypeLabel
+} from '../../../utils/status.js'
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -124,15 +166,31 @@ let listSeq = 0
 
 const tabs = [
   { label: '库存', value: 'stock' },
-  { label: '入库单', value: 'inbound' }
+  { label: '入库单', value: 'inbound' },
+  { label: '出库单', value: 'outbound' }
 ]
 
 const inventories = ref([])
 const inboundOrders = ref([])
+const outboundOrders = ref([])
 const summary = ref({ productCount: 0 })
 
-const currentList = computed(() =>
-    currentTab.value === 'stock' ? inventories.value : inboundOrders.value)
+/** 每个页签的列表容器与接口，新增页签只需要在这里加一项 */
+const tabConfigs = {
+  stock: { list: inventories, api: getStoreInventoryList, placeholder: '请输入商品名称或编码' },
+  inbound: { list: inboundOrders, api: getStoreInboundList, placeholder: '请输入入库单号或来源单号' },
+  outbound: { list: outboundOrders, api: getStoreOutboundList, placeholder: '请输入出库单号或来源单号' }
+}
+
+const searchPlaceholder = computed(() => tabConfigs[currentTab.value].placeholder)
+
+const currentList = computed(() => tabConfigs[currentTab.value].list.value)
+
+/** 出库单状态 → 标签色，取值与 StatusEnum.WmsOutboundStatus 一致 */
+function outboundStatusClass(value) {
+  const map = { '0': 'sc-tag-orange', '1': 'sc-tag-green', '2': 'sc-tag-red', '3': 'sc-tag-gray' }
+  return map[String(value)] || 'sc-tag-gray'
+}
 
 function formatTime(timeStr, withYear = false) {
   if (!timeStr) return ''
@@ -169,24 +227,20 @@ async function fetchList(isLoadMore = false) {
 
   const seq = ++listSeq
   const requestPage = isLoadMore ? pageNum.value + 1 : 1
-  const isStock = currentTab.value === 'stock'
+  const tabConfig = tabConfigs[currentTab.value]
 
   try {
     const params = { pageNum: requestPage, pageSize }
     if (keyword.value) {
       params.keyword = keyword.value.trim()
     }
-    const res = isStock ? await getStoreInventoryList(params) : await getStoreInboundList(params)
+    const res = await tabConfig.api(params)
     if (seq !== listSeq) return
 
     if (res.code === 200 && res.data) {
       const records = res.data.records || []
       const total = res.data.total || 0
-      if (isStock) {
-        inventories.value = isLoadMore ? [...inventories.value, ...records] : records
-      } else {
-        inboundOrders.value = isLoadMore ? [...inboundOrders.value, ...records] : records
-      }
+      tabConfig.list.value = isLoadMore ? [...tabConfig.list.value, ...records] : records
       pageNum.value = requestPage
       hasMore.value = currentList.value.length < total
     }
@@ -225,10 +279,11 @@ function refreshAll() {
 function switchTab(value) {
   if (currentTab.value === value) return
   currentTab.value = value
-  // 两个页签的搜索对象不同，切换时清掉关键词避免带着商品名去查单号
+  // 三个页签的搜索对象不同，切换时清掉关键词避免带着商品名去查单号
   keyword.value = ''
   inventories.value = []
   inboundOrders.value = []
+  outboundOrders.value = []
   refreshAll()
 }
 
@@ -257,6 +312,14 @@ function goLog(item) {
 
 function goInboundDetail(order) {
   uni.navigateTo({ url: `/pages/store/inventory/inbound-detail?id=${order.id}` })
+}
+
+function goOutboundDetail(order) {
+  uni.navigateTo({ url: `/pages/store/outbound/detail?id=${order.id}` })
+}
+
+function goOutboundCreate() {
+  uni.navigateTo({ url: '/pages/store/outbound/create' })
 }
 
 onLoad((options) => {
@@ -512,6 +575,38 @@ onShow(() => {
 }
 .sc-tag-gray { background: #f3f4f6; color: #8a94a6; }
 .sc-tag-green { background: #e9f9f1; color: #0e9f6e; }
+.sc-tag-orange { background: #fff4e5; color: #b45309; }
+.sc-tag-red { background: #fdecec; color: #d64545; }
+
+/* 出库页签的申请入口 */
+.create-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 0 24rpx 20rpx;
+  padding: 18rpx 22rpx;
+  background: #ffffff;
+  border-radius: 20rpx;
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
+}
+
+.create-tip {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  color: #8a94a6;
+}
+
+.create-btn {
+  flex-shrink: 0;
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  background: #3b5bdb;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+}
 
 .type-row {
   display: flex;

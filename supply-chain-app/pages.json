@@ -177,6 +177,18 @@
       }
     },
     {
+      "path": "pages/store/outbound/create",
+      "style": {
+        "navigationBarTitleText": "发起出库申请"
+      }
+    },
+    {
+      "path": "pages/store/outbound/detail",
+      "style": {
+        "navigationBarTitleText": "出库单详情"
+      }
+    },
+    {
       "path": "pages/store/mine/index",
       "style": {
         "navigationBarTitleText": "我的",
