@@ -72,6 +72,14 @@ export const WMS_INBOUND_STATUS_TAGS: Record<string, StatusTagType> = {
   '3': 'info'
 }
 
+// 出库单状态标签色（StatusEnum.WmsOutboundStatus）
+export const WMS_OUTBOUND_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'success',
+  '2': 'danger',
+  '3': 'info'
+}
+
 // 库存流水变动类型标签色（StatusEnum.WmsChangeType），1-6 为入库方向
 export const WMS_CHANGE_TYPE_TAGS: Record<string, StatusTagType> = {
   '1': 'success',
@@ -86,7 +94,8 @@ export const WMS_CHANGE_TYPE_TAGS: Record<string, StatusTagType> = {
   '10': 'warning',
   '11': 'warning',
   '12': 'info',
-  '13': 'danger'
+  '13': 'danger',
+  '14': 'danger'
 }
 
 /**

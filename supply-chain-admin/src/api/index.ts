@@ -625,6 +625,35 @@ export const wmsApi = {
   getInboundDetail(id: number) {
     return request.get(`/wms/inbound/${id}`)
   },
+  getOutboundList(params?: PageParam & {
+    storeId?: number
+    outboundType?: string
+    status?: string
+    keyword?: string
+    startTime?: string
+    endTime?: string
+  }) {
+    return request.get('/wms/outbound/list', { params })
+  },
+  getOutboundDetail(id: number) {
+    return request.get(`/wms/outbound/${id}`)
+  },
+  createOutbound(data: {
+    storeId?: number
+    outboundType: string
+    orderId?: number
+    evidenceImages?: string
+    remark?: string
+    items: Array<{ productId: number; orderItemId?: number; outboundQty: number; unitPrice?: number; remark?: string }>
+  }) {
+    return request.post('/wms/outbound/create', data)
+  },
+  auditOutbound(id: number, data: { pass: boolean; auditRemark?: string }) {
+    return request.post(`/wms/outbound/${id}/audit`, data)
+  },
+  cancelOutbound(id: number) {
+    return request.post(`/wms/outbound/${id}/cancel`)
+  },
 }
 
 // ==================== 文件管理 File ====================

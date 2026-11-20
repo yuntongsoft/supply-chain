@@ -41,11 +41,14 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
     company: '公司'
   },
   // 出库类型：统计报表与出库管理页共用同一套文案，避免同一业务在不同页面叫法不一
+  // 0-门店配送、2-调拨出库属调拨期，只展示不提供发起入口
   wms_outbound_type: {
     '0': '门店配送',
     '1': '采购退货',
     '2': '调拨出库',
-    '3': '其他出库'
+    '3': '其他出库',
+    '4': '报损出库',
+    '5': '领用出库'
   },
   // 仓储三组编码是后端封闭枚举（StatusEnum.Wms*），文案与码值必须与枚举逐项一致
   wms_inbound_type: {
@@ -58,6 +61,8 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
   },
   // 门店收货确认即完成入库，单据没有待审核/上架中间态
   wms_inbound_status: { '2': '已入库', '3': '已作废' },
+  // 出库是资产流出，门店只发起，总部审核通过才扣减库存
+  wms_outbound_status: { '0': '待审核', '1': '已出库', '2': '已驳回', '3': '已作废' },
   wms_change_type: {
     '1': '采购入库',
     '2': '期初入库',
@@ -71,7 +76,8 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
     '10': '退供出库',
     '11': '领用出库',
     '12': '其他出库',
-    '13': '入库作废回滚'
+    '13': '入库作废回滚',
+    '14': '出库作废回滚'
   },
   // 站内通知的业务分类（sys_notification.notify_type），后端按业务模块直接落码，
   // 未命中时仍原样返回，便于新增业务模块时不改前端
