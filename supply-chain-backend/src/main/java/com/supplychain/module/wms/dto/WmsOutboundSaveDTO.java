@@ -51,7 +51,7 @@ public class WmsOutboundSaveDTO {
         @Schema(description = "出库数量，需大于 0")
         private BigDecimal outboundQty;
 
-        @Schema(description = "单价，缺省取该商品最近一次合格入库单价")
+        @Schema(description = "单价，留空时依次取最近合格入库价与商品参考成本；采购退货一律取采购明细单价")
         private BigDecimal unitPrice;
 
         @Schema(description = "备注")

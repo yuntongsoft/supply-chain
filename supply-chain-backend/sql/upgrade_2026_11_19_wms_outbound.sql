@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS `wms_outbound_item` (
   `specification` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '规格',
   `unit` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '单位',
   `outbound_qty` decimal(10, 2) NOT NULL DEFAULT 0.00 COMMENT '出库数量',
-  `unit_price` decimal(10, 2) NULL DEFAULT NULL COMMENT '出库单价（取该商品最近一次合格入库单价，无入库记录时取参考成本）',
+  `unit_price` decimal(10, 2) NULL DEFAULT NULL COMMENT '出库单价（按采购明细单价、登记入参单价、最近合格入库单价、商品参考成本依次取值）',
   `amount` decimal(12, 2) NULL DEFAULT 0.00 COMMENT '出库金额（出库数量*单价）',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '备注',
   `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

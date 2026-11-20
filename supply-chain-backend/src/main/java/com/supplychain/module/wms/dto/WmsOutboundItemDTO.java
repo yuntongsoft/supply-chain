@@ -39,7 +39,7 @@ public class WmsOutboundItemDTO {
     @Schema(description = "出库数量")
     private BigDecimal outboundQty;
 
-    @Schema(description = "出库单价，取该商品最近一次合格入库单价")
+    @Schema(description = "出库单价，按采购明细单价、入参单价、最近合格入库价、商品参考成本依次取值")
     private BigDecimal unitPrice;
 
     @Schema(description = "出库金额 = 出库数量 × 出库单价")

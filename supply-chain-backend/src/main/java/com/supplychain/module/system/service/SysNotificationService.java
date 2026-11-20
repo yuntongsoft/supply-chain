@@ -91,6 +91,18 @@ public interface SysNotificationService {
     /** 采购单终止 → 通知门店重新发起要货申请 */
     void notifyStoreReorderRequest(Long storeId, String orderNo, String reason);
 
+    /** 门店发起出库申请 → 通知管理员审核 */
+    void notifyOutboundSubmitted(Long storeId, String storeName, String outboundNo, int itemCount);
+
+    /** 出库审核通过 → 通知门店 */
+    void notifyOutboundApproved(Long storeId, String outboundNo);
+
+    /** 出库审核驳回 → 通知门店 */
+    void notifyOutboundRejected(Long storeId, String outboundNo, String reason);
+
+    /** 出库申请作废 → 通知门店 */
+    void notifyOutboundCancelled(Long storeId, String outboundNo);
+
     // 管理后台便捷方法
 
     /**

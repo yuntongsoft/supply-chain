@@ -69,7 +69,7 @@ public class WmsOutboundItem extends BaseEntity {
     private BigDecimal outboundQty;
 
     /**
-     * 出库单价，取该商品最近一次合格入库单价，无入库记录时为空
+     * 出库单价快照，按「采购明细单价 → 登记入参单价 → 最近一次合格入库价 → 商品参考成本」依次取
      */
     @TableField("unit_price")
     private BigDecimal unitPrice;

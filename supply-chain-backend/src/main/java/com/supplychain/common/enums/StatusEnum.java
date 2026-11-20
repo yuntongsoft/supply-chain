@@ -621,6 +621,60 @@ public class StatusEnum {
     }
 
     /**
+     * 出库类型
+     * 0-门店配送 1-采购退货 2-调拨出库 3-其他出库 4-报损出库 5-领用出库
+     * 0 与 2 属于调拨期，本期不提供发起入口
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsOutboundType {
+        STORE_DELIVERY("0", "门店配送"),
+        PURCHASE_RETURN("1", "采购退货"),
+        TRANSFER("2", "调拨出库"),
+        OTHER("3", "其他出库"),
+        LOSS("4", "报损出库"),
+        REQUISITION("5", "领用出库");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsOutboundType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 出库单状态
+     * 出库是资产流出，必须经总部审核后才扣减库存，因此比入库单多一组审批态
+     * 0-待审核 1-已出库 2-已驳回 3-已作废
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsOutboundStatus {
+        PENDING_AUDIT("0", "待审核"),
+        OUTBOUND("1", "已出库"),
+        REJECTED("2", "已驳回"),
+        CANCELLED("3", "已作废");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsOutboundStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
      * 库存流水变动类型
      * 1-6 为入库（数量为正），7-12 为出库（数量为负）
      */
@@ -639,7 +693,8 @@ public class StatusEnum {
         RETURN_SUPPLIER_OUT("10", "退供出库"),
         REQUISITION_OUT("11", "领用出库"),
         OTHER_OUT("12", "其他出库"),
-        INBOUND_CANCEL_OUT("13", "入库作废回滚");
+        INBOUND_CANCEL_OUT("13", "入库作废回滚"),
+        OUTBOUND_CANCEL_IN("14", "出库作废回滚");
 
         private final String value;
         private final String label;

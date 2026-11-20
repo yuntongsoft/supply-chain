@@ -137,7 +137,7 @@ public class WmsOutboundOrder extends BaseEntity {
     private String auditRemark;
 
     /**
-     * 证据图片，报损与门店发起的单据用相对路径数组保存
+     * 证据图片，文件ID的JSON数组字符串
      */
     @TableField("evidence_images")
     private String evidenceImages;

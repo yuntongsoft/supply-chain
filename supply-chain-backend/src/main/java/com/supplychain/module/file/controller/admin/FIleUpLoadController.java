@@ -97,7 +97,7 @@ public class FIleUpLoadController {
      * @return
      */
     @Operation(summary = "获取文件预览地址(流量会经过后端)")
-    @SaCheckPermission(value = {"file:list:view", "inquiry:view", "purchaseOrder:view"}, mode = SaMode.OR)
+    @SaCheckPermission(value = {"file:list:view", "inquiry:view", "purchaseOrder:view", "wmsOutbound:view"}, mode = SaMode.OR)
     @GetMapping("getFilePreviewUrl")
     public Result<String> getFilePreviewUrl(Long id) {
         return Result.success(uploadService.getFilePreviewUrl(id));

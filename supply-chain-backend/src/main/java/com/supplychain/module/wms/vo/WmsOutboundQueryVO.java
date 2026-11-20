@@ -25,7 +25,7 @@ public class WmsOutboundQueryVO {
     @Schema(description = "状态：0-待审核 1-已出库 2-已驳回 3-已作废，字典 wms_outbound_status")
     private String status;
 
-    @Schema(description = "关键字，按出库单号、来源单号或商品名称模糊匹配")
+    @Schema(description = "关键字，按出库单号或来源单号模糊匹配")
     private String keyword;
 
     @Schema(description = "出库时间起（含），格式 yyyy-MM-dd HH:mm:ss；待审核单无出库时间，按创建时间兜底")

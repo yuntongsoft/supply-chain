@@ -397,6 +397,61 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         log.info("[通知] 已通知门店 {} 重新发起要货申请，原采购单: {}", storeId, orderNo);
     }
 
+    /**
+     * 门店发起出库申请后，通知平台管理员审核
+     *
+     * @param storeId 门店ID
+     * @param storeName 门店名称
+     * @param outboundNo 出库单号
+     * @param itemCount 出库商品项数
+     */
+    @Override
+    public void notifyOutboundSubmitted(Long storeId, String storeName, String outboundNo, int itemCount) {
+        sendToAdmin(NotifyTypeEnum.BUSINESS.getCode(), "WMS_OUTBOUND",
+                "新出库申请",
+                String.format("%s 提交了出库申请【%s】，共%d项商品，请及时审核", storeName, outboundNo, itemCount));
+    }
+
+    /**
+     * 出库申请审核通过、库存已扣减后通知门店
+     *
+     * @param storeId 门店ID
+     * @param outboundNo 出库单号
+     */
+    @Override
+    public void notifyOutboundApproved(Long storeId, String outboundNo) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_OUTBOUND",
+                "出库申请通过",
+                String.format("您的出库申请【%s】已审核通过，库存已扣减", outboundNo));
+    }
+
+    /**
+     * 出库申请被驳回后通知门店并附上原因
+     *
+     * @param storeId 门店ID
+     * @param outboundNo 出库单号
+     * @param reason 驳回原因
+     */
+    @Override
+    public void notifyOutboundRejected(Long storeId, String outboundNo, String reason) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_OUTBOUND",
+                "出库申请驳回",
+                String.format("您的出库申请【%s】已被驳回，原因：%s", outboundNo, reason));
+    }
+
+    /**
+     * 出库申请作废后通知门店，作废不产生库存变动
+     *
+     * @param storeId 门店ID
+     * @param outboundNo 出库单号
+     */
+    @Override
+    public void notifyOutboundCancelled(Long storeId, String outboundNo) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_OUTBOUND",
+                "出库申请作废",
+                String.format("您的出库申请【%s】已作废，未产生库存变动", outboundNo));
+    }
+
     // 管理后台便捷方法实现
 
     /**
