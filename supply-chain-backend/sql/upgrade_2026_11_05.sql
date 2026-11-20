@@ -359,6 +359,8 @@ WHERE `password` IN ('0192023a7bbd73250516f069df18b500', 'e10adc3949ba59abbe56e0
 --   2) 给 SUPER_ADMIN 补齐全部菜单，给 PURCHASE_OP 补齐业务动作权限。
 -- 说明：
 --   - 可重复执行（menu_code 唯一 + INSERT IGNORE），不删除任何历史数据。
+--   - 父级菜单或 role_code 取不到时按钮段会整段跳过，只报 Affected rows: 0，
+--     判断依据见 7.8 自检。
 --   - 页面级 view 权限已存在于对应菜单行，无需新增。
 --   - 自定义角色需在「角色管理」中手动勾选按钮授权。
 -- ============================================================
@@ -489,6 +491,45 @@ WHERE @role_purchase IS NOT NULL AND m.`deleted` = 0
     'supplier:edit', 'supplier:audit', 'supplier:account:edit',
     'report:export'
   );
+
+-- 7.8) 落库结果自检
+-- 7.2~7.6 的 33 个按钮全部由 7.1 的父级 ID 驱动，父级页面菜单在库里取不到时
+-- （被逻辑删除、或 menu_code 与现场不一致）FROM DUAL 守卫会整段跳过，客户端只显示
+-- Affected rows: 0；7.7 的角色授权同理靠 role_code 取 ID。这里把取不到的项列出来，
+-- 前两条查询返回空集、第三条 actual 等于 expected，就说明本节全部落库。
+SELECT v.menu_code AS missing_parent, IF(v.parent_id IS NULL, '未解析到菜单ID，其下按钮未写入', 'OK') AS status
+FROM (
+    SELECT 'system_user' AS menu_code, @p_system_user AS parent_id
+    UNION ALL SELECT 'system_role', @p_system_role
+    UNION ALL SELECT 'system_menu', @p_system_menu
+    UNION ALL SELECT 'system_dictionary', @p_system_dict
+    UNION ALL SELECT 'system_config', @p_system_config
+    UNION ALL SELECT 'system_message', @p_system_message
+    UNION ALL SELECT 'file-config', @p_file_config
+    UNION ALL SELECT 'file-manage', @p_file_manage
+    UNION ALL SELECT 'purchase_request', @p_purchase_request
+    UNION ALL SELECT 'inquiry', @p_inquiry
+    UNION ALL SELECT 'purchase_order', @p_purchase_order
+    UNION ALL SELECT 'purchase_order_abnormal', @p_purchase_order_abnormal
+    UNION ALL SELECT 'product_list', @p_product_list
+    UNION ALL SELECT 'product_category', @p_product_category
+    UNION ALL SELECT 'product_binding', @p_product_binding
+    UNION ALL SELECT 'store', @p_store
+    UNION ALL SELECT 'supplier', @p_supplier
+    UNION ALL SELECT 'report_overview', @p_report
+) v WHERE v.parent_id IS NULL;
+
+SELECT 'SUPER_ADMIN' AS missing_role, '未解析到角色ID，7.7.1 全量授权未生效' AS status
+FROM DUAL WHERE @role_super IS NULL
+UNION ALL
+SELECT 'PURCHASE_OP', '未解析到角色ID，7.7.2 业务动作授权未生效'
+FROM DUAL WHERE @role_purchase IS NULL;
+
+SELECT 33 AS expected,
+       (SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 0 AND menu_type = 'button'
+          AND FIND_IN_SET(menu_code, 'system_user_add,system_user_edit,system_user_delete,system_user_reset_password,system_role_add,system_role_edit,system_role_delete,system_role_assign,system_menu_add,system_menu_edit,system_menu_delete,system_dictionary_edit,system_config_edit,system_message_edit,system_message_send,file_config_edit,file_delete,purchase_request_audit,purchase_request_import,inquiry_create,inquiry_award,purchase_order_create,purchase_order_edit,purchase_order_abnormal_handle,product_edit,product_category_edit,product_binding_edit,store_edit,store_account_edit,supplier_edit,supplier_audit,supplier_account_edit,report_export')) AS actual,
+       (SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 1 AND menu_type = 'button'
+          AND FIND_IN_SET(menu_code, 'system_user_add,system_user_edit,system_user_delete,system_user_reset_password,system_role_add,system_role_edit,system_role_delete,system_role_assign,system_menu_add,system_menu_edit,system_menu_delete,system_dictionary_edit,system_config_edit,system_message_edit,system_message_send,file_config_edit,file_delete,purchase_request_audit,purchase_request_import,inquiry_create,inquiry_award,purchase_order_create,purchase_order_edit,purchase_order_abnormal_handle,product_edit,product_category_edit,product_binding_edit,store_edit,store_account_edit,supplier_edit,supplier_audit,supplier_account_edit,report_export')) AS soft_deleted;
 
 
 -- ============================================================

@@ -269,29 +269,118 @@ WHERE b.deleted = 0 AND b.source_type = 'init' AND b.status = '2'
 -- ------------------------------------------------------------
 -- 4) 管理端菜单与动作码（一级目录 + 3 个页面）
 --    组件路径必须与 supply-chain-admin/src/views 下的文件一一对应
+--    按 menu_code 幂等、父级 ID 现取不写死：二期的出库单菜单挂进同一个目录，
+--    两个脚本谁先跑都能收敛，也不会因为号段被占用而整段失效
 -- ------------------------------------------------------------
-INSERT INTO `sys_menu` VALUES (7010, 0, '仓储管理', 'wms', 'directory', NULL, 'Box', '/wms', '', NULL, 4, '0', '0', '门店仓储（库存/入库/流水）', NOW(), NOW(), 0)
-ON DUPLICATE KEY UPDATE parent_id = VALUES(parent_id), menu_name = VALUES(menu_name), menu_type = VALUES(menu_type), icon = VALUES(icon), path = VALUES(path), component = VALUES(component), permission = VALUES(permission), sort_order = VALUES(sort_order), visible = VALUES(visible), status = VALUES(status), remark = VALUES(remark), deleted = 0;
+INSERT IGNORE INTO `sys_menu`
+    (`parent_id`, `menu_name`, `menu_code`, `menu_type`, `module`, `icon`, `path`, `component`, `permission`,
+     `sort_order`, `visible`, `status`, `remark`, `create_time`, `update_time`, `deleted`)
+SELECT 0, '仓储管理', 'wms', 'directory', NULL, 'Box', '/wms', '', NULL, 4, '0', '0', '门店仓储（库存/入库/流水）', NOW(), NOW(), 0;
 
-INSERT INTO `sys_menu` VALUES (7011, 7010, '门店库存', 'wms_inventory', 'menu', NULL, 'Goods', '/wms/inventory', 'wms/inventory/index', 'wmsInventory:view', 1, '0', '0', '门店库存与库存流水', NOW(), NOW(), 0)
-ON DUPLICATE KEY UPDATE parent_id = VALUES(parent_id), menu_name = VALUES(menu_name), menu_type = VALUES(menu_type), icon = VALUES(icon), path = VALUES(path), component = VALUES(component), permission = VALUES(permission), sort_order = VALUES(sort_order), visible = VALUES(visible), status = VALUES(status), remark = VALUES(remark), deleted = 0;
+-- 已存在时刷新到与前端一致，并复活被逻辑删除的目录（uk_menu_code 会挡住重建）
+UPDATE `sys_menu`
+SET parent_id = 0, menu_name = '仓储管理', menu_type = 'directory', icon = 'Box', path = '/wms',
+    component = '', permission = NULL, sort_order = 4, visible = '0', status = '0',
+    remark = '门店仓储（库存/入库/流水）', deleted = 0, update_time = NOW()
+WHERE `menu_code` = 'wms';
 
-INSERT INTO `sys_menu` VALUES (7012, 7010, '入库单', 'wms_inbound', 'menu', NULL, 'Download', '/wms/inbound', 'wms/inbound/index', 'wmsInbound:view', 2, '0', '0', '采购收货自动生成的入库单', NOW(), NOW(), 0)
-ON DUPLICATE KEY UPDATE parent_id = VALUES(parent_id), menu_name = VALUES(menu_name), menu_type = VALUES(menu_type), icon = VALUES(icon), path = VALUES(path), component = VALUES(component), permission = VALUES(permission), sort_order = VALUES(sort_order), visible = VALUES(visible), status = VALUES(status), remark = VALUES(remark), deleted = 0;
+SET @wms_dir_id = (SELECT `id` FROM `sys_menu` WHERE `menu_code` = 'wms' AND `deleted` = 0 LIMIT 1);
 
-INSERT INTO `sys_menu` VALUES (7013, 7010, '库存流水', 'wms_inventory_log', 'menu', NULL, 'Tickets', '/wms/log', 'wms/log/index', 'wmsLog:view', 3, '0', '0', '库存变动明细，账实核对依据', NOW(), NOW(), 0)
-ON DUPLICATE KEY UPDATE parent_id = VALUES(parent_id), menu_name = VALUES(menu_name), menu_type = VALUES(menu_type), icon = VALUES(icon), path = VALUES(path), component = VALUES(component), permission = VALUES(permission), sort_order = VALUES(sort_order), visible = VALUES(visible), status = VALUES(status), remark = VALUES(remark), deleted = 0;
+INSERT IGNORE INTO `sys_menu`
+    (`parent_id`, `menu_name`, `menu_code`, `menu_type`, `module`, `icon`, `path`, `component`, `permission`,
+     `sort_order`, `visible`, `status`, `remark`, `create_time`, `update_time`, `deleted`)
+SELECT @wms_dir_id, '门店库存', 'wms_inventory', 'menu', NULL, 'Goods', '/wms/inventory', 'wms/inventory/index', 'wmsInventory:view',
+       1, '0', '0', '门店库存与库存流水', NOW(), NOW(), 0
+FROM DUAL WHERE @wms_dir_id IS NOT NULL;
+
+INSERT IGNORE INTO `sys_menu`
+    (`parent_id`, `menu_name`, `menu_code`, `menu_type`, `module`, `icon`, `path`, `component`, `permission`,
+     `sort_order`, `visible`, `status`, `remark`, `create_time`, `update_time`, `deleted`)
+SELECT @wms_dir_id, '入库单', 'wms_inbound', 'menu', NULL, 'Download', '/wms/inbound', 'wms/inbound/index', 'wmsInbound:view',
+       2, '0', '0', '采购收货自动生成的入库单', NOW(), NOW(), 0
+FROM DUAL WHERE @wms_dir_id IS NOT NULL;
+
+INSERT IGNORE INTO `sys_menu`
+    (`parent_id`, `menu_name`, `menu_code`, `menu_type`, `module`, `icon`, `path`, `component`, `permission`,
+     `sort_order`, `visible`, `status`, `remark`, `create_time`, `update_time`, `deleted`)
+SELECT @wms_dir_id, '库存流水', 'wms_inventory_log', 'menu', NULL, 'Tickets', '/wms/log', 'wms/log/index', 'wmsLog:view',
+       3, '0', '0', '库存变动明细，账实核对依据', NOW(), NOW(), 0
+FROM DUAL WHERE @wms_dir_id IS NOT NULL;
+
+-- 已存在时刷新路由与权限并重新挂回仓储目录；不动 sort_order，二期会把库存流水排到出库单之后
+UPDATE `sys_menu`
+SET parent_id = @wms_dir_id, menu_name = '门店库存', icon = 'Goods', path = '/wms/inventory',
+    component = 'wms/inventory/index', permission = 'wmsInventory:view', visible = '0', status = '0',
+    remark = '门店库存与库存流水', deleted = 0, update_time = NOW()
+WHERE `menu_code` = 'wms_inventory' AND @wms_dir_id IS NOT NULL;
+
+UPDATE `sys_menu`
+SET parent_id = @wms_dir_id, menu_name = '入库单', icon = 'Download', path = '/wms/inbound',
+    component = 'wms/inbound/index', permission = 'wmsInbound:view', visible = '0', status = '0',
+    remark = '采购收货自动生成的入库单', deleted = 0, update_time = NOW()
+WHERE `menu_code` = 'wms_inbound' AND @wms_dir_id IS NOT NULL;
+
+UPDATE `sys_menu`
+SET parent_id = @wms_dir_id, menu_name = '库存流水', icon = 'Tickets', path = '/wms/log',
+    component = 'wms/log/index', permission = 'wmsLog:view', visible = '0', status = '0',
+    remark = '库存变动明细，账实核对依据', deleted = 0, update_time = NOW()
+WHERE `menu_code` = 'wms_inventory_log' AND @wms_dir_id IS NOT NULL;
 
 -- 系统管理后移一位，让仓储紧跟采购管理
 UPDATE `sys_menu` SET sort_order = 5 WHERE id = 11 AND deleted = 0;
 
 -- 只补超级管理员与采购运营，门店/供应商角色不参与管理端仓储页
-INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`) SELECT r.id, 7010 FROM `sys_role` r WHERE r.id IN (1, 2);
-INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`) SELECT r.id, 7011 FROM `sys_role` r WHERE r.id IN (1, 2);
-INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`) SELECT r.id, 7012 FROM `sys_role` r WHERE r.id IN (1, 2);
-INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`) SELECT r.id, 7013 FROM `sys_role` r WHERE r.id IN (1, 2);
+INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT r.id, m.id FROM `sys_role` r
+JOIN `sys_menu` m ON m.deleted = 0
+    AND m.`menu_code` IN ('wms', 'wms_inventory', 'wms_inbound', 'wms_inventory_log')
+WHERE r.id IN (1, 2);
 
-ALTER TABLE `sys_menu` AUTO_INCREMENT = 7014;
+-- ------------------------------------------------------------
+-- 4.1) 落库结果自检
+--    第 2、3 节的插入由存量数据驱动，库里没有对应门店/收货记录时只会显示
+--    Affected rows: 0，分不清是没数据还是脚本没执行，这里一次把状态摊开
+-- ------------------------------------------------------------
+SELECT '门店未建门店仓的数量' AS item,
+       (SELECT COUNT(*) FROM `store` s
+        WHERE s.deleted = 0
+          AND NOT EXISTS (SELECT 1 FROM `wms_warehouse` w WHERE w.deleted = 0 AND w.store_id = s.id)) AS cnt,
+       IF((SELECT COUNT(*) FROM `store` s
+           WHERE s.deleted = 0
+             AND NOT EXISTS (SELECT 1 FROM `wms_warehouse` w WHERE w.deleted = 0 AND w.store_id = s.id)) = 0,
+          'OK', '重跑第 2 节') AS status
+UNION ALL
+SELECT '期初入库单（source_type=init）张数',
+       (SELECT COUNT(*) FROM `wms_inbound_order` WHERE deleted = 0 AND source_type = 'init'),
+       CONCAT('待回补收货记录 ',
+              (SELECT COUNT(*) FROM `receiving_record` r
+               WHERE r.deleted = 0 AND r.status IN ('1', '2')),
+              ' 张；收货确认已自动生成的不计入回补')
+UNION ALL
+SELECT '仓储菜单行数（应为 4）',
+       (SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 0
+          AND `menu_code` IN ('wms', 'wms_inventory', 'wms_inbound', 'wms_inventory_log')),
+       IF((SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 0
+             AND `menu_code` IN ('wms', 'wms_inventory', 'wms_inbound', 'wms_inventory_log')) = 4,
+          'OK', '重跑第 4 节；若仍不足 4，看下一行的错位签名')
+UNION ALL
+SELECT '路由为 /wms 但 menu_code 不是 wms* 的行数（应为 0）',
+       (SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 0 AND `path` LIKE '/wms%'
+          AND `menu_code` NOT LIKE 'wms%'),
+       IF((SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 0 AND `path` LIKE '/wms%'
+             AND `menu_code` NOT LIKE 'wms%') = 0,
+          'OK', '固定 ID 写法覆盖过既有菜单，执行 upgrade_2026_11_20_menu_repair.sql 修正')
+UNION ALL
+SELECT '角色 1/2 的仓储菜单授权行数（应为 8）',
+       (SELECT COUNT(*) FROM `sys_role_menu` rm
+        JOIN `sys_menu` m ON m.id = rm.menu_id AND m.deleted = 0
+        WHERE rm.role_id IN (1, 2)
+          AND m.`menu_code` IN ('wms', 'wms_inventory', 'wms_inbound', 'wms_inventory_log')),
+       IF((SELECT COUNT(*) FROM `sys_role_menu` rm
+           JOIN `sys_menu` m ON m.id = rm.menu_id AND m.deleted = 0
+           WHERE rm.role_id IN (1, 2)
+             AND m.`menu_code` IN ('wms', 'wms_inventory', 'wms_inbound', 'wms_inventory_log')) = 8,
+          'OK', '重跑第 4 节授权段');
 
 -- ------------------------------------------------------------
 -- 5) 校验（执行后手工核对，注释状态）

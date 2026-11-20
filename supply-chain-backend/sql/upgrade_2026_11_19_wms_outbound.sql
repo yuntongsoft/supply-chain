@@ -21,6 +21,32 @@
 -- ============================================================
 
 -- ------------------------------------------------------------
+-- 0) 依赖自检（先跑这段，看 status 列再往下执行）
+--    菜单段挂在「仓储管理」目录下，演示数据段取 wms_inventory 的在库商品。
+--    前置数据缺失时后面的插入会被守卫跳过，客户端只显示 Affected rows: 0，
+--    看不出是没跑一期脚本还是已经执行过，所以把缺项先摊开。
+--    只查 information_schema / sys_menu / sys_role，一期表缺失时也不会报错中断。
+-- ------------------------------------------------------------
+SELECT dependency, status FROM (
+    SELECT 1 AS ord, '一期表 wms_inventory_log' AS dependency,
+           IF(EXISTS(SELECT 1 FROM information_schema.tables
+                     WHERE table_schema = DATABASE() AND table_name = 'wms_inventory_log'),
+             'OK', 'MISSING：本库没跑过一期，先执行 upgrade_2026_11_wms.sql 再执行本脚本') AS status
+    UNION ALL
+    SELECT 2, '仓储目录 sys_menu.menu_code = wms（未删除）',
+           IF(EXISTS(SELECT 1 FROM sys_menu WHERE deleted = 0 AND menu_code = 'wms'),
+             'OK', 'MISSING：出库单菜单无父级，第 3 节的 4 条插入会全部跳过')
+    UNION ALL
+    SELECT 3, '仓储目录被逻辑删除（menu_code = wms 且 deleted = 1）',
+           IF(EXISTS(SELECT 1 FROM sys_menu WHERE deleted = 1 AND menu_code = 'wms'),
+             'EXISTS：uk_menu_code 会吞掉重建，第 3 节已就地复活该目录', '无')
+    UNION ALL
+    SELECT 4, '角色 1 与 2（超级管理员 / 采购运营）',
+           IF((SELECT COUNT(*) FROM sys_role WHERE id IN (1, 2) AND deleted = 0) = 2,
+             'OK', 'MISSING：第 3 节的角色授权不会生效')
+) d ORDER BY ord;
+
+-- ------------------------------------------------------------
 -- 1) 表结构
 -- ------------------------------------------------------------
 
@@ -91,7 +117,17 @@ ALTER TABLE `wms_inventory_log`
 -- 3) 管理端菜单与动作码（出库单页面 + 3 个按钮权限）
 --    组件路径必须与 supply-chain-admin/src/views/wms/outbound/index.vue 一一对应
 -- ------------------------------------------------------------
+-- 仓储目录被逻辑删除时，uk_menu_code 会挡住重建、父级 ID 也取不到，这里就地复活
+UPDATE `sys_menu` SET deleted = 0, status = '0', update_time = NOW()
+WHERE `menu_code` = 'wms' AND deleted = 1;
+
 SET @wms_parent_id = (SELECT m.id FROM `sys_menu` m WHERE m.deleted = 0 AND m.menu_code = 'wms' LIMIT 1);
+
+-- 父级缺失时下面四条插入会被守卫跳过，客户端只显示 Affected rows: 0 看不出原因，
+-- 所以把判断结果打到结果页；缺的是哪一项由第 0 节说明
+SELECT IF(@wms_parent_id IS NULL,
+          'SKIP：没有 deleted=0 的仓储目录，出库单菜单未写入，补跑 upgrade_2026_11_wms.sql 后重跑本节',
+          CONCAT('OK：仓储目录 menu_id = ', @wms_parent_id)) AS step_3_parent_check;
 
 INSERT IGNORE INTO `sys_menu`
     (`parent_id`, `menu_name`, `menu_code`, `menu_type`, `module`, `icon`, `path`, `component`, `permission`,
@@ -100,9 +136,11 @@ SELECT @wms_parent_id, '出库单', 'wms_outbound', 'menu', NULL, 'Upload', '/wm
        3, '0', '0', '报损、领用、退供等出库申请与审核', NOW(), NOW(), 0
 FROM DUAL WHERE @wms_parent_id IS NOT NULL;
 
--- 菜单已存在时刷新路由与权限，保证重复执行后与前端页面一致
+-- 菜单已存在时刷新路由与权限，保证重复执行后与前端页面一致；
+-- 早期父级缺失导致 parent_id 为空的行在这里重新挂回仓储目录
 UPDATE `sys_menu`
-SET menu_name = '出库单', icon = 'Upload', path = '/wms/outbound', component = 'wms/outbound/index',
+SET parent_id = IFNULL(@wms_parent_id, parent_id),
+    menu_name = '出库单', icon = 'Upload', path = '/wms/outbound', component = 'wms/outbound/index',
     permission = 'wmsOutbound:view', sort_order = 3, visible = '0', status = '0',
     remark = '报损、领用、退供等出库申请与审核', deleted = 0, update_time = NOW()
 WHERE `menu_code` = 'wms_outbound';
@@ -110,6 +148,10 @@ WHERE `menu_code` = 'wms_outbound';
 -- 出库单排在入库单之后，库存流水顺延一位
 UPDATE `sys_menu` SET sort_order = 4, update_time = NOW()
 WHERE deleted = 0 AND `menu_code` = 'wms_inventory_log' AND sort_order < 4;
+
+-- 按钮行被逻辑删除后同样只会命中 uk_menu_code，插入前先把 deleted 置回
+UPDATE `sys_menu` SET deleted = 0, update_time = NOW()
+WHERE `menu_code` IN ('wms_outbound_create', 'wms_outbound_audit', 'wms_outbound_cancel') AND deleted = 1;
 
 SET @wms_outbound_id = (SELECT m.id FROM `sys_menu` m WHERE m.deleted = 0 AND m.menu_code = 'wms_outbound' LIMIT 1);
 
@@ -134,12 +176,22 @@ SELECT @wms_outbound_id, '作废出库单', 'wms_outbound_cancel', 'button', NUL
        3, '1', '0', '出库单-作废待审核单据', NOW(), NOW(), 0
 FROM DUAL WHERE @wms_outbound_id IS NOT NULL;
 
--- 只补超级管理员与采购运营，门店/供应商角色不参与管理端出库页
+-- 只补超级管理员与采购运营，门店/供应商角色不参与管理端出库页；
+-- 仓储目录一并授权，缺了目录授权时前端菜单树里看不到出库单
 INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
 SELECT r.id, m.id FROM `sys_role` r
 JOIN `sys_menu` m ON m.deleted = 0
-    AND m.`menu_code` IN ('wms_outbound', 'wms_outbound_create', 'wms_outbound_audit', 'wms_outbound_cancel')
+    AND m.`menu_code` IN ('wms', 'wms_outbound', 'wms_outbound_create', 'wms_outbound_audit', 'wms_outbound_cancel')
 WHERE r.id IN (1, 2);
+
+-- 菜单落库结果自检：应为 5 行（仓储目录 + 出库单 + 3 个按钮），granted_roles 至少含 1 与 2
+SELECT m.menu_code, m.id AS menu_id, m.parent_id, m.menu_type, m.permission,
+       (SELECT GROUP_CONCAT(r.id ORDER BY r.id) FROM `sys_role_menu` rm
+         JOIN `sys_role` r ON r.id = rm.role_id WHERE rm.menu_id = m.id) AS granted_roles
+FROM `sys_menu` m
+WHERE m.deleted = 0
+  AND m.menu_code IN ('wms', 'wms_outbound', 'wms_outbound_create', 'wms_outbound_audit', 'wms_outbound_cancel')
+ORDER BY m.menu_type DESC, m.sort_order;
 
 -- ------------------------------------------------------------
 -- 4) 演示数据
@@ -256,6 +308,15 @@ SELECT o.id, NULL, p.id, IFNULL(p.product_code, ''), IFNULL(p.product_name, ''),
 FROM `wms_outbound_order` o
 JOIN `product` p ON p.deleted = 0 AND p.id = @demo_product_2
 WHERE o.deleted = 0 AND o.`outbound_no` = 'OBDEMO20261119004';
+
+-- 演示数据自检：0 条不是失败，只说明库里没有在库商品或没有两个可用商品，
+-- 出库功能本身不依赖这几张单，可在界面上自行发起
+SELECT (SELECT COUNT(*) FROM `wms_outbound_order` WHERE deleted = 0 AND `outbound_no` LIKE 'OBDEMO%') AS demo_orders,
+       IF(@demo_store_id IS NULL,
+          'SKIPPED：wms_inventory 没有 quantity>0 的在库行，演示单不生成（功能不受影响）',
+          IF(@demo_product_2 IS NULL,
+             'PARTIAL：仓内在库商品不足 2 个，用第二个商品的演示单未生成',
+             'OK：4 张演示单齐了（待审核 2、已驳回 1、已作废 1）')) AS demo_status;
 
 -- ------------------------------------------------------------
 -- 5) 校验（执行后手工核对，注释状态）
