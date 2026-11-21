@@ -81,12 +81,11 @@ const storeInfo = ref({
 
 const menuGroups = computed(() => [
   {
-    title: '采购业务',
+    title: '仓储',
     items: [
-      { label: '新建要货', icon: '/static/icon/ms_inbound.png', action: goNewOrder },
-      { label: '要货进度', icon: '/static/icon/ms_truck.png', action: goProgress },
-      { label: '收货管理', icon: '/static/icon/ms_bag.png', action: goReceipt },
-      { label: '库存管理', icon: '/static/icon/ms_shelf.png', action: goInventory }
+      { label: '库存管理', icon: '/static/icon/ms_shelf.png', action: goInventory },
+      { label: '入库', icon: '/static/icon/ms_in.png', action: goInbound },
+      { label: '出库', icon: '/static/icon/ms_out.png', action: goOutbound }
     ]
   },
   {
@@ -100,20 +99,16 @@ const menuGroups = computed(() => [
   }
 ])
 
-function goNewOrder() {
-  uni.navigateTo({ url: '/pages/store/inquiry/new' })
-}
-
-function goProgress() {
-  uni.reLaunch({ url: '/pages/store/inquiry/index', fail: () => uni.navigateTo({ url: '/pages/store/inquiry/index' }) })
-}
-
-function goReceipt() {
-  uni.reLaunch({ url: '/pages/store/receipt/index', fail: () => uni.navigateTo({ url: '/pages/store/receipt/index' }) })
-}
-
 function goInventory() {
   uni.navigateTo({ url: '/pages/store/inventory/index' })
+}
+
+function goInbound() {
+  uni.navigateTo({ url: '/pages/store/inbound/index' })
+}
+
+function goOutbound() {
+  uni.navigateTo({ url: '/pages/store/outbound/index' })
 }
 
 function goMessage() {

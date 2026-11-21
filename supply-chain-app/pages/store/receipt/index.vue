@@ -628,7 +628,7 @@ function handleReportAbnormal(order) {
  */
 function goInbound(order) {
   uni.navigateTo({
-    url: `/pages/store/inventory/index?tab=inbound&keyword=${encodeURIComponent(order.poNo || '')}`
+    url: `/pages/store/inbound/index?keyword=${encodeURIComponent(order.poNo || '')}`
   })
 }
 

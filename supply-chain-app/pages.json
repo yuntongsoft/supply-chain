@@ -171,9 +171,21 @@
       }
     },
     {
-      "path": "pages/store/inventory/inbound-detail",
+      "path": "pages/store/inbound/index",
+      "style": {
+        "navigationBarTitleText": "入库单"
+      }
+    },
+    {
+      "path": "pages/store/inbound/detail",
       "style": {
         "navigationBarTitleText": "入库单详情"
+      }
+    },
+    {
+      "path": "pages/store/outbound/index",
+      "style": {
+        "navigationBarTitleText": "出库单"
       }
     },
     {
