@@ -675,6 +675,56 @@ public class StatusEnum {
     }
 
     /**
+     * 盘点类型
+     * 全盘会把漏盘的商品按 0 计入盘亏，本期只开放抽盘（差异盘点），明细只含现场录入的商品
+     * 0-全盘 1-抽盘
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsStocktakeType {
+        FULL("0", "全盘"),
+        SAMPLE("1", "抽盘");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsStocktakeType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 盘点单状态
+     * 盘点差异直接改账，必须经总部审核才生效，审批态与出库单同构
+     * 0-待审核 1-已生效 2-已驳回 3-已作废
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsStocktakeStatus {
+        PENDING_AUDIT("0", "待审核"),
+        EFFECTIVE("1", "已生效"),
+        REJECTED("2", "已驳回"),
+        CANCELLED("3", "已作废");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsStocktakeStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
      * 库存流水变动类型
      * 1-6 为入库（数量为正），7-12 为出库（数量为负）
      */

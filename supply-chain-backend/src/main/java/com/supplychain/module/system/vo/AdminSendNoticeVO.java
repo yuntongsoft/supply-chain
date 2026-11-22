@@ -1,4 +1,4 @@
-package com.supplychain.module.system.dto;
+package com.supplychain.module.system.vo;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -7,13 +7,13 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * 管理后台 - 批量发送通知请求 DTO
+ * 管理后台 - 批量发送通知请求 VO
  *
  * @author supply-chain
  * @since 2026-05-29
  */
 @Data
-public class AdminSendNoticeDTO {
+public class AdminSendNoticeVO {
 
     /**
      * 通知标题

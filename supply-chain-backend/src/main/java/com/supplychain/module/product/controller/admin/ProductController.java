@@ -6,7 +6,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.product.dto.ProductBindingListDTO;
-import com.supplychain.module.product.dto.ProductBindingSaveDTO;
+import com.supplychain.module.product.vo.ProductBindingSaveVO;
 import com.supplychain.module.product.dto.ProductSupplierBindingDTO;
 import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.product.entity.ProductCategory;
@@ -168,7 +168,7 @@ public class ProductController {
     @SaCheckPermission("product:binding:edit")
     @Operation(summary = "保存供应商绑定关系")
     @OperationLog(module = "商品管理", operationType = "修改", description = "保存商品供应商绑定关系")
-    public Result<Void> saveBinding(@Valid @RequestBody ProductBindingSaveDTO params) {
+    public Result<Void> saveBinding(@Valid @RequestBody ProductBindingSaveVO params) {
         List<ProductSupplierBindingDTO> bindingList = params.getBindings().stream().map(item -> {
             ProductSupplierBindingDTO dto = new ProductSupplierBindingDTO();
             dto.setSupplierId(item.getSupplierId());

@@ -1,4 +1,4 @@
-package com.supplychain.module.product.dto;
+package com.supplychain.module.product.vo;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -16,7 +16,7 @@ import java.util.List;
  * @since 2026-11-05
  */
 @Data
-public class ProductBindingSaveDTO {
+public class ProductBindingSaveVO {
 
     @NotNull(message = "商品ID不能为空")
     private Long productId;

@@ -5,7 +5,7 @@ import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
-import com.supplychain.module.system.dto.AdminSendNoticeDTO;
+import com.supplychain.module.system.vo.AdminSendNoticeVO;
 import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.system.vo.SysNotificationQueryVO;
 import com.supplychain.module.system.entity.SysNotification;
@@ -70,9 +70,9 @@ public class SysNotificationController {
     @PostMapping("/send-notice")
     @SaCheckPermission("system:message:send")
     @Operation(summary = "发送通知（管理后台简化接口）")
-    @OperationLog(module = "消息管理", operationType = "发送通知", description = "发送通知: #{#dto.title}")
-    public Result<Void> sendNotice(@Valid @RequestBody AdminSendNoticeDTO dto) {
-        sysNotificationService.sendNotice(dto);
+    @OperationLog(module = "消息管理", operationType = "发送通知", description = "发送通知: #{#vo.title}")
+    public Result<Void> sendNotice(@Valid @RequestBody AdminSendNoticeVO vo) {
+        sysNotificationService.sendNotice(vo);
         return Result.success();
     }
 }

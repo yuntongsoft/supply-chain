@@ -2,9 +2,9 @@ package com.supplychain.module.wms.service;
 
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
-import com.supplychain.module.wms.dto.WmsOutboundAuditDTO;
+import com.supplychain.module.wms.vo.WmsOutboundAuditVO;
 import com.supplychain.module.wms.dto.WmsOutboundOrderDTO;
-import com.supplychain.module.wms.dto.WmsOutboundSaveDTO;
+import com.supplychain.module.wms.vo.WmsOutboundSaveVO;
 import com.supplychain.module.wms.vo.WmsOutboundQueryVO;
 
 /**
@@ -36,19 +36,19 @@ public interface WmsOutboundService {
     /**
      * 登记出库申请，单据进入待审核，库存此时不动
      *
-     * @param saveDTO 出库单入参
+     * @param saveVO 出库单入参
      * @param storeId 门店ID，门店端由登录态传入并覆盖入参；管理端传 null 表示按入参门店登记
      * @return 出库单ID
      */
-    Long create(WmsOutboundSaveDTO saveDTO, Long storeId);
+    Long create(WmsOutboundSaveVO saveVO, Long storeId);
 
     /**
      * 审核出库单：通过则按明细扣减库存并置为已出库，驳回则只改状态
      *
      * @param id       出库单ID
-     * @param auditDTO 审核结果与意见
+     * @param auditVO 审核结果与意见
      */
-    void audit(Long id, WmsOutboundAuditDTO auditDTO);
+    void audit(Long id, WmsOutboundAuditVO auditVO);
 
     /**
      * 作废待审核的出库单，门店撤回与总部作废共用；已出库单据不在此出口，需走新增流水冲销

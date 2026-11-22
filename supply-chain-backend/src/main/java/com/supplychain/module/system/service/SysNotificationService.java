@@ -2,7 +2,7 @@ package com.supplychain.module.system.service;
 
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
-import com.supplychain.module.system.dto.AdminSendNoticeDTO;
+import com.supplychain.module.system.vo.AdminSendNoticeVO;
 import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.system.entity.SysNotification;
 
@@ -103,13 +103,25 @@ public interface SysNotificationService {
     /** 出库申请作废 → 通知门店 */
     void notifyOutboundCancelled(Long storeId, String outboundNo);
 
+    /** 门店发起盘点单 → 通知管理员审核 */
+    void notifyStocktakeSubmitted(Long storeId, String storeName, String stocktakeNo, int itemCount);
+
+    /** 盘点审核通过、差异已调账 → 通知门店 */
+    void notifyStocktakeApproved(Long storeId, String stocktakeNo);
+
+    /** 盘点审核驳回 → 通知门店 */
+    void notifyStocktakeRejected(Long storeId, String stocktakeNo, String reason);
+
+    /** 盘点单作废 → 通知门店 */
+    void notifyStocktakeCancelled(Long storeId, String stocktakeNo);
+
     // 管理后台便捷方法
 
     /**
      * 发送通知（管理后台简化接口）
-     * @param dto 通知参数
+     * @param vo 通知参数
      */
-    void sendNotice(AdminSendNoticeDTO dto);
+    void sendNotice(AdminSendNoticeVO vo);
 
     /**
      * 填充接收人信息：根据 receiverId 反查账号和门店/供应商名称

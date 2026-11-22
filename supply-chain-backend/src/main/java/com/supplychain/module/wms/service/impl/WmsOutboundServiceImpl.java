@@ -20,10 +20,10 @@ import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
-import com.supplychain.module.wms.dto.WmsOutboundAuditDTO;
+import com.supplychain.module.wms.vo.WmsOutboundAuditVO;
 import com.supplychain.module.wms.dto.WmsOutboundItemDTO;
 import com.supplychain.module.wms.dto.WmsOutboundOrderDTO;
-import com.supplychain.module.wms.dto.WmsOutboundSaveDTO;
+import com.supplychain.module.wms.vo.WmsOutboundSaveVO;
 import com.supplychain.module.wms.entity.WmsOutboundItem;
 import com.supplychain.module.wms.entity.WmsOutboundOrder;
 import com.supplychain.module.wms.entity.WmsWarehouse;
@@ -119,14 +119,14 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Long create(WmsOutboundSaveDTO saveDTO, Long storeId) {
-        if (saveDTO == null || saveDTO.getItems() == null || saveDTO.getItems().isEmpty()) {
+    public Long create(WmsOutboundSaveVO saveVO, Long storeId) {
+        if (saveVO == null || saveVO.getItems() == null || saveVO.getItems().isEmpty()) {
             throw new BusinessException("PARAM_INVALID", "出库明细不能为空");
         }
-        String outboundType = saveDTO.getOutboundType();
+        String outboundType = saveVO.getOutboundType();
         outboundSupport.requireInitiable(outboundType);
 
-        Long targetStoreId = storeId != null ? storeId : saveDTO.getStoreId();
+        Long targetStoreId = storeId != null ? storeId : saveVO.getStoreId();
         if (targetStoreId == null) {
             throw new BusinessException("PARAM_INVALID", "请选择出库门店");
         }
@@ -142,17 +142,17 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
         }
         PurchaseOrder purchaseOrder = null;
         if (purchaseReturn) {
-            if (saveDTO.getOrderId() == null) {
+            if (saveVO.getOrderId() == null) {
                 throw new BusinessException("PARAM_INVALID", "采购退货必须关联采购单");
             }
-            purchaseOrder = purchaseOrderMapper.selectById(saveDTO.getOrderId());
+            purchaseOrder = purchaseOrderMapper.selectById(saveVO.getOrderId());
             if (purchaseOrder == null) {
                 throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
             }
         }
 
         WmsWarehouse warehouse = storeWarehouseSupport.ensureWarehouse(targetStoreId);
-        List<WmsOutboundItem> items = buildItems(saveDTO.getItems(), purchaseReturn, purchaseOrder, warehouse, targetStoreId);
+        List<WmsOutboundItem> items = buildItems(saveVO.getItems(), purchaseReturn, purchaseOrder, warehouse, targetStoreId);
         if (purchaseReturn) {
             // 登记时不排除任何单，把在途的待审核退供一并计入占用，避免多条申请叠加超退
             outboundSupport.requireWithinReturnQuota(0L, items);
@@ -181,8 +181,8 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
         order.setStatus(StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue());
         order.setOperatorId(currentOperatorId());
         order.setOperatorName(currentOperatorName());
-        order.setEvidenceImages(nullToEmpty(saveDTO.getEvidenceImages()));
-        order.setRemark(nullToEmpty(saveDTO.getRemark()));
+        order.setEvidenceImages(nullToEmpty(saveVO.getEvidenceImages()));
+        order.setRemark(nullToEmpty(saveVO.getRemark()));
         outboundOrderMapper.insert(order);
 
         for (WmsOutboundItem item : items) {
@@ -201,12 +201,12 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void audit(Long id, WmsOutboundAuditDTO auditDTO) {
-        if (auditDTO == null || auditDTO.getPass() == null) {
+    public void audit(Long id, WmsOutboundAuditVO auditVO) {
+        if (auditVO == null || auditVO.getPass() == null) {
             throw new BusinessException("PARAM_INVALID", "请选择审核结果");
         }
-        boolean pass = Boolean.TRUE.equals(auditDTO.getPass());
-        String auditRemark = nullToEmpty(auditDTO.getAuditRemark());
+        boolean pass = Boolean.TRUE.equals(auditVO.getPass());
+        String auditRemark = nullToEmpty(auditVO.getAuditRemark());
         if (!pass && auditRemark.isBlank()) {
             throw new BusinessException("PARAM_INVALID", "驳回时必须填写审核意见");
         }
@@ -330,10 +330,10 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
     /**
      * 按商品资料与采购明细生成出库明细快照，单价按「采购单价 → 入参单价 → 最近入库价 → 参考成本」取值
      */
-    private List<WmsOutboundItem> buildItems(List<WmsOutboundSaveDTO.Item> sourceItems, boolean purchaseReturn,
+    private List<WmsOutboundItem> buildItems(List<WmsOutboundSaveVO.Item> sourceItems, boolean purchaseReturn,
                                              PurchaseOrder purchaseOrder, WmsWarehouse warehouse, Long storeId) {
         List<Long> productIds = new ArrayList<>(sourceItems.size());
-        for (WmsOutboundSaveDTO.Item source : sourceItems) {
+        for (WmsOutboundSaveVO.Item source : sourceItems) {
             if (source.getProductId() == null) {
                 throw new BusinessException("OUTBOUND_ITEM_MISSING", "出库明细缺少商品");
             }
@@ -356,7 +356,7 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
         }
 
         List<WmsOutboundItem> items = new ArrayList<>(sourceItems.size());
-        for (WmsOutboundSaveDTO.Item source : sourceItems) {
+        for (WmsOutboundSaveVO.Item source : sourceItems) {
             Product product = productMap.get(source.getProductId());
             WmsOutboundItem item = new WmsOutboundItem();
             item.setProductId(product.getId());

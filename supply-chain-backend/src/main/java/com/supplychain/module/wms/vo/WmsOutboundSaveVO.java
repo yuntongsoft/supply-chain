@@ -1,4 +1,4 @@
-package com.supplychain.module.wms.dto;
+package com.supplychain.module.wms.vo;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -15,7 +15,7 @@ import java.util.List;
  */
 @Data
 @Schema(description = "出库单登记入参")
-public class WmsOutboundSaveDTO {
+public class WmsOutboundSaveVO {
 
     @Schema(description = "门店ID，管理端必填；门店端由登录态决定")
     private Long storeId;

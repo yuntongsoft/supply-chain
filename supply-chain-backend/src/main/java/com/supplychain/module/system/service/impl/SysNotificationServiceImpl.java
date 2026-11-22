@@ -13,7 +13,7 @@ import com.supplychain.common.enums.PushChannelEnum;
 import com.supplychain.common.enums.ReceiverTypeEnum;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
-import com.supplychain.module.system.dto.AdminSendNoticeDTO;
+import com.supplychain.module.system.vo.AdminSendNoticeVO;
 import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.system.entity.SysNotification;
 import com.supplychain.module.store.entity.StoreAccount;
@@ -452,21 +452,61 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("您的出库申请【%s】已作废，未产生库存变动", outboundNo));
     }
 
+    /**
+     * 门店提交盘点单后，通知平台管理员审核差异
+     */
+    @Override
+    public void notifyStocktakeSubmitted(Long storeId, String storeName, String stocktakeNo, int itemCount) {
+        sendToAdmin(NotifyTypeEnum.BUSINESS.getCode(), "WMS_STOCKTAKE",
+                "新盘点单",
+                String.format("%s 提交了盘点单【%s】，共%d项商品，请及时审核", storeName, stocktakeNo, itemCount));
+    }
+
+    /**
+     * 盘点差异审核通过并调账后通知门店
+     */
+    @Override
+    public void notifyStocktakeApproved(Long storeId, String stocktakeNo) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_STOCKTAKE",
+                "盘点差异已生效",
+                String.format("您的盘点单【%s】已审核通过，账面库存已按实盘数量调整", stocktakeNo));
+    }
+
+    /**
+     * 盘点单被驳回后通知门店并附上原因，驳回不产生库存变动
+     */
+    @Override
+    public void notifyStocktakeRejected(Long storeId, String stocktakeNo, String reason) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_STOCKTAKE",
+                "盘点单驳回",
+                String.format("您的盘点单【%s】已被驳回，原因：%s", stocktakeNo, reason));
+    }
+
+    /**
+     * 盘点单作废后通知门店，作废不产生库存变动
+     */
+    @Override
+    public void notifyStocktakeCancelled(Long storeId, String stocktakeNo) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_STOCKTAKE",
+                "盘点单作废",
+                String.format("您的盘点单【%s】已作废，未产生库存变动", stocktakeNo));
+    }
+
     // 管理后台便捷方法实现
 
     /**
      * 管理后台发送通知：按通知编码校验配置与站内信开关后，向全部、指定类型或指定账号批量投递
      *
-     * @param dto 发送通知请求，包含通知编码、标题、内容、接收者类型与接收者ID列表
+     * @param vo 发送通知请求，包含通知编码、标题、内容、接收者类型与接收者ID列表
      */
     @Override
-    public void sendNotice(AdminSendNoticeDTO dto) {
-        if (dto.getTitle() == null || dto.getContent() == null) {
+    public void sendNotice(AdminSendNoticeVO vo) {
+        if (vo.getTitle() == null || vo.getContent() == null) {
             throw new IllegalArgumentException("标题和内容不能为空");
         }
         
         // 直接使用 notifyCode（配置编码）
-        String notifyCode = dto.getNotifyCode();
+        String notifyCode = vo.getNotifyCode();
         
         // 如果 notifyCode 为空，默认为系统通知
         if (notifyCode == null) {
@@ -482,42 +522,42 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         List<SysNotification> batch = new ArrayList<>();
 
         // receiverType: all-全部 / 0-门店 / 1-供应商 / 2-管理员
-        if ("all".equals(dto.getReceiverType())) {
+        if ("all".equals(vo.getReceiverType())) {
             // 发送给所有门店账号
             List<StoreAccount> stores = storeAccountMapper.selectList(
                     new LambdaQueryWrapper<StoreAccount>().eq(StoreAccount::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
             for (StoreAccount sa : stores) {
-                batch.add(buildNotification(ReceiverTypeEnum.STORE.getCode(), sa.getId(), sysNoticeConfig.getNoticeType(), notifyCode, dto.getTitle(), dto.getContent()));
+                batch.add(buildNotification(ReceiverTypeEnum.STORE.getCode(), sa.getId(), sysNoticeConfig.getNoticeType(), notifyCode, vo.getTitle(), vo.getContent()));
             }
             // 发送给所有供应商账号
             List<SupplierAccount> suppliers = supplierAccountMapper.selectList(
                     new LambdaQueryWrapper<SupplierAccount>().eq(SupplierAccount::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
             for (SupplierAccount sa : suppliers) {
-                batch.add(buildNotification(ReceiverTypeEnum.SUPPLIER.getCode(), sa.getId(), sysNoticeConfig.getNoticeType(), notifyCode, dto.getTitle(), dto.getContent()));
+                batch.add(buildNotification(ReceiverTypeEnum.SUPPLIER.getCode(), sa.getId(), sysNoticeConfig.getNoticeType(), notifyCode, vo.getTitle(), vo.getContent()));
             }
-        } else if (ReceiverTypeEnum.STORE.getCode().equals(dto.getReceiverType()) && dto.getReceiverIds() != null) {
+        } else if (ReceiverTypeEnum.STORE.getCode().equals(vo.getReceiverType()) && vo.getReceiverIds() != null) {
             // 发送给指定门店账号
-            for (Long id : dto.getReceiverIds()) {
-                batch.add(buildNotification(ReceiverTypeEnum.STORE.getCode(), id, sysNoticeConfig.getNoticeType(), notifyCode, dto.getTitle(), dto.getContent()));
+            for (Long id : vo.getReceiverIds()) {
+                batch.add(buildNotification(ReceiverTypeEnum.STORE.getCode(), id, sysNoticeConfig.getNoticeType(), notifyCode, vo.getTitle(), vo.getContent()));
             }
-        } else if (ReceiverTypeEnum.SUPPLIER.getCode().equals(dto.getReceiverType()) && dto.getReceiverIds() != null) {
+        } else if (ReceiverTypeEnum.SUPPLIER.getCode().equals(vo.getReceiverType()) && vo.getReceiverIds() != null) {
             // 发送给指定供应商账号
-            for (Long id : dto.getReceiverIds()) {
-                batch.add(buildNotification(ReceiverTypeEnum.SUPPLIER.getCode(), id, sysNoticeConfig.getNoticeType(), notifyCode, dto.getTitle(), dto.getContent()));
+            for (Long id : vo.getReceiverIds()) {
+                batch.add(buildNotification(ReceiverTypeEnum.SUPPLIER.getCode(), id, sysNoticeConfig.getNoticeType(), notifyCode, vo.getTitle(), vo.getContent()));
             }
-        } else if (ReceiverTypeEnum.ADMIN.getCode().equals(dto.getReceiverType()) && dto.getReceiverIds() != null) {
+        } else if (ReceiverTypeEnum.ADMIN.getCode().equals(vo.getReceiverType()) && vo.getReceiverIds() != null) {
             // 发送给指定管理员
-            for (Long id : dto.getReceiverIds()) {
-                batch.add(buildNotification(ReceiverTypeEnum.ADMIN.getCode(), id, sysNoticeConfig.getNoticeType(), notifyCode, dto.getTitle(), dto.getContent()));
+            for (Long id : vo.getReceiverIds()) {
+                batch.add(buildNotification(ReceiverTypeEnum.ADMIN.getCode(), id, sysNoticeConfig.getNoticeType(), notifyCode, vo.getTitle(), vo.getContent()));
             }
         } else {
             // 默认作为系统广播（管理员通知）
-            batch.add(buildNotification(ReceiverTypeEnum.ADMIN.getCode(), 0L, sysNoticeConfig.getNoticeType(), notifyCode, dto.getTitle(), dto.getContent()));
+            batch.add(buildNotification(ReceiverTypeEnum.ADMIN.getCode(), 0L, sysNoticeConfig.getNoticeType(), notifyCode, vo.getTitle(), vo.getContent()));
         }
 
         if (!batch.isEmpty()) {
             sendBatch(batch);
-            log.info("发送通知: title={}, notifyCode={}, receiverType={}, count={}", dto.getTitle(), notifyCode, dto.getReceiverType(), batch.size());
+            log.info("发送通知: title={}, notifyCode={}, receiverType={}, count={}", vo.getTitle(), notifyCode, vo.getReceiverType(), batch.size());
         }
     }
 

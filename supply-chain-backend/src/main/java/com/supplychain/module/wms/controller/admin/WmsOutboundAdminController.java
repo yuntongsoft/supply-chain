@@ -5,9 +5,9 @@ import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
-import com.supplychain.module.wms.dto.WmsOutboundAuditDTO;
+import com.supplychain.module.wms.vo.WmsOutboundAuditVO;
 import com.supplychain.module.wms.dto.WmsOutboundOrderDTO;
-import com.supplychain.module.wms.dto.WmsOutboundSaveDTO;
+import com.supplychain.module.wms.vo.WmsOutboundSaveVO;
 import com.supplychain.module.wms.service.WmsOutboundService;
 import com.supplychain.module.wms.vo.WmsOutboundQueryVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -55,16 +55,16 @@ public class WmsOutboundAdminController {
     @SaCheckPermission("wmsOutbound:create")
     @Operation(summary = "总部代登记出库单")
     @OperationLog(module = "出库单", operationType = "新增", description = "总部代登记出库单")
-    public Result<Long> create(@RequestBody WmsOutboundSaveDTO saveDTO) {
-        return Result.success(wmsOutboundService.create(saveDTO, null));
+    public Result<Long> create(@RequestBody WmsOutboundSaveVO saveVO) {
+        return Result.success(wmsOutboundService.create(saveVO, null));
     }
 
     @PostMapping("/{id}/audit")
     @SaCheckPermission("wmsOutbound:audit")
     @Operation(summary = "审核出库单")
     @OperationLog(module = "出库单", operationType = "审核", description = "审核出库单，ID: #{#id}")
-    public Result<Void> audit(@PathVariable Long id, @RequestBody WmsOutboundAuditDTO auditDTO) {
-        wmsOutboundService.audit(id, auditDTO);
+    public Result<Void> audit(@PathVariable Long id, @RequestBody WmsOutboundAuditVO auditVO) {
+        wmsOutboundService.audit(id, auditVO);
         return Result.success();
     }
 

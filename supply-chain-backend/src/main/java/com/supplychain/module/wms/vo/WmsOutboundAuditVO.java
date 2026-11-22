@@ -1,4 +1,4 @@
-package com.supplychain.module.wms.dto;
+package com.supplychain.module.wms.vo;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -11,7 +11,7 @@ import lombok.Data;
  */
 @Data
 @Schema(description = "出库单审核入参")
-public class WmsOutboundAuditDTO {
+public class WmsOutboundAuditVO {
 
     @Schema(description = "是否通过，true 时扣减库存并置为已出库")
     private Boolean pass;

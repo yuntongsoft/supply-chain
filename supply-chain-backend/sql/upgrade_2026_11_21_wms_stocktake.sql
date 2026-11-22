@@ -332,13 +332,14 @@ WHERE o.deleted = 0 AND o.`stocktake_no` = 'PDDEMO20261121002' AND @profit_book_
   AND NOT EXISTS (SELECT 1 FROM `wms_inventory_log` l WHERE l.deleted = 0 AND l.source_type = 'wms_stocktake_order'
                                                     AND l.source_no = 'PDDEMO20261121002' AND l.product_id = @profit_product_id);
 
+-- 改账基准取明细里的账面快照：库存行仍停在 book_qty 才推进到 actual_qty。
+-- 用会话变量比不行——重跑脚本时 @profit_book_qty 已是改账后的数量，会把库存再加一遍。
 UPDATE `wms_inventory` v
-SET v.quantity = @profit_book_qty + 2.00, v.version = v.version + 1, v.update_time = NOW()
-WHERE v.deleted = 0 AND v.warehouse_id = @demo_warehouse_id AND v.product_id = @profit_product_id
-  AND @profit_book_qty IS NOT NULL
-  AND EXISTS (SELECT 1 FROM `wms_inventory_log` l WHERE l.deleted = 0 AND l.source_type = 'wms_stocktake_order'
-                                                    AND l.source_no = 'PDDEMO20261121002' AND l.product_id = @profit_product_id)
-  AND v.quantity = @profit_book_qty;
+JOIN `wms_stocktake_item` i ON i.deleted = 0 AND i.product_id = v.product_id
+JOIN `wms_stocktake_order` o ON o.deleted = 0 AND o.id = i.stocktake_id AND o.`stocktake_no` = 'PDDEMO20261121002'
+SET v.quantity = i.actual_qty, v.version = v.version + 1, v.update_time = NOW()
+WHERE v.deleted = 0 AND v.warehouse_id = o.warehouse_id AND v.product_id = @profit_product_id
+  AND v.quantity = i.book_qty;
 
 -- 盘亏出库流水（change_type = 8）：库存行数量 -1，与上面同一条不变量
 INSERT IGNORE INTO `wms_inventory_log`
@@ -355,12 +356,11 @@ WHERE o.deleted = 0 AND o.`stocktake_no` = 'PDDEMO20261121002' AND @loss_book_qt
                                                     AND l.source_no = 'PDDEMO20261121002' AND l.product_id = @loss_product_id);
 
 UPDATE `wms_inventory` v
-SET v.quantity = @loss_book_qty - 1.00, v.version = v.version + 1, v.update_time = NOW()
-WHERE v.deleted = 0 AND v.warehouse_id = @demo_warehouse_id AND v.product_id = @loss_product_id
-  AND @loss_book_qty IS NOT NULL
-  AND EXISTS (SELECT 1 FROM `wms_inventory_log` l WHERE l.deleted = 0 AND l.source_type = 'wms_stocktake_order'
-                                                    AND l.source_no = 'PDDEMO20261121002' AND l.product_id = @loss_product_id)
-  AND v.quantity = @loss_book_qty;
+JOIN `wms_stocktake_item` i ON i.deleted = 0 AND i.product_id = v.product_id
+JOIN `wms_stocktake_order` o ON o.deleted = 0 AND o.id = i.stocktake_id AND o.`stocktake_no` = 'PDDEMO20261121002'
+SET v.quantity = i.actual_qty, v.version = v.version + 1, v.update_time = NOW()
+WHERE v.deleted = 0 AND v.warehouse_id = o.warehouse_id AND v.product_id = @loss_product_id
+  AND v.quantity = i.book_qty;
 
 -- 4.3 已驳回：门店抽盘 1 行，总部驳回并留审核意见，库存不动
 INSERT IGNORE INTO `wms_stocktake_order`

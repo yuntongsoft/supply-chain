@@ -10,7 +10,7 @@ import com.supplychain.module.file.dto.UploadFileDto;
 import com.supplychain.module.file.service.FileUploadInfoService;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.wms.dto.WmsOutboundOrderDTO;
-import com.supplychain.module.wms.dto.WmsOutboundSaveDTO;
+import com.supplychain.module.wms.vo.WmsOutboundSaveVO;
 import com.supplychain.module.wms.service.WmsOutboundService;
 import com.supplychain.module.wms.vo.WmsOutboundQueryVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -67,8 +67,8 @@ public class StoreWmsOutboundController {
     @PostMapping("/create")
     @Operation(summary = "发起出库申请")
     @OperationLog(module = "门店出库", operationType = "新增", description = "门店发起出库申请")
-    public Result<Long> create(@RequestBody WmsOutboundSaveDTO saveDTO) {
-        return Result.success(wmsOutboundService.create(saveDTO, getCurrentStoreId()));
+    public Result<Long> create(@RequestBody WmsOutboundSaveVO saveVO) {
+        return Result.success(wmsOutboundService.create(saveVO, getCurrentStoreId()));
     }
 
     @PostMapping("/{id}/withdraw")
