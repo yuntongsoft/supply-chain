@@ -63,6 +63,9 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
   wms_inbound_status: { '2': '已入库', '3': '已作废' },
   // 出库是资产流出，门店只发起，总部审核通过才扣减库存
   wms_outbound_status: { '0': '待审核', '1': '已出库', '2': '已驳回', '3': '已作废' },
+  // 盘点为差异盘点：本期只开放抽盘，全盘留待调拨期，与后端 WmsStocktakeType 一致
+  wms_stocktake_type: { '0': '全盘', '1': '抽盘' },
+  wms_stocktake_status: { '0': '待审核', '1': '已生效', '2': '已驳回', '3': '已作废' },
   wms_change_type: {
     '1': '采购入库',
     '2': '期初入库',

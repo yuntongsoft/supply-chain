@@ -80,6 +80,14 @@ export const WMS_OUTBOUND_STATUS_TAGS: Record<string, StatusTagType> = {
   '3': 'info'
 }
 
+// 盘点单状态标签色（StatusEnum.WmsStocktakeStatus），已生效代表差异已改账
+export const WMS_STOCKTAKE_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'success',
+  '2': 'danger',
+  '3': 'info'
+}
+
 // 库存流水变动类型标签色（StatusEnum.WmsChangeType），1-6 为入库方向
 export const WMS_CHANGE_TYPE_TAGS: Record<string, StatusTagType> = {
   '1': 'success',
