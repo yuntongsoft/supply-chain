@@ -438,6 +438,50 @@ export function getOutboundPreviewUrl(id) {
   })
 }
 
+// 盘点接口：门店录入本店实盘数量，差异改账由总部审核触发
+
+/**
+ * 本店盘点单列表
+ */
+export function getStoreStocktakeList(params) {
+  return request({
+    url: '/api/store/wms/stocktake/list',
+    method: 'GET',
+    params
+  })
+}
+
+/**
+ * 盘点单详情
+ */
+export function getStoreStocktakeDetail(id) {
+  return request({
+    url: `/api/store/wms/stocktake/${id}`,
+    method: 'GET'
+  })
+}
+
+/**
+ * 发起盘点（登记实盘数量）
+ */
+export function createStoreStocktake(data) {
+  return request({
+    url: '/api/store/wms/stocktake/create',
+    method: 'POST',
+    data
+  })
+}
+
+/**
+ * 撤回待审核的盘点单
+ */
+export function withdrawStoreStocktake(id) {
+  return request({
+    url: `/api/store/wms/stocktake/${id}/withdraw`,
+    method: 'POST'
+  })
+}
+
 // 商城订单管理接口
 
 /**

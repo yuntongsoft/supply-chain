@@ -113,6 +113,20 @@ export const STORE_OUTBOUND_TYPES = [
   { value: '3', label: '其他出库' }
 ]
 
+// 盘点类型，取值与 StatusEnum.WmsStocktakeType 一致；全盘属调拨期，门店只做抽盘
+export const WMS_STOCKTAKE_TYPE = {
+  '0': '全盘',
+  '1': '抽盘'
+}
+
+// 盘点单状态，取值与 StatusEnum.WmsStocktakeStatus 一致，已生效代表差异已改账
+export const WMS_STOCKTAKE_STATUS = {
+  '0': '待审核',
+  '1': '已生效',
+  '2': '已驳回',
+  '3': '已作废'
+}
+
 export function getWmsInboundTypeLabel(value, defaultLabel = '未知') {
   if (value === null || value === undefined || value === '') {
     return defaultLabel
@@ -152,4 +166,18 @@ export function getWmsOutboundStatusLabel(value, defaultLabel = '未知') {
     return defaultLabel
   }
   return WMS_OUTBOUND_STATUS[String(value)] || defaultLabel
+}
+
+export function getWmsStocktakeTypeLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_STOCKTAKE_TYPE[String(value)] || defaultLabel
+}
+
+export function getWmsStocktakeStatusLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_STOCKTAKE_STATUS[String(value)] || defaultLabel
 }

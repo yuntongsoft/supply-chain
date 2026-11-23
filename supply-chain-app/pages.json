@@ -201,6 +201,24 @@
       }
     },
     {
+      "path": "pages/store/stocktake/index",
+      "style": {
+        "navigationBarTitleText": "盘点单"
+      }
+    },
+    {
+      "path": "pages/store/stocktake/create",
+      "style": {
+        "navigationBarTitleText": "发起盘点"
+      }
+    },
+    {
+      "path": "pages/store/stocktake/detail",
+      "style": {
+        "navigationBarTitleText": "盘点单详情"
+      }
+    },
+    {
       "path": "pages/store/mine/index",
       "style": {
         "navigationBarTitleText": "我的",
