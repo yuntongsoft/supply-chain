@@ -5,8 +5,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.exception.BusinessException;
-import com.supplychain.module.store.entity.Store;
-import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.wms.dto.WmsInboundItemDTO;
 import com.supplychain.module.wms.dto.WmsInboundOrderDTO;
 import com.supplychain.module.wms.entity.WmsInboundItem;
@@ -14,6 +12,7 @@ import com.supplychain.module.wms.entity.WmsInboundOrder;
 import com.supplychain.module.wms.mapper.WmsInboundItemMapper;
 import com.supplychain.module.wms.mapper.WmsInboundOrderMapper;
 import com.supplychain.module.wms.service.WmsInboundService;
+import com.supplychain.module.wms.support.WmsStoreNameSupport;
 import com.supplychain.module.wms.vo.WmsInboundQueryVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -39,7 +37,7 @@ public class WmsInboundServiceImpl implements WmsInboundService {
 
     private final WmsInboundOrderMapper inboundOrderMapper;
     private final WmsInboundItemMapper inboundItemMapper;
-    private final StoreMapper storeMapper;
+    private final WmsStoreNameSupport storeNameSupport;
 
     @Override
     public PageResult<WmsInboundOrderDTO> pageInbound(PageParam param, WmsInboundQueryVO query) {
@@ -59,7 +57,7 @@ public class WmsInboundServiceImpl implements WmsInboundService {
         }
 
         Page<WmsInboundOrder> result = inboundOrderMapper.selectPage(page, wrapper);
-        Map<Long, String> storeNames = loadStoreNames(result.getRecords().stream()
+        Map<Long, String> storeNames = storeNameSupport.loadStoreNames(result.getRecords().stream()
                 .map(WmsInboundOrder::getStoreId).distinct().collect(Collectors.toList()));
         List<WmsInboundOrderDTO> records = result.getRecords().stream()
                 .map(order -> toDTO(order, storeNames, Collections.emptyList()))
@@ -79,20 +77,8 @@ public class WmsInboundServiceImpl implements WmsInboundService {
         List<WmsInboundItem> items = inboundItemMapper.selectList(new LambdaQueryWrapper<WmsInboundItem>()
                 .eq(WmsInboundItem::getInboundId, id)
                 .orderByAsc(WmsInboundItem::getId));
-        Map<Long, String> storeNames = loadStoreNames(Collections.singletonList(order.getStoreId()));
+        Map<Long, String> storeNames = storeNameSupport.loadStoreNames(Collections.singletonList(order.getStoreId()));
         return toDTO(order, storeNames, items);
-    }
-
-    private Map<Long, String> loadStoreNames(List<Long> storeIds) {
-        List<Long> ids = storeIds.stream().filter(sid -> sid != null).distinct().collect(Collectors.toList());
-        if (ids.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, String> nameMap = new HashMap<>();
-        for (Store store : storeMapper.selectBatchIds(ids)) {
-            nameMap.put(store.getId(), store.getStoreName());
-        }
-        return nameMap;
     }
 
     private WmsInboundOrderDTO toDTO(WmsInboundOrder order, Map<Long, String> storeNames, List<WmsInboundItem> items) {

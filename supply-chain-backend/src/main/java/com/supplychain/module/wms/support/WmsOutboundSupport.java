@@ -28,12 +28,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class WmsOutboundSupport {
 
-    /** 出库单来源：总部代登记 */
-    public static final String SOURCE_TYPE_MANUAL = "manual";
-
-    /** 出库单来源：门店发起 */
-    public static final String SOURCE_TYPE_STORE_SUBMIT = "store_submit";
-
     /** 流水来源：本模块出库单，source_id/source_no 都指向出库单 */
     private static final String LOG_SOURCE_TYPE_OUTBOUND = "wms_outbound_order";
 
@@ -139,18 +133,6 @@ public class WmsOutboundSupport {
                         .operateTime(order.getOutboundTime())
                         .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                         .build()));
-    }
-
-    /**
-     * 出库成本快照：优先取该仓库该商品最近一次合格入库单价
-     *
-     * @return 单价，无入库记录时返回 null，由调用方决定是否兜底
-     */
-    public BigDecimal latestUnitPrice(Long warehouseId, Long productId) {
-        if (warehouseId == null || productId == null) {
-            return null;
-        }
-        return inboundItemMapper.selectLatestUnitPrice(warehouseId, productId);
     }
 
     private StatusEnum.WmsOutboundType parseType(String outboundType) {

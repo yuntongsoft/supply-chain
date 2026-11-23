@@ -122,4 +122,30 @@ public class LoginUserUtil {
 
         return null;
     }
+
+    /**
+     * 当前操作人ID，未登录返回 null
+     *
+     * @return 用户/账号ID
+     */
+    public static Long getOperatorId() {
+        return isLoggedIn() ? getUserId() : null;
+    }
+
+    /**
+     * 当前操作人名称：管理端取实名，门店/供应商端 Session 没有 SysUser，退回账号名
+     *
+     * @return 操作人名称，都取不到返回空串
+     */
+    public static String getOperatorName() {
+        if (!isLoggedIn()) {
+            return "";
+        }
+        SysUser user = getUser();
+        if (user != null && user.getRealName() != null && !user.getRealName().isBlank()) {
+            return user.getRealName();
+        }
+        String username = getUsername();
+        return username == null ? "" : username;
+    }
 }

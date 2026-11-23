@@ -10,10 +10,8 @@ import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.product.entity.Product;
-import com.supplychain.module.product.mapper.ProductMapper;
 import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.mapper.StoreMapper;
-import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.wms.vo.WmsStocktakeAuditVO;
 import com.supplychain.module.wms.dto.WmsStocktakeItemDTO;
@@ -26,7 +24,10 @@ import com.supplychain.module.wms.mapper.WmsStocktakeItemMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeOrderMapper;
 import com.supplychain.module.wms.service.WmsStocktakeService;
 import com.supplychain.module.wms.support.StoreWarehouseSupport;
+import com.supplychain.module.wms.support.WmsProductSupport;
+import com.supplychain.module.wms.support.WmsSourceType;
 import com.supplychain.module.wms.support.WmsStocktakeSupport;
+import com.supplychain.module.wms.support.WmsStoreNameSupport;
 import com.supplychain.module.wms.vo.WmsStocktakeQueryVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +40,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -62,9 +62,10 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
     private final WmsStocktakeOrderMapper stocktakeOrderMapper;
     private final WmsStocktakeItemMapper stocktakeItemMapper;
     private final StoreMapper storeMapper;
-    private final ProductMapper productMapper;
     private final StoreWarehouseSupport storeWarehouseSupport;
     private final WmsStocktakeSupport stocktakeSupport;
+    private final WmsStoreNameSupport storeNameSupport;
+    private final WmsProductSupport productSupport;
     private final SysNotificationService notificationService;
 
     @Override
@@ -84,7 +85,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         }
 
         Page<WmsStocktakeOrder> result = stocktakeOrderMapper.selectPage(page, wrapper);
-        Map<Long, String> storeNames = loadStoreNames(result.getRecords().stream()
+        Map<Long, String> storeNames = storeNameSupport.loadStoreNames(result.getRecords().stream()
                 .map(WmsStocktakeOrder::getStoreId).distinct().collect(Collectors.toList()));
         List<WmsStocktakeOrderDTO> records = result.getRecords().stream()
                 .map(order -> toDTO(order, storeNames, Collections.emptyList()))
@@ -105,7 +106,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
                 .eq(WmsStocktakeItem::getStocktakeId, id)
                 .orderByAsc(WmsStocktakeItem::getProductCode)
                 .orderByAsc(WmsStocktakeItem::getId));
-        Map<Long, String> storeNames = loadStoreNames(Collections.singletonList(order.getStoreId()));
+        Map<Long, String> storeNames = storeNameSupport.loadStoreNames(Collections.singletonList(order.getStoreId()));
         return toDTO(order, storeNames, items);
     }
 
@@ -134,13 +135,12 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         order.setWarehouseId(warehouse.getId());
         order.setStoreId(targetStoreId);
         order.setStocktakeType(saveVO.getStocktakeType());
-        order.setSourceType(storeId != null ? WmsStocktakeSupport.SOURCE_TYPE_STORE_SUBMIT
-                : WmsStocktakeSupport.SOURCE_TYPE_MANUAL);
+        order.setSourceType(storeId != null ? WmsSourceType.STORE_SUBMIT : WmsSourceType.MANUAL);
         order.setTotalItems(items.size());
         order.setCheckDate(saveVO.getCheckDate() != null ? saveVO.getCheckDate() : LocalDate.now());
         order.setStatus(StatusEnum.WmsStocktakeStatus.PENDING_AUDIT.getValue());
-        order.setOperatorId(currentOperatorId());
-        order.setOperatorName(currentOperatorName());
+        order.setOperatorId(LoginUserUtil.getOperatorId());
+        order.setOperatorName(LoginUserUtil.getOperatorName());
         order.setRemark(nullToEmpty(saveVO.getRemark()));
         fillSummary(order, items);
         stocktakeOrderMapper.insert(order);
@@ -180,8 +180,8 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        Long auditorId = currentOperatorId();
-        String auditorName = currentOperatorName();
+        Long auditorId = LoginUserUtil.getOperatorId();
+        String auditorName = LoginUserUtil.getOperatorName();
         if (pass) {
             List<WmsStocktakeItem> items = stocktakeItemMapper.selectList(new LambdaQueryWrapper<WmsStocktakeItem>()
                     .eq(WmsStocktakeItem::getStocktakeId, id));
@@ -210,7 +210,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
             throw new BusinessException("INVALID_STATUS", "盘点单状态已变更，本次审核未生效");
         }
 
-        if (order.getStoreId() != null && WmsStocktakeSupport.SOURCE_TYPE_STORE_SUBMIT.equals(order.getSourceType())) {
+        if (order.getStoreId() != null && WmsSourceType.STORE_SUBMIT.equals(order.getSourceType())) {
             if (pass) {
                 notificationService.notifyStocktakeApproved(order.getStoreId(), order.getStocktakeNo());
             } else {
@@ -246,7 +246,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         }
 
         // 门店自己撤回无需通知，总部代作废才告知门店结果
-        if (storeId == null && WmsStocktakeSupport.SOURCE_TYPE_STORE_SUBMIT.equals(order.getSourceType())) {
+        if (storeId == null && WmsSourceType.STORE_SUBMIT.equals(order.getSourceType())) {
             notificationService.notifyStocktakeCancelled(order.getStoreId(), order.getStocktakeNo());
         }
         log.info("[盘点作废] stocktakeNo: {}, storeId: {}", order.getStocktakeNo(), order.getStoreId());
@@ -270,17 +270,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
             productIds.add(source.getProductId());
         }
         // 差异按行改账，同商品重复登记会各自与账面比对，合计就能把差异算歪
-        if (productIds.stream().distinct().count() < productIds.size()) {
-            throw new BusinessException("PARAM_INVALID", "同一商品不能重复盘点，请合并实盘数量");
-        }
-        Map<Long, Product> productMap = productMapper.selectBatchIds(productIds.stream()
-                        .distinct().collect(Collectors.toList())).stream()
-                .collect(Collectors.toMap(Product::getId, product -> product, (first, second) -> first));
-        List<Long> missingProductIds = productIds.stream()
-                .filter(pid -> !productMap.containsKey(pid)).distinct().collect(Collectors.toList());
-        if (!missingProductIds.isEmpty()) {
-            throw new BusinessException("PARAM_INVALID", "商品不存在: " + missingProductIds);
-        }
+        Map<Long, Product> productMap = productSupport.requireProducts(productIds, "同一商品不能重复盘点，请合并实盘数量");
 
         List<WmsStocktakeItem> items = new ArrayList<>(sourceItems.size());
         for (WmsStocktakeSaveVO.Item source : sourceItems) {
@@ -296,7 +286,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
 
             item.setBookQty(stocktakeSupport.currentQuantity(warehouse.getId(), product.getId()));
             item.setDiffQty(item.getActualQty().subtract(item.getBookQty()));
-            BigDecimal unitPrice = stocktakeSupport.latestUnitPrice(warehouse.getId(), product.getId());
+            BigDecimal unitPrice = productSupport.latestUnitPrice(warehouse.getId(), product.getId());
             if (unitPrice == null) {
                 unitPrice = product.getReferencePrice();
             }
@@ -329,18 +319,6 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         order.setProfitAmount(profitAmount);
         order.setLossAmount(lossAmount);
         order.setDiffAmount(profitAmount.subtract(lossAmount));
-    }
-
-    private Map<Long, String> loadStoreNames(List<Long> storeIds) {
-        List<Long> ids = storeIds.stream().filter(sid -> sid != null).distinct().collect(Collectors.toList());
-        if (ids.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, String> nameMap = new HashMap<>();
-        for (Store store : storeMapper.selectBatchIds(ids)) {
-            nameMap.put(store.getId(), store.getStoreName());
-        }
-        return nameMap;
     }
 
     private WmsStocktakeOrderDTO toDTO(WmsStocktakeOrder order, Map<Long, String> storeNames,
@@ -386,21 +364,6 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         dto.setDiffAmount(source.getDiffAmount());
         dto.setRemark(source.getRemark());
         return dto;
-    }
-
-    private Long currentOperatorId() {
-        return LoginUserUtil.isLoggedIn() ? LoginUserUtil.getUserId() : null;
-    }
-
-    /**
-     * 管理端取实名，门店端 Session 里没有 SysUser，退回账号名，与出库单的操作人口径一致
-     */
-    private String currentOperatorName() {
-        SysUser user = LoginUserUtil.getUser();
-        if (user != null && hasText(user.getRealName())) {
-            return user.getRealName();
-        }
-        return nullToEmpty(LoginUserUtil.getUsername());
     }
 
     private boolean hasText(String value) {

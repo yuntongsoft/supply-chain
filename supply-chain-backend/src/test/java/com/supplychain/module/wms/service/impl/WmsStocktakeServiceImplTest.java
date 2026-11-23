@@ -8,7 +8,6 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
-import com.supplychain.module.product.mapper.ProductMapper;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
@@ -17,13 +16,15 @@ import com.supplychain.module.wms.vo.WmsStocktakeAuditVO;
 import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsStocktakeItem;
 import com.supplychain.module.wms.entity.WmsStocktakeOrder;
-import com.supplychain.module.wms.mapper.WmsInboundItemMapper;
 import com.supplychain.module.wms.mapper.WmsInventoryMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeItemMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeOrderMapper;
 import com.supplychain.module.wms.support.InventoryMovementSupport;
 import com.supplychain.module.wms.support.StoreWarehouseSupport;
+import com.supplychain.module.wms.support.WmsProductSupport;
+import com.supplychain.module.wms.support.WmsSourceType;
 import com.supplychain.module.wms.support.WmsStocktakeSupport;
+import com.supplychain.module.wms.support.WmsStoreNameSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -71,13 +72,13 @@ class WmsStocktakeServiceImplTest {
     @Mock
     private StoreMapper storeMapper;
     @Mock
-    private ProductMapper productMapper;
-    @Mock
     private StoreWarehouseSupport storeWarehouseSupport;
     @Mock
-    private WmsInventoryMapper inventoryMapper;
+    private WmsStoreNameSupport storeNameSupport;
     @Mock
-    private WmsInboundItemMapper inboundItemMapper;
+    private WmsProductSupport productSupport;
+    @Mock
+    private WmsInventoryMapper inventoryMapper;
     @Mock
     private InventoryMovementSupport inventoryMovementSupport;
     @Mock
@@ -198,9 +199,9 @@ class WmsStocktakeServiceImplTest {
 
     private WmsStocktakeServiceImpl newService() {
         WmsStocktakeSupport stocktakeSupport = new WmsStocktakeSupport(inventoryMapper, stocktakeItemMapper,
-                inboundItemMapper, inventoryMovementSupport);
-        return new WmsStocktakeServiceImpl(stocktakeOrderMapper, stocktakeItemMapper, storeMapper, productMapper,
-                storeWarehouseSupport, stocktakeSupport, notificationService);
+                inventoryMovementSupport);
+        return new WmsStocktakeServiceImpl(stocktakeOrderMapper, stocktakeItemMapper, storeMapper,
+                storeWarehouseSupport, stocktakeSupport, storeNameSupport, productSupport, notificationService);
     }
 
     /** 审核入口依赖 Sa-Token 取审核人，管理端只有登录态才有实名 */
@@ -232,7 +233,7 @@ class WmsStocktakeServiceImplTest {
         order.setWarehouseId(WAREHOUSE_ID);
         order.setStoreId(STORE_ID);
         order.setStocktakeType(StatusEnum.WmsStocktakeType.SAMPLE.getValue());
-        order.setSourceType(WmsStocktakeSupport.SOURCE_TYPE_STORE_SUBMIT);
+        order.setSourceType(WmsSourceType.STORE_SUBMIT);
         order.setTotalItems(3);
         order.setStatus(StatusEnum.WmsStocktakeStatus.PENDING_AUDIT.getValue());
         return order;

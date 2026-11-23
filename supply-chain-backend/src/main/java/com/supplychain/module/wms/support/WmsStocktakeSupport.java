@@ -7,7 +7,6 @@ import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsStocktakeItem;
 import com.supplychain.module.wms.entity.WmsStocktakeOrder;
-import com.supplychain.module.wms.mapper.WmsInboundItemMapper;
 import com.supplychain.module.wms.mapper.WmsInventoryMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeItemMapper;
 import lombok.RequiredArgsConstructor;
@@ -32,12 +31,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class WmsStocktakeSupport {
 
-    /** 盘点单来源：总部代登记 */
-    public static final String SOURCE_TYPE_MANUAL = "manual";
-
-    /** 盘点单来源：门店发起 */
-    public static final String SOURCE_TYPE_STORE_SUBMIT = "store_submit";
-
     /** 流水来源：本模块盘点单，source_id/source_no 都指向盘点单 */
     private static final String LOG_SOURCE_TYPE_STOCKTAKE = "wms_stocktake_order";
 
@@ -48,7 +41,6 @@ public class WmsStocktakeSupport {
 
     private final WmsInventoryMapper inventoryMapper;
     private final WmsStocktakeItemMapper stocktakeItemMapper;
-    private final WmsInboundItemMapper inboundItemMapper;
     private final InventoryMovementSupport inventoryMovementSupport;
 
     /**
@@ -68,17 +60,6 @@ public class WmsStocktakeSupport {
                 .eq(WmsInventory::getWarehouseId, warehouseId)
                 .eq(WmsInventory::getProductId, productId));
         return inventory == null ? BigDecimal.ZERO : nvl(inventory.getQuantity());
-    }
-    /**
-     * 差异估值单价：优先取该仓库该商品最近一次合格入库单价
-     *
-     * @return 单价，无入库记录时返回 null，由调用方决定是否兜底
-     */
-    public BigDecimal latestUnitPrice(Long warehouseId, Long productId) {
-        if (warehouseId == null || productId == null) {
-            return null;
-        }
-        return inboundItemMapper.selectLatestUnitPrice(warehouseId, productId);
     }
 
     /**
