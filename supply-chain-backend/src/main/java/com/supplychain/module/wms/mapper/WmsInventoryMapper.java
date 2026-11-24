@@ -26,14 +26,38 @@ public interface WmsInventoryMapper extends BaseMapper<WmsInventory> {
     WmsInventory selectForUpdate(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
 
     /**
-     * 按增量更新库存数量并推进版本号；条件带上充足校验，扣不够时返回 0 行而不是把库存扣成负数
+     * 按增量更新库存数量并推进版本号；条件带上可用量校验（在库减去在途占用），
+     * 扣不够时返回 0 行而不是把可用量扣成负数
      *
      * @return 实际更新行数
      */
     @Update("UPDATE wms_inventory SET quantity = quantity + #{deltaQty}, version = version + 1, "
             + "update_time = NOW() "
             + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0 "
-            + "AND quantity + #{deltaQty} >= 0")
+            + "AND quantity + #{deltaQty} >= locked_qty")
     int updateQuantityIfEnough(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
                                @Param("deltaQty") BigDecimal deltaQty);
+
+    /**
+     * 增加在途占用数量；占用不计入可用量，只做账面上的到货占位
+     *
+     * @return 实际更新行数，库存行不存在时返回 0
+     */
+    @Update("UPDATE wms_inventory SET locked_qty = locked_qty + #{qty}, version = version + 1, "
+            + "update_time = NOW() "
+            + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0")
+    int increaseLocked(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
+                       @Param("qty") BigDecimal qty);
+
+    /**
+     * 释放在途占用数量；带占用充足校验，重复解锁时返回 0 行
+     *
+     * @return 实际更新行数
+     */
+    @Update("UPDATE wms_inventory SET locked_qty = locked_qty - #{qty}, version = version + 1, "
+            + "update_time = NOW() "
+            + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0 "
+            + "AND locked_qty >= #{qty}")
+    int decreaseLocked(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
+                       @Param("qty") BigDecimal qty);
 }

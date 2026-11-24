@@ -46,7 +46,7 @@ public class WmsInventoryDTO {
     @Schema(description = "账面在库数量，单位为 unit")
     private BigDecimal quantity;
 
-    @Schema(description = "占用数量，本期恒为 0")
+    @Schema(description = "调拨在途占用数量，锁定期间不可用于出库、盘点与再次调拨")
     private BigDecimal lockedQty;
 
     @Schema(description = "可用数量 = 库存数量 - 占用数量")

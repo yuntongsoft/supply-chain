@@ -492,6 +492,47 @@ public class SysNotificationServiceImpl implements SysNotificationService {
                 String.format("您的盘点单【%s】已作废，未产生库存变动", stocktakeNo));
     }
 
+    /**
+     * 门店发起调拨后通知管理员审核
+     */
+    @Override
+    public void notifyTransferSubmitted(Long storeId, String storeName, String transferNo, int itemCount) {
+        sendToAdmin(NotifyTypeEnum.BUSINESS.getCode(), "WMS_TRANSFER",
+                "新调拨申请",
+                String.format("%s 提交了调拨单【%s】，共%d项商品，请及时审核", storeName, transferNo, itemCount));
+    }
+
+    /**
+     * 调拨审核通过、商品在途中，通知调入门店确认收货
+     */
+    @Override
+    public void notifyTransferApproved(Long toStoreId, String fromStoreName, String transferNo) {
+        sendToStore(toStoreId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_TRANSFER",
+                "调拨商品在途",
+                String.format("来自 %s 的调拨单【%s】已审核通过，商品在途中，请到货后确认收货",
+                        fromStoreName == null ? "调出门店" : fromStoreName, transferNo));
+    }
+
+    /**
+     * 调拨单被驳回后通知调出门店并附上原因，驳回不产生库存变动
+     */
+    @Override
+    public void notifyTransferRejected(Long storeId, String transferNo, String reason) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_TRANSFER",
+                "调拨单驳回",
+                String.format("您的调拨单【%s】已被驳回，原因：%s", transferNo, reason));
+    }
+
+    /**
+     * 调拨单作废后通知调出门店，作废不产生库存变动
+     */
+    @Override
+    public void notifyTransferCancelled(Long storeId, String transferNo) {
+        sendToStore(storeId, NotifyTypeEnum.BUSINESS.getCode(), "WMS_TRANSFER",
+                "调拨单作废",
+                String.format("您的调拨单【%s】已作废，未产生库存变动", transferNo));
+    }
+
     // 管理后台便捷方法实现
 
     /**

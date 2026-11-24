@@ -115,6 +115,18 @@ public interface SysNotificationService {
     /** 盘点单作废 → 通知门店 */
     void notifyStocktakeCancelled(Long storeId, String stocktakeNo);
 
+    /** 门店发起调拨单 → 通知管理员审核 */
+    void notifyTransferSubmitted(Long storeId, String storeName, String transferNo, int itemCount);
+
+    /** 调拨审核通过、商品在途中 → 通知调入门店确认收货 */
+    void notifyTransferApproved(Long toStoreId, String fromStoreName, String transferNo);
+
+    /** 调拨审核驳回 → 通知调出门店 */
+    void notifyTransferRejected(Long storeId, String transferNo, String reason);
+
+    /** 调拨单作废 → 通知调出门店 */
+    void notifyTransferCancelled(Long storeId, String transferNo);
+
     // 管理后台便捷方法
 
     /**

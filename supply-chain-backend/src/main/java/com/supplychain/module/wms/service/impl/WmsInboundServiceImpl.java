@@ -46,9 +46,10 @@ public class WmsInboundServiceImpl implements WmsInboundService {
                 .eq(query.getStoreId() != null, WmsInboundOrder::getStoreId, query.getStoreId())
                 .eq(hasText(query.getInboundType()), WmsInboundOrder::getInboundType, query.getInboundType())
                 .eq(hasText(query.getStatus()), WmsInboundOrder::getStatus, query.getStatus())
-                .ge(query.getStartTime() != null, WmsInboundOrder::getInboundTime, query.getStartTime())
-                .le(query.getEndTime() != null, WmsInboundOrder::getInboundTime, query.getEndTime())
-                .orderByDesc(WmsInboundOrder::getInboundTime)
+                // 调拨入库待收货时没有入库时间，时间筛选落到创建时间，否则在途单查不出来
+                .apply(query.getStartTime() != null, "IFNULL(inbound_time, create_time) >= {0}", query.getStartTime())
+                .apply(query.getEndTime() != null, "IFNULL(inbound_time, create_time) <= {0}", query.getEndTime())
+                .orderByDesc(WmsInboundOrder::getCreateTime)
                 .orderByDesc(WmsInboundOrder::getId);
         if (hasText(query.getKeyword())) {
             String keyword = query.getKeyword().trim();
@@ -96,6 +97,7 @@ public class WmsInboundServiceImpl implements WmsInboundService {
         dto.setTotalQty(order.getTotalQty());
         dto.setTotalAmount(order.getTotalAmount());
         dto.setInboundTime(order.getInboundTime());
+        dto.setCreateTime(order.getCreateTime());
         dto.setStatus(order.getStatus());
         dto.setOperatorName(order.getOperatorName());
         dto.setRemark(order.getRemark());

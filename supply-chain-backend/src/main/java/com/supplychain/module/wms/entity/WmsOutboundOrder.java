@@ -41,7 +41,7 @@ public class WmsOutboundOrder extends BaseEntity {
 
     /**
      * 出库类型：0-门店配送 1-采购退货 2-调拨出库 3-其他出库 4-报损出库 5-领用出库，
-     * 与 StatusEnum.WmsOutboundType 一致，0/2 归属调拨期暂不开放发起
+     * 与 StatusEnum.WmsOutboundType 一致，0/2 由调拨单审核自动生成
      */
     @TableField("outbound_type")
     private String outboundType;

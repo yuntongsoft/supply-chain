@@ -53,10 +53,13 @@ public class WmsInboundOrderDTO {
     @Schema(description = "入库金额合计")
     private BigDecimal totalAmount;
 
-    @Schema(description = "入库时间")
+    @Schema(description = "入库时间，调拨入库待收货时为 null")
     private LocalDateTime inboundTime;
 
-    @Schema(description = "状态：2-已入库 3-已作废，字典 wms_inbound_status")
+    @Schema(description = "登记时间，待收货单没有入库时间，界面用它兜底")
+    private LocalDateTime createTime;
+
+    @Schema(description = "状态：0-待收货 2-已入库 3-已作废，字典 wms_inbound_status")
     private String status;
 
     @Schema(description = "操作人名称")

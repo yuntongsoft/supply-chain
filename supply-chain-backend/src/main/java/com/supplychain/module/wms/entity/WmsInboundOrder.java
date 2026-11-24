@@ -100,7 +100,7 @@ public class WmsInboundOrder extends BaseEntity {
     private LocalDateTime inboundTime;
 
     /**
-     * 状态：2-已入库 3-已作废，与 StatusEnum.WmsInboundStatus 一致
+     * 状态：0-待收货（调拨入库） 2-已入库 3-已作废，与 StatusEnum.WmsInboundStatus 一致
      */
     @TableField("status")
     private String status;

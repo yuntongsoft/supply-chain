@@ -65,20 +65,61 @@ public class InventoryMovementSupport {
         }
 
         BigDecimal beforeQty = inventory.getQuantity() == null ? BigDecimal.ZERO : inventory.getQuantity();
+        BigDecimal lockedQty = inventory.getLockedQty() == null ? BigDecimal.ZERO : inventory.getLockedQty();
+        BigDecimal availableQty = beforeQty.subtract(lockedQty);
         BigDecimal afterQty = beforeQty.add(delta);
-        if (afterQty.signum() < 0) {
+        if (afterQty.compareTo(lockedQty) < 0) {
             throw new BusinessException("INSUFFICIENT_STOCK",
-                    String.format("商品[%s]库存不足，当前 %s，本次需出库 %s",
-                            cmd.getProductName(), beforeQty.stripTrailingZeros().toPlainString(),
+                    String.format("商品[%s]可用库存不足，当前可用 %s，本次需出库 %s",
+                            cmd.getProductName(), availableQty.stripTrailingZeros().toPlainString(),
                             delta.abs().stripTrailingZeros().toPlainString()));
         }
         if (inventoryMapper.updateQuantityIfEnough(cmd.getWarehouseId(), cmd.getProductId(), delta) == 0) {
             throw new BusinessException("INSUFFICIENT_STOCK",
-                    String.format("商品[%s]库存不足，请刷新后重试", cmd.getProductName()));
+                    String.format("商品[%s]可用库存不足，请刷新后重试", cmd.getProductName()));
         }
 
         writeLog(cmd, beforeQty, delta, afterQty);
         return afterQty;
+    }
+
+    /**
+     * 在途占用：调拨审核时把调入数量标记为不可用，收货确认后释放。
+     * 占用只影响可用量，不改在库数量，因此不写流水；调用方须在本次事务内先对同一库存行完成入库变动
+     *
+     * @param warehouseId 库存行所在仓库
+     * @param productId   商品ID
+     * @param productName 商品名称，仅用于异常文案
+     * @param qty         占用数量，必须为正数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void lockInTransit(Long warehouseId, Long productId, String productName, BigDecimal qty) {
+        if (qty == null || qty.signum() <= 0) {
+            throw new BusinessException("WMS_LOCK_PARAM_INVALID", "在途占用数量必须大于 0");
+        }
+        if (inventoryMapper.increaseLocked(warehouseId, productId, qty) == 0) {
+            throw new BusinessException("INVENTORY_LOCK_FAILED",
+                    String.format("商品[%s]缺少库存行，无法登记在途占用", productName));
+        }
+    }
+
+    /**
+     * 释放在途占用：收货确认与调拨作废回滚调用，占用不足时说明已被其他单据释放
+     *
+     * @param warehouseId 库存行所在仓库
+     * @param productId   商品ID
+     * @param productName 商品名称，仅用于异常文案
+     * @param qty         释放数量，必须为正数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void unlockInTransit(Long warehouseId, Long productId, String productName, BigDecimal qty) {
+        if (qty == null || qty.signum() <= 0) {
+            throw new BusinessException("WMS_LOCK_PARAM_INVALID", "在途释放数量必须大于 0");
+        }
+        if (inventoryMapper.decreaseLocked(warehouseId, productId, qty) == 0) {
+            throw new BusinessException("INVENTORY_UNLOCK_FAILED",
+                    String.format("商品[%s]在途占用不足，请刷新后重试", productName));
+        }
     }
 
     /**

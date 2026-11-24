@@ -70,7 +70,7 @@ public class WmsInventory extends BaseEntity {
     private BigDecimal quantity;
 
     /**
-     * 占用数量，调拨与待出库场景预留，本期恒为 0；可用数量 = quantity - lockedQty
+     * 占用数量（调拨在途占用），可用数量 = quantity - lockedQty
      */
     @TableField("locked_qty")
     private BigDecimal lockedQty;

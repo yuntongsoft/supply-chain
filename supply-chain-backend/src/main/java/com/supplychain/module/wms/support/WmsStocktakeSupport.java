@@ -53,13 +53,14 @@ public class WmsStocktakeSupport {
     }
 
     /**
-     * 账面数量：取库存行数量，尚无库存行按 0 计（盘盈新品即属此类）
+     * 账面数量：取库存行可用量（在库减去在途占用），尚无库存行按 0 计（盘盈新品即属此类）。
+     * 在途商品尚未到店，不计入盘点基准，否则收货后会再涨一次
      */
     public BigDecimal currentQuantity(Long warehouseId, Long productId) {
         WmsInventory inventory = inventoryMapper.selectOne(new LambdaQueryWrapper<WmsInventory>()
                 .eq(WmsInventory::getWarehouseId, warehouseId)
                 .eq(WmsInventory::getProductId, productId));
-        return inventory == null ? BigDecimal.ZERO : nvl(inventory.getQuantity());
+        return inventory == null ? BigDecimal.ZERO : availableQty(inventory);
     }
 
     /**
@@ -131,7 +132,7 @@ public class WmsStocktakeSupport {
     }
 
     /**
-     * 改账基准：库存行存在时加锁读取，使改账后的账面严格等于实盘；
+     * 改账基准：库存行存在时加锁读取可用量，使改账后的账面严格等于实盘；
      * 行不存在时按 0 计且不取锁，与 InventoryMovementSupport 的无锁探测同一考量——
      * 对不存在的行执行 FOR UPDATE 会锁住索引间隙，与并发的首笔入库相互卡死
      */
@@ -142,7 +143,11 @@ public class WmsStocktakeSupport {
             return BigDecimal.ZERO;
         }
         WmsInventory inventory = inventoryMapper.selectForUpdate(warehouseId, productId);
-        return inventory == null ? BigDecimal.ZERO : nvl(inventory.getQuantity());
+        return inventory == null ? BigDecimal.ZERO : availableQty(inventory);
+    }
+
+    private BigDecimal availableQty(WmsInventory inventory) {
+        return nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty()));
     }
 
     private BigDecimal nvl(BigDecimal value) {

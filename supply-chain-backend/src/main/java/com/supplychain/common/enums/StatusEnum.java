@@ -598,12 +598,13 @@ public class StatusEnum {
 
     /**
      * 入库单状态
-     * 门店收货确认即完成入库，单据不设待审核/上架中间态
-     * 2-已入库 3-已作废
+     * 门店收货确认即完成入库；调拨入库审核通过时为待收货，调入店确认后才入账
+     * 0-待收货 2-已入库 3-已作废
      */
     @Getter
     @AllArgsConstructor
     public enum WmsInboundStatus {
+        PENDING_RECEIPT("0", "待收货"),
         RECEIVED("2", "已入库"),
         CANCELLED("3", "已作废");
 
@@ -623,7 +624,7 @@ public class StatusEnum {
     /**
      * 出库类型
      * 0-门店配送 1-采购退货 2-调拨出库 3-其他出库 4-报损出库 5-领用出库
-     * 0 与 2 属于调拨期，本期不提供发起入口
+     * 0 与 2 由调拨单审核自动生成出库单，不提供手工发起入口
      */
     @Getter
     @AllArgsConstructor
@@ -716,6 +717,57 @@ public class StatusEnum {
 
         public static String getLabel(String value) {
             for (WmsStocktakeStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 调拨类型
+     * 沿用出库类型码值，审核通过后生成的调出出库单沿用同一类型
+     * 0-门店配送 2-调拨出库
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsTransferType {
+        STORE_DELIVERY("0", "门店配送"),
+        TRANSFER("2", "调拨出库");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsTransferType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 调拨单状态
+     * 审核通过即调出扣减、调入在途占用，待调入店确认收货后完成
+     * 0-待审核 1-待收货 2-已完成 3-已驳回 4-已作废
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum WmsTransferStatus {
+        PENDING_AUDIT("0", "待审核"),
+        PENDING_RECEIPT("1", "待收货"),
+        COMPLETED("2", "已完成"),
+        REJECTED("3", "已驳回"),
+        CANCELLED("4", "已作废");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (WmsTransferStatus status : values()) {
                 if (status.getValue().equals(value)) {
                     return status.getLabel();
                 }
