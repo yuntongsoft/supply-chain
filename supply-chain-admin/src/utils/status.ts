@@ -66,8 +66,9 @@ export const URGENCY_TAGS: Record<string, StatusTagType> = {
   URGENT: 'danger'
 }
 
-// 入库单状态标签色（StatusEnum.WmsInboundStatus）
+// 入库单状态标签色（StatusEnum.WmsInboundStatus），待收货为调拨在途
 export const WMS_INBOUND_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
   '2': 'success',
   '3': 'info'
 }
@@ -86,6 +87,15 @@ export const WMS_STOCKTAKE_STATUS_TAGS: Record<string, StatusTagType> = {
   '1': 'success',
   '2': 'danger',
   '3': 'info'
+}
+
+// 调拨单状态标签色（StatusEnum.WmsTransferStatus），待收货代表在途占用中
+export const WMS_TRANSFER_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'primary',
+  '2': 'success',
+  '3': 'danger',
+  '4': 'info'
 }
 
 // 库存流水变动类型标签色（StatusEnum.WmsChangeType），1-6 为入库方向

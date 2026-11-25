@@ -41,7 +41,7 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
     company: '公司'
   },
   // 出库类型：统计报表与出库管理页共用同一套文案，避免同一业务在不同页面叫法不一
-  // 0-门店配送、2-调拨出库属调拨期，只展示不提供发起入口
+  // 0-门店配送、2-调拨出库由调拨单审核生成，不出现在手工登记下拉里
   wms_outbound_type: {
     '0': '门店配送',
     '1': '采购退货',
@@ -50,7 +50,7 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
     '4': '报损出库',
     '5': '领用出库'
   },
-  // 仓储三组编码是后端封闭枚举（StatusEnum.Wms*），文案与码值必须与枚举逐项一致
+  // 仓储编码是后端封闭枚举（StatusEnum.Wms*），文案与码值必须与枚举逐项一致
   wms_inbound_type: {
     '1': '采购入库',
     '2': '退货入库',
@@ -59,13 +59,17 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
     '5': '期初入库',
     '6': '其他入库'
   },
-  // 门店收货确认即完成入库，单据没有待审核/上架中间态
-  wms_inbound_status: { '2': '已入库', '3': '已作废' },
+  // 0-待收货只出现在调拨入库，门店确认收货后转已入库
+  wms_inbound_status: { '0': '待收货', '2': '已入库', '3': '已作废' },
   // 出库是资产流出，门店只发起，总部审核通过才扣减库存
   wms_outbound_status: { '0': '待审核', '1': '已出库', '2': '已驳回', '3': '已作废' },
   // 盘点为差异盘点：本期只开放抽盘，全盘留待调拨期，与后端 WmsStocktakeType 一致
   wms_stocktake_type: { '0': '全盘', '1': '抽盘' },
   wms_stocktake_status: { '0': '待审核', '1': '已生效', '2': '已驳回', '3': '已作废' },
+  // 调拨沿用出库类型码值，0 与 2 流程同构
+  wms_transfer_type: { '0': '门店配送', '2': '调拨出库' },
+  // 审核通过即两侧入账，调入店确认收货后完成
+  wms_transfer_status: { '0': '待审核', '1': '待收货', '2': '已完成', '3': '已驳回', '4': '已作废' },
   wms_change_type: {
     '1': '采购入库',
     '2': '期初入库',

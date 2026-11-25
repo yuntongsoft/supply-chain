@@ -682,6 +682,35 @@ export const wmsApi = {
   cancelStocktake(id: number) {
     return request.post(`/wms/stocktake/${id}/cancel`)
   },
+  getTransferList(params?: PageParam & {
+    fromStoreId?: number
+    toStoreId?: number
+    transferType?: string
+    status?: string
+    keyword?: string
+    startTime?: string
+    endTime?: string
+  }) {
+    return request.get('/wms/transfer/list', { params })
+  },
+  getTransferDetail(id: number) {
+    return request.get(`/wms/transfer/${id}`)
+  },
+  createTransfer(data: {
+    fromStoreId: number
+    toStoreId: number
+    transferType: string
+    remark?: string
+    items: Array<{ productId: number; transferQty: number; remark?: string }>
+  }) {
+    return request.post('/wms/transfer/create', data)
+  },
+  auditTransfer(id: number, data: { pass: boolean; auditRemark?: string }) {
+    return request.post(`/wms/transfer/${id}/audit`, data)
+  },
+  cancelTransfer(id: number) {
+    return request.post(`/wms/transfer/${id}/cancel`)
+  },
 }
 
 // ==================== 文件管理 File ====================

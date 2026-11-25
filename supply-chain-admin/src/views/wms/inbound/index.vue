@@ -69,7 +69,9 @@
           </template>
         </el-table-column>
         <el-table-column label="入库时间" min-width="150" align="center">
-          <template #default="{ row }">{{ formatDateTimeMinute(row.inboundTime) || '-' }}</template>
+          <template #default="{ row }">
+            {{ formatDateTimeMinute(row.inboundTime) || (row.status === '0' ? '待收货' : '-') }}
+          </template>
         </el-table-column>
         <el-table-column label="操作" width="80" fixed="right" align="center">
           <template #default="{ row }">
@@ -109,6 +111,7 @@
         <el-descriptions-item label="明细项数">{{ current.items?.length ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="入库金额">{{ formatMoney(current.totalAmount) }}</el-descriptions-item>
         <el-descriptions-item label="入库时间">{{ formatDateTimeMinute(current.inboundTime) || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="登记时间">{{ formatDateTimeMinute(current.createTime) || '-' }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ current.operatorName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ current.remark || '-' }}</el-descriptions-item>
       </el-descriptions>
@@ -121,25 +124,28 @@
         <el-table-column label="单位" width="70" align="center">
           <template #default="{ row }">{{ getDictLabel('product_unit', row.unit) }}</template>
         </el-table-column>
-        <el-table-column label="应收" width="80" align="right">
+        <el-table-column :label="current.status === '0' ? '待收' : '应收'" width="80" align="right">
           <template #default="{ row }">{{ formatQty(row.expectedQty) }}</template>
         </el-table-column>
-        <el-table-column label="实收" width="80" align="right">
-          <template #default="{ row }">{{ formatQty(row.receivedQty) }}</template>
-        </el-table-column>
-        <el-table-column label="合格入库" width="90" align="right">
-          <template #default="{ row }">{{ formatQty(row.qualifiedQty) }}</template>
-        </el-table-column>
-        <el-table-column label="破损" width="80" align="right">
-          <template #default="{ row }">
-            <span :class="{ 'text-danger': Number(row.damagedQty) > 0 }">{{ formatQty(row.damagedQty) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="短缺" width="80" align="right">
-          <template #default="{ row }">
-            <span :class="{ 'text-warning': Number(row.shortageQty) > 0 }">{{ formatQty(row.shortageQty) }}</span>
-          </template>
-        </el-table-column>
+        <!-- 调拨入库待收货时收货数量由门店确认，这里不展示实收/合格等终态数据 -->
+        <template v-if="current.status !== '0'">
+          <el-table-column label="实收" width="80" align="right">
+            <template #default="{ row }">{{ formatQty(row.receivedQty) }}</template>
+          </el-table-column>
+          <el-table-column label="合格入库" width="90" align="right">
+            <template #default="{ row }">{{ formatQty(row.qualifiedQty) }}</template>
+          </el-table-column>
+          <el-table-column label="破损" width="80" align="right">
+            <template #default="{ row }">
+              <span :class="{ 'text-danger': Number(row.damagedQty) > 0 }">{{ formatQty(row.damagedQty) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="短缺" width="80" align="right">
+            <template #default="{ row }">
+              <span :class="{ 'text-warning': Number(row.shortageQty) > 0 }">{{ formatQty(row.shortageQty) }}</span>
+            </template>
+          </el-table-column>
+        </template>
         <el-table-column label="单价(元)" width="100" align="right">
           <template #default="{ row }">{{ formatMoney(row.unitPrice) }}</template>
         </el-table-column>
@@ -196,6 +202,7 @@ interface WmsInboundOrder {
   supplierName?: string
   totalAmount?: number
   inboundTime?: string
+  createTime?: string
   status?: string
   operatorName?: string
   remark?: string

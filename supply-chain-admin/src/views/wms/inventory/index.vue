@@ -1,6 +1,6 @@
 <template>
   <div class="wms-inventory-page">
-    <PageHeader title="门店库存" description="门店仓在库数量，门店确认收货后按合格数量自动累加" />
+    <PageHeader title="门店库存" description="门店仓账面数量，调拨在途计入占用，可用数量 = 账面 - 占用" />
 
     <ContentCard>
       <FilterBar>
@@ -33,6 +33,12 @@
         <el-table-column label="库存数量" min-width="110" align="right">
           <template #default="{ row }">{{ formatQty(row.quantity) }}</template>
         </el-table-column>
+        <el-table-column label="在途占用" min-width="110" align="right">
+          <template #default="{ row }">{{ formatQty(row.lockedQty) }}</template>
+        </el-table-column>
+        <el-table-column label="可用数量" min-width="110" align="right">
+          <template #default="{ row }">{{ formatQty(row.availableQty) }}</template>
+        </el-table-column>
         <el-table-column label="最近更新" min-width="150" align="center">
           <template #default="{ row }">{{ formatDateTimeMinute(row.updateTime) || '-' }}</template>
         </el-table-column>
@@ -63,8 +69,8 @@
 
 <script setup lang="ts">
 /**
- * 门店库存页：跨门店查看各门店仓在库数量。
- * 库存由收货确认自动写入，本页只读，调拨/报损等出库动作上线后才会有增减以外的变化。
+ * 门店库存页：跨门店查看各门店仓账面数量、在途占用与可用数量。
+ * 本页只读；数量随入库、出库、调拨与盘点生效变动，在途占用只影响可用量。
  * 数据来源：wmsApi.getInventoryList。
  */
 import { onMounted, reactive, ref } from 'vue'
@@ -88,6 +94,8 @@ interface WmsInventory {
   specification?: string
   unit?: string
   quantity?: number
+  lockedQty?: number
+  availableQty?: number
   updateTime?: string
 }
 

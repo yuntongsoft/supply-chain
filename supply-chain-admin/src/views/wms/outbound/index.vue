@@ -137,7 +137,7 @@
               :value="item.itemValue"
             />
           </el-select>
-          <span class="form-tip">门店配送与调拨出库随调拨功能开放</span>
+          <span class="form-tip">门店配送与调拨出库请在「调拨单」登记</span>
         </el-form-item>
 
         <template v-if="isPurchaseReturn">
@@ -434,7 +434,7 @@ interface OutboundQuery {
   endTime?: string
 }
 
-/** 门店配送(0)与调拨出库(2)属调拨期，登记入口不开放，与后端 requireInitiable 保持一致 */
+/** 门店配送(0)与调拨出库(2)由调拨单审核生成，手工登记不开放，与后端 requireInitiable 保持一致 */
 const CREATABLE_TYPES = ['1', '3', '4', '5']
 const PURCHASE_RETURN_TYPE = '1'
 
