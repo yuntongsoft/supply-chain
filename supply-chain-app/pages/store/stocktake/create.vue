@@ -89,7 +89,7 @@
               <text class="picker-name">{{ row.productName }}</text>
               <text class="picker-meta">{{ row.productCode }}{{ row.specification ? ' · ' + row.specification : '' }}</text>
             </view>
-            <text class="picker-qty">账面 {{ formatQty(row.quantity) }}{{ getUnitLabel(row.unit) }}</text>
+            <text class="picker-qty">账面 {{ formatQty(row.availableQty) }}{{ getUnitLabel(row.unit) }}</text>
           </view>
           <view v-if="pickerLoading" class="empty-tip">加载中...</view>
           <view v-else-if="stockRows.length === 0" class="empty-tip">未找到在库商品</view>
@@ -183,7 +183,8 @@ function pickProduct(row) {
     productName: row.productName,
     specification: row.specification,
     unit: row.unit,
-    bookQty: row.quantity,
+    // 账面基准取可用量（账面 - 在途占用），与后端审核时重算口径一致
+    bookQty: row.availableQty,
     actualQty: ''
   })
   pickerVisible.value = false

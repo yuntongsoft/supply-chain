@@ -6,14 +6,19 @@
         <view class="card">
           <view class="head-row">
             <text class="doc-no">{{ detail.inboundNo || '-' }}</text>
-            <view v-if="detail.status" class="sc-tag" :class="detail.status === '3' ? 'sc-tag-gray' : 'sc-tag-green'">
+            <view v-if="detail.status" class="sc-tag" :class="statusClass">
               {{ getWmsInboundStatusLabel(detail.status) }}
             </view>
           </view>
           <view class="type-row">
             <view v-if="detail.inboundType" class="type-tag">{{ getWmsInboundTypeLabel(detail.inboundType) }}</view>
-            <text class="doc-time">{{ formatTime(detail.inboundTime, true) }}</text>
+            <text class="doc-time">{{ formatTime(detail.inboundTime || detail.createTime, true) }}</text>
           </view>
+        </view>
+
+        <!-- 调拨入库单车头先占住调入仓在途，待调入店在调拨单确认收货后才转为已入库 -->
+        <view v-if="detail.status === '0'" class="notice notice-blue">
+          调拨入库待收货：请到「调拨单」确认收货，收货后本单转为已入库并解除在途占用
         </view>
 
         <!-- 单据信息 -->
@@ -54,7 +59,10 @@
               <text class="goods-name">{{ item.productName }}</text>
               <text v-if="item.specification" class="goods-spec">{{ item.specification }}</text>
             </view>
-            <view class="qty-line">
+            <view v-if="detail.status === '0'" class="qty-line">
+              <text class="qty-pill qty-pill-warn">待收 {{ formatQty(item.expectedQty) }}{{ getUnitLabel(item.unit) }}</text>
+            </view>
+            <view v-else class="qty-line">
               <text class="qty-pill">实收 {{ formatQty(item.receivedQty) }}{{ getUnitLabel(item.unit) }}</text>
               <text class="qty-pill qty-pill-done">入库 {{ formatQty(item.qualifiedQty) }}{{ getUnitLabel(item.unit) }}</text>
               <text v-if="Number(item.damagedQty) > 0" class="qty-pill qty-pill-bad">
@@ -77,15 +85,23 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getStoreInboundDetail } from '../../../utils/store-api'
 import { formatQty, getUnitLabel } from '../../../utils/dict'
 import { getWmsInboundStatusLabel, getWmsInboundTypeLabel } from '../../../utils/status.js'
 
+/** 入库单状态 → 标签色，取值与 StatusEnum.WmsInboundStatus 一致，待收货仅调拨入库单使用 */
+const STATUS_CLASS = {
+  '0': 'sc-tag-orange',
+  '2': 'sc-tag-green',
+  '3': 'sc-tag-gray'
+}
+
 const loading = ref(false)
 const detail = ref({})
+const statusClass = computed(() => STATUS_CLASS[detail.value.status] || 'sc-tag-gray')
 
 function formatTime(timeStr, withYear = false) {
   if (!timeStr) return ''
@@ -176,6 +192,20 @@ onLoad((options) => {
 }
 .sc-tag-gray { background: #f3f4f6; color: #8a94a6; }
 .sc-tag-green { background: #e9f9f1; color: #0e9f6e; }
+.sc-tag-orange { background: #fff4e5; color: #b45309; }
+
+.notice {
+  margin: 0 24rpx 20rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 16rpx;
+  font-size: 23rpx;
+  line-height: 1.5;
+}
+
+.notice-blue {
+  background: #e8edff;
+  color: #2f4bc0;
+}
 
 .type-row {
   display: flex;

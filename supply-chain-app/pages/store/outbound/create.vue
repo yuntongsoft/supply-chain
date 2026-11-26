@@ -29,7 +29,7 @@
           <view class="goods-info">
             <text class="goods-name">{{ item.productName }}</text>
             <text class="goods-meta">
-              在库 {{ formatQty(item.stockQty) }}{{ getUnitLabel(item.unit) }}
+              可用 {{ formatQty(item.stockQty) }}{{ getUnitLabel(item.unit) }}
               <text v-if="item.specification"> · {{ item.specification }}</text>
             </text>
           </view>
@@ -103,7 +103,7 @@
               <text class="picker-name">{{ row.productName }}</text>
               <text class="picker-meta">{{ row.productCode }}{{ row.specification ? ' · ' + row.specification : '' }}</text>
             </view>
-            <text class="picker-qty">在库 {{ formatQty(row.quantity) }}{{ getUnitLabel(row.unit) }}</text>
+            <text class="picker-qty">可用 {{ formatQty(row.availableQty) }}{{ getUnitLabel(row.unit) }}</text>
           </view>
           <view v-if="pickerLoading" class="empty-tip">加载中...</view>
           <view v-else-if="stockRows.length === 0" class="empty-tip">未找到在库商品</view>
@@ -189,7 +189,8 @@ function pickProduct(row) {
     productName: row.productName,
     specification: row.specification,
     unit: row.unit,
-    stockQty: row.quantity,
+    // 可用量 = 账面数量 - 在途占用，后端扣减守卫按同一口径复核
+    stockQty: row.availableQty,
     outboundQty: ''
   })
   pickerVisible.value = false
@@ -270,7 +271,7 @@ function handleSubmit() {
   }
   const over = items.value.find(item => Number(item.outboundQty) > Number(item.stockQty))
   if (over) {
-    uni.showToast({ title: `「${over.productName}」出库数量超过在库量`, icon: 'none' })
+    uni.showToast({ title: `「${over.productName}」出库数量超过可用库存`, icon: 'none' })
     return
   }
 

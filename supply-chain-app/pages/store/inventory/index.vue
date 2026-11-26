@@ -41,8 +41,12 @@
           <text class="goods-time">{{ formatTime(item.updateTime) }} 更新</text>
         </view>
         <view class="card-side">
-          <text class="qty-num">{{ formatQty(item.quantity) }}</text>
-          <text class="qty-unit">{{ getUnitLabel(item.unit) }}</text>
+          <view class="qty-main">
+            <text class="qty-num">{{ formatQty(item.quantity) }}</text>
+            <text class="qty-unit">{{ getUnitLabel(item.unit) }}</text>
+          </view>
+          <!-- 调拨在途占用只影响可用量，不为 0 时才提示，避免常态信息干扰 -->
+          <text v-if="Number(item.lockedQty) > 0" class="qty-locked">占用 {{ formatQty(item.lockedQty) }}</text>
         </view>
       </view>
 
@@ -305,8 +309,21 @@ onShow(() => {
 
 .card-side {
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.qty-main {
+  display: flex;
   align-items: baseline;
   gap: 6rpx;
+}
+
+.qty-locked {
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #b45309;
 }
 
 .qty-num {

@@ -64,8 +64,9 @@ export const WMS_INBOUND_TYPE = {
   '6': '其他入库'
 }
 
-// 入库单状态，取值与 StatusEnum.WmsInboundStatus 一致
+// 入库单状态，取值与 StatusEnum.WmsInboundStatus 一致，待收货仅调拨入库单使用
 export const WMS_INBOUND_STATUS = {
+  '0': '待收货',
   '2': '已入库',
   '3': '已作废'
 }
@@ -127,6 +128,21 @@ export const WMS_STOCKTAKE_STATUS = {
   '3': '已作废'
 }
 
+// 调拨类型，取值与 StatusEnum.WmsTransferType 一致
+export const WMS_TRANSFER_TYPE = {
+  '0': '门店配送',
+  '2': '调拨出库'
+}
+
+// 调拨单状态，取值与 StatusEnum.WmsTransferStatus 一致，待收货代表调入仓在途占用未解锁
+export const WMS_TRANSFER_STATUS = {
+  '0': '待审核',
+  '1': '待收货',
+  '2': '已完成',
+  '3': '已驳回',
+  '4': '已作废'
+}
+
 export function getWmsInboundTypeLabel(value, defaultLabel = '未知') {
   if (value === null || value === undefined || value === '') {
     return defaultLabel
@@ -166,6 +182,20 @@ export function getWmsOutboundStatusLabel(value, defaultLabel = '未知') {
     return defaultLabel
   }
   return WMS_OUTBOUND_STATUS[String(value)] || defaultLabel
+}
+
+export function getWmsTransferTypeLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_TRANSFER_TYPE[String(value)] || defaultLabel
+}
+
+export function getWmsTransferStatusLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return WMS_TRANSFER_STATUS[String(value)] || defaultLabel
 }
 
 export function getWmsStocktakeTypeLabel(value, defaultLabel = '未知') {

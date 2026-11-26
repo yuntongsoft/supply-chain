@@ -86,7 +86,8 @@ const menuGroups = computed(() => [
       { label: '库存管理', icon: '/static/icon/ms_shelf.png', action: goInventory },
       { label: '入库', icon: '/static/icon/ms_in.png', action: goInbound },
       { label: '出库', icon: '/static/icon/ms_out.png', action: goOutbound },
-      { label: '盘点', icon: '/static/icon/ms_pandian.png', action: goStocktake }
+      { label: '盘点', icon: '/static/icon/ms_pandian.png', action: goStocktake },
+      { label: '调拨', icon: '/static/icon/ms_truck.png', action: goTransfer }
     ]
   },
   {
@@ -114,6 +115,10 @@ function goOutbound() {
 
 function goStocktake() {
   uni.navigateTo({ url: '/pages/store/stocktake/index' })
+}
+
+function goTransfer() {
+  uni.navigateTo({ url: '/pages/store/transfer/index' })
 }
 
 function goMessage() {

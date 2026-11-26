@@ -482,6 +482,71 @@ export function withdrawStoreStocktake(id) {
   })
 }
 
+// 调拨接口：门店以本店为调出方发起，总部审核后两侧入账，调入店确认收货解锁在途
+
+/**
+ * 本店调拨单列表（调出与调入）
+ */
+export function getStoreTransferList(params) {
+  return request({
+    url: '/api/store/wms/transfer/list',
+    method: 'GET',
+    params
+  })
+}
+
+/**
+ * 调拨单详情
+ */
+export function getStoreTransferDetail(id) {
+  return request({
+    url: `/api/store/wms/transfer/${id}`,
+    method: 'GET'
+  })
+}
+
+/**
+ * 可调入门店列表（不含本店）
+ */
+export function getStoreTransferStores() {
+  return request({
+    url: '/api/store/wms/transfer/stores',
+    method: 'GET'
+  })
+}
+
+/**
+ * 发起调拨
+ */
+export function createStoreTransfer(data) {
+  return request({
+    url: '/api/store/wms/transfer/create',
+    method: 'POST',
+    data
+  })
+}
+
+/**
+ * 撤回待审核的调拨单（仅调出方）
+ */
+export function withdrawStoreTransfer(id) {
+  return request({
+    url: `/api/store/wms/transfer/${id}/withdraw`,
+    method: 'POST'
+  })
+}
+
+/**
+ * 确认收货（仅调入门店）
+ */
+export function receiveStoreTransfer(id, data) {
+  return request({
+    url: `/api/store/wms/transfer/${id}/receive`,
+    method: 'POST',
+    data
+  })
+}
+
 // 商城订单管理接口
 
 /**

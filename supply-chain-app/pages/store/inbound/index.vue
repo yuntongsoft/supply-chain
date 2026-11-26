@@ -34,7 +34,7 @@
         </view>
         <view class="type-row">
           <view class="type-tag">{{ getWmsInboundTypeLabel(order.inboundType) }}</view>
-          <text class="doc-time">{{ formatTime(order.inboundTime, true) }}</text>
+          <text class="doc-time">{{ formatTime(order.inboundTime || order.createTime, true) }}</text>
         </view>
         <view class="meta-block">
           <view v-if="order.supplierName" class="meta-row">
@@ -52,7 +52,7 @@
         </view>
       </view>
 
-      <EmptyState v-if="orders.length === 0 && !loading" title="暂无入库单" desc="确认收货后自动生成入库单" />
+      <EmptyState v-if="orders.length === 0 && !loading" title="暂无入库单" desc="采购收货或调拨审核后自动生成入库单" />
 
       <view v-if="loadingMore" class="load-tip">加载中...</view>
       <view v-else-if="!hasMore && orders.length > 0 && !loading" class="load-tip">没有更多数据了</view>
@@ -78,9 +78,9 @@ const pageSize = 10
 const hasMore = ref(true)
 let listSeq = 0
 
-/** 入库单状态 → 标签色，取值与 StatusEnum.WmsInboundStatus 一致 */
+/** 入库单状态 → 标签色，取值与 StatusEnum.WmsInboundStatus 一致，待收货仅调拨入库单使用 */
 function statusClass(value) {
-  const map = { '2': 'sc-tag-green', '3': 'sc-tag-gray' }
+  const map = { '0': 'sc-tag-orange', '2': 'sc-tag-green', '3': 'sc-tag-gray' }
   return map[String(value)] || 'sc-tag-gray'
 }
 
@@ -300,6 +300,7 @@ onShow(() => {
 }
 .sc-tag-gray { background: #f3f4f6; color: #8a94a6; }
 .sc-tag-green { background: #e9f9f1; color: #0e9f6e; }
+.sc-tag-orange { background: #fff4e5; color: #b45309; }
 
 .type-row {
   display: flex;

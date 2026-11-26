@@ -219,6 +219,24 @@
       }
     },
     {
+      "path": "pages/store/transfer/index",
+      "style": {
+        "navigationBarTitleText": "调拨单"
+      }
+    },
+    {
+      "path": "pages/store/transfer/create",
+      "style": {
+        "navigationBarTitleText": "发起调拨"
+      }
+    },
+    {
+      "path": "pages/store/transfer/detail",
+      "style": {
+        "navigationBarTitleText": "调拨单详情"
+      }
+    },
+    {
       "path": "pages/store/mine/index",
       "style": {
         "navigationBarTitleText": "我的",
