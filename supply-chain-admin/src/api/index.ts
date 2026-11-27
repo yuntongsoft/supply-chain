@@ -672,7 +672,8 @@ export const wmsApi = {
     stocktakeType: string
     checkDate?: string
     remark?: string
-    items: Array<{ productId: number; actualQty: number; remark?: string }>
+    /** 抽盘必填；全盘由系统生成明细，不传 */
+    items?: Array<{ productId: number; actualQty: number; remark?: string }>
   }) {
     return request.post('/wms/stocktake/create', data)
   },

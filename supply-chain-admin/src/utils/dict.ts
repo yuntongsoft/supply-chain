@@ -63,9 +63,9 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
   wms_inbound_status: { '0': '待收货', '2': '已入库', '3': '已作废' },
   // 出库是资产流出，门店只发起，总部审核通过才扣减库存
   wms_outbound_status: { '0': '待审核', '1': '已出库', '2': '已驳回', '3': '已作废' },
-  // 盘点为差异盘点：本期只开放抽盘，全盘留待调拨期，与后端 WmsStocktakeType 一致
+  // 盘点类型：全盘按在库商品生成清单，抽盘只登记差异商品，与后端 WmsStocktakeType 一致
   wms_stocktake_type: { '0': '全盘', '1': '抽盘' },
-  wms_stocktake_status: { '0': '待审核', '1': '已生效', '2': '已驳回', '3': '已作废' },
+  wms_stocktake_status: { '0': '待审核', '1': '已生效', '2': '已驳回', '3': '已作废', '4': '盘点中' },
   // 调拨沿用出库类型码值，0 与 2 流程同构
   wms_transfer_type: { '0': '门店配送', '2': '调拨出库' },
   // 审核通过即两侧入账，调入店确认收货后完成

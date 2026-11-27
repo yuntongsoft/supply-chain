@@ -86,7 +86,8 @@ export const WMS_STOCKTAKE_STATUS_TAGS: Record<string, StatusTagType> = {
   '0': 'warning',
   '1': 'success',
   '2': 'danger',
-  '3': 'info'
+  '3': 'info',
+  '4': 'primary'
 }
 
 // 调拨单状态标签色（StatusEnum.WmsTransferStatus），待收货代表在途占用中

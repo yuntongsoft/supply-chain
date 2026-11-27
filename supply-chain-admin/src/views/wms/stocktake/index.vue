@@ -64,7 +64,12 @@
         <el-table-column label="来源" min-width="120" align="center">
           <template #default="{ row }">{{ sourceLabel(row.sourceType) }}</template>
         </el-table-column>
-        <el-table-column prop="totalItems" label="盘点项数" width="96" align="right" />
+        <el-table-column label="盘点项数" width="140" align="right">
+          <template #default="{ row }">
+            {{ row.totalItems ?? '-' }}
+            <span v-if="row.missedItems > 0" class="text-muted">（未盘 {{ row.missedItems }}）</span>
+          </template>
+        </el-table-column>
         <el-table-column label="差异项数" width="96" align="right">
           <template #default="{ row }">{{ row.diffItems ?? 0 }}</template>
         </el-table-column>
@@ -96,7 +101,7 @@
               @click="openAudit(row)"
             >审核</el-button>
             <el-button
-              v-if="row.status === '0'"
+              v-if="row.status === '0' || row.status === '4'"
               v-permission="'wmsStocktake:cancel'"
               link
               type="danger"
@@ -140,7 +145,7 @@
               :value="item.itemValue"
             />
           </el-select>
-          <span class="form-tip">全盘随调拨功能开放，本期只登记差异抽盘</span>
+          <span class="form-tip">{{ createForm.stocktakeType === FULL_TYPE ? '按门店仓在库商品自动生成明细，需到门店端逐项清点后提交' : '只登记现场清点的差异商品，提交即待审核' }}</span>
         </el-form-item>
         <el-form-item label="清点日期">
           <el-date-picker
@@ -153,7 +158,16 @@
           />
         </el-form-item>
 
-        <el-form-item label="盘点明细" required>
+        <el-form-item v-if="createForm.stocktakeType === FULL_TYPE" label="全盘范围">
+          <el-alert type="info" :closable="false" show-icon>
+            <template #title>盘点明细由系统按门店仓当前在库商品自动生成</template>
+            <div class="text-muted">
+              在途占用的商品按可用数量盘点并标注占用数；生成后需在门店端逐项录入实盘数量再提交，漏盘的商品按账面保留、不改账。
+            </div>
+          </el-alert>
+        </el-form-item>
+
+        <el-form-item v-else label="盘点明细" required>
           <div class="items-block">
             <el-table :data="createForm.items" border size="small">
               <el-table-column type="index" label="序号" width="52" align="center" />
@@ -249,7 +263,10 @@
         <el-descriptions-item label="盘点类型">{{ getDictLabel('wms_stocktake_type', current.stocktakeType || '') }}</el-descriptions-item>
         <el-descriptions-item label="来源">{{ sourceLabel(current.sourceType) }}</el-descriptions-item>
         <el-descriptions-item label="清点日期">{{ current.checkDate || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="盘点项数">{{ current.items?.length ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="盘点项数">{{ current.totalItems ?? current.items?.length ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item v-if="current.stocktakeType === FULL_TYPE" label="未盘项数">
+          {{ current.missedItems ?? 0 }}
+        </el-descriptions-item>
         <el-descriptions-item label="差异项数">{{ current.diffItems ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="差异净额">{{ formatMoney(current.diffAmount) }}</el-descriptions-item>
         <el-descriptions-item label="盘盈金额">{{ formatMoney(current.profitAmount) }}</el-descriptions-item>
@@ -263,6 +280,14 @@
         <el-descriptions-item label="备注" :span="3">{{ current.remark || '-' }}</el-descriptions-item>
       </el-descriptions>
 
+      <el-alert
+        v-if="current.status === '4'"
+        type="info"
+        :closable="false"
+        show-icon
+        class="stocktake-counting-tip"
+      >门店正在清点，实盘数量在门店端录入并提交后才会进入待审核；盘点中不审核、不改账，可作废。</el-alert>
+
       <el-table :data="current.items || []" border stripe size="small" class="stocktake-items">
         <el-table-column type="index" label="序号" width="56" align="center" />
         <el-table-column prop="productCode" label="商品编码" min-width="110" show-overflow-tooltip />
@@ -274,12 +299,19 @@
         <el-table-column label="账面数量" width="100" align="right">
           <template #default="{ row }">{{ formatQty(row.bookQty) }}</template>
         </el-table-column>
+        <el-table-column label="在途占用" width="100" align="right">
+          <template #default="{ row }">{{ row.lockedQty ? formatQty(row.lockedQty) : '-' }}</template>
+        </el-table-column>
         <el-table-column label="实盘数量" width="100" align="right">
-          <template #default="{ row }">{{ formatQty(row.actualQty) }}</template>
+          <template #default="{ row }">
+            <span v-if="row.actualQty == null" class="text-muted">未盘</span>
+            <span v-else>{{ formatQty(row.actualQty) }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="差异数量" width="100" align="right">
           <template #default="{ row }">
-            <span :class="diffClass(row.diffQty)">{{ signedQty(row.diffQty) }}</span>
+            <span v-if="row.actualQty == null" class="text-muted">-</span>
+            <span v-else :class="diffClass(row.diffQty)">{{ signedQty(row.diffQty) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="单价(元)" width="96" align="right">
@@ -287,7 +319,8 @@
         </el-table-column>
         <el-table-column label="差异金额(元)" width="120" align="right">
           <template #default="{ row }">
-            <span :class="diffClass(row.diffAmount)">{{ signedMoney(row.diffAmount) }}</span>
+            <span v-if="row.actualQty == null" class="text-muted">-</span>
+            <span v-else :class="diffClass(row.diffAmount)">{{ signedMoney(row.diffAmount) }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
@@ -298,6 +331,13 @@
 
       <template #footer>
         <el-button v-if="current.status === '0'" v-permission="'wmsStocktake:audit'" type="success" @click="openAudit(current)">审核</el-button>
+        <el-button
+          v-if="current.status === '0' || current.status === '4'"
+          v-permission="'wmsStocktake:cancel'"
+          type="danger"
+          plain
+          @click="handleCancel(current)"
+        >作废</el-button>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
@@ -306,8 +346,9 @@
 
 <script setup lang="ts">
 /**
- * 盘点单页：总部代登记抽盘结果并审核门店提交的盘点单。
- * 审核通过与差异改账同事务，账面数量由后端按审核时点实时库存重算，本页只录入实盘数量。
+ * 盘点单页：审核门店提交的盘点单，并代登记抽盘差异。
+ * 全盘只创建单据、由系统按在库商品生成明细，实盘数量在门店端录入后提交；
+ * 审核通过与差异改账同事务，账面数量由后端按审核时点实时库存重算。
  * 数据来源：wmsApi.getStocktakeList / getStocktakeDetail / createStocktake / auditStocktake / cancelStocktake。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -331,7 +372,8 @@ interface StocktakeItem {
   specification?: string
   unit?: string
   bookQty?: number
-  actualQty?: number
+  lockedQty?: number
+  actualQty?: number | null
   diffQty?: number
   unitPrice?: number
   diffAmount?: number
@@ -347,6 +389,7 @@ interface StocktakeOrder {
   stocktakeType?: string
   sourceType?: string
   totalItems?: number
+  missedItems?: number
   diffItems?: number
   profitAmount?: number
   lossAmount?: number
@@ -383,9 +426,10 @@ interface StocktakeQuery {
   endTime?: string
 }
 
-/** 全盘(0)属调拨期，登记入口不开放，与后端 requireInitiable 保持一致 */
-const CREATABLE_TYPES = ['1']
+/** 全盘(0) 只生成明细，实盘数量在门店端录入；抽盘(1) 在本页登记差异即待审核 */
+const FULL_TYPE = '0'
 const SAMPLE_TYPE = '1'
+const CREATABLE_TYPES = [FULL_TYPE, SAMPLE_TYPE]
 
 const { getDictLabel, getDictItems, getBuiltinDictItems } = useDict()
 
@@ -544,6 +588,25 @@ const handleCreate = async () => {
   }
   if (!createForm.stocktakeType) {
     ElMessage.warning('请选择盘点类型')
+    return
+  }
+  if (createForm.stocktakeType === FULL_TYPE) {
+    submitting.value = true
+    try {
+      await wmsApi.createStocktake({
+        storeId: createForm.storeId,
+        stocktakeType: FULL_TYPE,
+        checkDate: createForm.checkDate || undefined,
+        remark: createForm.remark || undefined
+      })
+      ElMessage.success('全盘单已创建，请在门店端逐项清点后提交')
+      createVisible.value = false
+      fetchData()
+    } catch {
+      // 错误提示由 request 拦截器统一弹出
+    } finally {
+      submitting.value = false
+    }
     return
   }
   const rows = createForm.items.filter((row) => row.productId)
@@ -738,6 +801,14 @@ onMounted(() => {
 
 .stocktake-items {
   margin-top: 8px;
+}
+
+.stocktake-counting-tip {
+  margin-bottom: 12px;
+}
+
+.text-muted {
+  color: #8a94a6;
 }
 
 .diff-profit {
