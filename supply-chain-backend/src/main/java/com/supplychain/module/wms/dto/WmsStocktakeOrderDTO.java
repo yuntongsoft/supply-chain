@@ -33,7 +33,7 @@ public class WmsStocktakeOrderDTO {
     @Schema(description = "门店名称，仅管理端跨门店查询时回填")
     private String storeName;
 
-    @Schema(description = "盘点类型：0-全盘 1-抽盘，字典 wms_stocktake_type")
+    @Schema(description = "盘点类型：0-全盘（按在库商品自动生成明细）1-抽盘，字典 wms_stocktake_type")
     private String stocktakeType;
 
     @Schema(description = "来源：manual-总部代登记 store_submit-门店发起")
@@ -41,6 +41,9 @@ public class WmsStocktakeOrderDTO {
 
     @Schema(description = "盘点商品项数")
     private Integer totalItems;
+
+    @Schema(description = "未盘商品项数（全盘漏盘，按账面保留）")
+    private Integer missedItems;
 
     @Schema(description = "有差异的商品项数")
     private Integer diffItems;
@@ -60,7 +63,7 @@ public class WmsStocktakeOrderDTO {
     @Schema(description = "差异生效时间，待审核时为 null")
     private LocalDateTime effectiveTime;
 
-    @Schema(description = "状态：0-待审核 1-已生效 2-已驳回 3-已作废，字典 wms_stocktake_status")
+    @Schema(description = "状态：0-待审核 1-已生效 2-已驳回 3-已作废 4-盘点中，字典 wms_stocktake_status")
     private String status;
 
     @Schema(description = "登记时间，待审核与驳回单据没有生效时间，界面用它兜底")

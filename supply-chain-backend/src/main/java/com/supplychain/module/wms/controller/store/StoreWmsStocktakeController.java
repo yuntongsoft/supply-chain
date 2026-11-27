@@ -8,9 +8,11 @@ import com.supplychain.common.dto.Result;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.wms.dto.WmsStocktakeOrderDTO;
-import com.supplychain.module.wms.vo.WmsStocktakeSaveVO;
 import com.supplychain.module.wms.service.WmsStocktakeService;
+import com.supplychain.module.wms.vo.WmsStocktakeCountVO;
 import com.supplychain.module.wms.vo.WmsStocktakeQueryVO;
+import com.supplychain.module.wms.vo.WmsStocktakeSaveVO;
+import com.supplychain.module.wms.vo.WmsStocktakeSubmitVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -64,6 +66,23 @@ public class StoreWmsStocktakeController {
     @OperationLog(module = "门店盘点", operationType = "作废", description = "门店撤回盘点单，ID: #{#id}")
     public Result<Void> withdraw(@PathVariable Long id) {
         wmsStocktakeService.cancel(id, getCurrentStoreId());
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/save")
+    @Operation(summary = "保存全盘实盘数量（可分批）")
+    @OperationLog(module = "门店盘点", operationType = "修改", description = "门店保存全盘清点，ID: #{#id}")
+    public Result<Void> saveCount(@PathVariable Long id, @RequestBody WmsStocktakeCountVO countVO) {
+        wmsStocktakeService.saveCount(id, countVO, getCurrentStoreId());
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/submit")
+    @Operation(summary = "提交全盘结果等待总部审核")
+    @OperationLog(module = "门店盘点", operationType = "提交", description = "门店提交全盘结果，ID: #{#id}")
+    public Result<Void> submit(@PathVariable Long id,
+                               @RequestBody(required = false) WmsStocktakeSubmitVO submitVO) {
+        wmsStocktakeService.submit(id, submitVO, getCurrentStoreId());
         return Result.success();
     }
 

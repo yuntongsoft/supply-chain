@@ -22,7 +22,7 @@ public class WmsStocktakeQueryVO {
     @Schema(description = "盘点类型：0-全盘 1-抽盘，字典 wms_stocktake_type")
     private String stocktakeType;
 
-    @Schema(description = "状态：0-待审核 1-已生效 2-已驳回 3-已作废，字典 wms_stocktake_status")
+    @Schema(description = "状态：0-待审核 1-已生效 2-已驳回 3-已作废 4-盘点中，字典 wms_stocktake_status")
     private String status;
 
     @Schema(description = "关键字，按盘点单号模糊匹配")

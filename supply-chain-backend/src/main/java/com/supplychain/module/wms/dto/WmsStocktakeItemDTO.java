@@ -36,8 +36,11 @@ public class WmsStocktakeItemDTO {
     @Schema(description = "账面数量，待审核时为登记时点快照，审核生效后为实时库存")
     private BigDecimal bookQty;
 
-    @Schema(description = "实盘数量")
+    @Schema(description = "实盘数量，null 表示未盘（全盘漏盘按账面保留），0 表示盘空")
     private BigDecimal actualQty;
+
+    @Schema(description = "该商品在门店仓的在途占用数量，仅详情接口回填")
+    private BigDecimal lockedQty;
 
     @Schema(description = "差异数量 = 实盘 - 账面，正为盘盈、负为盘亏")
     private BigDecimal diffQty;

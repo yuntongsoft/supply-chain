@@ -41,7 +41,8 @@ public class WmsStocktakeOrder extends BaseEntity {
     private Long storeId;
 
     /**
-     * 盘点类型：0-全盘 1-抽盘，与 StatusEnum.WmsStocktakeType 一致，本期只开放 1
+     * 盘点类型：0-全盘 1-抽盘，与 StatusEnum.WmsStocktakeType 一致；
+     * 全盘按门店仓在库商品自动生成明细，抽盘只含现场登记的商品
      */
     @TableField("stocktake_type")
     private String stocktakeType;
@@ -57,6 +58,12 @@ public class WmsStocktakeOrder extends BaseEntity {
      */
     @TableField("total_items")
     private Integer totalItems;
+
+    /**
+     * 未盘商品项数：全盘漏盘按账面保留，实盘数量为空的明细行数，提交时回写
+     */
+    @TableField("missed_items")
+    private Integer missedItems;
 
     /**
      * 有差异的商品项数，审核生效时按实时库存重算后回写
@@ -95,7 +102,7 @@ public class WmsStocktakeOrder extends BaseEntity {
     private LocalDateTime effectiveTime;
 
     /**
-     * 状态：0-待审核 1-已生效 2-已驳回 3-已作废，与 StatusEnum.WmsStocktakeStatus 一致
+     * 状态：0-待审核 1-已生效 2-已驳回 3-已作废 4-盘点中，与 StatusEnum.WmsStocktakeStatus 一致
      */
     @TableField("status")
     private String status;

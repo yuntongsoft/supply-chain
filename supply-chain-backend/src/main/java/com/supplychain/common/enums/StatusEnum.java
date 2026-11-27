@@ -677,7 +677,7 @@ public class StatusEnum {
 
     /**
      * 盘点类型
-     * 全盘会把漏盘的商品按 0 计入盘亏，本期只开放抽盘（差异盘点），明细只含现场录入的商品
+     * 全盘按门店仓在库商品自动生成明细，漏盘的商品按账面保留（实盘为空不改账）；抽盘只登记现场清点的差异商品
      * 0-全盘 1-抽盘
      */
     @Getter
@@ -701,8 +701,9 @@ public class StatusEnum {
 
     /**
      * 盘点单状态
-     * 盘点差异直接改账，必须经总部审核才生效，审批态与出库单同构
-     * 0-待审核 1-已生效 2-已驳回 3-已作废
+     * 全盘分两阶段：门店创建即盘点中，可分批保存实盘数量，提交后才进入待审核；
+     * 抽盘一次登记即待审核。盘点差异必须经总部审核才生效
+     * 0-待审核 1-已生效 2-已驳回 3-已作废 4-盘点中
      */
     @Getter
     @AllArgsConstructor
@@ -710,7 +711,8 @@ public class StatusEnum {
         PENDING_AUDIT("0", "待审核"),
         EFFECTIVE("1", "已生效"),
         REJECTED("2", "已驳回"),
-        CANCELLED("3", "已作废");
+        CANCELLED("3", "已作废"),
+        COUNTING("4", "盘点中");
 
         private final String value;
         private final String label;

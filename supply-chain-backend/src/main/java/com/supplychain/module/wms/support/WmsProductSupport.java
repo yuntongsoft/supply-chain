@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -45,6 +46,20 @@ public class WmsProductSupport {
             throw new BusinessException("PARAM_INVALID", "商品不存在: " + missingProductIds);
         }
         return productMap;
+    }
+
+    /**
+     * 批量取商品资料，允许商品已不存在：全盘范围取库存行快照，不因单个商品被下架而整单失败
+     *
+     * @param productIds 明细商品ID
+     * @return 商品ID → 商品资料
+     */
+    public Map<Long, Product> loadProducts(List<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return productMapper.selectBatchIds(productIds).stream()
+                .collect(Collectors.toMap(Product::getId, product -> product, (first, second) -> first));
     }
 
     /**

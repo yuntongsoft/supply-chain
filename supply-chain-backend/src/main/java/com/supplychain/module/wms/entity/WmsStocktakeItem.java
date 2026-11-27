@@ -63,7 +63,7 @@ public class WmsStocktakeItem extends BaseEntity {
     private BigDecimal bookQty;
 
     /**
-     * 实盘数量，现场清点结果，允许为 0（盘空）
+     * 实盘数量，现场清点结果；null 表示未盘（全盘漏盘按账面保留），0 表示盘空
      */
     @TableField("actual_qty")
     private BigDecimal actualQty;

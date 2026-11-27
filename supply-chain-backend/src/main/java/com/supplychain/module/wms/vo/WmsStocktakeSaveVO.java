@@ -21,16 +21,16 @@ public class WmsStocktakeSaveVO {
     @Schema(description = "门店ID，管理端必填；门店端由登录态决定")
     private Long storeId;
 
-    @Schema(description = "盘点类型：本期只支持 1-抽盘")
+    @Schema(description = "盘点类型：0-全盘（按门店仓在库商品自动生成明细，items 忽略）1-抽盘")
     private String stocktakeType;
 
-    @Schema(description = "现场清点日期，格式 yyyy-MM-dd，留空取当天")
+    @Schema(description = "现场清点日期，格式 yyyy-MM-dd，留空取当天；全盘提交时回写提交日")
     private LocalDate checkDate;
 
     @Schema(description = "备注")
     private String remark;
 
-    @Schema(description = "盘点明细，只登记现场清点过的商品")
+    @Schema(description = "盘点明细，抽盘必填；全盘由后端按在库商品生成，无需传入")
     private List<Item> items;
 
     /**

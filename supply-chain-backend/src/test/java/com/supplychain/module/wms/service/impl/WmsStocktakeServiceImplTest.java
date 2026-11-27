@@ -8,14 +8,20 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.product.entity.Product;
+import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.vo.WmsStocktakeAuditVO;
+import com.supplychain.module.wms.vo.WmsStocktakeCountVO;
+import com.supplychain.module.wms.vo.WmsStocktakeSaveVO;
+import com.supplychain.module.wms.vo.WmsStocktakeSubmitVO;
 import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsStocktakeItem;
 import com.supplychain.module.wms.entity.WmsStocktakeOrder;
+import com.supplychain.module.wms.entity.WmsWarehouse;
 import com.supplychain.module.wms.mapper.WmsInventoryMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeItemMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeOrderMapper;
@@ -37,9 +43,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -93,6 +102,9 @@ class WmsStocktakeServiceImplTest {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
         TableInfo tableInfo = TableInfoHelper.initTableInfo(assistant, WmsStocktakeOrder.class);
         LambdaUtils.installCache(tableInfo);
+        // updateItemCount 用 LambdaUpdateWrapper 显式写 NULL，明细实体的列缓存同样要装填
+        TableInfo itemTableInfo = TableInfoHelper.initTableInfo(assistant, WmsStocktakeItem.class);
+        LambdaUtils.installCache(itemTableInfo);
     }
 
     @Test
@@ -197,6 +209,182 @@ class WmsStocktakeServiceImplTest {
         verifyNoInteractions(notificationService);
     }
 
+    @Test
+    void createFullShouldSnapshotInStockRowsAsCountingWithoutTouchingStock() {
+        WmsStocktakeServiceImpl service = newService();
+        when(storeMapper.selectById(STORE_ID)).thenReturn(store());
+        when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
+        when(stocktakeOrderMapper.selectCount(any())).thenReturn(0L);
+        // 21 号商品在途占用 2，盘点基准取可用量 8；22 号无占用，基准 5
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(
+                inventory(21L, "10", "2"), inventory(22L, "5")));
+        when(productSupport.loadProducts(any())).thenReturn(Map.of(
+                21L, product(21L, "3.00"), 22L, product(22L, "4.00")));
+        when(productSupport.latestUnitPrice(WAREHOUSE_ID, 21L)).thenReturn(new BigDecimal("3.00"));
+        when(productSupport.latestUnitPrice(WAREHOUSE_ID, 22L)).thenReturn(null);
+        when(stocktakeOrderMapper.insert(any(WmsStocktakeOrder.class))).thenAnswer(invocation -> {
+            WmsStocktakeOrder inserted = invocation.getArgument(0);
+            inserted.setId(ORDER_ID);
+            return 1;
+        });
+
+        Long orderId = createWithLogin(service, fullSaveVO());
+
+        assertEquals(ORDER_ID, orderId);
+        ArgumentCaptor<WmsStocktakeOrder> orderCaptor = ArgumentCaptor.forClass(WmsStocktakeOrder.class);
+        verify(stocktakeOrderMapper).insert(orderCaptor.capture());
+        WmsStocktakeOrder saved = orderCaptor.getValue();
+        assertEquals(StatusEnum.WmsStocktakeStatus.COUNTING.getValue(), saved.getStatus());
+        assertEquals(WmsSourceType.STORE_SUBMIT, saved.getSourceType());
+        assertEquals(Integer.valueOf(2), saved.getTotalItems());
+        // 全盘生成后全部行都未盘，漏盘项数等于明细数
+        assertEquals(Integer.valueOf(2), saved.getMissedItems());
+        assertEquals(Integer.valueOf(0), saved.getDiffItems());
+        assertNotNull(saved.getCheckDate());
+
+        ArgumentCaptor<WmsStocktakeItem> itemCaptor = ArgumentCaptor.forClass(WmsStocktakeItem.class);
+        verify(stocktakeItemMapper, times(2)).insert(itemCaptor.capture());
+        Map<Long, WmsStocktakeItem> inserted = itemCaptor.getAllValues().stream()
+                .collect(Collectors.toMap(WmsStocktakeItem::getProductId, item -> item));
+        assertNull(inserted.get(21L).getActualQty());
+        assertEquals(0, new BigDecimal("8").compareTo(inserted.get(21L).getBookQty()));
+        assertEquals(0, new BigDecimal("3.00").compareTo(inserted.get(21L).getUnitPrice()));
+        assertEquals(0, new BigDecimal("5").compareTo(inserted.get(22L).getBookQty()));
+        // 没有合格入库价时退回商品参考成本
+        assertEquals(0, new BigDecimal("4.00").compareTo(inserted.get(22L).getUnitPrice()));
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void createFullShouldRejectWhenStoreAlreadyHasActiveFullOrder() {
+        WmsStocktakeServiceImpl service = newService();
+        when(storeMapper.selectById(STORE_ID)).thenReturn(store());
+        when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
+        when(stocktakeOrderMapper.selectCount(any())).thenReturn(1L);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> createWithLogin(service, fullSaveVO()));
+        assertEquals("STOCKTAKE_DUPLICATE", exception.getErrorCode());
+        verify(stocktakeOrderMapper, never()).insert(any(WmsStocktakeOrder.class));
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void saveCountShouldUpdateExistingRowsAndAppendNewProduct() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeOrder order = countingOrder();
+        // 第 1 行补录 9，第 2 行清空回未盘，另追加 23 号商品实盘 2（账面可用 1）
+        List<WmsStocktakeItem> items = new ArrayList<>(List.of(
+                nullActualItem(1L, 21L, "8", "3.00"),
+                nullActualItem(2L, 22L, "5", "4.00")));
+        WmsStocktakeCountVO countVO = new WmsStocktakeCountVO();
+        countVO.setItems(List.of(
+                countLine(1L, null, "9"),
+                countLine(2L, null, null),
+                countLine(null, 23L, "2")));
+
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(stocktakeItemMapper.selectList(any())).thenReturn(items);
+        when(productSupport.requireProducts(any(), any())).thenReturn(Map.of(23L, product(23L, "2.00")));
+        when(inventoryMapper.selectOne(any())).thenReturn(inventory(23L, "1"));
+        when(productSupport.latestUnitPrice(WAREHOUSE_ID, 23L)).thenReturn(new BigDecimal("2.50"));
+        when(stocktakeItemMapper.update(any(), any())).thenReturn(1);
+        when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
+
+        service.saveCount(ORDER_ID, countVO, STORE_ID);
+
+        // 两条已有行都落库（含清空实盘的那条），追加行单独 insert
+        verify(stocktakeItemMapper, times(2)).update(any(), any());
+        ArgumentCaptor<WmsStocktakeItem> insertCaptor = ArgumentCaptor.forClass(WmsStocktakeItem.class);
+        verify(stocktakeItemMapper).insert(insertCaptor.capture());
+        WmsStocktakeItem appended = insertCaptor.getValue();
+        assertEquals(23L, appended.getProductId());
+        assertEquals(0, new BigDecimal("1").compareTo(appended.getBookQty()));
+        assertEquals(0, new BigDecimal("2").compareTo(appended.getActualQty()));
+        assertEquals(0, new BigDecimal("1").compareTo(appended.getDiffQty()));
+        assertEquals(0, new BigDecimal("2.50").compareTo(appended.getDiffAmount()));
+
+        assertEquals(Integer.valueOf(3), order.getTotalItems());
+        assertEquals(Integer.valueOf(1), order.getMissedItems());
+        assertEquals(Integer.valueOf(2), order.getDiffItems());
+        assertEquals(0, new BigDecimal("5.50").compareTo(order.getProfitAmount()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(order.getLossAmount()));
+    }
+
+    @Test
+    void submitShouldRequireConfirmWhenSomeRowsNotCounted() {
+        WmsStocktakeServiceImpl service = newService();
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(countingOrder());
+        when(stocktakeItemMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(
+                item(1L, 21L, "9", "8", "3.00"),
+                nullActualItem(2L, 22L, "5", "4.00"))));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.submit(ORDER_ID, new WmsStocktakeSubmitVO(), STORE_ID));
+        assertEquals("STOCKTAKE_MISSED", exception.getErrorCode());
+        verify(stocktakeOrderMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void submitShouldMoveToPendingAuditWhenMissedConfirmed() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeOrder order = countingOrder();
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(stocktakeItemMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(
+                item(1L, 21L, "9", "8", "3.00"),
+                nullActualItem(2L, 22L, "5", "4.00"))));
+        when(storeMapper.selectById(STORE_ID)).thenReturn(store());
+        when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
+        WmsStocktakeSubmitVO submitVO = new WmsStocktakeSubmitVO();
+        submitVO.setConfirmMissed(true);
+
+        service.submit(ORDER_ID, submitVO, STORE_ID);
+
+        verify(stocktakeOrderMapper).update(any(), any());
+        assertEquals(Integer.valueOf(2), order.getTotalItems());
+        assertEquals(Integer.valueOf(1), order.getMissedItems());
+        assertEquals(Integer.valueOf(1), order.getDiffItems());
+        assertEquals(0, new BigDecimal("3.00").compareTo(order.getProfitAmount()));
+        verify(notificationService).notifyStocktakeSubmitted(STORE_ID, "一号店", "PD-1", 2);
+    }
+
+    @Test
+    void auditShouldKeepMissedRowAtBookAndOnlyWriteCountedDifference() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeOrder order = pendingFullOrder();
+        List<WmsStocktakeItem> items = new ArrayList<>(List.of(
+                item(1L, 21L, "9", "8", "3.00"),
+                nullActualItem(2L, 22L, "5", "4.00")));
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(stocktakeItemMapper.selectList(any())).thenReturn(items);
+        when(inventoryMapper.selectCount(any())).thenReturn(1L);
+        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, 21L)).thenReturn(inventory(21L, "8"));
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(inventory(22L, "5")));
+        when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
+
+        auditWithLogin(service, passAudit());
+
+        // 漏盘行不改账，只有已盘的 21 号商品写盘盈流水
+        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport, times(1)).move(moveCaptor.capture());
+        assertEquals(21L, moveCaptor.getValue().getProductId());
+        assertEquals(0, new BigDecimal("1").compareTo(moveCaptor.getValue().getChangeQty()));
+
+        ArgumentCaptor<WmsStocktakeItem> patchCaptor = ArgumentCaptor.forClass(WmsStocktakeItem.class);
+        verify(stocktakeItemMapper, times(2)).updateById(patchCaptor.capture());
+        WmsStocktakeItem missedPatch = patchCaptor.getAllValues().stream()
+                .filter(patch -> patch.getId() == 2L).findFirst().orElseThrow();
+        // 账面快照刷新为实时可用量，差异归零
+        assertEquals(0, new BigDecimal("5").compareTo(missedPatch.getBookQty()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(missedPatch.getDiffQty()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(missedPatch.getDiffAmount()));
+
+        assertEquals(Integer.valueOf(1), order.getDiffItems());
+        assertEquals(0, new BigDecimal("3.00").compareTo(order.getProfitAmount()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(order.getLossAmount()));
+        verify(notificationService).notifyStocktakeApproved(STORE_ID, "PD-1");
+    }
+
     private WmsStocktakeServiceImpl newService() {
         WmsStocktakeSupport stocktakeSupport = new WmsStocktakeSupport(inventoryMapper, stocktakeItemMapper,
                 inventoryMovementSupport);
@@ -226,6 +414,69 @@ class WmsStocktakeServiceImplTest {
         return auditVO;
     }
 
+    /** 门店发起盘点依赖 Sa-Token 取操作人，未登录时操作人留空 */
+    private Long createWithLogin(WmsStocktakeServiceImpl service, WmsStocktakeSaveVO saveVO) {
+        try (MockedStatic<StpUtil> stpUtil = mockStatic(StpUtil.class)) {
+            stpUtil.when(StpUtil::isLogin).thenReturn(false);
+            return service.create(saveVO, STORE_ID);
+        }
+    }
+
+    private WmsStocktakeSaveVO fullSaveVO() {
+        WmsStocktakeSaveVO saveVO = new WmsStocktakeSaveVO();
+        saveVO.setStocktakeType(StatusEnum.WmsStocktakeType.FULL.getValue());
+        return saveVO;
+    }
+
+    private WmsStocktakeOrder countingOrder() {
+        WmsStocktakeOrder order = pendingFullOrder();
+        order.setStatus(StatusEnum.WmsStocktakeStatus.COUNTING.getValue());
+        return order;
+    }
+
+    private WmsStocktakeOrder pendingFullOrder() {
+        WmsStocktakeOrder order = new WmsStocktakeOrder();
+        order.setId(ORDER_ID);
+        order.setStocktakeNo("PD-1");
+        order.setWarehouseId(WAREHOUSE_ID);
+        order.setStoreId(STORE_ID);
+        order.setStocktakeType(StatusEnum.WmsStocktakeType.FULL.getValue());
+        order.setSourceType(WmsSourceType.STORE_SUBMIT);
+        order.setStatus(StatusEnum.WmsStocktakeStatus.PENDING_AUDIT.getValue());
+        return order;
+    }
+
+    private Store store() {
+        Store store = new Store();
+        store.setId(STORE_ID);
+        store.setStoreName("一号店");
+        return store;
+    }
+
+    private WmsWarehouse warehouse() {
+        WmsWarehouse warehouse = new WmsWarehouse();
+        warehouse.setId(WAREHOUSE_ID);
+        return warehouse;
+    }
+
+    private Product product(Long id, String referencePrice) {
+        Product product = new Product();
+        product.setId(id);
+        product.setProductCode("P" + id);
+        product.setProductName("商品" + id);
+        product.setUnit("KG");
+        product.setReferencePrice(new BigDecimal(referencePrice));
+        return product;
+    }
+
+    private WmsStocktakeCountVO.Line countLine(Long itemId, Long productId, String actualQty) {
+        WmsStocktakeCountVO.Line line = new WmsStocktakeCountVO.Line();
+        line.setItemId(itemId);
+        line.setProductId(productId);
+        line.setActualQty(actualQty == null ? null : new BigDecimal(actualQty));
+        return line;
+    }
+
     private WmsStocktakeOrder pendingOrder() {
         WmsStocktakeOrder order = new WmsStocktakeOrder();
         order.setId(ORDER_ID);
@@ -249,15 +500,35 @@ class WmsStocktakeServiceImplTest {
         item.setUnit("KG");
         item.setActualQty(new BigDecimal(actualQty));
         item.setBookQty(new BigDecimal(bookQty));
+        item.setDiffQty(item.getActualQty().subtract(item.getBookQty()));
         item.setUnitPrice(new BigDecimal(unitPrice));
+        item.setDiffAmount(item.getDiffQty().multiply(item.getUnitPrice()));
+        return item;
+    }
+
+    private WmsStocktakeItem nullActualItem(Long id, Long productId, String bookQty, String unitPrice) {
+        WmsStocktakeItem item = item(id, productId, "0", bookQty, unitPrice);
+        item.setActualQty(null);
+        item.setDiffQty(BigDecimal.ZERO);
         return item;
     }
 
     private WmsInventory inventory(Long productId, String quantity) {
+        return inventory(productId, quantity, null);
+    }
+
+    private WmsInventory inventory(Long productId, String quantity, String lockedQty) {
         WmsInventory inventory = new WmsInventory();
         inventory.setWarehouseId(WAREHOUSE_ID);
+        inventory.setStoreId(STORE_ID);
         inventory.setProductId(productId);
+        inventory.setProductCode("P" + productId);
+        inventory.setProductName("商品" + productId);
+        inventory.setUnit("KG");
         inventory.setQuantity(new BigDecimal(quantity));
+        if (lockedQty != null) {
+            inventory.setLockedQty(new BigDecimal(lockedQty));
+        }
         return inventory;
     }
 }
