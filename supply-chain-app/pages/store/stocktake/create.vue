@@ -1,6 +1,21 @@
 <template>
   <view class="page">
     <scroll-view scroll-y class="body">
+      <!-- 盘点类型 -->
+      <view class="card">
+        <view class="section-title">盘点类型</view>
+        <view class="type-options">
+          <view class="type-option" :class="{ active: form.stocktakeType === '1' }" @tap="switchType('1')">
+            <text class="type-name">抽盘</text>
+            <text class="type-desc">只登记现场清点出的差异商品</text>
+          </view>
+          <view class="type-option" :class="{ active: form.stocktakeType === '0' }" @tap="switchType('0')">
+            <text class="type-name">全盘</text>
+            <text class="type-desc">按在库商品生成清单，逐项清点</text>
+          </view>
+        </view>
+      </view>
+
       <!-- 清点日期 -->
       <view class="card">
         <view class="section-title">清点日期</view>
@@ -13,8 +28,8 @@
         <text class="type-tip">差异在总部审核时写入库存流水，审核前的账面数量以当天库存为准</text>
       </view>
 
-      <!-- 盘点商品 -->
-      <view class="card">
+      <!-- 盘点商品：抽盘手选，全盘由系统生成 -->
+      <view v-if="form.stocktakeType === '1'" class="card">
         <view class="head-row">
           <text class="section-title">盘点商品</text>
           <text class="add-btn" @tap="openPicker">+ 添加商品</text>
@@ -47,6 +62,14 @@
         <text v-else class="type-tip">实盘 0 表示该商品已全部清点为无货，不会被忽略</text>
       </view>
 
+      <view v-else class="card">
+        <view class="section-title">全盘范围</view>
+        <text class="type-tip">
+          系统按本店在库商品自动生成清点清单，含在途占用的商品（按可用数量盘点）。
+          创建后进入清点页，可分批保存；漏盘的商品提交时按账面保留、不改账。
+        </text>
+      </view>
+
       <!-- 备注 -->
       <view class="card">
         <view class="section-title">盘点备注（可选）</view>
@@ -63,7 +86,9 @@
     </scroll-view>
 
     <view class="footer-actions">
-      <button class="btn-submit" :disabled="submitting" @tap="handleSubmit">提交盘点</button>
+      <button class="btn-submit" :disabled="submitting" @tap="handleSubmit">
+        {{ form.stocktakeType === '0' ? '创建并开始清点' : '提交盘点' }}
+      </button>
     </view>
 
     <!-- 商品选择面板：只能选本店在库商品 -->
@@ -104,7 +129,8 @@ import { computed, reactive, ref } from 'vue'
 import { createStoreStocktake, getStoreInventoryList } from '@/utils/store-api.js'
 import { formatQty, getUnitLabel } from '@/utils/dict'
 
-/** 本期只开放差异抽盘，全盘随调拨功能开放，与后端 requireInitiable 一致 */
+/** 全盘由系统按在库商品生成清单，抽盘由门店手选差异商品 */
+const STOCKTAKE_TYPE_FULL = '0'
 const STOCKTAKE_TYPE_SAMPLE = '1'
 
 const submitting = ref(false)
@@ -118,9 +144,17 @@ const today = () => {
 }
 
 const form = reactive({
+  stocktakeType: STOCKTAKE_TYPE_SAMPLE,
   checkDate: today(),
   remark: ''
 })
+
+/** 切换类型时清空手选的商品，避免全盘单误带抽盘明细 */
+function switchType(type) {
+  if (form.stocktakeType === type) return
+  form.stocktakeType = type
+  items.value = []
+}
 
 /** 补盘只能往回补，未来的清点日期没有意义 */
 const maxDate = computed(() => today())
@@ -212,7 +246,7 @@ async function submit() {
   submitting.value = true
   try {
     const res = await createStoreStocktake({
-      stocktakeType: STOCKTAKE_TYPE_SAMPLE,
+      stocktakeType: form.stocktakeType,
       checkDate: form.checkDate,
       remark: form.remark.trim() || null,
       items: items.value.map(item => ({
@@ -231,9 +265,41 @@ async function submit() {
   }
 }
 
+/** 全盘只建单，实盘数量在清点页分批录入 */
+async function submitFull() {
+  submitting.value = true
+  try {
+    const res = await createStoreStocktake({
+      stocktakeType: STOCKTAKE_TYPE_FULL,
+      checkDate: form.checkDate,
+      remark: form.remark.trim() || null
+    })
+    if (res.code === 200) {
+      uni.showToast({ title: '已创建，开始清点', icon: 'success' })
+      setTimeout(() => {
+        uni.redirectTo({ url: `/pages/store/stocktake/count?id=${res.data}` })
+      }, 800)
+    }
+  } catch (e) {
+    if (!e || !e.code) uni.showToast({ title: '创建失败，请重试', icon: 'none' })
+  } finally {
+    submitting.value = false
+  }
+}
+
 function handleSubmit() {
   if (!form.checkDate) {
     uni.showToast({ title: '请选择清点日期', icon: 'none' })
+    return
+  }
+  if (form.stocktakeType === STOCKTAKE_TYPE_FULL) {
+    uni.showModal({
+      title: '确认创建全盘单',
+      content: '将按本店当前在库商品生成清点清单，创建后进入清点页逐项录入实盘数量，是否继续？',
+      success: (res) => {
+        if (res.confirm) submitFull()
+      }
+    })
     return
   }
   if (items.value.length === 0) {
@@ -294,6 +360,44 @@ function handleSubmit() {
   font-size: 26rpx;
   font-weight: 600;
   color: #1f2937;
+}
+
+.type-options {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 18rpx;
+}
+
+.type-option {
+  flex: 1;
+  padding: 20rpx 22rpx;
+  background: #f8f9fb;
+  border: 1rpx solid #eef1f6;
+  border-radius: 16rpx;
+}
+
+.type-option.active {
+  background: #eef1fd;
+  border-color: #3b5bdb;
+}
+
+.type-name {
+  display: block;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.type-option.active .type-name {
+  color: #3b5bdb;
+}
+
+.type-desc {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 21rpx;
+  color: #8a94a6;
+  line-height: 1.4;
 }
 
 .picker-row {

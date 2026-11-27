@@ -50,6 +50,10 @@
             <text class="meta-label">盘点项数</text>
             <text class="meta-value">{{ order.totalItems || 0 }} 项，差异 {{ order.diffItems || 0 }} 项</text>
           </view>
+          <view v-if="order.missedItems > 0" class="meta-row">
+            <text class="meta-label">未盘项数</text>
+            <text class="meta-value">{{ order.missedItems }} 项，提交时按账面保留</text>
+          </view>
           <view class="meta-row">
             <text class="meta-label">差异金额</text>
             <text class="meta-value" :class="diffClass(order.diffAmount)">{{ formatDiffMoney(order.diffAmount) }}</text>
@@ -58,6 +62,10 @@
             <text class="meta-label">盘点备注</text>
             <text class="meta-value">{{ order.remark }}</text>
           </view>
+        </view>
+
+        <view v-if="order.status === '4'" class="card-action">
+          <text class="continue-btn" @tap.stop="goCount(order)">继续盘点</text>
         </view>
       </view>
 
@@ -115,7 +123,7 @@ function diffClass(value) {
 
 /** 盘点单状态 → 标签色，取值与 StatusEnum.WmsStocktakeStatus 一致 */
 function statusClass(value) {
-  const map = { '0': 'sc-tag-orange', '1': 'sc-tag-green', '2': 'sc-tag-red', '3': 'sc-tag-gray' }
+  const map = { '0': 'sc-tag-orange', '1': 'sc-tag-green', '2': 'sc-tag-red', '3': 'sc-tag-gray', '4': 'sc-tag-blue' }
   return map[String(value)] || 'sc-tag-gray'
 }
 
@@ -196,6 +204,10 @@ function goCreate() {
 
 function goDetail(order) {
   uni.navigateTo({ url: `/pages/store/stocktake/detail?id=${order.id}` })
+}
+
+function goCount(order) {
+  uni.navigateTo({ url: `/pages/store/stocktake/count?id=${order.id}` })
 }
 
 // 登记盘点后返回本页要能看到新单，所以由 onShow 拉取
@@ -351,6 +363,22 @@ onShow(() => {
 .sc-tag-green { background: #e9f9f1; color: #0e9f6e; }
 .sc-tag-orange { background: #fff4e5; color: #b45309; }
 .sc-tag-red { background: #fdecec; color: #d64545; }
+.sc-tag-blue { background: #e8edff; color: #3b5bdb; }
+
+.card-action {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16rpx;
+}
+
+.continue-btn {
+  padding: 10rpx 28rpx;
+  border-radius: 999rpx;
+  background: #3b5bdb;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+}
 
 .type-row {
   display: flex;

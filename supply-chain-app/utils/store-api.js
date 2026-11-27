@@ -473,6 +473,28 @@ export function createStoreStocktake(data) {
 }
 
 /**
+ * 保存全盘实盘数量（可分批续录）
+ */
+export function saveStoreStocktake(id, data) {
+  return request({
+    url: `/api/store/wms/stocktake/${id}/save`,
+    method: 'POST',
+    data
+  })
+}
+
+/**
+ * 提交全盘结果等待总部审核；有未盘项时需带 confirmMissed
+ */
+export function submitStoreStocktake(id, data) {
+  return request({
+    url: `/api/store/wms/stocktake/${id}/submit`,
+    method: 'POST',
+    data
+  })
+}
+
+/**
  * 撤回待审核的盘点单
  */
 export function withdrawStoreStocktake(id) {

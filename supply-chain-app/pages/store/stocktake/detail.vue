@@ -16,8 +16,11 @@
           </view>
         </view>
 
-        <!-- 状态说明：待审核可撤回，驳回展示审核意见 -->
-        <view v-if="detail.status === '0'" class="notice notice-blue">
+        <!-- 状态说明：待审核可撤回，盘点中可继续录入，驳回展示审核意见 -->
+        <view v-if="detail.status === '4'" class="notice notice-blue">
+          全盘清点中，可分批录入实盘数量后提交；未盘商品提交时按账面保留、不改账
+        </view>
+        <view v-else-if="detail.status === '0'" class="notice notice-blue">
           总部审核通过才会按差异调整账面数量，审核时以当时库存重算差异，可先撤回再重新登记
         </view>
         <view v-else-if="detail.status === '2'" class="notice notice-red">
@@ -34,7 +37,11 @@
             </view>
             <view class="meta-row">
               <text class="meta-label">商品种类</text>
-              <text class="meta-value">{{ (detail.items || []).length }} 种</text>
+              <text class="meta-value">{{ detail.totalItems ?? (detail.items || []).length }} 种</text>
+            </view>
+            <view v-if="detail.missedItems > 0" class="meta-row">
+              <text class="meta-label">未盘项数</text>
+              <text class="meta-value">{{ detail.missedItems }} 项，提交时按账面保留</text>
             </view>
             <view class="meta-row">
               <text class="meta-label">差异项数</text>
@@ -76,8 +83,20 @@
             </view>
             <view class="qty-line">
               <text class="qty-pill">账面 {{ formatQty(item.bookQty) }}{{ getUnitLabel(item.unit) }}</text>
-              <text class="qty-pill qty-pill-actual">实盘 {{ formatQty(item.actualQty) }}{{ getUnitLabel(item.unit) }}</text>
-              <text class="qty-pill" :class="diffPillClass(item.diffQty)">
+              <text v-if="Number(item.lockedQty) > 0" class="qty-pill">
+                在途占用 {{ formatQty(item.lockedQty) }}{{ getUnitLabel(item.unit) }}
+              </text>
+              <text v-if="item.actualQty === null || item.actualQty === undefined" class="qty-pill qty-pill-muted">
+                实盘 未盘
+              </text>
+              <text v-else class="qty-pill qty-pill-actual">
+                实盘 {{ formatQty(item.actualQty) }}{{ getUnitLabel(item.unit) }}
+              </text>
+              <text
+                  v-if="item.actualQty !== null && item.actualQty !== undefined"
+                  class="qty-pill"
+                  :class="diffPillClass(item.diffQty)"
+              >
                 差异 {{ signedQty(item.diffQty) }}{{ getUnitLabel(item.unit) }}
               </text>
             </view>
@@ -92,15 +111,16 @@
       <view class="bottom-space"></view>
     </scroll-view>
 
-    <view v-if="detail.status === '0'" class="footer-actions">
-      <button class="btn-withdraw" :disabled="withdrawing" @tap="handleWithdraw">撤回盘点</button>
+    <view v-if="detail.status === '4' || detail.status === '0'" class="footer-actions">
+      <button v-if="detail.status === '4'" class="btn-primary" @tap="goCount">继续盘点</button>
+      <button v-else class="btn-withdraw" :disabled="withdrawing" @tap="handleWithdraw">撤回盘点</button>
     </view>
   </view>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getStoreStocktakeDetail, withdrawStoreStocktake } from '../../../utils/store-api'
 import { formatQty, getUnitLabel } from '../../../utils/dict'
@@ -111,7 +131,8 @@ const STATUS_CLASS = {
   '0': 'sc-tag-orange',
   '1': 'sc-tag-green',
   '2': 'sc-tag-red',
-  '3': 'sc-tag-gray'
+  '3': 'sc-tag-gray',
+  '4': 'sc-tag-blue'
 }
 
 const loading = ref(false)
@@ -175,6 +196,10 @@ async function fetchDetail(id) {
   }
 }
 
+function goCount() {
+  uni.navigateTo({ url: `/pages/store/stocktake/count?id=${detail.value.id}` })
+}
+
 function handleWithdraw() {
   uni.showModal({
     title: '确认撤回',
@@ -200,6 +225,18 @@ function handleWithdraw() {
 onLoad((options) => {
   if (options?.id) {
     fetchDetail(options.id)
+  }
+})
+
+// 从清点页返回时刷新实盘进度；首次进入由 onLoad 拉取，避免重复请求
+let firstShow = true
+onShow(() => {
+  if (firstShow) {
+    firstShow = false
+    return
+  }
+  if (detail.value.id) {
+    fetchDetail(detail.value.id)
   }
 })
 </script>
@@ -257,6 +294,7 @@ onLoad((options) => {
 .sc-tag-green { background: #e9f9f1; color: #0e9f6e; }
 .sc-tag-orange { background: #fff4e5; color: #b45309; }
 .sc-tag-red { background: #fdecec; color: #d64545; }
+.sc-tag-blue { background: #e8edff; color: #3b5bdb; }
 
 .notice {
   margin: 0 24rpx 20rpx;
@@ -408,6 +446,11 @@ onLoad((options) => {
   color: #3b5bdb;
 }
 
+.qty-pill-muted {
+  background: #f3f4f6;
+  color: #9aa3b2;
+}
+
 .qty-pill-profit {
   background: #e9f9f1;
   color: #0e9f6e;
@@ -455,5 +498,16 @@ onLoad((options) => {
 .btn-withdraw[disabled] {
   border-color: #e6b3b3;
   color: #e6b3b3;
+}
+
+.btn-primary {
+  height: 88rpx;
+  line-height: 88rpx;
+  border-radius: 999rpx;
+  background: #3b5bdb;
+  color: #ffffff;
+  font-size: 29rpx;
+  font-weight: 600;
+  border: none;
 }
 </style>

@@ -114,7 +114,7 @@ export const STORE_OUTBOUND_TYPES = [
   { value: '3', label: '其他出库' }
 ]
 
-// 盘点类型，取值与 StatusEnum.WmsStocktakeType 一致；全盘属调拨期，门店只做抽盘
+// 盘点类型，取值与 StatusEnum.WmsStocktakeType 一致；全盘按在库商品生成明细，抽盘只登记差异商品
 export const WMS_STOCKTAKE_TYPE = {
   '0': '全盘',
   '1': '抽盘'
@@ -125,7 +125,8 @@ export const WMS_STOCKTAKE_STATUS = {
   '0': '待审核',
   '1': '已生效',
   '2': '已驳回',
-  '3': '已作废'
+  '3': '已作废',
+  '4': '盘点中'
 }
 
 // 调拨类型，取值与 StatusEnum.WmsTransferType 一致

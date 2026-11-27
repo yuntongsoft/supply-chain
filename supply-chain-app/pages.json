@@ -213,6 +213,12 @@
       }
     },
     {
+      "path": "pages/store/stocktake/count",
+      "style": {
+        "navigationBarTitleText": "全盘清点"
+      }
+    },
+    {
       "path": "pages/store/stocktake/detail",
       "style": {
         "navigationBarTitleText": "盘点单详情"
