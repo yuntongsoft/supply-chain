@@ -70,7 +70,7 @@ public class InventoryMovementSupport {
         BigDecimal afterQty = beforeQty.add(delta);
         if (afterQty.compareTo(lockedQty) < 0) {
             throw new BusinessException("INSUFFICIENT_STOCK",
-                    String.format("商品[%s]可用库存不足，当前可用 %s，本次需出库 %s",
+                    String.format("商品[%s]可用库存不足，当前可用 %s，本次需扣减 %s",
                             cmd.getProductName(), availableQty.stripTrailingZeros().toPlainString(),
                             delta.abs().stripTrailingZeros().toPlainString()));
         }

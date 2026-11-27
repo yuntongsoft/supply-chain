@@ -15,6 +15,9 @@ public final class WmsSourceType {
     /** 门店发起 */
     public static final String STORE_SUBMIT = "store_submit";
 
+    /** 调拨审核自动生成的成对凭证，库存已随调拨单入账 */
+    public static final String TRANSFER = "wms_transfer_order";
+
     private WmsSourceType() {
     }
 }

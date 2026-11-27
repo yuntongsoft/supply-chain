@@ -39,9 +39,6 @@ public class ReceivingInboundSupport {
     /** 入库单来源：门店收货记录 */
     public static final String SOURCE_TYPE_RECEIVING = "receiving_record";
 
-    /** 流水来源：本模块入库单，source_id/source_no 都指向入库单而非收货记录 */
-    private static final String LOG_SOURCE_TYPE_INBOUND = "wms_inbound_order";
-
     private final WmsInboundOrderMapper inboundOrderMapper;
     private final WmsInboundItemMapper inboundItemMapper;
     private final StoreWarehouseSupport storeWarehouseSupport;
@@ -144,7 +141,7 @@ public class ReceivingInboundSupport {
                         .unit(receivingItem.getUnit())
                         .changeType(StatusEnum.WmsChangeType.PURCHASE_IN.getValue())
                         .changeQty(qualified)
-                        .sourceType(LOG_SOURCE_TYPE_INBOUND)
+                        .sourceType(WmsInboundSupport.LOG_SOURCE_TYPE_INBOUND)
                         .sourceId(inbound.getId())
                         .sourceNo(inbound.getInboundNo())
                         .operatorId(record.getOperatorId())

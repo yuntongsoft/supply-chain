@@ -70,7 +70,7 @@ public class WmsOutboundAdminController {
 
     @PostMapping("/{id}/cancel")
     @SaCheckPermission("wmsOutbound:cancel")
-    @Operation(summary = "作废待审核出库单")
+    @Operation(summary = "作废出库单，已出库单据反向冲销库存")
     @OperationLog(module = "出库单", operationType = "作废", description = "作废出库单，ID: #{#id}")
     public Result<Void> cancel(@PathVariable Long id) {
         wmsOutboundService.cancel(id, null);

@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
 public class WmsTransferSupport {
 
     /** 流水来源：本模块调拨单，source_id/source_no 都指向调拨单 */
-    public static final String LOG_SOURCE_TYPE_TRANSFER = "wms_transfer_order";
+    public static final String LOG_SOURCE_TYPE_TRANSFER = WmsSourceType.TRANSFER;
 
     /** 调拨单号前缀 */
     private static final String TRANSFER_NO_PREFIX = "TR";

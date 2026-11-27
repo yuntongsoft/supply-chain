@@ -1,10 +1,13 @@
 package com.supplychain.module.wms.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.wms.dto.WmsInboundItemDTO;
 import com.supplychain.module.wms.dto.WmsInboundOrderDTO;
 import com.supplychain.module.wms.entity.WmsInboundItem;
@@ -12,13 +15,17 @@ import com.supplychain.module.wms.entity.WmsInboundOrder;
 import com.supplychain.module.wms.mapper.WmsInboundItemMapper;
 import com.supplychain.module.wms.mapper.WmsInboundOrderMapper;
 import com.supplychain.module.wms.service.WmsInboundService;
+import com.supplychain.module.wms.support.WmsInboundSupport;
+import com.supplychain.module.wms.support.WmsSourceType;
 import com.supplychain.module.wms.support.WmsStoreNameSupport;
 import com.supplychain.module.wms.vo.WmsInboundQueryVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +44,7 @@ public class WmsInboundServiceImpl implements WmsInboundService {
 
     private final WmsInboundOrderMapper inboundOrderMapper;
     private final WmsInboundItemMapper inboundItemMapper;
+    private final WmsInboundSupport inboundSupport;
     private final WmsStoreNameSupport storeNameSupport;
 
     @Override
@@ -80,6 +88,50 @@ public class WmsInboundServiceImpl implements WmsInboundService {
                 .orderByAsc(WmsInboundItem::getId));
         Map<Long, String> storeNames = storeNameSupport.loadStoreNames(Collections.singletonList(order.getStoreId()));
         return toDTO(order, storeNames, items);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void cancel(Long id) {
+        WmsInboundOrder order = inboundOrderMapper.selectByIdForUpdate(id);
+        if (order == null) {
+            throw new BusinessException("INBOUND_NOT_FOUND", "入库单不存在");
+        }
+        if (StatusEnum.WmsInboundStatus.CANCELLED.getValue().equals(order.getStatus())) {
+            throw new BusinessException("INVALID_STATUS", "该入库单已作废，请刷新后查看");
+        }
+        if (StatusEnum.WmsInboundStatus.PENDING_RECEIPT.getValue().equals(order.getStatus())) {
+            throw new BusinessException("INVALID_STATUS", "调拨入库待收货，请到调拨单确认收货，差异走盘点处理");
+        }
+        if (!StatusEnum.WmsInboundStatus.RECEIVED.getValue().equals(order.getStatus())) {
+            throw new BusinessException("INVALID_STATUS", "只有已入库的入库单可以作废");
+        }
+        if (WmsSourceType.TRANSFER.equals(order.getSourceType())) {
+            throw new BusinessException("INBOUND_TRANSFER_LOCKED", "调拨入库随调拨单入账，不支持单据作废，差异走盘点处理");
+        }
+
+        List<WmsInboundItem> items = inboundItemMapper.selectList(new LambdaQueryWrapper<WmsInboundItem>()
+                .eq(WmsInboundItem::getInboundId, id)
+                .orderByAsc(WmsInboundItem::getProductId));
+        if (items.isEmpty()) {
+            throw new BusinessException("INBOUND_ITEM_MISSING", "入库单没有明细，不能作废冲销");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        Long operatorId = LoginUserUtil.getOperatorId();
+        String operatorName = LoginUserUtil.getOperatorName();
+        inboundSupport.reverse(order, items, operatorId, operatorName, now);
+
+        int rows = inboundOrderMapper.update(null, new LambdaUpdateWrapper<WmsInboundOrder>()
+                .eq(WmsInboundOrder::getId, id)
+                .eq(WmsInboundOrder::getStatus, StatusEnum.WmsInboundStatus.RECEIVED.getValue())
+                .set(WmsInboundOrder::getStatus, StatusEnum.WmsInboundStatus.CANCELLED.getValue())
+                .set(WmsInboundOrder::getUpdateTime, now));
+        if (rows == 0) {
+            throw new BusinessException("INVALID_STATUS", "入库单状态已变更，作废未生效");
+        }
+        log.info("[入库作废] inboundNo: {}, storeId: {}, operator: {}",
+                order.getInboundNo(), order.getStoreId(), operatorName);
     }
 
     private WmsInboundOrderDTO toDTO(WmsInboundOrder order, Map<Long, String> storeNames, List<WmsInboundItem> items) {

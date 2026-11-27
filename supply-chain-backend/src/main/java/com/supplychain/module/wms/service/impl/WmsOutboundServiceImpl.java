@@ -275,14 +275,37 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
         if (storeId != null && !storeId.equals(order.getStoreId())) {
             throw new BusinessException("FORBIDDEN", "无权操作该出库单");
         }
-        if (!StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue().equals(order.getStatus())) {
-            throw new BusinessException("INVALID_STATUS", "只有待审核的出库单可以作废，已出库单据请走库存调整处理");
+        // 调拨凭证的状态跟着调拨单走，任何状态都不接受单据级作废
+        if (WmsSourceType.TRANSFER.equals(order.getSourceType())) {
+            throw new BusinessException("OUTBOUND_TRANSFER_LOCKED", "调拨出库随调拨单入账，不支持单据作废，差异走盘点处理");
+        }
+        boolean pendingAudit = StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue().equals(order.getStatus());
+        boolean outbound = StatusEnum.WmsOutboundStatus.OUTBOUND.getValue().equals(order.getStatus());
+        if (!pendingAudit && !outbound) {
+            throw new BusinessException("INVALID_STATUS", "只有待审核或已出库的出库单可以作废，已驳回或已作废单据请刷新后查看");
         }
 
         LocalDateTime now = LocalDateTime.now();
+        Long operatorId = LoginUserUtil.getOperatorId();
+        String operatorName = LoginUserUtil.getOperatorName();
+        if (outbound) {
+            if (storeId != null) {
+                throw new BusinessException("FORBIDDEN", "已出库单据需由总部作废，门店仅可撤回待审核申请");
+            }
+            List<WmsOutboundItem> items = outboundItemMapper.selectList(new LambdaQueryWrapper<WmsOutboundItem>()
+                    .eq(WmsOutboundItem::getOutboundId, id)
+                    .orderByAsc(WmsOutboundItem::getProductId));
+            if (items.isEmpty()) {
+                throw new BusinessException("OUTBOUND_ITEM_MISSING", "出库单没有明细，不能作废冲销");
+            }
+            outboundSupport.reverse(order, items, operatorId, operatorName, now);
+        }
+
         int rows = outboundOrderMapper.update(null, new LambdaUpdateWrapper<WmsOutboundOrder>()
                 .eq(WmsOutboundOrder::getId, id)
-                .eq(WmsOutboundOrder::getStatus, StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue())
+                .in(WmsOutboundOrder::getStatus,
+                        StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue(),
+                        StatusEnum.WmsOutboundStatus.OUTBOUND.getValue())
                 .set(WmsOutboundOrder::getStatus, StatusEnum.WmsOutboundStatus.CANCELLED.getValue())
                 .set(WmsOutboundOrder::getUpdateTime, now));
         if (rows == 0) {
@@ -293,7 +316,8 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
         if (storeId == null && WmsSourceType.STORE_SUBMIT.equals(order.getSourceType())) {
             notificationService.notifyOutboundCancelled(order.getStoreId(), order.getOutboundNo());
         }
-        log.info("[出库作废] outboundNo: {}, storeId: {}", order.getOutboundNo(), order.getStoreId());
+        log.info("[出库作废] outboundNo: {}, status: {}, reversed: {}, operator: {}",
+                order.getOutboundNo(), order.getStatus(), outbound, operatorName);
     }
 
     @Override

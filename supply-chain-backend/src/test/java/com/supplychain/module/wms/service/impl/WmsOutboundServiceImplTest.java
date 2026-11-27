@@ -1,0 +1,266 @@
+package com.supplychain.module.wms.service.impl;
+
+import cn.dev33.satoken.session.SaSession;
+import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
+import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
+import com.supplychain.module.store.mapper.StoreMapper;
+import com.supplychain.module.system.entity.SysUser;
+import com.supplychain.module.system.service.SysNotificationService;
+import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
+import com.supplychain.module.wms.entity.WmsOutboundItem;
+import com.supplychain.module.wms.entity.WmsOutboundOrder;
+import com.supplychain.module.wms.mapper.WmsInboundItemMapper;
+import com.supplychain.module.wms.mapper.WmsOutboundItemMapper;
+import com.supplychain.module.wms.mapper.WmsOutboundOrderMapper;
+import com.supplychain.module.wms.support.InventoryMovementSupport;
+import com.supplychain.module.wms.support.StoreWarehouseSupport;
+import com.supplychain.module.wms.support.WmsOutboundSupport;
+import com.supplychain.module.wms.support.WmsProductSupport;
+import com.supplychain.module.wms.support.WmsSourceType;
+import com.supplychain.module.wms.support.WmsStoreNameSupport;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * 出库单作废单元测试：待审核作废只改状态，已出库作废写类型 14 把库存加回；
+ * 门店不能作废已出库单据，调拨凭证不在单据级作废。
+ * 用真实的 WmsOutboundSupport 走回冲规则，只 mock 库存变动入口。
+ *
+ * @author supply-chain
+ * @since 2026-11-27
+ */
+@ExtendWith(MockitoExtension.class)
+class WmsOutboundServiceImplTest {
+
+    private static final Long ORDER_ID = 700L;
+    private static final Long WAREHOUSE_ID = 10L;
+    private static final Long STORE_ID = 5L;
+    private static final String OUTBOUND_NO = "OB-1";
+
+    @Mock
+    private WmsOutboundOrderMapper outboundOrderMapper;
+    @Mock
+    private WmsOutboundItemMapper outboundItemMapper;
+    @Mock
+    private WmsInboundItemMapper inboundItemMapper;
+    @Mock
+    private StoreMapper storeMapper;
+    @Mock
+    private PurchaseOrderMapper purchaseOrderMapper;
+    @Mock
+    private PurchaseOrderItemMapper purchaseOrderItemMapper;
+    @Mock
+    private StoreWarehouseSupport storeWarehouseSupport;
+    @Mock
+    private WmsStoreNameSupport storeNameSupport;
+    @Mock
+    private WmsProductSupport productSupport;
+    @Mock
+    private SysNotificationService notificationService;
+    @Mock
+    private InventoryMovementSupport inventoryMovementSupport;
+
+    /**
+     * 脱离 MyBatis-Plus 容器时 lambda 列缓存不会装填，
+     * LambdaUpdateWrapper.set 解析列名会直接抛「can not find lambda cache」
+     */
+    @BeforeAll
+    static void installColumnCache() {
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, WmsOutboundOrder.class));
+        LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, WmsOutboundItem.class));
+    }
+
+    @Test
+    void cancelOutboundShouldReverseStockWithType14() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        // 故意乱序传入，回冲必须按商品 ID 升序加锁
+        List<WmsOutboundItem> items = List.of(item(22L, "2.00"), item(21L, "3.00"));
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(outboundItemMapper.selectList(any())).thenReturn(items);
+        when(outboundOrderMapper.update(any(), any())).thenReturn(1);
+
+        withLogin(() -> service.cancel(ORDER_ID, null));
+
+        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport, times(2)).move(moveCaptor.capture());
+        List<WmsInventoryMoveDTO> moves = moveCaptor.getAllValues();
+        assertMove(moves.get(0), 21L, "3");
+        assertMove(moves.get(1), 22L, "2");
+        for (WmsInventoryMoveDTO move : moves) {
+            assertEquals(ORDER_ID, move.getSourceId());
+            assertEquals(OUTBOUND_NO, move.getSourceNo());
+            assertEquals(7L, move.getOperatorId());
+            assertEquals("总部管理员", move.getOperatorName());
+            assertEquals("出库作废回滚", move.getRemark());
+        }
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<WmsOutboundOrder>> updateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(outboundOrderMapper).update(isNull(), updateCaptor.capture());
+        assertTrue(updateCaptor.getValue().getSqlSet().contains("status="));
+        assertTrue(updateCaptor.getValue().getParamNameValuePairs()
+                .containsValue(StatusEnum.WmsOutboundStatus.CANCELLED.getValue()));
+        verify(notificationService).notifyOutboundCancelled(STORE_ID, OUTBOUND_NO);
+    }
+
+    @Test
+    void cancelPendingShouldOnlyMarkCancelled() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        order.setStatus(StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue());
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(outboundOrderMapper.update(any(), any())).thenReturn(1);
+
+        withLogin(() -> service.cancel(ORDER_ID, null));
+
+        verifyNoInteractions(inventoryMovementSupport);
+        verify(outboundItemMapper, never()).selectList(any());
+        verify(notificationService).notifyOutboundCancelled(STORE_ID, OUTBOUND_NO);
+    }
+
+    @Test
+    void storeShouldNotCancelAlreadyOutboundOrder() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> withLogin(() -> service.cancel(ORDER_ID, STORE_ID)));
+        assertEquals("FORBIDDEN", exception.getErrorCode());
+        verifyNoInteractions(inventoryMovementSupport);
+        verify(outboundOrderMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void cancelShouldRejectTransferVoucher() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        order.setSourceType(WmsSourceType.TRANSFER);
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.cancel(ORDER_ID, null));
+        assertEquals("OUTBOUND_TRANSFER_LOCKED", exception.getErrorCode());
+        verifyNoInteractions(inventoryMovementSupport);
+        verify(outboundOrderMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void cancelShouldRejectTransferVoucherInAnyStatus() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        order.setStatus(StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue());
+        order.setSourceType(WmsSourceType.TRANSFER);
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.cancel(ORDER_ID, null));
+        assertEquals("OUTBOUND_TRANSFER_LOCKED", exception.getErrorCode());
+        verifyNoInteractions(inventoryMovementSupport);
+        verify(outboundOrderMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void cancelShouldRejectRejectedOrder() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        order.setStatus(StatusEnum.WmsOutboundStatus.REJECTED.getValue());
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.cancel(ORDER_ID, null));
+        assertEquals("INVALID_STATUS", exception.getErrorCode());
+        verifyNoInteractions(inventoryMovementSupport);
+    }
+
+    private WmsOutboundServiceImpl newService() {
+        return new WmsOutboundServiceImpl(outboundOrderMapper, outboundItemMapper, storeMapper,
+                purchaseOrderMapper, purchaseOrderItemMapper, storeWarehouseSupport,
+                new WmsOutboundSupport(outboundItemMapper, inboundItemMapper, inventoryMovementSupport),
+                storeNameSupport, productSupport, notificationService);
+    }
+
+    private WmsOutboundOrder outboundOrder() {
+        WmsOutboundOrder order = new WmsOutboundOrder();
+        order.setId(ORDER_ID);
+        order.setOutboundNo(OUTBOUND_NO);
+        order.setWarehouseId(WAREHOUSE_ID);
+        order.setStoreId(STORE_ID);
+        order.setOutboundType(StatusEnum.WmsOutboundType.LOSS.getValue());
+        order.setSourceType(WmsSourceType.STORE_SUBMIT);
+        order.setStatus(StatusEnum.WmsOutboundStatus.OUTBOUND.getValue());
+        return order;
+    }
+
+    private WmsOutboundItem item(Long productId, String outboundQty) {
+        WmsOutboundItem item = new WmsOutboundItem();
+        item.setOutboundId(ORDER_ID);
+        item.setProductId(productId);
+        item.setProductCode("P" + productId);
+        item.setProductName("商品" + productId);
+        item.setSpecification("规格");
+        item.setUnit("斤");
+        item.setOutboundQty(new BigDecimal(outboundQty));
+        return item;
+    }
+
+    private void assertMove(WmsInventoryMoveDTO move, Long productId, String changeQty) {
+        assertEquals(productId, move.getProductId());
+        assertEquals(WAREHOUSE_ID, move.getWarehouseId());
+        assertEquals(STORE_ID, move.getStoreId());
+        assertEquals(StatusEnum.WmsChangeType.OUTBOUND_CANCEL_IN.getValue(), move.getChangeType());
+        assertEquals(0, new BigDecimal(changeQty).compareTo(move.getChangeQty()));
+    }
+
+    private void withLogin(Runnable action) {
+        try (MockedStatic<StpUtil> ignored = installLogin()) {
+            action.run();
+        }
+    }
+
+    private MockedStatic<StpUtil> installLogin() {
+        SysUser user = new SysUser();
+        user.setId(7L);
+        user.setUsername("admin");
+        user.setRealName("总部管理员");
+        SaSession session = mock(SaSession.class);
+        when(session.get("user")).thenReturn(user);
+        MockedStatic<StpUtil> stpUtil = mockStatic(StpUtil.class);
+        stpUtil.when(StpUtil::isLogin).thenReturn(true);
+        stpUtil.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
+        stpUtil.when(StpUtil::getTokenSession).thenReturn(session);
+        return stpUtil;
+    }
+}

@@ -51,7 +51,8 @@ public interface WmsOutboundService {
     void audit(Long id, WmsOutboundAuditVO auditVO);
 
     /**
-     * 作废待审核的出库单，门店撤回与总部作废共用；已出库单据不在此出口，需走新增流水冲销
+     * 作废出库单：待审核单据只改状态，已出库单据按明细写「出库作废回滚」流水把库存加回。
+     * 门店端只能撤回待审核申请，已出库单据由总部作废；调拨生成的凭证统一走调拨单处理
      *
      * @param id      出库单ID
      * @param storeId 门店ID，门店端非空时校验单据归属

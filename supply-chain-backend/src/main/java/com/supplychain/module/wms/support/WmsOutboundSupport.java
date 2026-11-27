@@ -12,12 +12,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
 /**
- * 出库规则收口：类型到流水类型的映射、退供额度校验、按明细扣减库存
+ * 出库规则收口：类型到流水类型的映射、退供额度校验、按明细扣减与作废回冲库存
  * 库存数量只能通过 InventoryMovementSupport 变更，本类只负责把出库单翻译成变动指令
  *
  * @author supply-chain
@@ -131,6 +132,42 @@ public class WmsOutboundSupport {
                         .operatorId(operatorId)
                         .operatorName(operatorName)
                         .operateTime(order.getOutboundTime())
+                        .remark(StatusEnum.WmsChangeType.getLabel(changeType))
+                        .build()));
+    }
+
+    /**
+     * 已出库单据作废：按明细数量写「出库作废回滚」流水把库存加回。
+     * 商品按 ID 升序逐行锁定，与扣减保持同一加锁顺序
+     *
+     * @param order        已出库的出库单
+     * @param items        出库明细
+     * @param operatorId   作废人ID
+     * @param operatorName 作废人名称
+     * @param now          作废时刻
+     */
+    public void reverse(WmsOutboundOrder order, List<WmsOutboundItem> items,
+                        Long operatorId, String operatorName, LocalDateTime now) {
+        String changeType = StatusEnum.WmsChangeType.OUTBOUND_CANCEL_IN.getValue();
+        items.stream()
+                .filter(item -> nvl(item.getOutboundQty()).signum() > 0)
+                .sorted(Comparator.comparing(WmsOutboundItem::getProductId))
+                .forEach(item -> inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+                        .warehouseId(order.getWarehouseId())
+                        .storeId(order.getStoreId())
+                        .productId(item.getProductId())
+                        .productCode(item.getProductCode())
+                        .productName(item.getProductName())
+                        .specification(item.getSpecification())
+                        .unit(item.getUnit())
+                        .changeType(changeType)
+                        .changeQty(item.getOutboundQty())
+                        .sourceType(LOG_SOURCE_TYPE_OUTBOUND)
+                        .sourceId(order.getId())
+                        .sourceNo(order.getOutboundNo())
+                        .operatorId(operatorId)
+                        .operatorName(operatorName)
+                        .operateTime(now)
                         .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                         .build()));
     }
