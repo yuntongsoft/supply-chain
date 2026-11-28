@@ -2,9 +2,11 @@ package com.supplychain.module.wms.service;
 
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.module.wms.dto.WmsCostReportDTO;
 import com.supplychain.module.wms.dto.WmsInventoryDTO;
 import com.supplychain.module.wms.dto.WmsInventoryLogDTO;
 import com.supplychain.module.wms.dto.WmsInventorySummaryDTO;
+import com.supplychain.module.wms.vo.WmsCostReportQueryVO;
 import com.supplychain.module.wms.vo.WmsInventoryLogQueryVO;
 
 /**
@@ -41,4 +43,12 @@ public interface WmsInventoryService {
      * @return 流水分页结果
      */
     PageResult<WmsInventoryLogDTO> pageLogs(PageParam param, WmsInventoryLogQueryVO query);
+
+    /**
+     * 库存成本报表：当前库存成本与期间出入库、报损、盘盈亏成本
+     *
+     * @param query 门店与流水时间过滤条件
+     * @return 按门店与商品汇总的成本明细及金额合计
+     */
+    WmsCostReportDTO costReport(WmsCostReportQueryVO query);
 }

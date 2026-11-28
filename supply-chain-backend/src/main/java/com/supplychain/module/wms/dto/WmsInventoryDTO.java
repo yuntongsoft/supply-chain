@@ -52,6 +52,12 @@ public class WmsInventoryDTO {
     @Schema(description = "可用数量 = 库存数量 - 占用数量")
     private BigDecimal availableQty;
 
+    @Schema(description = "库存单位成本（移动加权平均）")
+    private BigDecimal unitCost;
+
+    @Schema(description = "库存金额 = 库存数量 × 单位成本")
+    private BigDecimal amount;
+
     @Schema(description = "最近变动时间")
     private LocalDateTime updateTime;
 }

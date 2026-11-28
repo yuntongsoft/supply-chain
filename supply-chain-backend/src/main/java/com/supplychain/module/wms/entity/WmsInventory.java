@@ -76,7 +76,7 @@ public class WmsInventory extends BaseEntity {
     private BigDecimal lockedQty;
 
     /**
-     * 单位成本，成本核算预留，本期不写入
+     * 库存单位成本（移动加权平均）：入库按本次单价加权更新，出库按当前均价记账、均价不变
      */
     @TableField("unit_cost")
     private BigDecimal unitCost;

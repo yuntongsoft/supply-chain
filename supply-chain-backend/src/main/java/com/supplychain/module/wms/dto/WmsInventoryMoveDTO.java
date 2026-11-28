@@ -63,6 +63,11 @@ public class WmsInventoryMoveDTO {
     private BigDecimal changeQty;
 
     /**
+     * 本次入库的成本单价，只有正数变动使用；为空或非正数时沿用库存行现有均价
+     */
+    private BigDecimal unitCost;
+
+    /**
      * 来源单据类型，如 wms_inbound_order
      */
     private String sourceType;

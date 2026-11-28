@@ -5,6 +5,10 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.wms.dto.WmsCostItemDTO;
+import com.supplychain.module.wms.dto.WmsCostLogAggDTO;
+import com.supplychain.module.wms.dto.WmsCostReportDTO;
 import com.supplychain.module.wms.dto.WmsInventoryDTO;
 import com.supplychain.module.wms.dto.WmsInventoryLogDTO;
 import com.supplychain.module.wms.dto.WmsInventorySummaryDTO;
@@ -14,15 +18,22 @@ import com.supplychain.module.wms.mapper.WmsInventoryLogMapper;
 import com.supplychain.module.wms.mapper.WmsInventoryMapper;
 import com.supplychain.module.wms.service.WmsInventoryService;
 import com.supplychain.module.wms.support.WmsStoreNameSupport;
+import com.supplychain.module.wms.vo.WmsCostReportQueryVO;
 import com.supplychain.module.wms.vo.WmsInventoryLogQueryVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -97,6 +108,104 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
         return PageResult.of(records, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
 
+    @Override
+    public WmsCostReportDTO costReport(WmsCostReportQueryVO query) {
+        if (query.getStartTime() != null && query.getEndTime() != null
+                && query.getStartTime().isAfter(query.getEndTime())) {
+            throw new BusinessException("WMS_COST_TIME_RANGE_INVALID", "开始时间不能晚于结束时间");
+        }
+        List<WmsCostLogAggDTO> aggs = inventoryLogMapper.selectCostAgg(
+                query.getStoreId(), query.getStartTime(), query.getEndTime());
+        Map<String, WmsCostLogAggDTO> aggMap = aggs.stream()
+                .collect(Collectors.toMap(this::costKey, Function.identity(), (a, b) -> a));
+
+        List<WmsInventory> inventories = inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
+                .eq(query.getStoreId() != null, WmsInventory::getStoreId, query.getStoreId())
+                .orderByAsc(WmsInventory::getStoreId)
+                .orderByAsc(WmsInventory::getProductCode)
+                .orderByAsc(WmsInventory::getId));
+
+        List<WmsCostItemDTO> items = new ArrayList<>();
+        Set<String> covered = new HashSet<>();
+        for (WmsInventory inventory : inventories) {
+            String key = costKey(inventory.getStoreId(), inventory.getProductId());
+            WmsCostLogAggDTO agg = aggMap.get(key);
+            covered.add(key);
+            // 无库存且期间无变动的商品不占报表行
+            if (nvl(inventory.getQuantity()).signum() == 0 && agg == null) {
+                continue;
+            }
+            items.add(toCostItem(inventory, agg));
+        }
+        // 期间内已清空库存的商品仍要保留成本流水
+        for (WmsCostLogAggDTO agg : aggs) {
+            if (!covered.contains(costKey(agg))) {
+                items.add(toCostItem(null, agg));
+            }
+        }
+        items.sort(Comparator.comparing(WmsCostItemDTO::getStoreId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(WmsCostItemDTO::getProductCode, Comparator.nullsLast(Comparator.naturalOrder())));
+
+        Map<Long, String> storeNames = storeNameSupport.loadStoreNames(items.stream()
+                .map(WmsCostItemDTO::getStoreId).distinct().collect(Collectors.toList()));
+        items.forEach(item -> item.setStoreName(storeNames.get(item.getStoreId())));
+
+        WmsCostReportDTO report = new WmsCostReportDTO();
+        report.setItems(items);
+        report.setStockAmount(sumCost(items, WmsCostItemDTO::getAmount));
+        report.setInboundCost(sumCost(items, WmsCostItemDTO::getInboundCost));
+        report.setOutboundCost(sumCost(items, WmsCostItemDTO::getOutboundCost));
+        report.setLossCost(sumCost(items, WmsCostItemDTO::getLossCost));
+        report.setStocktakeLossCost(sumCost(items, WmsCostItemDTO::getStocktakeLossCost));
+        report.setProfitCost(sumCost(items, WmsCostItemDTO::getProfitCost));
+        return report;
+    }
+
+    private WmsCostItemDTO toCostItem(WmsInventory inventory, WmsCostLogAggDTO agg) {
+        WmsCostItemDTO item = new WmsCostItemDTO();
+        item.setStoreId(inventory != null ? inventory.getStoreId() : agg.getStoreId());
+        item.setProductId(inventory != null ? inventory.getProductId() : agg.getProductId());
+        item.setProductCode(inventory != null ? inventory.getProductCode() : agg.getProductCode());
+        item.setProductName(inventory != null ? inventory.getProductName() : agg.getProductName());
+        item.setUnit(inventory != null ? inventory.getUnit() : agg.getUnit());
+
+        BigDecimal quantity = inventory == null ? BigDecimal.ZERO : nvl(inventory.getQuantity());
+        BigDecimal unitCost = inventory == null ? BigDecimal.ZERO : nvl(inventory.getUnitCost());
+        item.setQuantity(quantity);
+        item.setUnitCost(unitCost.setScale(4, RoundingMode.HALF_UP));
+        item.setAmount(quantity.multiply(unitCost).setScale(2, RoundingMode.HALF_UP));
+
+        item.setInboundQty(agg == null ? BigDecimal.ZERO : nvl(agg.getInboundQty()));
+        item.setInboundCost(agg == null ? BigDecimal.ZERO : nvl(agg.getInboundCost()));
+        item.setProfitQty(agg == null ? BigDecimal.ZERO : nvl(agg.getProfitQty()));
+        item.setProfitCost(agg == null ? BigDecimal.ZERO : nvl(agg.getProfitCost()));
+        item.setOutboundQty(agg == null ? BigDecimal.ZERO : nvl(agg.getOutboundQty()));
+        item.setOutboundCost(agg == null ? BigDecimal.ZERO : nvl(agg.getOutboundCost()));
+        item.setLossQty(agg == null ? BigDecimal.ZERO : nvl(agg.getLossQty()));
+        item.setLossCost(agg == null ? BigDecimal.ZERO : nvl(agg.getLossCost()));
+        item.setStocktakeLossQty(agg == null ? BigDecimal.ZERO : nvl(agg.getStocktakeLossQty()));
+        item.setStocktakeLossCost(agg == null ? BigDecimal.ZERO : nvl(agg.getStocktakeLossCost()));
+        return item;
+    }
+
+    private String costKey(WmsCostLogAggDTO agg) {
+        return costKey(agg.getStoreId(), agg.getProductId());
+    }
+
+    private String costKey(Long storeId, Long productId) {
+        return storeId + ":" + productId;
+    }
+
+    private static BigDecimal nvl(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static BigDecimal sumCost(List<WmsCostItemDTO> items, Function<WmsCostItemDTO, BigDecimal> getter) {
+        return items.stream().map(getter).map(WmsInventoryServiceImpl::nvl)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
     private WmsInventoryDTO toInventoryDTO(WmsInventory source, Map<Long, String> storeNames) {
         WmsInventoryDTO dto = new WmsInventoryDTO();
         dto.setId(source.getId());
@@ -112,7 +221,10 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
         dto.setLockedQty(source.getLockedQty());
         BigDecimal quantity = source.getQuantity() == null ? BigDecimal.ZERO : source.getQuantity();
         BigDecimal locked = source.getLockedQty() == null ? BigDecimal.ZERO : source.getLockedQty();
+        BigDecimal unitCost = source.getUnitCost() == null ? BigDecimal.ZERO : source.getUnitCost();
         dto.setAvailableQty(quantity.subtract(locked));
+        dto.setUnitCost(unitCost);
+        dto.setAmount(quantity.multiply(unitCost).setScale(2, RoundingMode.HALF_UP));
         dto.setUpdateTime(source.getUpdateTime());
         return dto;
     }
@@ -131,6 +243,8 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
         dto.setChangeQty(source.getChangeQty());
         dto.setBeforeQty(source.getBeforeQty());
         dto.setAfterQty(source.getAfterQty());
+        dto.setUnitCost(source.getUnitCost());
+        dto.setCostAmount(source.getCostAmount());
         dto.setSourceType(source.getSourceType());
         dto.setSourceNo(source.getSourceNo());
         dto.setOperatorName(source.getOperatorName());

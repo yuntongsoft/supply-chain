@@ -23,8 +23,10 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -112,16 +114,37 @@ public class WmsTransferSupport {
         }
 
         boolean fromFirst = order.getFromWarehouseId().compareTo(order.getToWarehouseId()) <= 0;
+        // 调入成本取调出仓的实际均价，让成本随货走；调出仓尚无成本时退回登记时的单价快照
+        Map<Long, BigDecimal> fromCosts = loadUnitCosts(order.getFromWarehouseId(), sorted);
         for (WmsTransferItem item : sorted) {
             if (fromFirst) {
                 moveOut(order, item, operatorId, operatorName, now);
-                moveIn(order, item, operatorId, operatorName, now);
+                moveIn(order, item, fromCosts.get(item.getProductId()), operatorId, operatorName, now);
             } else {
-                moveIn(order, item, operatorId, operatorName, now);
+                moveIn(order, item, fromCosts.get(item.getProductId()), operatorId, operatorName, now);
                 moveOut(order, item, operatorId, operatorName, now);
             }
         }
         createVouchers(order, sorted, operatorId, operatorName, now);
+    }
+
+    /**
+     * 调出仓各商品的当前单位成本，用于调入仓按成本价入账
+     */
+    private Map<Long, BigDecimal> loadUnitCosts(Long warehouseId, List<WmsTransferItem> items) {
+        List<Long> productIds = items.stream()
+                .map(WmsTransferItem::getProductId)
+                .distinct()
+                .collect(Collectors.toList());
+        if (productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
+                        .eq(WmsInventory::getWarehouseId, warehouseId)
+                        .in(WmsInventory::getProductId, productIds))
+                .stream()
+                .filter(inventory -> nvl(inventory.getUnitCost()).signum() > 0)
+                .collect(Collectors.toMap(WmsInventory::getProductId, WmsInventory::getUnitCost, (a, b) -> a));
     }
 
     /**
@@ -161,8 +184,8 @@ public class WmsTransferSupport {
                 .build());
     }
 
-    private void moveIn(WmsTransferOrder order, WmsTransferItem item, Long operatorId, String operatorName,
-                        LocalDateTime now) {
+    private void moveIn(WmsTransferOrder order, WmsTransferItem item, BigDecimal unitCost,
+                        Long operatorId, String operatorName, LocalDateTime now) {
         String changeType = StatusEnum.WmsChangeType.TRANSFER_IN.getValue();
         inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
                 .warehouseId(order.getToWarehouseId())
@@ -174,6 +197,7 @@ public class WmsTransferSupport {
                 .unit(item.getUnit())
                 .changeType(changeType)
                 .changeQty(item.getTransferQty())
+                .unitCost(unitCost != null && unitCost.signum() > 0 ? unitCost : item.getUnitPrice())
                 .sourceType(LOG_SOURCE_TYPE_TRANSFER)
                 .sourceId(order.getId())
                 .sourceNo(order.getTransferNo())

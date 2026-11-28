@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 /**
@@ -27,6 +28,12 @@ import java.time.LocalDateTime;
 @Component
 @RequiredArgsConstructor
 public class InventoryMovementSupport {
+
+    /** 成本单价精度，与 wms_inventory.unit_cost decimal(10,4) 一致 */
+    private static final int COST_SCALE = 4;
+
+    /** 成本金额精度，与 wms_inventory_log.cost_amount decimal(14,2) 一致 */
+    private static final int AMOUNT_SCALE = 2;
 
     private final WmsInventoryMapper inventoryMapper;
     private final WmsInventoryLogMapper inventoryLogMapper;
@@ -66,6 +73,7 @@ public class InventoryMovementSupport {
 
         BigDecimal beforeQty = inventory.getQuantity() == null ? BigDecimal.ZERO : inventory.getQuantity();
         BigDecimal lockedQty = inventory.getLockedQty() == null ? BigDecimal.ZERO : inventory.getLockedQty();
+        BigDecimal beforeCost = nvlCost(inventory.getUnitCost());
         BigDecimal availableQty = beforeQty.subtract(lockedQty);
         BigDecimal afterQty = beforeQty.add(delta);
         if (afterQty.compareTo(lockedQty) < 0) {
@@ -74,13 +82,31 @@ public class InventoryMovementSupport {
                             cmd.getProductName(), availableQty.stripTrailingZeros().toPlainString(),
                             delta.abs().stripTrailingZeros().toPlainString()));
         }
-        if (inventoryMapper.updateQuantityIfEnough(cmd.getWarehouseId(), cmd.getProductId(), delta) == 0) {
+        BigDecimal afterCost = movingAverage(beforeQty, beforeCost, delta, cmd.getUnitCost());
+        if (inventoryMapper.updateQuantityAndCostIfEnough(cmd.getWarehouseId(), cmd.getProductId(),
+                delta, afterCost) == 0) {
             throw new BusinessException("INSUFFICIENT_STOCK",
                     String.format("商品[%s]可用库存不足，请刷新后重试", cmd.getProductName()));
         }
 
-        writeLog(cmd, beforeQty, delta, afterQty);
+        // 入库按入账后的新均价记成本，出库按出库前均价记成本
+        BigDecimal moveCost = delta.signum() > 0 ? afterCost : beforeCost;
+        writeLog(cmd, beforeQty, delta, afterQty, moveCost);
         return afterQty;
+    }
+
+    /**
+     * 移动加权平均：入库用「原在库金额 + 本次入库金额」除新数量，出库与无价入库保持原均价
+     */
+    private BigDecimal movingAverage(BigDecimal beforeQty, BigDecimal beforeCost, BigDecimal delta,
+                                     BigDecimal inboundUnitCost) {
+        if (delta.signum() <= 0 || inboundUnitCost == null || inboundUnitCost.signum() <= 0) {
+            return beforeCost.setScale(COST_SCALE, RoundingMode.HALF_UP);
+        }
+        BigDecimal afterQty = beforeQty.add(delta);
+        BigDecimal amount = beforeQty.max(BigDecimal.ZERO).multiply(beforeCost)
+                .add(delta.multiply(inboundUnitCost));
+        return amount.divide(afterQty, COST_SCALE, RoundingMode.HALF_UP);
     }
 
     /**
@@ -141,7 +167,8 @@ public class InventoryMovementSupport {
         return inventory;
     }
 
-    private void writeLog(WmsInventoryMoveDTO cmd, BigDecimal beforeQty, BigDecimal delta, BigDecimal afterQty) {
+    private void writeLog(WmsInventoryMoveDTO cmd, BigDecimal beforeQty, BigDecimal delta,
+                          BigDecimal afterQty, BigDecimal unitCost) {
         WmsInventoryLog entity = new WmsInventoryLog();
         entity.setWarehouseId(cmd.getWarehouseId());
         entity.setStoreId(cmd.getStoreId());
@@ -153,6 +180,8 @@ public class InventoryMovementSupport {
         entity.setChangeQty(delta);
         entity.setBeforeQty(beforeQty);
         entity.setAfterQty(afterQty);
+        entity.setUnitCost(unitCost);
+        entity.setCostAmount(delta.multiply(unitCost).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP));
         entity.setSourceType(nullToEmpty(cmd.getSourceType()));
         entity.setSourceId(cmd.getSourceId());
         entity.setSourceNo(nullToEmpty(cmd.getSourceNo()));
@@ -165,5 +194,9 @@ public class InventoryMovementSupport {
 
     private String nullToEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    private BigDecimal nvlCost(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 }

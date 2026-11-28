@@ -150,6 +150,7 @@ public class WmsStocktakeSupport {
                         .unit(item.getUnit())
                         .changeType(changeType)
                         .changeQty(diffQty)
+                        .unitCost(item.getUnitPrice())
                         .sourceType(LOG_SOURCE_TYPE_STOCKTAKE)
                         .sourceId(order.getId())
                         .sourceNo(order.getStocktakeNo())

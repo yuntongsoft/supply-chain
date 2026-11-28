@@ -26,17 +26,18 @@ public interface WmsInventoryMapper extends BaseMapper<WmsInventory> {
     WmsInventory selectForUpdate(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
 
     /**
-     * 按增量更新库存数量并推进版本号；条件带上可用量校验（在库减去在途占用），
+     * 按增量更新库存数量与单位成本并推进版本号；条件带上可用量校验（在库减去在途占用），
      * 扣不够时返回 0 行而不是把可用量扣成负数
      *
      * @return 实际更新行数
      */
-    @Update("UPDATE wms_inventory SET quantity = quantity + #{deltaQty}, version = version + 1, "
-            + "update_time = NOW() "
+    @Update("UPDATE wms_inventory SET quantity = quantity + #{deltaQty}, unit_cost = #{unitCost}, "
+            + "version = version + 1, update_time = NOW() "
             + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0 "
             + "AND quantity + #{deltaQty} >= locked_qty")
-    int updateQuantityIfEnough(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
-                               @Param("deltaQty") BigDecimal deltaQty);
+    int updateQuantityAndCostIfEnough(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
+                                      @Param("deltaQty") BigDecimal deltaQty,
+                                      @Param("unitCost") BigDecimal unitCost);
 
     /**
      * 增加在途占用数量；占用不计入可用量，只做账面上的到货占位

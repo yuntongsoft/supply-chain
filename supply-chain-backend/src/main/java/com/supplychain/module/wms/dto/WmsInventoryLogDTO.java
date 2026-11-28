@@ -40,7 +40,7 @@ public class WmsInventoryLogDTO {
     @Schema(description = "计量单位，字典 product_unit")
     private String unit;
 
-    @Schema(description = "变动类型：1-6 为入库方向、7-13 为出库方向，字典 wms_change_type")
+    @Schema(description = "变动类型：1-6、14 为入库方向，7-13 为出库方向，字典 wms_change_type")
     private String changeType;
 
     @Schema(description = "带符号变动数量：入库为正、出库为负")
@@ -51,6 +51,12 @@ public class WmsInventoryLogDTO {
 
     @Schema(description = "变动后数量 = 变动前数量 + 变动数量")
     private BigDecimal afterQty;
+
+    @Schema(description = "本次变动的成本单价：入库取入账后均价、出库取出库前均价")
+    private BigDecimal unitCost;
+
+    @Schema(description = "成本金额 = 变动数量 × 成本单价，入库为正、出库为负")
+    private BigDecimal costAmount;
 
     @Schema(description = "来源单据类型：wms_inbound_order-入库单 init-期初回补入库单")
     private String sourceType;

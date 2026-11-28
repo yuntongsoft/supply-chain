@@ -141,6 +141,7 @@ public class ReceivingInboundSupport {
                         .unit(receivingItem.getUnit())
                         .changeType(StatusEnum.WmsChangeType.PURCHASE_IN.getValue())
                         .changeQty(qualified)
+                        .unitCost(orderItem != null ? orderItem.getUnitPrice() : null)
                         .sourceType(WmsInboundSupport.LOG_SOURCE_TYPE_INBOUND)
                         .sourceId(inbound.getId())
                         .sourceNo(inbound.getInboundNo())

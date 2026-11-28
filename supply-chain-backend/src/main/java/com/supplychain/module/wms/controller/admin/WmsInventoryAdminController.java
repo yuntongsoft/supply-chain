@@ -4,8 +4,10 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.module.wms.dto.WmsCostReportDTO;
 import com.supplychain.module.wms.dto.WmsInventoryDTO;
 import com.supplychain.module.wms.service.WmsInventoryService;
+import com.supplychain.module.wms.vo.WmsCostReportQueryVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -38,5 +40,12 @@ public class WmsInventoryAdminController {
                                                     @RequestParam(required = false) Long storeId,
                                                     @RequestParam(required = false) String keyword) {
         return Result.success(wmsInventoryService.pageInventory(param, storeId, keyword));
+    }
+
+    @GetMapping("/cost-report")
+    @Operation(summary = "库存成本报表（当前库存成本与期间出入库、报损、盘盈亏成本）")
+    @SaCheckPermission("wmsCost:view")
+    public Result<WmsCostReportDTO> costReport(WmsCostReportQueryVO query) {
+        return Result.success(wmsInventoryService.costReport(query));
     }
 }

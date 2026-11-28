@@ -58,7 +58,7 @@ public class WmsInventoryLog extends BaseEntity {
     private String unit;
 
     /**
-     * 变动类型：1-6 为入库方向、7-13 为出库方向，与 StatusEnum.WmsChangeType 一致
+     * 变动类型：1-6、14 为入库方向，7-13 为出库方向，与 StatusEnum.WmsChangeType 一致
      */
     @TableField("change_type")
     private String changeType;
@@ -80,6 +80,18 @@ public class WmsInventoryLog extends BaseEntity {
      */
     @TableField("after_qty")
     private BigDecimal afterQty;
+
+    /**
+     * 本次变动的成本单价：入库取入账后的移动加权平均，出库取出库前均价
+     */
+    @TableField("unit_cost")
+    private BigDecimal unitCost;
+
+    /**
+     * 成本金额 = changeQty × unitCost，入库为正、出库为负
+     */
+    @TableField("cost_amount")
+    private BigDecimal costAmount;
 
     /**
      * 来源单据类型：wms_inbound_order-入库单 init-期初回补入库单
