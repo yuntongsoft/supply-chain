@@ -73,9 +73,17 @@
             {{ formatDateTimeMinute(row.inboundTime) || (row.status === '0' ? '待收货' : '-') }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="80" fixed="right" align="center">
+        <el-table-column label="操作" width="130" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="showDetail(row)">详情</el-button>
+            <el-button
+              v-if="canCancel(row)"
+              v-permission="'wmsInbound:cancel'"
+              link
+              type="danger"
+              size="small"
+              @click="handleCancel(row)"
+            >作废</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -156,6 +164,16 @@
           <el-empty :image-size="60" description="暂无入库明细" />
         </template>
       </el-table>
+
+      <template #footer>
+        <el-button
+          v-if="canCancel(current)"
+          v-permission="'wmsInbound:cancel'"
+          type="danger"
+          @click="handleCancel(current)"
+        >作废</el-button>
+        <el-button @click="detailVisible = false">关闭</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -163,10 +181,11 @@
 <script setup lang="ts">
 /**
  * 入库单页：查看门店收货自动生成的入库单与明细。
- * 单据由收货确认写入，本页不提供新建/审核，异常回退走异常管理流程。
- * 数据来源：wmsApi.getInboundList、wmsApi.getInboundDetail。
+ * 单据由收货确认写入，本页不提供新建/审核；已入库单据支持作废，按合格入库数量反向冲销库存。
+ * 数据来源：wmsApi.getInboundList、wmsApi.getInboundDetail、wmsApi.cancelInbound。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { wmsApi, storeApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
@@ -309,6 +328,30 @@ const resetFilter = () => {
   Object.assign(filter, { storeId: undefined, keyword: '', inboundType: '', status: '', dateRange: [] })
   pageParam.pageNum = 1
   fetchData()
+}
+
+/** 调拨入库的数量随调拨单入账，单据级作废会破坏在途对应，库存差异走盘点 */
+const canCancel = (row: WmsInboundOrder) => row.status === '2' && row.inboundType !== '4'
+
+const handleCancel = async (row: WmsInboundOrder) => {
+  if (!row.id) return
+  try {
+    await ElMessageBox.confirm(
+      `作废后将按合格入库数量反向冲销库存，入库单 ${row.inboundNo} 无法恢复，是否继续？`,
+      '作废入库单',
+      { confirmButtonText: '确认作废', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await wmsApi.cancelInbound(row.id)
+    ElMessage.success('入库单已作废，库存已冲销')
+    detailVisible.value = false
+    fetchData()
+  } catch {
+    // 库存已被出库或占用于在途时后端拦截，错误提示由 request 拦截器统一弹出
+  }
 }
 
 /** 列表接口不返回明细，详情单独拉一次 */

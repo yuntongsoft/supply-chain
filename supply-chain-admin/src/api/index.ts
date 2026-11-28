@@ -625,6 +625,9 @@ export const wmsApi = {
   getInboundDetail(id: number) {
     return request.get(`/wms/inbound/${id}`)
   },
+  cancelInbound(id: number) {
+    return request.post(`/wms/inbound/${id}/cancel`)
+  },
   getOutboundList(params?: PageParam & {
     storeId?: number
     outboundType?: string

@@ -93,7 +93,7 @@
               @click="openAudit(row)"
             >审核</el-button>
             <el-button
-              v-if="row.status === '0'"
+              v-if="canCancel(row)"
               v-permission="'wmsOutbound:cancel'"
               link
               type="danger"
@@ -337,6 +337,12 @@
 
       <template #footer>
         <el-button v-if="current.status === '0'" v-permission="'wmsOutbound:audit'" type="success" @click="openAudit(current)">审核</el-button>
+        <el-button
+          v-if="canCancel(current)"
+          v-permission="'wmsOutbound:cancel'"
+          type="danger"
+          @click="handleCancel(current)"
+        >作废</el-button>
         <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
@@ -346,7 +352,8 @@
 <script setup lang="ts">
 /**
  * 出库单页：总部代登记报损/领用/其他/退供出库，并审核门店发起的申请。
- * 审核通过与库存扣减同事务，数量不足由后端整笔拦截，本页不做库存预校验。
+ * 审核通过与库存扣减同事务，数量不足由后端整笔拦截，本页不做库存预校验；
+ * 待审核单据作废只改状态，已出库单据作废按明细反向加回库存。
  * 数据来源：wmsApi.getOutboundList / getOutboundDetail / createOutbound / auditOutbound / cancelOutbound。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -736,11 +743,18 @@ const handleAudit = async () => {
   }
 }
 
+/** 调拨审核自动生成的凭证，库存随调拨单成对入账，不支持单据级作废 */
+const canCancel = (row: OutboundOrder) =>
+  row.status === '0' || (row.status === '1' && row.sourceType !== 'wms_transfer_order')
+
 const handleCancel = async (row: OutboundOrder) => {
   if (!row.id) return
+  const reversed = row.status === '1'
   try {
     await ElMessageBox.confirm(
-      `作废后出库单 ${row.outboundNo} 不再扣减库存，已出库单据请走库存调整处理，是否继续？`,
+      reversed
+        ? `作废后将按出库明细把库存加回，出库单 ${row.outboundNo} 无法恢复，是否继续？`
+        : `作废后出库单 ${row.outboundNo} 不再扣减库存，是否继续？`,
       '作废出库单',
       { confirmButtonText: '确认作废', cancelButtonText: '取消', type: 'warning' }
     )
@@ -749,7 +763,7 @@ const handleCancel = async (row: OutboundOrder) => {
   }
   try {
     await wmsApi.cancelOutbound(row.id)
-    ElMessage.success('出库单已作废')
+    ElMessage.success(reversed ? '出库单已作废，库存已冲回' : '出库单已作废')
     detailVisible.value = false
     fetchData()
   } catch {
