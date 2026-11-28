@@ -63,6 +63,14 @@
         <el-table-column label="变动后" min-width="90" align="right">
           <template #default="{ row }">{{ formatQty(row.afterQty) }}</template>
         </el-table-column>
+        <el-table-column label="成本单价(元)" min-width="110" align="right">
+          <template #default="{ row }">{{ formatUnitCost(row.unitCost) }}</template>
+        </el-table-column>
+        <el-table-column label="成本金额(元)" min-width="110" align="right">
+          <template #default="{ row }">
+            <span :class="Number(row.costAmount) < 0 ? 'qty-out' : 'qty-in'">{{ formatMoney(row.costAmount) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="sourceNo" label="来源单号" min-width="180" show-overflow-tooltip />
         <el-table-column prop="operatorName" label="操作人" min-width="110" show-overflow-tooltip />
         <el-table-column label="操作时间" min-width="150" align="center">
@@ -91,6 +99,7 @@
 <script setup lang="ts">
 /**
  * 库存流水页：库存变动的逐笔记录，入库方向为正、出库方向为负。
+ * 成本单价与成本金额随流水落账：入库取入账后均价、出库取出库前均价。
  * 支持从库存列表带商品进入，此时按该商品过滤。
  * 数据来源：wmsApi.getInventoryLogList。
  */
@@ -102,7 +111,7 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatQty } from '@/utils/format'
+import { formatQty, formatMoney, formatUnitCost } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 import { WMS_CHANGE_TYPE_TAGS, getStatusTagType } from '@/utils/status'
 
@@ -118,6 +127,8 @@ interface WmsInventoryLog {
   changeQty?: number
   beforeQty?: number
   afterQty?: number
+  unitCost?: number
+  costAmount?: number
   sourceType?: string
   sourceNo?: string
   operatorName?: string

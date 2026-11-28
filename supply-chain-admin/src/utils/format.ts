@@ -24,6 +24,14 @@ export const formatMoneyWan = (value?: number | string | null): string => {
   return `¥${(num / 10000).toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}万`
 }
 
+/** 成本单价落库精度 4 位，展示保留 2~4 位，避免 9.1234 被截成 9.12 */
+export const formatUnitCost = (value?: number | string | null): string => {
+  if (value === null || value === undefined || value === '') return '—'
+  const num = Number(value)
+  if (!Number.isFinite(num)) return '—'
+  return `¥${num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+}
+
 /** 是否可解析为有限数字（调用方需要基于数值做异常判断时复用） */
 export const isFiniteNumber = (value?: number | string | null): boolean => {
   if (value === null || value === undefined || value === '') return false

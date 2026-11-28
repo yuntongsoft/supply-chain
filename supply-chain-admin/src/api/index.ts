@@ -612,6 +612,9 @@ export const wmsApi = {
   }) {
     return request.get('/wms/inventory/log/list', { params })
   },
+  getCostReport(params?: { storeId?: number; startTime?: string; endTime?: string }) {
+    return request.get('/wms/inventory/cost-report', { params })
+  },
   getInboundList(params?: PageParam & {
     storeId?: number
     inboundType?: string

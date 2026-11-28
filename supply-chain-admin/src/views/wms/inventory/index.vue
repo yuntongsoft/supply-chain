@@ -39,6 +39,12 @@
         <el-table-column label="可用数量" min-width="110" align="right">
           <template #default="{ row }">{{ formatQty(row.availableQty) }}</template>
         </el-table-column>
+        <el-table-column label="单位成本(元)" min-width="120" align="right">
+          <template #default="{ row }">{{ formatUnitCost(row.unitCost) }}</template>
+        </el-table-column>
+        <el-table-column label="库存金额(元)" min-width="120" align="right">
+          <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
+        </el-table-column>
         <el-table-column label="最近更新" min-width="150" align="center">
           <template #default="{ row }">{{ formatDateTimeMinute(row.updateTime) || '-' }}</template>
         </el-table-column>
@@ -69,8 +75,8 @@
 
 <script setup lang="ts">
 /**
- * 门店库存页：跨门店查看各门店仓账面数量、在途占用与可用数量。
- * 本页只读；数量随入库、出库、调拨与盘点生效变动，在途占用只影响可用量。
+ * 门店库存页：跨门店查看各门店仓账面数量、在途占用、可用数量与库存成本。
+ * 本页只读；数量随入库、出库、调拨与盘点生效变动，在途占用只影响可用量，单位成本按移动加权平均逐笔更新。
  * 数据来源：wmsApi.getInventoryList。
  */
 import { onMounted, reactive, ref } from 'vue'
@@ -81,7 +87,7 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatQty } from '@/utils/format'
+import { formatMoney, formatQty, formatUnitCost } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 
 interface WmsInventory {
@@ -96,6 +102,8 @@ interface WmsInventory {
   quantity?: number
   lockedQty?: number
   availableQty?: number
+  unitCost?: number
+  amount?: number
   updateTime?: string
 }
 
