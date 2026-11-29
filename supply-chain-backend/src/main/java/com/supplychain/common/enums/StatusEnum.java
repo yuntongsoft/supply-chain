@@ -798,7 +798,9 @@ public class StatusEnum {
         REQUISITION_OUT("11", "领用出库"),
         OTHER_OUT("12", "其他出库"),
         INBOUND_CANCEL_OUT("13", "入库作废回滚"),
-        OUTBOUND_CANCEL_IN("14", "出库作废回滚");
+        OUTBOUND_CANCEL_IN("14", "出库作废回滚"),
+        SALES_OUT("15", "销售出库"),
+        SALES_RETURN_IN("16", "销售退货入库");
 
         private final String value;
         private final String label;
