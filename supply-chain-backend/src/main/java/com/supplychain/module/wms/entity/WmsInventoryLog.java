@@ -58,7 +58,7 @@ public class WmsInventoryLog extends BaseEntity {
     private String unit;
 
     /**
-     * 变动类型：1-6、14 为入库方向，7-13 为出库方向，与 StatusEnum.WmsChangeType 一致
+     * 变动类型：1-6、14、16 为入库方向，7-13、15 为出库方向，与 StatusEnum.WmsChangeType 一致
      */
     @TableField("change_type")
     private String changeType;
