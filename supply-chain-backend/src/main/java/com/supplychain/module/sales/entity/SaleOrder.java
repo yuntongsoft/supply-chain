@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 提交即生效：同一事务里扣减门店仓库存并写类型 15 流水，出库成本快照到明细
  *
  * @author supply-chain
- * @since 2026-11-30
+ * @since 2026-11-29
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

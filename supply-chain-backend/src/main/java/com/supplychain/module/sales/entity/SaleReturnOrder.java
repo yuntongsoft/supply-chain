@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 退货按原销售明细冲减收入与成本，库存侧写类型 16 入库流水
  *
  * @author supply-chain
- * @since 2026-11-30
+ * @since 2026-11-29
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

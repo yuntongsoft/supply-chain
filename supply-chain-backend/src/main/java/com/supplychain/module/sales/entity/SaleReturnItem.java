@@ -13,7 +13,7 @@ import java.math.BigDecimal;
  * 绑定原销售明细，冲减成本取原行 cost_unit，保证毛利能按原单回退
  *
  * @author supply-chain
- * @since 2026-11-30
+ * @since 2026-11-29
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

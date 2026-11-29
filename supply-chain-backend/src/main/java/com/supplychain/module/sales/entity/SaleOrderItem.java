@@ -13,7 +13,7 @@ import java.math.BigDecimal;
  * cost_unit / cost_amount 是出库时点的成本快照，毛利报表只读这两个字段，不再回查流水
  *
  * @author supply-chain
- * @since 2026-11-30
+ * @since 2026-11-29
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
