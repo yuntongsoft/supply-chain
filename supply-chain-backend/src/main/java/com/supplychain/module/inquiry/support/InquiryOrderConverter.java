@@ -25,9 +25,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InquiryOrderConverter {
 
-    /** 询价单明细 Mapper */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
-    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
 
     /**
@@ -47,7 +45,6 @@ public class InquiryOrderConverter {
         dto.setItems(itemDTOs);
         dto.setProductCount(items.size());
         
-        // 获取报价数量
         Long quoteCount = quoteMapper.selectCount(
                 new LambdaQueryWrapper<Quote>()
                         .eq(Quote::getInquiryId, order.getId()));

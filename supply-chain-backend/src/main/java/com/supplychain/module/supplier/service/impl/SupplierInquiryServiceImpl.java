@@ -72,7 +72,6 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
      */
     @Override
     public PageResult<SupplierInquiryDTO> getList(PageParam param, String status, Long supplierId) {
-        log.info("========== 开始查询询价单列表 ==========");
         
         // 先查询该供应商的所有报价记录，获取询价单ID列表
         List<Quote> supplierQuotes = quoteMapper.selectList(
@@ -220,7 +219,6 @@ public class SupplierInquiryServiceImpl implements SupplierInquiryService {
      */
     @Override
     public Map<String, Long> getStats(Long supplierId) {
-        // 查询该供应商的所有报价记录
         List<Quote> allQuotes = quoteMapper.selectList(
                 new LambdaQueryWrapper<Quote>()
                         .eq(Quote::getSupplierId, supplierId));

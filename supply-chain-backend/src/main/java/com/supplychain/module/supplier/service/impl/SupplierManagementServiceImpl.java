@@ -81,7 +81,7 @@ public class SupplierManagementServiceImpl implements SupplierManagementService 
             try {
                 ids.add(Long.parseLong(id.trim()));
             } catch (NumberFormatException e) {
-                // skip invalid id
+                // 单个 ID 非法不影响其余 ID，全部非法时下方返回空列表
             }
         }
         if (ids.isEmpty()) {

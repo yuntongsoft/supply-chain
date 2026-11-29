@@ -58,7 +58,6 @@ public class SysMenu extends BaseEntity {
     /** 状态：0 启用、1 禁用 */
     private String status;
 
-    /** 备注 */
     private String remark;
 
 

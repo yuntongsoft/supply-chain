@@ -82,7 +82,6 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
             return PageResult.of(new ArrayList<>(), total, param.getPageNum(), param.getPageSize());
         }
         
-        // 处理商品摘要和状态转换（使用公共方法）
         List<StorePurchaseOrderDTO> dtoList = records.stream()
             .peek(this::processOrderDTO)
             .collect(Collectors.toList());

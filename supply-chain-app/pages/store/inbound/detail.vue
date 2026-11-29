@@ -33,10 +33,6 @@
               <text class="meta-label">来源单号</text>
               <text class="meta-value">{{ detail.sourceNo || '-' }}</text>
             </view>
-            <view class="meta-row">
-              <text class="meta-label">入库金额</text>
-              <text class="meta-value">¥{{ Number(detail.totalAmount || 0).toFixed(2) }}</text>
-            </view>
             <view v-if="detail.operatorName" class="meta-row">
               <text class="meta-label">操作人</text>
               <text class="meta-value">{{ detail.operatorName }}</text>

@@ -60,11 +60,12 @@ public interface WmsOutboundService {
     void cancel(Long id, Long storeId);
 
     /**
-     * 凭证文件归属校验：文件必须登记在该门店的出库单上，避免门店用文件ID试探他店凭证
+     * 凭证文件归属校验：文件必须登记在本门店该张出库单的凭证里，避免按文件ID枚举他单或他店凭证
      *
+     * @param orderId 出库单ID
      * @param fileId  文件ID
      * @param storeId 门店ID
      * @return 是否允许预览
      */
-    boolean canAccessEvidence(Long fileId, Long storeId);
+    boolean canAccessEvidence(Long orderId, Long fileId, Long storeId);
 }

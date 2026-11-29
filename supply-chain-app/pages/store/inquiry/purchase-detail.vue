@@ -135,7 +135,6 @@ const orderId = ref(null)
 
 // 单位标签统一用 utils/dict 的 getUnitLabel，字典缺项时用内置中文兜底
 
-// 获取状态标签
 function getStatusLabel(status) {
 	return getDictLabel('purchase_order_status', status, status)
 }
@@ -169,7 +168,6 @@ function formatPrice(price) {
 	return Number(price).toFixed(2)
 }
 
-// 获取详情
 async function fetchDetail(id) {
 	loading.value = true
 	try {
@@ -208,7 +206,6 @@ function buildTimeline(data) {
 		active: true
 	})
 
-	// 根据状态构建时间轴
 	if (status === '0') {
 		timeline.push({
 			title: '待确认',
@@ -317,7 +314,6 @@ function buildTimeline(data) {
 	timelineData.value = timeline
 }
 
-// 获取状态样式
 function getStatusTagStyle(status) {
 	const styleMap = {
 		'0': 'background-color: #fff4e5; color: #b45309;',

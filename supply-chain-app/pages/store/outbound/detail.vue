@@ -30,10 +30,6 @@
               <text class="meta-label">商品种类</text>
               <text class="meta-value">{{ (detail.items || []).length }} 种</text>
             </view>
-            <view class="meta-row">
-              <text class="meta-label">出库金额</text>
-              <text class="meta-value">¥{{ Number(detail.totalAmount || 0).toFixed(2) }}</text>
-            </view>
             <view v-if="detail.supplierName" class="meta-row">
               <text class="meta-label">供应商</text>
               <text class="meta-value">{{ detail.supplierName }}</text>
@@ -74,9 +70,6 @@
             </view>
             <view class="qty-line">
               <text class="qty-pill qty-pill-out">出库 {{ formatQty(item.outboundQty) }}{{ getUnitLabel(item.unit) }}</text>
-              <text v-if="Number(item.unitPrice) > 0" class="qty-pill">
-                单价 ¥{{ Number(item.unitPrice).toFixed(2) }}
-              </text>
             </view>
           </view>
           <view v-if="(detail.items || []).length === 0" class="empty-tip">暂无明细</view>
@@ -146,7 +139,7 @@ function formatTime(timeStr, withYear = false) {
 }
 
 /** 凭证字段存的是文件 ID 的 JSON 数组，逐个换取预览地址 */
-async function loadEvidenceImages(raw) {
+async function loadEvidenceImages(orderId, raw) {
   imageUrls.value = []
   if (!raw) return
   let ids
@@ -159,7 +152,7 @@ async function loadEvidenceImages(raw) {
 
   const results = await Promise.all(ids.map(async (id) => {
     try {
-      const res = await getOutboundPreviewUrl(id)
+      const res = await getOutboundPreviewUrl(orderId, id)
       return res && res.code === 200 ? res.data : ''
     } catch (e) {
       return ''
@@ -178,7 +171,7 @@ async function fetchDetail(id) {
     const res = await getStoreOutboundDetail(id)
     if (res.code === 200 && res.data) {
       detail.value = res.data
-      await loadEvidenceImages(res.data.evidenceImages)
+      await loadEvidenceImages(res.data.id, res.data.evidenceImages)
     }
   } catch (e) {
     console.error('获取出库单详情失败', e)

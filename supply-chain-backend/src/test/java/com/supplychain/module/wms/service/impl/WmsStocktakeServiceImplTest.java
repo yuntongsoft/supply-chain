@@ -212,7 +212,7 @@ class WmsStocktakeServiceImplTest {
     @Test
     void createFullShouldSnapshotInStockRowsAsCountingWithoutTouchingStock() {
         WmsStocktakeServiceImpl service = newService();
-        when(storeMapper.selectById(STORE_ID)).thenReturn(store());
+        when(storeMapper.selectOne(any())).thenReturn(store());
         when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
         when(stocktakeOrderMapper.selectCount(any())).thenReturn(0L);
         // 21 号商品在途占用 2，盘点基准取可用量 8；22 号无占用，基准 5
@@ -258,7 +258,7 @@ class WmsStocktakeServiceImplTest {
     @Test
     void createFullShouldRejectWhenStoreAlreadyHasActiveFullOrder() {
         WmsStocktakeServiceImpl service = newService();
-        when(storeMapper.selectById(STORE_ID)).thenReturn(store());
+        when(storeMapper.selectOne(any())).thenReturn(store());
         when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
         when(stocktakeOrderMapper.selectCount(any())).thenReturn(1L);
 

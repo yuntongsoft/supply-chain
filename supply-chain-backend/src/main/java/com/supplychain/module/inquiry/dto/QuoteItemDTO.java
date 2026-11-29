@@ -105,11 +105,9 @@ public class QuoteItemDTO {
      */
     private String warranty;
 
-    /** 商品图片 ID 列表 */
     private List<Long> productImage;
 
 
-    /** 商品视频 ID 列表 */
     private List<Long> productVideo;
     /**
      * 备注

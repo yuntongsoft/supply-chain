@@ -41,9 +41,7 @@ public class InquiryStoreAllocationSupport {
     /** 日期时间格式化器，格式 yyyy-MM-dd HH:mm:ss */
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    /** 报价明细 Mapper */
     private final QuoteItemMapper quoteItemMapper;
-    /** 询价单明细 Mapper */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
     /** 要货汇总明细 Mapper，用于按商品汇总门店要货量 */
     private final DemandAggregateItemMapper demandAggregateItemMapper;
@@ -125,7 +123,6 @@ public class InquiryStoreAllocationSupport {
         //将门店分配列表转换为JSON格式
         String allocationsJson = JSONUtil.toJsonStr(vo.getStoreAllocations());
         
-        //更新报价明细的门店分配字段
         QuoteItem updateItem = new QuoteItem();
         updateItem.setId(vo.getQuoteItemId());
         updateItem.setStoreAllocations(allocationsJson);
@@ -241,7 +238,6 @@ public class InquiryStoreAllocationSupport {
             throw new BusinessException("TOTAL_DEMAND_ZERO", "总需求为0，无法分配");
         }
         
-        //查询该商品其他供应商已分配的数量
         Map<Long, BigDecimal> allocatedByStore = getAlreadyAllocatedQuantity(quoteItem.getInquiryItemId(), quoteItem.getId());
         log.info("[评标-自动分配] 已分配数量: {}", allocatedByStore);
         

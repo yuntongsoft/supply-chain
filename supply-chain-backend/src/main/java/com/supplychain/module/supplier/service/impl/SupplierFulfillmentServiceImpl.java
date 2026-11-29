@@ -122,7 +122,6 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
     public PurchaseOrderDetailDTO getOrderDetail(Long id) {
         PurchaseOrder order = getOwnedOrder(id);
 
-        // 查询报价单获取配送方式
         String quoteDeliveryMode = null;
         if (order.getQuoteId() != null) {
             Quote quote = quoteMapper.selectById(order.getQuoteId());
@@ -280,7 +279,6 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             purchaseOrderItemMapper.updateById(itemUpdate);
         }
 
-        // 更新采购单状态为配货完成(2)
         PurchaseOrder orderUpdate = new PurchaseOrder();
         orderUpdate.setId(id);
         orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.PICKED.getValue());
@@ -364,7 +362,6 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
             }
         }
 
-        // 更新采购单状态为已发货(3)
         PurchaseOrder orderUpdate = new PurchaseOrder();
         orderUpdate.setId(id);
         orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.SHIPPED.getValue());

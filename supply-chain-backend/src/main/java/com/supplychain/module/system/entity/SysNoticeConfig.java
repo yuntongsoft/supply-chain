@@ -43,7 +43,6 @@ public class SysNoticeConfig extends BaseEntity {
     /** 触发规则说明，描述在哪个业务节点发出该通知 */
     private String triggerRule;
 
-    /** 备注 */
     private String remark;
 
     /** 状态：0 启用、1 禁用 */

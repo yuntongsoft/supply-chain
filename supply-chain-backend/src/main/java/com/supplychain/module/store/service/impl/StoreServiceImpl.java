@@ -104,12 +104,10 @@ public class StoreServiceImpl implements StoreService {
             return;
         }
         
-        // 获取所有门店ID
         List<Long> storeIds = stores.stream()
                 .map(Store::getId)
                 .collect(Collectors.toList());
         
-        // 获取本月的开始和结束时间
         LocalDate now = java.time.LocalDate.now();
         LocalDateTime monthStart = now.withDayOfMonth(1).atStartOfDay();
         LocalDateTime monthEnd = now.plusMonths(1).withDayOfMonth(1).minusDays(1).atTime(23, 59, 59);
@@ -125,7 +123,6 @@ public class StoreServiceImpl implements StoreService {
             countMap.put(storeId, count);
         }
         
-        // 设置每个门店的要货数量
         for (Store store : stores) {
             store.setRequestCount(countMap.getOrDefault(store.getId(), 0));
         }
@@ -279,7 +276,6 @@ public class StoreServiceImpl implements StoreService {
             throw new BusinessException("该门店下存在采购订单，无法删除");
         }
         
-        // 执行删除
         storeMapper.deleteById(id);
         log.info("[门店删除] 门店ID: {} 删除成功", id);
     }

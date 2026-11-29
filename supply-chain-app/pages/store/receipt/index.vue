@@ -73,7 +73,7 @@
               <text class="qty-pill">发货 {{ item.shippedQuantity }}{{ getDictLabelStr('product_unit', item.unit) }}</text>
               <!-- 已收货订单展示服务端落库的实收与破损，不再让门店重新录入 -->
               <text v-if="isOrderReceived(order)" class="qty-pill qty-pill-done">
-                已收 {{ resolveActualQty(item) }}{{ getDictLabelStr('product_unit', item.unit) }}
+                已收 {{ item.actualQty }}{{ getDictLabelStr('product_unit', item.unit) }}
               </text>
               <text v-if="isOrderReceived(order) && Number(item.damagedQuantity) > 0" class="qty-pill qty-pill-bad">
                 破损 {{ item.damagedQuantity }}{{ getDictLabelStr('product_unit', item.unit) }}
@@ -85,7 +85,7 @@
                   <input
                       class="step-input"
                       type="number"
-                      :value="getActualQty(order, item.id)"
+                      :value="item.actualQty"
                       @input="onItemQtyInput($event, order, item)"
                   />
                   <view class="step-btn" @tap="increaseQty(order.id, item.id)">+</view>
@@ -263,12 +263,13 @@ function getDictLabelStr(categoryCode, value){
 }
 
 /**
- * 实收数量：优先取服务端累计实收；0 是有效值（门店可确认整行未到货），
- * 仅在字段缺失（尚未收货）时才回落到发货/采购数量
+ * 初始实收数量：优先取服务端累计实收；0 是有效值（门店可确认整行未到货），
+ * 仅在字段缺失（尚未收货）时才回落到发货/采购数量。
+ * 只用于初始化，之后实收的唯一来源是 item.actualQty。
  */
-function resolveActualQty(item) {
+function initialActualQty(item) {
   if (!item) return 0
-  const raw = item.pickedQuantity ?? item.actualQty
+  const raw = item.pickedQuantity
   if (raw !== null && raw !== undefined && raw !== '') {
     const value = Number(raw)
     if (Number.isFinite(value)) return value
@@ -371,7 +372,6 @@ async function fetchPendingList(isLoadMore = false) {
       pageSize: pageSize
     }
     
-    // 根据Tab筛选状态
     const tabStatus = tabs.value[currentTab.value].status
     if (tabStatus) {
       params.status = tabStatus
@@ -394,7 +394,7 @@ async function fetchPendingList(isLoadMore = false) {
           .map(item => ({
             ...item,
             // 实收默认值=后端已记录的累计实收；缺失时以发货数量为基准
-            actualQty: resolveActualQty(item),
+            actualQty: initialActualQty(item),
             // 发货数量（供应商配货时填写，默认等于采购数量）
             shippedQuantity: item.shippedQuantity ?? item.quantity ?? 0,
             // 包装物核对字段：优先使用后端返回的实际值，未收货时默认带入约定值（供应商配货时填写）
@@ -443,7 +443,6 @@ async function fetchPendingList(isLoadMore = false) {
         receiveOrders.value = mappedOrders
       }
       
-      // 判断是否还有更多数据
       pageNum.value = requestPage
       hasMore.value = receiveOrders.value.length < total
     }
@@ -517,21 +516,13 @@ function onRefresh() {
 }
 
 /**
- * 获取指定商品的实际收货数量
- */
-function getActualQty(order, itemId) {
-  const item = order.items.find(i => i.id === itemId)
-  return item ? resolveActualQty(item) : 0
-}
-
-/**
  * 增加实际收货数量
  */
 function increaseQty(orderId, itemId) {
   const order = receiveOrders.value.find(o => o.id === orderId)
   const item = order && order.items.find(i => i.id === itemId)
   if (item) {
-    item.actualQty = resolveActualQty(item) + 1
+    item.actualQty = (Number(item.actualQty) || 0) + 1
   }
 }
 
@@ -542,7 +533,7 @@ function decreaseQty(orderId, itemId) {
   const order = receiveOrders.value.find(o => o.id === orderId)
   const item = order && order.items.find(i => i.id === itemId)
   if (item) {
-    const current = resolveActualQty(item)
+    const current = Number(item.actualQty) || 0
     item.actualQty = current > 0 ? current - 1 : 0
   }
 }
@@ -552,11 +543,8 @@ function decreaseQty(orderId, itemId) {
  */
 function onItemQtyInput(event, order, item) {
   const val = parseFloat(event.detail.value)
-  if (isNaN(val) || val < 0) {
-    item.actualQty = resolveActualQty(item)
-  } else {
-    item.actualQty = val
-  }
+  if (!Number.isFinite(val)) return
+  item.actualQty = val < 0 ? 0 : val
 }
 
 // 按 purchase_order_status 码值取色，不依赖字典文案（改词即错色）
@@ -664,7 +652,7 @@ async function handleConfirmReceive(order) {
           const confirmData = {
             items: order.items.map(item => ({
               orderItemId: item.id,
-              receivedQuantity: resolveActualQty(item),
+              receivedQuantity: Number(item.actualQty) || 0,
               qualityStatus: item.qualityStatus || 'QUALIFIED',
               // 破损数量：没填就传 null，由后端决定是否按整行实收计入
               damagedQuantity: item.damagedQuantity === '' || item.damagedQuantity === null

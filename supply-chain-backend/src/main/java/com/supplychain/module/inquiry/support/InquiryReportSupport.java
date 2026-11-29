@@ -49,11 +49,8 @@ public class InquiryReportSupport {
     /** 商品历史价格翻页查询允许的最大偏移量，防止深分页拖慢查询 */
     private static final int MAX_PRICE_HISTORY_OFFSET = 20000;
 
-    /** 询价单 Mapper */
     private final InquiryOrderMapper inquiryOrderMapper;
-    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
-    /** 供应商 Mapper */
     private final SupplierMapper supplierMapper;
     /** 采购单明细 Mapper，用于回写已下单数量与采购价 */
     private final PurchaseOrderItemMapper purchaseOrderItemMapper;

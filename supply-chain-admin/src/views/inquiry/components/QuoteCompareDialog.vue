@@ -922,7 +922,6 @@ const onActualSupplyQuantityChange = async (quoteId: number, productId: number, 
     newAllocations[0].quantity = parseFloat((newAllocations[0].quantity + diff).toFixed(2))
   }
 
-  // 更新本地状态
   item.storeAllocations = JSON.parse(JSON.stringify(newAllocations))
 
   // 保存到后台
@@ -1129,7 +1128,6 @@ const filteredProductList = computed<ProductInfo[]>(() => {
   )
 })
 
-// 判断商品是否已选择供应商下单
 const isProductSelected = (productId: number) => {
   return selectedItems.value.some(item => item.productId === productId)
 }
@@ -1587,7 +1585,6 @@ const validateBeforeConfirm = () => {
       return
     }
   }
-  // 校验通过，打开确认弹窗
   showConfirmDialog.value = true
 }
 
@@ -1899,7 +1896,6 @@ watch(showConfirmDialog, (val) => {
 </script>
 
 <style scoped>
-/* 样式代码保持不变，省略以节省篇幅，您可以使用原有的样式 */
 .info-bar {
   display: flex;
   align-items: center;

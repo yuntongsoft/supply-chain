@@ -12,6 +12,7 @@ import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.wms.dto.WmsOutboundOrderDTO;
 import com.supplychain.module.wms.vo.WmsOutboundSaveVO;
 import com.supplychain.module.wms.service.WmsOutboundService;
+import com.supplychain.module.wms.support.WmsStoreViewSupport;
 import com.supplychain.module.wms.vo.WmsOutboundQueryVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -55,13 +56,17 @@ public class StoreWmsOutboundController {
     @Operation(summary = "本店出库单列表")
     public Result<PageResult<WmsOutboundOrderDTO>> list(@Valid PageParam param, WmsOutboundQueryVO query) {
         query.setStoreId(getCurrentStoreId());
-        return Result.success(wmsOutboundService.pageOutbound(param, query));
+        PageResult<WmsOutboundOrderDTO> page = wmsOutboundService.pageOutbound(param, query);
+        WmsStoreViewSupport.maskOutboundList(page.getRecords());
+        return Result.success(page);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "出库单详情")
     public Result<WmsOutboundOrderDTO> detail(@PathVariable Long id) {
-        return Result.success(wmsOutboundService.detail(id, getCurrentStoreId()));
+        WmsOutboundOrderDTO dto = wmsOutboundService.detail(id, getCurrentStoreId());
+        WmsStoreViewSupport.maskOutbound(dto);
+        return Result.success(dto);
     }
 
     @PostMapping("/create")
@@ -87,8 +92,8 @@ public class StoreWmsOutboundController {
 
     @GetMapping("/material/getFilePreviewUrl")
     @Operation(summary = "获取出库凭证预览地址")
-    public Result<String> getFilePreviewUrl(@RequestParam Long id) {
-        if (!wmsOutboundService.canAccessEvidence(id, getCurrentStoreId())) {
+    public Result<String> getFilePreviewUrl(@RequestParam Long orderId, @RequestParam Long id) {
+        if (!wmsOutboundService.canAccessEvidence(orderId, id, getCurrentStoreId())) {
             throw new BusinessException("FILE_ACCESS_DENIED", "无权访问该文件");
         }
         return Result.success(fileUploadService.getFilePreviewUrl(id));

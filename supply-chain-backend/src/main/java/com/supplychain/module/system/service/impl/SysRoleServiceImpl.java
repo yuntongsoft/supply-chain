@@ -10,8 +10,10 @@ import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.system.entity.SysNoticeConfig;
 import com.supplychain.module.system.entity.SysRole;
 import com.supplychain.module.system.entity.SysRoleMenu;
+import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.mapper.SysRoleMapper;
 import com.supplychain.module.system.mapper.SysRoleMenuMapper;
+import com.supplychain.module.system.mapper.SysUserMapper;
 import com.supplychain.module.system.service.PermissionService;
 import com.supplychain.module.system.service.SysRoleService;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,8 @@ public class SysRoleServiceImpl implements SysRoleService {
     private final SysRoleMapper sysRoleMapper;
     /** 角色菜单关联 Mapper，维护 sys_role_menu 关联记录 */
     private final SysRoleMenuMapper sysRoleMenuMapper;
+    /** 系统用户 Mapper，删除角色前检查是否仍被用户引用 */
+    private final SysUserMapper sysUserMapper;
     /** 权限服务，用于补齐菜单上级 */
     private final PermissionService permissionService;
 
@@ -117,13 +121,26 @@ public class SysRoleServiceImpl implements SysRoleService {
     }
 
     /**
-     * 按ID删除角色（逻辑删除），同时清理角色菜单关联
+     * 按ID删除角色（逻辑删除），同时清理角色菜单关联。
+     * 内置超级管理员角色、仍被用户引用的角色不允许删除
      *
      * @param id 角色ID
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
+        SysRole role = sysRoleMapper.selectById(id);
+        if (role == null) {
+            throw new BusinessException("角色不存在");
+        }
+        if ("SUPER_ADMIN".equals(role.getRoleCode())) {
+            throw new BusinessException("超级管理员角色不允许删除");
+        }
+        long userCount = sysUserMapper.selectCount(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getRoleId, id));
+        if (userCount > 0) {
+            throw new BusinessException("该角色下还有 " + userCount + " 个用户，请先调整用户角色");
+        }
         sysRoleMapper.deleteById(id);
         sysRoleMenuMapper.deleteByRoleId(id);
         log.info("删除角色ID: {}", id);

@@ -34,7 +34,6 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class ReportController {
 
-    /** 报表统计业务服务 */
     private final ReportService reportService;
 
     @GetMapping("/store-stats")

@@ -52,7 +52,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class InquiryController {
 
-    /** 询价单业务服务 */
     private final InquiryOrderService inquiryOrderService;
 
     @PostMapping("/auto-create")

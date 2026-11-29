@@ -151,7 +151,6 @@ public class AbnormalSubmitSupport {
             throw new BusinessException("DUPLICATE_ABNORMAL", "该类型异常已存在且未处理，请勿重复提交");
         }
 
-        //获取当前门店信息
         OperatorInfo operator = getCurrentOperator();
         Long operatorId = operator.id();
         String operatorName = operator.name();

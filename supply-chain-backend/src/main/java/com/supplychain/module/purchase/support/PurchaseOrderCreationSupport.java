@@ -135,7 +135,6 @@ public class PurchaseOrderCreationSupport {
      * 更新所有报价明细的状态（中标/未中标）
      */
     public void updateAllQuoteItemStatus(Long inquiryId, Map<Long, List<QuoteItemDTO>> wonItemsBySupplier) {
-        //查询该询价单的所有报价明细
         List<QuoteDTO> allQuotes = quoteMapper.selectByInquiryId(inquiryId);
         if (allQuotes == null || allQuotes.isEmpty()) {
             return;

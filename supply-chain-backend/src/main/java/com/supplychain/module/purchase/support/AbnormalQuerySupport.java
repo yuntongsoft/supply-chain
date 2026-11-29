@@ -511,7 +511,6 @@ public class AbnormalQuerySupport {
             total += count;
         }
 
-        // 统计今日新增
         LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
         long todayNew = abnormalMapper.countCreatedSince(todayStart);
 

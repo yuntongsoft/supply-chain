@@ -321,16 +321,15 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
     }
 
     @Override
-    public boolean canAccessEvidence(Long fileId, Long storeId) {
-        if (fileId == null || storeId == null) {
+    public boolean canAccessEvidence(Long orderId, Long fileId, Long storeId) {
+        if (orderId == null || fileId == null || storeId == null) {
             return false;
         }
-        String target = String.valueOf(fileId);
-        List<WmsOutboundOrder> orders = outboundOrderMapper.selectList(new LambdaQueryWrapper<WmsOutboundOrder>()
+        WmsOutboundOrder order = outboundOrderMapper.selectOne(new LambdaQueryWrapper<WmsOutboundOrder>()
                 .select(WmsOutboundOrder::getEvidenceImages)
-                .eq(WmsOutboundOrder::getStoreId, storeId)
-                .like(WmsOutboundOrder::getEvidenceImages, target));
-        return orders.stream().anyMatch(order -> containsFileId(order.getEvidenceImages(), target));
+                .eq(WmsOutboundOrder::getId, orderId)
+                .eq(WmsOutboundOrder::getStoreId, storeId));
+        return order != null && containsFileId(order.getEvidenceImages(), String.valueOf(fileId));
     }
 
     /**

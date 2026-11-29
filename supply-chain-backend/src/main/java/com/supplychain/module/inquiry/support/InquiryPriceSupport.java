@@ -32,15 +32,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class InquiryPriceSupport {
 
-    /** 报价明细 Mapper */
     private final QuoteItemMapper quoteItemMapper;
-    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
-    /** 询价单 Mapper */
     private final InquiryOrderMapper inquiryOrderMapper;
-    /** 询价单明细 Mapper */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
-    /** 供应商 Mapper */
     private final SupplierMapper supplierMapper;
 
     /**

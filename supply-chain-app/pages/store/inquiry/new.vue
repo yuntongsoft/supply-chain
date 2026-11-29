@@ -167,7 +167,6 @@
 		return isNaN(num) ? '0.00' : num.toFixed(2)
 	}
 
-	// 获取分类列表
 	async function fetchCategories() {
 		try {
 			const res = await getProductCategories()
@@ -184,7 +183,6 @@
 		}
 	}
 
-	// 获取商品列表
 	let goodsSeq = 0
 	async function fetchGoods(isRefresh = false) {
 		// 刷新（含切换分类）始终发起新请求，旧请求靠下面的 seq 比对丢弃，
@@ -283,7 +281,6 @@
 		urgentIndex.value = e.detail.value
 	}
 
-	// 获取购物车数量
 	function getCartQty(goodsId) {
 		return cart.value[goodsId] || 0
 	}

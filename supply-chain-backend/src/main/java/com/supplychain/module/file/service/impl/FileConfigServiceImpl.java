@@ -177,7 +177,6 @@ public class FileConfigServiceImpl implements FileConfigService {
         config.setConfig(JSONUtil.toJsonStr(fileConfigAddVO.getConfig()));
         config.setRemark(fileConfigAddVO.getRemark());
         
-        // 处理主配置标志
         if (Boolean.TRUE.equals(fileConfigAddVO.getMaster())) {
             // 先取消所有主配置
             fileStorageConfigMapper.clearMaster();
@@ -215,7 +214,6 @@ public class FileConfigServiceImpl implements FileConfigService {
         config.setConfig(JSONUtil.toJsonStr(keepStoredSecrets(fileConfigEditVO.getConfig(), config.getConfig())));
         config.setRemark(fileConfigEditVO.getRemark());
         
-        // 处理主配置标志
         if (Boolean.TRUE.equals(fileConfigEditVO.getMaster()) && !Boolean.TRUE.equals(config.getMaster())) {
             // 如果要设为主配置且当前不是主配置
             fileStorageConfigMapper.clearMaster();

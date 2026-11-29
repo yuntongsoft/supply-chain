@@ -107,7 +107,6 @@ public class AbnormalHandleSupport {
         validateAmount(vo.getRefundAmount(), order.getTotalAmount(), "退款金额");
         validateAmount(vo.getCompensationAmount(), order.getTotalAmount(), "赔偿金额");
 
-        // 根据处理方式执行不同逻辑
         Integer handleMethod = vo.getHandleMethod();
         String resolveMethod = StatusEnum.AbnormalHandleMethod.getLabel(handleMethod);
 
@@ -131,7 +130,6 @@ public class AbnormalHandleSupport {
                 throw new BusinessException("INVALID_HANDLE_METHOD", "无效的处理方式");
         }
 
-        // 更新异常状态
         abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.RESOLVED.getCode());
         abnormal.setResolveTime(LocalDateTime.now());
         abnormal.setResolveMethod(resolveMethod);

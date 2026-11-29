@@ -50,10 +50,6 @@
               <text class="meta-label">调入入库单</text>
               <text class="meta-value">{{ detail.inboundNo }}</text>
             </view>
-            <view class="meta-row">
-              <text class="meta-label">调拨金额</text>
-              <text class="meta-value">¥{{ Number(detail.totalAmount || 0).toFixed(2) }}</text>
-            </view>
             <view v-if="detail.operatorName" class="meta-row">
               <text class="meta-label">发起人</text>
               <text class="meta-value">{{ detail.operatorName }} {{ formatTime(detail.createTime, true) }}</text>
@@ -87,9 +83,6 @@
             <view class="qty-line">
               <text class="qty-pill qty-pill-main">调拨 {{ formatQty(item.transferQty) }}{{ getUnitLabel(item.unit) }}</text>
               <text class="qty-pill">登记时可用 {{ formatQty(item.bookQty) }}{{ getUnitLabel(item.unit) }}</text>
-              <text v-if="Number(item.amount) > 0" class="qty-pill">
-                ¥{{ Number(item.amount).toFixed(2) }}
-              </text>
             </view>
           </view>
           <view v-if="(detail.items || []).length === 0" class="empty-tip">暂无明细</view>

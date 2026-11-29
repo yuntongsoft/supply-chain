@@ -140,7 +140,6 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
             throw new BusinessException("INVALID_STATUS", "异常状态不正确，无法响应");
         }
 
-        // 更新异常状态为"处理中"
         abnormal.setAbnormalStatus(StatusEnum.AbnormalStatus.PROCESSING.getCode());
         abnormal.setSupplierResponse(vo.getResponse());
         abnormal.setSupplierResponseTime(LocalDateTime.now());

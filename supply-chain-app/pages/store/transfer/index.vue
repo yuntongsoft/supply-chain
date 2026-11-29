@@ -51,10 +51,6 @@
             <text class="meta-label">调拨项数</text>
             <text class="meta-value">{{ order.totalItems || 0 }} 项</text>
           </view>
-          <view class="meta-row">
-            <text class="meta-label">调拨金额</text>
-            <text class="meta-value">¥{{ Number(order.totalAmount || 0).toFixed(2) }}</text>
-          </view>
           <view v-if="order.remark" class="meta-row">
             <text class="meta-label">调拨备注</text>
             <text class="meta-value">{{ order.remark }}</text>

@@ -27,7 +27,6 @@ import java.util.*;
 @RequiredArgsConstructor
 public class DashboardServiceImpl implements DashboardService {
 
-    /** 看板统计查询 Mapper */
     private final DashboardMapper dashboardMapper;
 
     // 常量定义 - 避免魔法数字

@@ -215,7 +215,6 @@ function calculateEstimatedTotal() {
 	estimatedTotalPrice.value = total
 }
 
-// 获取详情
 async function fetchDetail(id) {
 	loading.value = true
 	try {

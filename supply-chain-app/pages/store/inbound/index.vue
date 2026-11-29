@@ -45,10 +45,6 @@
             <text class="meta-label">来源单号</text>
             <text class="meta-value">{{ order.sourceNo || '-' }}</text>
           </view>
-          <view class="meta-row">
-            <text class="meta-label">入库金额</text>
-            <text class="meta-value">¥{{ Number(order.totalAmount || 0).toFixed(2) }}</text>
-          </view>
         </view>
       </view>
 

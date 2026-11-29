@@ -140,7 +140,6 @@ public class PurchaseOrderFromWonQuotesCreator {
         // 采购价与建单同一事务，建单失败时价格一并回滚
         creationSupport.applyPriceUpdates(inquiryId, vo.getPriceUpdates());
 
-        //查询该询价单的所有报价及明细（含中标状态）
         List<QuoteDTO> quotes = quoteMapper.selectByInquiryId(inquiryId);
         if (quotes == null || quotes.isEmpty()) {
             throw new BusinessException("NO_QUOTES_FOUND", "该询价单还没有供应商报价");
@@ -188,13 +187,10 @@ public class PurchaseOrderFromWonQuotesCreator {
             createdOrderNos.put(supplierId, orderNo);
         }
 
-        //更新所有报价明细的状态（中标/未中标）
         creationSupport.updateAllQuoteItemStatus(inquiryId, wonItemsBySupplier);
 
-        //更新所有报价单的状态（中标/未中标）
         creationSupport.updateAllQuoteStatus(inquiryId, wonItemsBySupplier.keySet());
 
-        //更新询价单状态为"已完成"
         inquiry.setStatus(StatusEnum.InquiryStatus.COMPLETED.getValue());
         inquiryOrderMapper.updateById(inquiry);
         log.info("[自动择优下单] 询价单 {} 状态已更新为\"已完成\"", inquiry.getInquiryNo());
@@ -332,13 +328,11 @@ public class PurchaseOrderFromWonQuotesCreator {
                     "中标商品未分配有效门店数量，无法生成采购单，请先完成门店分配");
         }
 
-        //更新采购单总金额
         purchaseOrder.setTotalAmount(totalAmount);
         purchaseOrderMapper.updateById(purchaseOrder);
 
         creationSupport.createFulfillmentRecord(purchaseOrder.getId());
 
-        //更新报价单状态为“已中标”
         quote.setStatus(StatusEnum.QuoteStatus.WON.getValue());
         quoteMapper.updateById(BeanUtil.copyProperties(quote, Quote.class));
         log.info("[创建采购单] 订单号: {}, 供应商: {}, 总金额: {}",

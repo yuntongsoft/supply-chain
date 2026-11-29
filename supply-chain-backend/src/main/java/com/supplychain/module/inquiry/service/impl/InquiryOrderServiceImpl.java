@@ -65,19 +65,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InquiryOrderServiceImpl implements InquiryOrderService {
 
-    /** 询价单 Mapper */
     private final InquiryOrderMapper inquiryOrderMapper;
-    /** 询价单明细 Mapper */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
-    /** 商品供应商绑定关系 Mapper */
     private final ProductSupplierBindingMapper productSupplierBindingMapper;
-    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
-    /** 供应商 Mapper */
     private final SupplierMapper supplierMapper;
-    /** 商品 Mapper */
     private final ProductMapper productMapper;
-    /** 报价明细 Mapper */
     private final QuoteItemMapper quoteItemMapper;
     /** 系统通知服务，用于询价单状态变更时推送消息 */
     private final SysNotificationService sysNotificationService;
@@ -183,7 +176,6 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         return getById(id);
     }
 
-    // 更新操作
 
     /**
      * 更新询价单备注
@@ -272,7 +264,6 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         inquiryAwardSupport.updateInquiryStatusToEvaluating(inquiryId);
     }
 
-    // 统计数据
 
     /**
      * 获取询价单统计数据

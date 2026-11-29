@@ -128,7 +128,10 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         if (targetStoreId == null) {
             throw new BusinessException("PARAM_INVALID", "请选择盘点门店");
         }
-        Store store = storeMapper.selectById(targetStoreId);
+        // 锁住门店行，串行化同一门店的盘点发起，避免并发请求同时通过“单一全盘”校验
+        Store store = storeMapper.selectOne(new LambdaQueryWrapper<Store>()
+                .eq(Store::getId, targetStoreId)
+                .last("FOR UPDATE"));
         if (store == null) {
             throw new BusinessException("STORE_NOT_FOUND", "门店不存在");
         }

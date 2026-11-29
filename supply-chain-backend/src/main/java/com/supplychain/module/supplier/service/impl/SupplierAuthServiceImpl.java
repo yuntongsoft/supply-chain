@@ -76,9 +76,13 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
             log.warn("[供应商登录] 供应商已禁用, supplierId: {}", account.getSupplierId());
             throw new BusinessException("NOT_FOUND", "供应商不存在");
         }
-        //执行登录
+        if(StatusEnum.AuditStatus.REJECTED.getValue().equals(supplier.getAuditStatus())
+                || StatusEnum.AuditStatus.WITHDRAWN.getValue().equals(supplier.getAuditStatus())){
+            log.warn("[供应商登录] 入驻审核未通过, supplierId: {}, auditStatus: {}",
+                    account.getSupplierId(), supplier.getAuditStatus());
+            throw new BusinessException("NOT_FOUND", "供应商不存在");
+        }
         SaTokenInfo tokenInfo = executeLogin(account.getId());
-        //设置会话信息
         setupSession(account, supplier);
 
         SupplierLoginDTO result = buildLoginResponse(tokenInfo, account, supplier);
@@ -123,7 +127,6 @@ public class SupplierAuthServiceImpl implements SupplierAuthService {
     public void changePassword(SupplierChangePasswordVO vo) {
         log.info("[修改密码] 开始修改密码流程");
 
-        //获取当前账号
         SupplierAccount account = getCurrentAccount();
 
         //验证旧密码

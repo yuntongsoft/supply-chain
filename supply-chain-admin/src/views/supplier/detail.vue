@@ -436,7 +436,6 @@ const accountFormRules: FormRules = {
   ]
 }
 
-// 获取供应商基本信息
 const fetchSupplierInfo = async () => {
   const id = supplierId.value
   try {
@@ -461,7 +460,6 @@ const fetchSupplierInfo = async () => {
   }
 }
 
-// 获取统计数据（调用后端接口）
 const fetchStatistics = async () => {
   try {
     const res = await supplierApi.getStatistics(supplierId.value) as SupplierStatisticsResponse
@@ -477,7 +475,6 @@ const fetchStatistics = async () => {
   }
 }
 
-// 获取报价记录（分页）
 const fetchQuoteData = async () => {
   quoteLoading.value = true
   try {
@@ -491,7 +488,6 @@ const fetchQuoteData = async () => {
   }
 }
 
-// 获取订单记录（分页）
 const fetchOrderData = async () => {
   orderLoading.value = true
   try {
@@ -505,7 +501,6 @@ const fetchOrderData = async () => {
   }
 }
 
-// 获取主供商品（分页）
 const fetchProductData = async () => {
   productLoading.value = true
   try {
@@ -519,7 +514,6 @@ const fetchProductData = async () => {
   }
 }
 
-// 获取账号列表（分页）
 const fetchAccountData = async () => {
   accountLoading.value = true
   try {

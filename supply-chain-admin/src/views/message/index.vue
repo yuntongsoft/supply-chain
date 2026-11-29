@@ -533,7 +533,6 @@ const getTypeTagTypeByCode = (code: string) => {
   const config = noticeConfigList.value.find(item => item.noticeCode === code)
   if (!config) return 'info'
   
-  // 根据 noticeType 设置颜色
   const typeColors: Record<string, StatusTagType> = {
     business: 'warning',
     system: 'primary',

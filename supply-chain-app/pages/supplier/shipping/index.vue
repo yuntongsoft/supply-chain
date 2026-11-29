@@ -165,7 +165,6 @@ const getShippedCount = () => {
   return orderDetail.value.storeShipments.filter(s => s.shipStatus === 1).length
 }
 
-// 获取配送方式文本
 const getDeliveryModeText = (mode) => {
   const modeMap = {
     'EXPRESS': '快递配送',

@@ -197,7 +197,6 @@ export function submitAbnormal(orderId, data) {
   })
 }
 
-// 获取门店异常列表
 export function getStoreAbnormalList(params) {
   return request({
     url: '/api/store/purchase-order-abnormal/my-list',
@@ -206,7 +205,6 @@ export function getStoreAbnormalList(params) {
   })
 }
 
-// 获取门店异常统计数据（按状态分组）
 export function getStoreAbnormalStats() {
   return request({
     url: '/api/store/purchase-order-abnormal/stats',
@@ -214,7 +212,6 @@ export function getStoreAbnormalStats() {
   })
 }
 
-// 获取异常详情
 export function getAbnormalDetail(id) {
   return request({
     url: `/api/store/purchase-order-abnormal/${id}`,
@@ -422,14 +419,15 @@ export function uploadOutboundImage(filePath) {
 
 /**
  * 获取出库凭证预览地址
+ * @param {number} orderId - 出库单ID
  * @param {number} id - 文件ID
  * @returns {Promise} 返回预览地址URL
  */
-export function getOutboundPreviewUrl(id) {
+export function getOutboundPreviewUrl(orderId, id) {
   return request({
     url: '/api/store/wms/outbound/material/getFilePreviewUrl',
     method: 'GET',
-    params: { id }
+    params: { orderId, id }
   }).then(res => {
     if (res && res.data) {
       res.data = resolveFilePreviewUrl(res.data)
@@ -566,6 +564,50 @@ export function receiveStoreTransfer(id, data) {
     url: `/api/store/wms/transfer/${id}/receive`,
     method: 'POST',
     data
+  })
+}
+
+// 销售接口：门店登记当日销售或补录，提交即扣减本店库存；后端已抹掉成本与毛利字段
+
+/**
+ * 本店销售单列表
+ */
+export function getStoreSaleList(params) {
+  return request({
+    url: '/api/store/sales/order/list',
+    method: 'GET',
+    params
+  })
+}
+
+/**
+ * 销售单详情
+ */
+export function getStoreSaleDetail(id) {
+  return request({
+    url: `/api/store/sales/order/${id}`,
+    method: 'GET'
+  })
+}
+
+/**
+ * 登记销售单
+ */
+export function createStoreSale(data) {
+  return request({
+    url: '/api/store/sales/order/create',
+    method: 'POST',
+    data
+  })
+}
+
+/**
+ * 作废本店销售单（限当日或次日）
+ */
+export function cancelStoreSale(id) {
+  return request({
+    url: `/api/store/sales/order/${id}/cancel`,
+    method: 'POST'
   })
 }
 

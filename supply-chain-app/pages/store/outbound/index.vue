@@ -46,10 +46,6 @@
             <text class="meta-label">供应商</text>
             <text class="meta-value">{{ order.supplierName }}</text>
           </view>
-          <view class="meta-row">
-            <text class="meta-label">出库金额</text>
-            <text class="meta-value">¥{{ Number(order.totalAmount || 0).toFixed(2) }}</text>
-          </view>
           <view v-if="order.remark" class="meta-row">
             <text class="meta-label">出库事由</text>
             <text class="meta-value">{{ order.remark }}</text>

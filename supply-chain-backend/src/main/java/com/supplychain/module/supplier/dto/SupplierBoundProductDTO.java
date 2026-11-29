@@ -12,17 +12,12 @@ import java.math.BigDecimal;
  */
 @Data
 public class SupplierBoundProductDTO {
-    /** 商品供应商绑定关系 ID */
     private Long id;
     /** 商品 ID，关联 product 表 */
     private Long productId;
-    /** 商品名称 */
     private String productName;
-    /** 商品编码 */
     private String productCode;
-    /** 商品规格 */
     private String specification;
-    /** 计量单位 */
     private String unit;
     /** 供应商类型：0-主供，1-备选 */
     private String supplierType;

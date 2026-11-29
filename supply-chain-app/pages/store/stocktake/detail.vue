@@ -47,10 +47,6 @@
               <text class="meta-label">差异项数</text>
               <text class="meta-value">{{ detail.diffItems || 0 }} 项</text>
             </view>
-            <view class="meta-row">
-              <text class="meta-label">差异净额</text>
-              <text class="meta-value" :class="diffClass(detail.diffAmount)">{{ formatDiffMoney(detail.diffAmount) }}</text>
-            </view>
             <view v-if="detail.status === '1'" class="meta-row">
               <text class="meta-label">生效时间</text>
               <text class="meta-value">{{ formatTime(detail.effectiveTime, true) || '-' }}</text>
@@ -154,22 +150,9 @@ function formatTime(timeStr, withYear = false) {
   return withYear ? `${year}-${month}-${day} ${hours}:${minutes}` : `${month}-${day} ${hours}:${minutes}`
 }
 
-/** 差异净额带符号：正为盘盈、负为盘亏，0 不加符号 */
-function formatDiffMoney(value) {
-  const num = Number(value || 0)
-  if (!num) return '¥0.00'
-  return `${num > 0 ? '+' : '-'}¥${Math.abs(num).toFixed(2)}`
-}
-
 function signedQty(value) {
   const num = Number(value || 0)
   return num > 0 ? `+${formatQty(num)}` : formatQty(num)
-}
-
-function diffClass(value) {
-  const num = Number(value || 0)
-  if (num > 0) return 'diff-profit'
-  return num < 0 ? 'diff-loss' : ''
 }
 
 function diffPillClass(value) {
@@ -389,9 +372,6 @@ onShow(() => {
   word-break: break-all;
   font-weight: 400;
 }
-
-.diff-profit { color: #0e9f6e; }
-.diff-loss { color: #d64545; }
 
 .goods-item {
   padding: 20rpx 0;

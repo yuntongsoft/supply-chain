@@ -250,7 +250,6 @@ const stepDescriptions = computed(() => {
   const status = orderDetail.value.status
   const baseDescriptions = ['订单创建', '配货进行', '物流运输', '门店验收', '履约完成']
 
-  // 根据状态动态调整描述
   switch (status) {
     case '7': // 部分收货
       baseDescriptions[3] = '部分门店已收货'

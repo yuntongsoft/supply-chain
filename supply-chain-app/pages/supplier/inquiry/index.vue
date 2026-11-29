@@ -212,7 +212,6 @@ const QUOTE_STATUS = {
   CLOSED: '7'
 }
 
-// 判断是否可以报价
 function canSubmitQuote(inquiryStatus, quoteStatus, quoteSubmitTime) {
   // 评标中（EVALUATING）已进入定标流程，再收新报价会导致评标结果与数据不一致
   const canQuoteStatus = [
@@ -223,7 +222,6 @@ function canSubmitQuote(inquiryStatus, quoteStatus, quoteSubmitTime) {
   return canQuoteStatus && notQuoted
 }
 
-// 获取显示状态文字
 function getDisplayStatus(item) {
   const { inquiryStatus, quoteStatus, quoteSubmitTime } = item
 

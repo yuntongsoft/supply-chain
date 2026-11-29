@@ -87,7 +87,6 @@ export const useUserStore = defineStore('user', {
       } else {
         this.setUserInfo({ username: data.username })
       }
-      // 获取完整用户信息
       try {
         const userInfo = (await authApi.getUserInfo()) as UserInfo
         this.setUserInfo(userInfo)
@@ -95,7 +94,6 @@ export const useUserStore = defineStore('user', {
         // 可选：获取失败不影响登录
       }
       
-      // 获取用户菜单和权限
       await this.fetchUserMenusAndPermissions()
       
       return res

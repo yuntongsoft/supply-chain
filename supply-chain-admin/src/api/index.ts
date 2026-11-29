@@ -162,7 +162,6 @@ export const inquiryApi = {
   directCreate(data: { productIds: number[]; productQuantities: Record<number, number>; supplierIds: number[]; deadline: string; validDays?: number; supplyRequirement?: string }) {
     return request.post('/inquiry/direct-create', data)
   },
-  // 查询商品要货汇总明细（aggregate_item_ids + 未询价）
   getDemandItems(quoteItemId: number, startDate?: string, endDate?: string) {
     const params: { quoteItemId: number; startDate?: string; endDate?: string } = { quoteItemId }
     if (startDate) params.startDate = startDate
@@ -210,7 +209,6 @@ export const inquiryApi = {
   autoAllocateStores(quoteItemId: number) {
     return request.post('/inquiry/quote-item/auto-allocate-stores', null, { params: { quoteItemId } })
   },
-  // 更新报价明细的门店分配
   updateQuoteItemStoreAllocation(data: { quoteItemId: number; storeAllocations: Array<{ storeId: number; storeName: string; quantity: number }>; demandItemIds?: number[] }) {
     return request.post('/inquiry/quote-item/update-store-allocation', data)
   },
@@ -867,5 +865,73 @@ export const systemApi = {
   },
   toggleNoticeChannel(id: number, channel: string, enabled: string) {
     return request.post(`/system/notice-config/${id}/toggle-channel`, null, { params: { channel, enabled } })
+  },
+}
+
+// ==================== 销售 Sales ====================
+export const saleApi = {
+  getOrderList(params?: PageParam & {
+    storeId?: number
+    status?: string
+    sourceType?: string
+    keyword?: string
+    startTime?: string
+    endTime?: string
+  }) {
+    return request.get('/sales/order/list', { params })
+  },
+  getOrderDetail(id: number) {
+    return request.get(`/sales/order/${id}`)
+  },
+  createOrder(data: {
+    storeId?: number
+    saleTime?: string
+    discountAmount?: number
+    remark?: string
+    items: Array<{ productId: number; qty: number; salePrice?: number; discountAmount?: number; remark?: string }>
+  }) {
+    return request.post('/sales/order/create', data)
+  },
+  cancelOrder(id: number) {
+    return request.post(`/sales/order/${id}/cancel`)
+  },
+  importOrders(file: File) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request.post('/sales/order/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+  getReturnList(params?: PageParam & {
+    storeId?: number
+    status?: string
+    keyword?: string
+    startTime?: string
+    endTime?: string
+  }) {
+    return request.get('/sales/return/list', { params })
+  },
+  getReturnDetail(id: number) {
+    return request.get(`/sales/return/${id}`)
+  },
+  createReturn(data: {
+    saleOrderId: number
+    returnTime?: string
+    reason?: string
+    remark?: string
+    items: Array<{ saleItemId: number; qty: number; remark?: string }>
+  }) {
+    return request.post('/sales/return/create', data)
+  },
+  cancelReturn(id: number) {
+    return request.post(`/sales/return/${id}/cancel`)
+  },
+  getMarginReport(params?: {
+    storeId?: number
+    keyword?: string
+    startTime?: string
+    endTime?: string
+  }) {
+    return request.get('/sales/report/margin', { params })
   },
 }

@@ -5,6 +5,7 @@ import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.purchase.dto.AggregateProductDTO;
 import com.supplychain.module.purchase.vo.PurchaseRequestBatchReviewVO;
 import com.supplychain.module.purchase.vo.PurchaseRequestQueryVO;
@@ -62,6 +63,9 @@ public class PurchaseRequestController {
         log.info("[要货单详情查询] 开始查询，ID: {}", id);
         
         PurchaseRequest request = purchaseRequestService.getById(id);
+        if (request == null) {
+            throw new BusinessException("PURCHASE_REQUEST_NOT_FOUND", "要货单不存在");
+        }
         
         log.info("[要货单详情查询] 查询完成，要货单号: {}", request.getRequestNo());
         return Result.success(request);

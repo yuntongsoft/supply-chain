@@ -113,7 +113,6 @@ router.beforeEach(async (to, _from, next) => {
   // 排除不需要权限的页面：固定看板(/dashboard/*)、profile、详情页、错误页面
   if (userStore.isLoggedIn && !to.path.startsWith('/dashboard') && to.path !== '/profile' && to.path !== '/403' && to.path !== '/404'
       && !to.path.startsWith('/store/detail') && !to.path.startsWith('/supplier/detail')) {
-    // 获取所有可访问的菜单路径
     const accessiblePaths = getAllAccessiblePaths(userStore.menus)
     const normalize = (p: string) => (p.startsWith('/') ? p : `/${p}`)
 

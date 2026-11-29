@@ -162,7 +162,6 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
                     "要货单当前状态[" + StatusEnum.AuditStatus.getLabel(request.getStatus()) + "]不允许审核");
         }
 
-        //根据审核结果更新状态
         Integer reviewResult;
         String newStatus;
 
@@ -358,7 +357,6 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
             Long productId = entry.getKey();
             PurchaseRequest request = requestMap.get(first.getRequestId());
 
-            // 统计不同门店的数量
             Set<Long> storeIds = entry.getValue().stream()
                     .map(PurchaseRequestItem::getRequestId)
                     .map(requestMap::get)

@@ -114,7 +114,6 @@ public class StoreAuthServiceImpl implements StoreAuthService {
      */
     @Override
     public void changePassword(StoreChangePasswordVO vo) {
-        // 获取当前登录的门店账号ID
         Long accountId = StpUtil.getLoginIdAsLong();
         
         StoreAccount account = storeAccountMapper.selectById(accountId);

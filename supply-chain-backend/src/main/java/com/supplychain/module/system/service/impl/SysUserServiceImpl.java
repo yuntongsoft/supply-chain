@@ -243,7 +243,6 @@ public class SysUserServiceImpl implements SysUserService {
         log.info("[系统用户登录] 开始登录，用户名: {}", username);
         loginAttemptGuard.checkAllowed("admin", username);
 
-        // 查询用户
         SysUser user = findUserByUsername(username);
         
         validateUserStatus(user);

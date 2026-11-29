@@ -71,7 +71,6 @@ public class OperationLogUtil {
         try {
             SysLog sysLog = new SysLog();
             
-            // 设置操作人信息
             Long userId = LoginUserUtil.getUserId();
             String username = getUsernameFromSession();
             String source = LoginUserUtil.getSource();
@@ -86,7 +85,6 @@ public class OperationLogUtil {
             sysLog.setResult(success ? StatusEnum.SuccessStatus.SUCCESS.getValue() : StatusEnum.SuccessStatus.FAIL.getValue());
             sysLog.setOperationTime(LocalDateTime.now());
             
-            // 获取 IP
             try {
                 HttpServletRequest request = getRequest();
                 if (request != null) {

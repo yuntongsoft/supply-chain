@@ -59,7 +59,6 @@ export function getSupplierInquiryList(params) {
   })
 }
 
-// 获取询价统计
 export function getSupplierInquiryStats() {
   return request({
     url: '/api/supplier/inquiry/stats',
@@ -234,7 +233,6 @@ export function getUnreadCount() {
 
 // 异常管理接口
 
-// 获取供应商异常列表
 export function getSupplierAbnormalList(params) {
   return request({
     url: '/api/supplier/purchase-order-abnormal/my-list',
@@ -243,7 +241,6 @@ export function getSupplierAbnormalList(params) {
   })
 }
 
-// 获取供应商异常统计数据（按状态分组）
 export function getSupplierAbnormalStats() {
   return request({
     url: '/api/supplier/purchase-order-abnormal/stats',
@@ -251,7 +248,6 @@ export function getSupplierAbnormalStats() {
   })
 }
 
-// 获取某个采购单的异常列表
 export function getAbnormalListByOrderId(orderId) {
   return request({
     url: `/api/supplier/purchase-order-abnormal/order/${orderId}`,
@@ -259,7 +255,6 @@ export function getAbnormalListByOrderId(orderId) {
   })
 }
 
-// 获取异常详情
 export function getAbnormalDetail(id) {
   return request({
     url: `/api/supplier/purchase-order-abnormal/${id}`,

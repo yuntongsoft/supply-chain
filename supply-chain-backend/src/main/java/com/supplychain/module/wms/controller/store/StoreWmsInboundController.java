@@ -8,6 +8,7 @@ import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.wms.dto.WmsInboundOrderDTO;
 import com.supplychain.module.wms.service.WmsInboundService;
+import com.supplychain.module.wms.support.WmsStoreViewSupport;
 import com.supplychain.module.wms.vo.WmsInboundQueryVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,13 +39,17 @@ public class StoreWmsInboundController {
     @Operation(summary = "入库单列表")
     public Result<PageResult<WmsInboundOrderDTO>> list(@Valid PageParam param, WmsInboundQueryVO query) {
         query.setStoreId(getCurrentStoreId());
-        return Result.success(wmsInboundService.pageInbound(param, query));
+        PageResult<WmsInboundOrderDTO> page = wmsInboundService.pageInbound(param, query);
+        WmsStoreViewSupport.maskInboundList(page.getRecords());
+        return Result.success(page);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "入库单详情")
     public Result<WmsInboundOrderDTO> detail(@PathVariable Long id) {
-        return Result.success(wmsInboundService.detail(id, getCurrentStoreId()));
+        WmsInboundOrderDTO dto = wmsInboundService.detail(id, getCurrentStoreId());
+        WmsStoreViewSupport.maskInbound(dto);
+        return Result.success(dto);
     }
 
     /**

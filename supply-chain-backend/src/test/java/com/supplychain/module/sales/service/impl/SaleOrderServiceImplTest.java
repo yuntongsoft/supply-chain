@@ -1,0 +1,290 @@
+package com.supplychain.module.sales.service.impl;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
+import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.LoginUserUtil;
+import com.supplychain.module.product.entity.Product;
+import com.supplychain.module.sales.entity.SaleOrder;
+import com.supplychain.module.sales.entity.SaleOrderItem;
+import com.supplychain.module.sales.entity.SaleReturnOrder;
+import com.supplychain.module.sales.mapper.SaleOrderItemMapper;
+import com.supplychain.module.sales.mapper.SaleOrderMapper;
+import com.supplychain.module.sales.mapper.SaleReturnItemMapper;
+import com.supplychain.module.sales.mapper.SaleReturnOrderMapper;
+import com.supplychain.module.sales.support.SaleConstants;
+import com.supplychain.module.sales.support.SalesSupport;
+import com.supplychain.module.sales.vo.SaleOrderSaveVO;
+import com.supplychain.module.store.entity.Store;
+import com.supplychain.module.store.mapper.StoreMapper;
+import com.supplychain.module.wms.dto.InventoryMoveResult;
+import com.supplychain.module.wms.entity.WmsWarehouse;
+import com.supplychain.module.wms.support.StoreWarehouseSupport;
+import com.supplychain.module.wms.support.WmsProductSupport;
+import com.supplychain.module.wms.support.WmsStoreNameSupport;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * 销售单单元测试：折扣按行净额比例分摊且余数落最后一行，出库成本快照到明细；
+ * 作废受当日/次日窗口与在途退货限制，通过后写类型 14 回补库存。
+ *
+ * @author supply-chain
+ * @since 2026-11-29
+ */
+@ExtendWith(MockitoExtension.class)
+class SaleOrderServiceImplTest {
+
+    private static final Long STORE_ID = 5L;
+    private static final Long WAREHOUSE_ID = 10L;
+    private static final Long ORDER_ID = 900L;
+    private static final Long OPERATOR_ID = 7L;
+
+    @Mock
+    private SaleOrderMapper saleOrderMapper;
+    @Mock
+    private SaleOrderItemMapper saleOrderItemMapper;
+    @Mock
+    private SaleReturnOrderMapper saleReturnOrderMapper;
+    @Mock
+    private SaleReturnItemMapper saleReturnItemMapper;
+    @Mock
+    private StoreMapper storeMapper;
+    @Mock
+    private StoreWarehouseSupport storeWarehouseSupport;
+    @Mock
+    private WmsProductSupport productSupport;
+    @Mock
+    private WmsStoreNameSupport storeNameSupport;
+    @Mock
+    private SalesSupport salesSupport;
+
+    /**
+     * 脱离 MyBatis-Plus 容器时 lambda 列缓存不会装填，
+     * LambdaUpdateWrapper 与 LambdaQueryWrapper 解析列名会抛「can not find lambda cache」
+     */
+    @BeforeAll
+    static void installColumnCache() {
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, SaleOrder.class));
+        LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, SaleOrderItem.class));
+        LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, SaleReturnOrder.class));
+    }
+
+    @Test
+    void createShouldAllocateDocDiscountByLineNetAndSnapshotCost() {
+        SaleOrderServiceImpl service = newService();
+        when(storeMapper.selectById(STORE_ID)).thenReturn(new Store());
+        when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
+        when(productSupport.requireProducts(anyList(), anyString()))
+                .thenReturn(Map.of(22L, product(22L, "P22", "商品22"), 21L, product(21L, "P21", "商品21")));
+        // 明细录入顺序 22 → 21，出库按商品 ID 升序，成本分别 2.5 与 5.0
+        when(salesSupport.moveSaleOut(any(), any(), any(), any())).thenAnswer(invocation -> {
+            SaleOrderItem item = invocation.getArgument(1);
+            if (Long.valueOf(21L).equals(item.getProductId())) {
+                return moveResult("5.0000", "-15.00");
+            }
+            return moveResult("2.5000", "-5.00");
+        });
+        when(saleOrderMapper.insert(any())).thenAnswer(invocation -> {
+            ((SaleOrder) invocation.getArgument(0)).setId(ORDER_ID);
+            return 1;
+        });
+        when(saleOrderItemMapper.insert(any())).thenReturn(1);
+        when(saleOrderMapper.update(isNull(), any())).thenReturn(1);
+
+        SaleOrderSaveVO vo = new SaleOrderSaveVO();
+        vo.setDiscountAmount(new BigDecimal("3"));
+        vo.setRemark("");
+        vo.setItems(List.of(
+                saveItem(22L, "2", "10", "2"),
+                saveItem(21L, "3", "5", null)));
+
+        Long id;
+        try (MockedStatic<LoginUserUtil> login = operatorSession()) {
+            id = service.create(vo, STORE_ID);
+        }
+
+        assertEquals(ORDER_ID, id);
+        ArgumentCaptor<SaleOrder> orderCaptor = ArgumentCaptor.forClass(SaleOrder.class);
+        verify(saleOrderMapper).insert(orderCaptor.capture());
+        SaleOrder order = orderCaptor.getValue();
+        assertEquals(SaleConstants.SOURCE_STORE, order.getSourceType());
+        // 手工登记不写外部单号，落 NULL 才能被 uk_sale_external 放过多单
+        assertNull(order.getExternalNo());
+        assertEquals(new BigDecimal("5.00"), order.getTotalQty());
+        assertEquals(new BigDecimal("35.00"), order.getGrossAmount());
+        assertEquals(new BigDecimal("5.00"), order.getDiscountAmount());
+        assertEquals(new BigDecimal("30.00"), order.getNetAmount());
+
+        ArgumentCaptor<SaleOrderItem> itemCaptor = ArgumentCaptor.forClass(SaleOrderItem.class);
+        verify(saleOrderItemMapper, times(2)).insert(itemCaptor.capture());
+        List<SaleOrderItem> items = itemCaptor.getAllValues();
+        assertEquals(22L, items.get(0).getProductId());
+        assertEquals(new BigDecimal("20.00"), items.get(0).getGrossAmount());
+        // 整单折扣 3 按行净额 18:15 分摊：1.64 与 1.36，余数落最后一行
+        assertEquals(new BigDecimal("3.64"), items.get(0).getDiscountAmount());
+        assertEquals(new BigDecimal("16.36"), items.get(0).getNetAmount());
+        assertEquals(new BigDecimal("2.5000"), items.get(0).getCostUnit());
+        assertEquals(new BigDecimal("5.00"), items.get(0).getCostAmount());
+        assertEquals(21L, items.get(1).getProductId());
+        assertEquals(new BigDecimal("1.36"), items.get(1).getDiscountAmount());
+        assertEquals(new BigDecimal("13.64"), items.get(1).getNetAmount());
+        assertEquals(new BigDecimal("5.0000"), items.get(1).getCostUnit());
+        assertEquals(new BigDecimal("15.00"), items.get(1).getCostAmount());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<SaleOrder>> updateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(saleOrderMapper).update(isNull(), updateCaptor.capture());
+        assertEquals(new BigDecimal("20.00"),
+                updateCaptor.getValue().getParamNameValuePairs().values().stream()
+                        .filter(value -> value instanceof BigDecimal)
+                        .map(value -> (BigDecimal) value)
+                        .findFirst().orElseThrow());
+    }
+
+    @Test
+    void cancelShouldReverseStockWithType14() {
+        SaleOrderServiceImpl service = newService();
+        SaleOrder order = saleOrder(LocalDateTime.now());
+        SaleOrderItem item = saleItem(21L, "2");
+        when(saleOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(saleReturnOrderMapper.selectCount(any())).thenReturn(0L);
+        when(saleOrderItemMapper.selectList(any())).thenReturn(List.of(item));
+        when(saleOrderMapper.update(isNull(), any())).thenReturn(1);
+
+        try (MockedStatic<LoginUserUtil> login = operatorSession()) {
+            service.cancel(ORDER_ID, STORE_ID);
+        }
+
+        verify(salesSupport).reverseSale(order, item, OPERATOR_ID, "店员");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<SaleOrder>> updateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(saleOrderMapper).update(isNull(), updateCaptor.capture());
+        assertEquals(1, updateCaptor.getValue().getParamNameValuePairs().values().stream()
+                .filter(SaleConstants.STATUS_VOID::equals)
+                .count());
+    }
+
+    @Test
+    void cancelShouldRejectExpiredBusinessDate() {
+        SaleOrderServiceImpl service = newService();
+        when(saleOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(saleOrder(LocalDateTime.now().minusDays(2)));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.cancel(ORDER_ID, STORE_ID));
+
+        assertEquals("SALE_VOID_EXPIRED", exception.getErrorCode());
+        verifyNoInteractions(salesSupport);
+        verify(saleOrderMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void cancelShouldRejectWhenActiveReturnsExist() {
+        SaleOrderServiceImpl service = newService();
+        when(saleOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(saleOrder(LocalDateTime.now()));
+        when(saleReturnOrderMapper.selectCount(any())).thenReturn(1L);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.cancel(ORDER_ID, STORE_ID));
+
+        assertEquals("SALE_HAS_RETURN", exception.getErrorCode());
+        verifyNoInteractions(salesSupport);
+        verify(saleOrderMapper, never()).update(any(), any());
+    }
+
+    private SaleOrderServiceImpl newService() {
+        return new SaleOrderServiceImpl(saleOrderMapper, saleOrderItemMapper, saleReturnOrderMapper,
+                saleReturnItemMapper, storeMapper, storeWarehouseSupport, productSupport,
+                storeNameSupport, salesSupport);
+    }
+
+    private MockedStatic<LoginUserUtil> operatorSession() {
+        MockedStatic<LoginUserUtil> mock = mockStatic(LoginUserUtil.class);
+        mock.when(LoginUserUtil::getOperatorId).thenReturn(OPERATOR_ID);
+        mock.when(LoginUserUtil::getOperatorName).thenReturn("店员");
+        return mock;
+    }
+
+    private SaleOrder saleOrder(LocalDateTime saleTime) {
+        SaleOrder order = new SaleOrder();
+        order.setId(ORDER_ID);
+        order.setSaleNo("SO-1");
+        order.setStoreId(STORE_ID);
+        order.setWarehouseId(WAREHOUSE_ID);
+        order.setSaleTime(saleTime);
+        order.setStatus(SaleConstants.STATUS_EFFECTIVE);
+        return order;
+    }
+
+    private SaleOrderItem saleItem(Long productId, String qty) {
+        SaleOrderItem item = new SaleOrderItem();
+        item.setId(productId + 1000);
+        item.setOrderId(ORDER_ID);
+        item.setProductId(productId);
+        item.setProductName("商品" + productId);
+        item.setQty(new BigDecimal(qty));
+        return item;
+    }
+
+    private SaleOrderSaveVO.Item saveItem(Long productId, String qty, String price, String discount) {
+        SaleOrderSaveVO.Item item = new SaleOrderSaveVO.Item();
+        item.setProductId(productId);
+        item.setQty(new BigDecimal(qty));
+        item.setSalePrice(new BigDecimal(price));
+        item.setDiscountAmount(discount == null ? null : new BigDecimal(discount));
+        return item;
+    }
+
+    private Product product(Long id, String code, String name) {
+        Product product = new Product();
+        product.setId(id);
+        product.setProductCode(code);
+        product.setProductName(name);
+        product.setUnit("1");
+        return product;
+    }
+
+    private WmsWarehouse warehouse() {
+        WmsWarehouse warehouse = new WmsWarehouse();
+        warehouse.setId(WAREHOUSE_ID);
+        return warehouse;
+    }
+
+    private InventoryMoveResult moveResult(String unitCost, String costAmount) {
+        return InventoryMoveResult.builder()
+                .afterQty(BigDecimal.TEN)
+                .unitCost(new BigDecimal(unitCost))
+                .costAmount(new BigDecimal(costAmount))
+                .build();
+    }
+}

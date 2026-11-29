@@ -243,6 +243,24 @@
       }
     },
     {
+      "path": "pages/store/sale/index",
+      "style": {
+        "navigationBarTitleText": "销售单"
+      }
+    },
+    {
+      "path": "pages/store/sale/create",
+      "style": {
+        "navigationBarTitleText": "登记销售"
+      }
+    },
+    {
+      "path": "pages/store/sale/detail",
+      "style": {
+        "navigationBarTitleText": "销售单详情"
+      }
+    },
+    {
       "path": "pages/store/mine/index",
       "style": {
         "navigationBarTitleText": "我的",

@@ -110,7 +110,6 @@ public class StoreController {
     @Operation(summary = "门店收货记录列表")
     public Result<PageResult<StorePurchaseOrderDTO>> receiveList(@PathVariable Long storeId,
                                                                   @Valid PageParam param) {
-        // 调用Service层，避免在Controller中直接操作Mapper
         return Result.success(storeReceiveService.getReceiveList(storeId, param));
     }
 

@@ -691,35 +691,6 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         }
     }
 
-    // 配置关联查询方法实现
-
-    /**
-     * 将通知类型编码转换为配置编码（兼容旧逻辑）
-     * notifyType (枚举code: "0","1","2","3") → notifyCode (枚举name: "SYSTEM","PURCHASE_REQUEST"...)
-     * 
-     * 仅用于兼容旧通知数据，新逻辑应直接使用 notifyCode
-     */
-    private String convertToNoticeCode(String notifyType) {
-        if (notifyType == null) return null;
-        
-        // 如果已经是枚举名称，直接返回
-        try {
-            NotifyTypeEnum.valueOf(notifyType);
-            return notifyType;
-        } catch (IllegalArgumentException e) {
-            // 不是枚举名称，继续转换
-        }
-        
-        // 根据 code 查找枚举，然后返回 name
-        NotifyTypeEnum enumItem = NotifyTypeEnum.getByCode(notifyType);
-        if (enumItem != null) {
-            return enumItem.name(); // 返回 "SYSTEM", "PURCHASE_REQUEST" 等
-        }
-        
-        // 未找到，返回原值
-        return notifyType;
-    }
-
     // 私有辅助方法
 
     /**

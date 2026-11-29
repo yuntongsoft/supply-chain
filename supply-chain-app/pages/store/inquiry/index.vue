@@ -126,7 +126,6 @@ const orderTabs = [
 	}))
 ]
 
-// 统计数据
 const statsData = computed(() => {
 	return [
 		{ label: '进行中', count: statistics.value.inProgress || 0, tone: 'ongoing' },
@@ -138,7 +137,6 @@ const statsData = computed(() => {
 // 请求序号：切换筛选时丢弃过期响应，避免旧列表覆盖新筛选结果
 let listSeq = 0
 
-// 获取统计数据
 async function fetchStatistics() {
 	try {
 		const res = await getPurchaseOrderStatistics()
@@ -150,7 +148,6 @@ async function fetchStatistics() {
 	}
 }
 
-// 获取采购单列表
 async function fetchOrders(isLoadMore = false) {
 	if (isLoadMore) {
 		if (loadingMore.value || !hasMore.value) return
@@ -260,7 +257,6 @@ function goToDetail(item) {
 	})
 }
 
-// 获取状态图标
 function getStatusIcon(status) {
 	const map = {
 		'0': '/static/icon/daiqueren_blue.png',
@@ -281,7 +277,6 @@ function getCurrentNode(status) {
 	return getPurchaseOrderStatusLabel(status, '处理中')
 }
 
-// 获取进度百分比
 function getProgressPercent(status) {
 	const map = {
 		'0': 10,

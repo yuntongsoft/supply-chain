@@ -86,7 +86,9 @@ export const WMS_CHANGE_TYPE = {
   '11': '领用出库',
   '12': '其他出库',
   '13': '入库作废回滚',
-  '14': '出库作废回滚'
+  '14': '出库作废回滚',
+  '15': '销售出库',
+  '16': '销售退货入库'
 }
 
 // 出库类型，取值与 StatusEnum.WmsOutboundType 一致
@@ -144,6 +146,33 @@ export const WMS_TRANSFER_STATUS = {
   '4': '已作废'
 }
 
+// 销售单状态，取值与后端 SaleConstants 一致
+export const SALE_STATUS = {
+  '0': '生效',
+  '1': '已作废'
+}
+
+// 销售单据来源，取值与后端 SaleConstants 一致
+export const SALE_SOURCE_TYPE = {
+  manual: '总部登记',
+  store: '门店登记',
+  import: '外部导入'
+}
+
+export function getSaleStatusLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return SALE_STATUS[String(value)] || defaultLabel
+}
+
+export function getSaleSourceLabel(value, defaultLabel = '未知') {
+  if (value === null || value === undefined || value === '') {
+    return defaultLabel
+  }
+  return SALE_SOURCE_TYPE[String(value)] || defaultLabel
+}
+
 export function getWmsInboundTypeLabel(value, defaultLabel = '未知') {
   if (value === null || value === undefined || value === '') {
     return defaultLabel
@@ -165,10 +194,10 @@ export function getWmsChangeTypeLabel(value, defaultLabel = '未知') {
   return WMS_CHANGE_TYPE[String(value)] || defaultLabel
 }
 
-/** 1-6 为入库方向（数量为正），其余为出库方向 */
+/** 1-6、14、16 为入库方向（数量为正），其余为出库方向 */
 export function isWmsInboundChange(value) {
   const code = Number(value)
-  return code >= 1 && code <= 6
+  return (code >= 1 && code <= 6) || code === 14 || code === 16
 }
 
 export function getWmsOutboundTypeLabel(value, defaultLabel = '未知') {

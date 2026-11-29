@@ -30,11 +30,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class InquiryAwardSupport {
 
-    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
-    /** 报价明细 Mapper */
     private final QuoteItemMapper quoteItemMapper;
-    /** 询价单 Mapper */
     private final InquiryOrderMapper inquiryOrderMapper;
     /**
      * 采购单 Mapper，取消中标前校验是否已生成采购单
@@ -47,19 +44,30 @@ public class InquiryAwardSupport {
      * 选中报价（标记为已中标）。
      *
      * 中标状态记在报价明细上：同一份报价单可以部分商品中标，因此不能改报价单主状态。
+     * 同一询价单的同一商品只保留一个中标供应商，选中后其余报价明细置为未中标。
      */
     public void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity) {
         log.info("[选中报价] 开始，报价单ID: {}, 商品ID: {}, 采购数量: {}", quoteId, productId, purchaseQuantity);
-        
+
         Quote quote = quoteMapper.selectById(quoteId);
         if (quote == null) {
             throw new BusinessException("QUOTE_NOT_FOUND", "报价单不存在");
         }
-        
-        //更新报价明细状态为"已中标"（商品级别）
+        if (StatusEnum.QuoteStatus.CLOSED.getValue().equals(quote.getStatus())
+                || StatusEnum.QuoteStatus.EXPIRED.getValue().equals(quote.getStatus())) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "报价单已关闭或已过期，不能选中");
+        }
+
+        InquiryOrder inquiry = lockInquiryForAward(quote.getInquiryId());
+        if (purchaseOrderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getInquiryId, inquiry.getId())) > 0) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED",
+                    "该询价单已生成采购单，不能调整中标结果；如需调整请先作废采购单");
+        }
+
         int updated = quoteItemMapper.update(null,
                 new LambdaUpdateWrapper<QuoteItem>()
-                        .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.WON.getValue()) // 3-已中标
+                        .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.WON.getValue())
                         .set(purchaseQuantity != null && purchaseQuantity > 0, 
                              QuoteItem::getPurchaseQuantity, purchaseQuantity)
                         .eq(QuoteItem::getQuoteId, quoteId)
@@ -69,13 +77,31 @@ public class InquiryAwardSupport {
             throw new BusinessException("QUOTE_ITEM_NOT_FOUND", 
                     String.format("未找到对应的报价明细，报价单ID: %d, 商品ID: %d", quoteId, productId));
         }
+
+        List<Long> siblingQuoteIds = quoteMapper.selectList(new LambdaQueryWrapper<Quote>()
+                        .select(Quote::getId)
+                        .eq(Quote::getInquiryId, inquiry.getId())
+                        .ne(Quote::getId, quoteId))
+                .stream()
+                .map(Quote::getId)
+                .toList();
+        if (!siblingQuoteIds.isEmpty()) {
+            int lost = quoteItemMapper.update(null,
+                    new LambdaUpdateWrapper<QuoteItem>()
+                            .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.LOST.getValue())
+                            .set(QuoteItem::getPurchaseQuantity, null)
+                            .in(QuoteItem::getQuoteId, siblingQuoteIds)
+                            .eq(QuoteItem::getProductId, productId));
+            if (lost > 0) {
+                log.info("[选中报价] 商品 {} 的其余 {} 家供应商报价已置为未中标", productId, siblingQuoteIds.size());
+                siblingQuoteIds.forEach(this::updateQuoteStatusIfNeeded);
+            }
+        }
         
-        //检查该报价单是否所有商品都已评标（全部中标或未中标）
         updateQuoteStatusIfNeeded(quoteId);
-        
+
         log.info("[选中报价] 完成，报价单ID: {}, 商品ID: {} 已标记为已中标", quoteId, productId);
 
-        //重新计算供应商统计指标（中标次数、中标率等）
         supplierManagementService.recalculateSupplierStats(quote.getSupplierId());
     }
 
@@ -92,15 +118,13 @@ public class InquiryAwardSupport {
             throw new BusinessException("QUOTE_NOT_FOUND", "报价单不存在");
         }
 
-        Long purchaseOrderCount = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getInquiryId, quote.getInquiryId()));
-        if (purchaseOrderCount != null && purchaseOrderCount > 0) {
+        InquiryOrder inquiry = lockInquiryForAward(quote.getInquiryId());
+        if (purchaseOrderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
+                .eq(PurchaseOrder::getInquiryId, inquiry.getId())) > 0) {
             throw new BusinessException("OPERATION_NOT_ALLOWED",
                     "该询价单已生成采购单，不能取消中标；如需调整请先作废采购单");
         }
 
-        //更新报价明细状态为"待评标"（商品级别，0-待评标）
         int updated = quoteItemMapper.update(null,
                 new LambdaUpdateWrapper<QuoteItem>()
                         .set(QuoteItem::getStatus, StatusEnum.QuoteStatus.PENDING_QUOTE.getValue())
@@ -113,24 +137,38 @@ public class InquiryAwardSupport {
                     String.format("未找到对应的报价明细，报价单ID: %d, 商品ID: %d", quoteId, productId));
         }
         
-        //检查该报价单是否所有商品都已评标
         updateQuoteStatusIfNeeded(quoteId);
         
         log.info("[取消报价选中] 完成，报价单ID: {}, 商品ID: {} 已标记为待评标", quoteId, productId);
 
-        //重新计算供应商统计指标（中标次数、中标率等）
         supplierManagementService.recalculateSupplierStats(quote.getSupplierId());
     }
 
     /**
-     * 根据明细状态自动更新报价单状态
-     * 
-     * 业务逻辑：
-     * - 所有商品都中标 → 报价单状态 = "3-已中标"
-     * - 所有商品都未中标 → 报价单状态 = "4-未中标"
-     * - 部分商品中标、部分未中标 → 报价单状态 = "6-部分中标"
-     * - 还有商品待评标 → 报价单状态 = "2-平台比价中"
-     * - 还未开始评标 → 报价单状态 = "1-已报价"
+     * 锁定并校验询价单：行锁串行化同一询价单下的定标与取消，避免并发改动互相覆盖；
+     * 已完成、已关闭、已过期的询价单不允许再调整中标结果。
+     */
+    private InquiryOrder lockInquiryForAward(Long inquiryId) {
+        InquiryOrder inquiry = inquiryId == null ? null : inquiryOrderMapper.selectOne(
+                new LambdaQueryWrapper<InquiryOrder>()
+                        .eq(InquiryOrder::getId, inquiryId)
+                        .last("FOR UPDATE"));
+        if (inquiry == null) {
+            throw new BusinessException("INQUIRY_NOT_FOUND", "报价单关联的询价单不存在");
+        }
+        String status = inquiry.getStatus();
+        if (StatusEnum.InquiryStatus.COMPLETED.getValue().equals(status)
+                || StatusEnum.InquiryStatus.CLOSED.getValue().equals(status)
+                || StatusEnum.InquiryStatus.EXPIRED.getValue().equals(status)) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED",
+                    "询价单" + StatusEnum.InquiryStatus.getLabel(status) + "，不能调整中标结果");
+        }
+        return inquiry;
+    }
+
+    /**
+     * 根据明细状态回写报价单状态：有商品待评标时为平台比价中；全部评标完成后，
+     * 按中标/未中标的组合落到已中标、未中标或部分中标。
      */
     private void updateQuoteStatusIfNeeded(Long quoteId) {
         List<QuoteItem> items = quoteItemMapper.selectList(
@@ -144,51 +182,42 @@ public class InquiryAwardSupport {
             
         long totalCount = items.size();
             
-        //统计各种状态的明细数量
         long wonCount = items.stream()
-                .filter(item -> StatusEnum.QuoteStatus.WON.getValue().equals(item.getStatus())) // 3-已中标
+                .filter(item -> StatusEnum.QuoteStatus.WON.getValue().equals(item.getStatus()))
                 .count();
             
         long lostCount = items.stream()
-                .filter(item -> StatusEnum.QuoteStatus.LOST.getValue().equals(item.getStatus())) // 4-未中标
+                .filter(item -> StatusEnum.QuoteStatus.LOST.getValue().equals(item.getStatus()))
                 .count();
             
-        long pendingCount = totalCount - wonCount - lostCount; // 待评标的数量
+        long pendingCount = totalCount - wonCount - lostCount;
             
-        //根据统计结果确定报价单状态
         String newStatus;
         if (pendingCount > 0) {
-            // 还有商品待评标，保持"平台比价中"
+            // 只要还有商品没定标，整单就停留在比价中，不能提前落到中标/未中标
             newStatus = StatusEnum.QuoteStatus.COMPARING.getValue();
         } else if (wonCount > 0 && lostCount > 0) {
-            // 部分中标、部分未中标
             newStatus = StatusEnum.QuoteStatus.PARTIALLY_WON.getValue();
         } else if (wonCount == totalCount) {
-            // 所有商品都中标
             newStatus = StatusEnum.QuoteStatus.WON.getValue();
         } else {
-            // 所有商品都未中标
             newStatus = StatusEnum.QuoteStatus.LOST.getValue();
         }
             
-        //更新报价单状态
         Quote quote = quoteMapper.selectById(quoteId);
         if (quote != null && !newStatus.equals(quote.getStatus())) {
+            String oldStatus = quote.getStatus();
             quote.setStatus(newStatus);
             quoteMapper.updateById(quote);
             log.info("[更新报价单状态] 报价单 {} 状态已更新: {} -> {}",
                     quoteId,
-                    StatusEnum.QuoteStatus.getLabel(quote.getStatus()),
+                    StatusEnum.QuoteStatus.getLabel(oldStatus),
                     StatusEnum.QuoteStatus.getLabel(newStatus));
         }
     }
 
     /**
-     * 更新询价单状态为“评标中”
-     * 
-     * 业务逻辑：
-     * - 当采购方查看报价对比时，说明开始评标
-     * - 只有当前状态是“已报价”时，才更新为“评标中”
+     * 采购方查看报价对比即视为开始评标，仅把“已报价”推进到“评标中”，其余状态不动
      */
     public void updateInquiryStatusToEvaluating(Long inquiryId) {
         InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
@@ -197,7 +226,6 @@ public class InquiryAwardSupport {
             return;
         }
         
-        // 只有当前状态是“已报价(1)”时，才更新为“评标中(2)”
         if (StatusEnum.InquiryStatus.QUOTED.getValue().equals(inquiry.getStatus())) {
             inquiry.setStatus(StatusEnum.InquiryStatus.EVALUATING.getValue());
             inquiryOrderMapper.updateById(inquiry);

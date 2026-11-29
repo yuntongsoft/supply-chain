@@ -194,7 +194,6 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                     .collect(Collectors.toMap(Store::getId, Store::getStoreName));
         }
 
-        // 设置门店名称
         Map<Long, String> finalStoreNameMap = storeNameMap;
         for (PurchaseOrderFulfillmentDTO fulfillment : fulfillments) {
             if (fulfillment.getStoreId() != null) {
@@ -323,7 +322,6 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     public void preEditUpdate(PurchaseOrderPreEditVO vo) {
         log.info("[采购单预编辑] 开始更新，订单ID: {}", vo.getOrderId());
 
-        //校验采购单是否存在
         PurchaseOrder order = purchaseOrderMapper.selectById(vo.getOrderId());
         if (order == null) {
             throw new BusinessException("PURCHASE_ORDER_NOT_FOUND", "采购单不存在");
@@ -336,7 +334,6 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BusinessException("INVALID_STATUS", "当前状态不允许预编辑");
         }
 
-        //更新采购单主表（预计到货日、备注）
         PurchaseOrder updateOrder = new PurchaseOrder();
         updateOrder.setId(vo.getOrderId());
         
@@ -374,7 +371,6 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             log.info("[采购单预编辑] 更新主表成功，订单ID: {}", vo.getOrderId());
         }
 
-        //更新商品明细单价
         boolean priceChanged = false;
         if (vo.getItems() != null && !vo.getItems().isEmpty()) {
             // 批量查询明细，避免循环内逐条查询，并校验明细归属

@@ -34,11 +34,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InquiryExpirySupport {
 
-    /** 询价单 Mapper */
     private final InquiryOrderMapper inquiryOrderMapper;
-    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
-    /** 报价明细 Mapper */
     private final QuoteItemMapper quoteItemMapper;
     /** 分布式锁，防止多实例重复执行过期检查 */
     private final DistributedLock distributedLock;

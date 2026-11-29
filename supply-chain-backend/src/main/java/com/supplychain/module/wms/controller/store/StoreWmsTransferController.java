@@ -10,6 +10,7 @@ import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.wms.dto.WmsTransferOrderDTO;
 import com.supplychain.module.wms.dto.WmsTransferStoreOptionDTO;
 import com.supplychain.module.wms.service.WmsTransferService;
+import com.supplychain.module.wms.support.WmsStoreViewSupport;
 import com.supplychain.module.wms.vo.WmsTransferQueryVO;
 import com.supplychain.module.wms.vo.WmsTransferReceiveVO;
 import com.supplychain.module.wms.vo.WmsTransferSaveVO;
@@ -46,13 +47,17 @@ public class StoreWmsTransferController {
     @GetMapping("/list")
     @Operation(summary = "本店调拨单列表（调出与调入）")
     public Result<PageResult<WmsTransferOrderDTO>> list(@Valid PageParam param, WmsTransferQueryVO query) {
-        return Result.success(wmsTransferService.pageTransfer(param, query, getCurrentStoreId()));
+        PageResult<WmsTransferOrderDTO> page = wmsTransferService.pageTransfer(param, query, getCurrentStoreId());
+        WmsStoreViewSupport.maskTransferList(page.getRecords());
+        return Result.success(page);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "调拨单详情")
     public Result<WmsTransferOrderDTO> detail(@PathVariable Long id) {
-        return Result.success(wmsTransferService.detail(id, getCurrentStoreId()));
+        WmsTransferOrderDTO dto = wmsTransferService.detail(id, getCurrentStoreId());
+        WmsStoreViewSupport.maskTransfer(dto);
+        return Result.success(dto);
     }
 
     @GetMapping("/stores")

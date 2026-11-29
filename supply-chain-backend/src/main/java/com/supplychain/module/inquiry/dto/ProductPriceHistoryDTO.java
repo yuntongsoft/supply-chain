@@ -22,28 +22,20 @@ import java.util.List;
 @AllArgsConstructor
 public class ProductPriceHistoryDTO {
 
-    /** 商品ID */
     private Long productId;
 
-    /** 商品名称 */
     private String productName;
 
-    /** 商品编码 */
     private String productCode;
 
-    /** 规格型号 */
     private String specification;
 
-    /** 计量单位 */
     private String unit;
 
-    /** 上次采购价 */
     private BigDecimal lastPurchasePrice;
 
-    /** 上次采购时间 */
     private LocalDateTime lastPurchaseTime;
 
-    /** 上次采购供应商名称 */
     private String lastSupplierName;
 
     /** 历史最低成交价（全历史） */
@@ -61,7 +53,6 @@ public class ProductPriceHistoryDTO {
     /** 近6个月采购次数 */
     private Integer purchaseCountLastSixMonths;
 
-    /** 历史总成交次数 */
     private Integer totalHistoryCount;
 
     /** 历史成交记录（分页） */
@@ -75,19 +66,12 @@ public class ProductPriceHistoryDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class PriceRecord {
-        /** 采购单号 */
         private String orderNo;
-        /** 采购单ID */
         private Long orderId;
-        /** 供应商名称 */
         private String supplierName;
-        /** 采购单价 */
         private BigDecimal unitPrice;
-        /** 采购数量 */
         private BigDecimal quantity;
-        /** 采购小计金额 */
         private BigDecimal subtotal;
-        /** 采购时间 */
         private LocalDateTime purchaseTime;
     }
 }

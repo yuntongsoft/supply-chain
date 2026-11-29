@@ -84,8 +84,13 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
     '11': '领用出库',
     '12': '其他出库',
     '13': '入库作废回滚',
-    '14': '出库作废回滚'
+    '14': '出库作废回滚',
+    '15': '销售出库',
+    '16': '销售退货入库'
   },
+  // 销售单登记即生效，作废只限当日或次日，跨期走销售退货
+  sale_status: { '0': '生效', '1': '已作废' },
+  sale_source_type: { manual: '总部登记', store: '门店登记', import: '外部导入' },
   // 站内通知的业务分类（sys_notification.notify_type），后端按业务模块直接落码，
   // 未命中时仍原样返回，便于新增业务模块时不改前端
   notify_type: {

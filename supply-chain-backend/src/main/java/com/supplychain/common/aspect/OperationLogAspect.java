@@ -116,7 +116,6 @@ public class OperationLogAspect {
             
             SysLog sysLog = new SysLog();
             
-            // 设置操作人信息（支持多端）
             OperatorSnapshot operator = currentOperator(joinPoint);
             sysLog.setOperatorId(operator.id());
             sysLog.setOperatorName(operator.name() != null ? operator.name() : "未知用户");
@@ -138,7 +137,6 @@ public class OperationLogAspect {
             
             sysLog.setOperationTime(LocalDateTime.now());
             
-            // 获取请求信息
             jakarta.servlet.http.HttpServletRequest request = getRequest();
             if (request != null) {
                 sysLog.setIp(getClientIp(request));

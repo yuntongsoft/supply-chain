@@ -21,13 +21,10 @@ import java.util.List;
 @AllArgsConstructor
 public class QuoteComparisonReportDTO {
 
-    /** 询价单ID */
     private Long inquiryId;
 
-    /** 询价单号 */
     private String inquiryNo;
 
-    /** 参与报价的供应商数量 */
     private Integer supplierCount;
 
     /** 价格异常告警摘要（偏差超阈值的汇总描述） */
@@ -49,11 +46,8 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SupplierQuoteRow {
-        /** 报价单ID */
         private Long quoteId;
-        /** 供应商ID */
         private Long supplierId;
-        /** 供应商名称 */
         private String supplierName;
         /** 供应商等级（A/B/C 等） */
         private String supplierLevel;
@@ -61,17 +55,11 @@ public class QuoteComparisonReportDTO {
         private BigDecimal performanceScore;
         /** 历史中标率（0-100） */
         private BigDecimal winRate;
-        /** 历史中标次数 */
         private Integer winCount;
-        /** 本次报价总金额 */
         private BigDecimal totalAmount;
-        /** 供货周期 */
         private String supplyCycle;
-        /** 配送方式 */
         private String deliveryMode;
-        /** 售后说明 */
         private String afterSaleDesc;
-        /** 报价单状态 */
         private String status;
         /**
          * 综合评分（系统计算）
@@ -92,7 +80,6 @@ public class QuoteComparisonReportDTO {
         private String abnormalRemark;
         /** 综合评分排名（1=最优） */
         private Integer rank;
-        /** 各商品报价明细 */
         private List<ProductQuoteRow> productRows;
     }
 
@@ -104,33 +91,19 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ProductQuoteRow {
-        /** 商品ID */
         private Long productId;
-        /** 商品名称 */
         private String productName;
-        /** 规格型号 */
         private String specification;
-        /** 计量单位 */
         private String unit;
-        /** 供应商对该商品的报价单价 */
         private BigDecimal unitPrice;
-        /** 报价数量 */
         private BigDecimal quantity;
-        /** 小计 */
         private BigDecimal subtotal;
-        /** 最大供货数量 */
         private BigDecimal maxSupplyQuantity;
-        /** 实际供货数量 */
         private BigDecimal actualSupplyQuantity;
-        /** 该商品所有供应商均价 */
         private BigDecimal avgPrice;
-        /** 所有供应商最低报价 */
         private BigDecimal minPrice;
-        /** 所有供应商最高报价 */
         private BigDecimal maxPrice;
-        /** 与均价偏差百分比 */
         private BigDecimal deviationPct;
-        /** 是否该商品最低报价 */
         private Boolean isLowestPrice;
         /** 报价单价是否异常（≤0） */
         private Boolean priceAbnormal;
@@ -138,7 +111,6 @@ public class QuoteComparisonReportDTO {
         private String abnormalRemark;
         /** 历史最低采购价（近12个月） */
         private BigDecimal historicalLowestPrice;
-        /** 上次采购价 */
         private BigDecimal lastPurchasePrice;
         /** 近6个月均价 */
         private BigDecimal avgPriceLastSixMonths;
@@ -152,27 +124,17 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ProductCompareMatrix {
-        /** 商品ID */
         private Long productId;
-        /** 商品名称 */
         private String productName;
-        /** 规格型号 */
         private String specification;
-        /** 计量单位 */
         private String unit;
-        /** 该商品所有供应商均价 */
         private BigDecimal avgPrice;
-        /** 所有供应商最低报价 */
         private BigDecimal minPrice;
-        /** 所有供应商最高报价 */
         private BigDecimal maxPrice;
-        /** 历史最低采购价 */
         private BigDecimal historicalLowestPrice;
-        /** 上次采购价 */
         private BigDecimal lastPurchasePrice;
         /** 近6月均价 */
         private BigDecimal avgPriceLastSixMonths;
-        /** 各供应商报价单价单元格 */
         private List<SupplierPriceCell> supplierPrices;
     }
 
@@ -184,15 +146,10 @@ public class QuoteComparisonReportDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SupplierPriceCell {
-        /** 供应商ID */
         private Long supplierId;
-        /** 供应商名称 */
         private String supplierName;
-        /** 该供应商对商品的报价单价 */
         private BigDecimal unitPrice;
-        /** 是否为该商品最低报价 */
         private Boolean isLowestPrice;
-        /** 报价单价是否异常 */
         private Boolean priceAbnormal;
         /** 异常说明（无效报价等需人工核实的场景） */
         private String abnormalRemark;

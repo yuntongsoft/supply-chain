@@ -441,7 +441,6 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
 
         //审核状态（使用正确的枚举值，逐个状态显式匹配，避免未知状态被当成审核通过）
         if (StatusEnum.AuditStatus.REJECTED.getValue().equals(request.getStatus())) {
-            // 查询驳回原因
             String rejectReason = getLatestRejectReason(request.getId());
             String detail = "要货申请审核未通过";
             if (rejectReason != null && !rejectReason.isEmpty()) {
@@ -598,7 +597,6 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     private FlowData batchQueryFlowData(List<PurchaseRequestItem> items) {
         FlowData flowData = new FlowData();
     
-        //获取所有要货明细ID
         List<Long> requestItemIds = items.stream()
                 .map(PurchaseRequestItem::getId)
                 .collect(Collectors.toList());

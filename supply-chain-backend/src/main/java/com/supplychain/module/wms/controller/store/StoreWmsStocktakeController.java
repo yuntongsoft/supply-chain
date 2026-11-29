@@ -9,6 +9,7 @@ import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.wms.dto.WmsStocktakeOrderDTO;
 import com.supplychain.module.wms.service.WmsStocktakeService;
+import com.supplychain.module.wms.support.WmsStoreViewSupport;
 import com.supplychain.module.wms.vo.WmsStocktakeCountVO;
 import com.supplychain.module.wms.vo.WmsStocktakeQueryVO;
 import com.supplychain.module.wms.vo.WmsStocktakeSaveVO;
@@ -45,13 +46,17 @@ public class StoreWmsStocktakeController {
     @Operation(summary = "本店盘点单列表")
     public Result<PageResult<WmsStocktakeOrderDTO>> list(@Valid PageParam param, WmsStocktakeQueryVO query) {
         query.setStoreId(getCurrentStoreId());
-        return Result.success(wmsStocktakeService.pageStocktake(param, query));
+        PageResult<WmsStocktakeOrderDTO> page = wmsStocktakeService.pageStocktake(param, query);
+        WmsStoreViewSupport.maskStocktakeList(page.getRecords());
+        return Result.success(page);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "盘点单详情")
     public Result<WmsStocktakeOrderDTO> detail(@PathVariable Long id) {
-        return Result.success(wmsStocktakeService.detail(id, getCurrentStoreId()));
+        WmsStocktakeOrderDTO dto = wmsStocktakeService.detail(id, getCurrentStoreId());
+        WmsStoreViewSupport.maskStocktake(dto);
+        return Result.success(dto);
     }
 
     @PostMapping("/create")

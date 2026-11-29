@@ -84,7 +84,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
      */
     @Override
     public QuoteDTO getMyQuote(Long inquiryId, Long supplierId) {
-        log.info("========== 开始查询报价 ==========");
         log.info("请求参数: inquiryId={}, supplierId={}", inquiryId, supplierId);
 
         // 使用 XML 联表查询，一次性获取报价单及其明细数据
@@ -113,7 +112,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void submit(SupplierQuoteSubmitVO vo, Long supplierId) {
-        log.info("========== 开始提交报价 ==========");
         log.info("请求参数: inquiryId={}, supplierId={}", vo.getInquiryId(), supplierId);
             
         Long inquiryId = vo.getInquiryId();
@@ -127,7 +125,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         }
     
         try {
-            // 校验询价单
             InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
             if (inquiry == null) {
                 log.warn("询价单不存在: inquiryId={}", inquiryId);
@@ -140,14 +137,12 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             }
             log.debug("询价单校验通过: {}", inquiry.getInquiryNo());
     
-            // 获取供应商信息并校验绑定关系
             Supplier supplier = supplierMapper.selectById(supplierId);
             if (supplier == null) {
                 log.error("供应商信息不存在: supplierId={}", supplierId);
                 throw new BusinessException("供应商信息不存在");
             }
                 
-            // 校验供应商是否有该询价单中商品的绑定关系
             validateSupplierProductBinding(inquiryId, supplierId, vo.getItems());
                 
             log.debug("供应商信息: {}", supplier.getSupplierName());
@@ -166,7 +161,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
                 log.info("检测到有待报价记录，执行更新操作: quoteId={}", existingQuote.getId());
             }
                 
-            // 创建或获取报价记录
             Quote quote;
             boolean isUpdate = false;
             if (existingQuote != null) {
@@ -188,7 +182,6 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
                 }
             }
     
-            // 更新报价单基本信息
             updateQuoteBasicInfo(quote, vo);
                 
             // 删除旧明细和素材
@@ -201,17 +194,13 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             distributedLock.renew(lockKey, 30);
             BigDecimal totalAmount = insertNewQuoteItems(quote, vo.getItems());
                 
-            // 更新报价单总金额和状态
             quote.setTotalAmount(totalAmount);
             quote.setStatus(StatusEnum.QuoteStatus.QUOTED.getValue()); // 已报价（平台比价中）
-            // 设置报价提交时间（供应商完成报价的时刻）
             quote.setQuoteSubmitTime(LocalDateTime.now());
             quoteMapper.updateById(quote);
                 
-            // 更新询价单状态为“已报价”
             updateInquiryOrderStatus(inquiryId);
                 
-            log.info("========== 报价提交成功 ==========");
             log.info("操作类型: {}, 报价单ID: {}, 供应商: {}, 总金额: {}", 
                     isUpdate ? "更新" : "新建", quote.getId(), supplier.getSupplierName(), totalAmount);
     
@@ -541,11 +530,8 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
 
 
     /**
-     * 更新询价单状态为"已报价"
-     *
-     * 业务逻辑：
-     * - 所有被邀请供应商都提交报价后，才将询价单状态从“待报价(0)”更新为“已报价(1)”
-     * - 使用单条原子更新判断，避免多供应商并发提交时双方都认为对方未报价而卡在待报价
+     * 所有被邀请供应商都提交报价后，把询价单从待报价推进到已报价。
+     * 用单条原子更新判断，避免多供应商并发提交时各自认为对方未报价而卡在待报价。
      */
     private void updateInquiryOrderStatus(Long inquiryId) {
         InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);

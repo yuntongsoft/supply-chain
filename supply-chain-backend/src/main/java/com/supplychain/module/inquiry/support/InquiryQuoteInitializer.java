@@ -51,21 +51,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InquiryQuoteInitializer {
 
-    /** 询价单 Mapper */
     private final InquiryOrderMapper inquiryOrderMapper;
-    /** 询价单明细 Mapper */
     private final InquiryOrderItemMapper inquiryOrderItemMapper;
     /** 要货汇总明细 Mapper，用于按商品汇总门店要货量 */
     private final DemandAggregateItemMapper demandAggregateItemMapper;
-    /** 商品供应商绑定关系 Mapper */
     private final ProductSupplierBindingMapper productSupplierBindingMapper;
-    /** 报价单 Mapper */
     private final QuoteMapper quoteMapper;
-    /** 供应商 Mapper */
     private final SupplierMapper supplierMapper;
-    /** 商品 Mapper */
     private final ProductMapper productMapper;
-    /** 报价明细 Mapper */
     private final QuoteItemMapper quoteItemMapper;
     /** 系统通知服务，用于询价单状态变更时推送消息 */
     private final SysNotificationService sysNotificationService;
@@ -300,7 +293,6 @@ public class InquiryQuoteInitializer {
                 .map(DemandAggregateItem::getTotalQuantity)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        //创建询价单明细
         DemandAggregateItem firstItem = productItems.get(0);
 
         List<Long> aggregateItemIds = productItems.stream()
@@ -484,7 +476,6 @@ public class InquiryQuoteInitializer {
                 .collect(Collectors.toList());
         String aggregateItemIdsJson = JSONUtil.toJsonStr(aggregateItemIds);
 
-        //创建1条询价单明细
         DemandAggregateItem firstItem = productItems.get(0);
         InquiryOrderItem inquiryItem = new InquiryOrderItem();
         inquiryItem.setInquiryId(inquiryId);
@@ -592,7 +583,6 @@ public class InquiryQuoteInitializer {
     private Map<Long, Set<Long>> validateProductSupplierBinding(List<Long> productIds, List<Long> supplierIds) {
         log.debug("[校验商品供应商绑定] 商品数: {}, 供应商数: {}", productIds.size(), supplierIds.size());
         
-        //查询这些商品的所有供应商绑定关系
         List<ProductSupplierBinding> bindings = productSupplierBindingMapper.selectList(
                 new LambdaQueryWrapper<ProductSupplierBinding>()
                         .in(ProductSupplierBinding::getProductId, productIds)
@@ -608,7 +598,6 @@ public class InquiryQuoteInitializer {
                         ProductSupplierBinding::getProductId,
                         Collectors.mapping(ProductSupplierBinding::getSupplierId, Collectors.toSet())));
         
-        //校验每个商品是否有至少一个指定的供应商
         List<String> errors = new ArrayList<>();
         for (Long productId : productIds) {
             Set<Long> boundSupplierIds = suppliersByProduct.get(productId);

@@ -2,16 +2,21 @@ package com.supplychain.module.supplier.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import cn.dev33.satoken.stp.StpUtil;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.supplier.entity.Supplier;
+import com.supplychain.module.supplier.entity.SupplierAccount;
+import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
 import com.supplychain.module.supplier.mapper.SupplierMapper;
 import com.supplychain.module.supplier.service.SupplierService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /**
  * 供应商 Service 实现
@@ -26,6 +31,8 @@ public class SupplierServiceImpl implements SupplierService {
 
     /** 供应商 Mapper，负责供应商档案的增删改查 */
     private final SupplierMapper supplierMapper;
+    /** 供应商账号 Mapper，驳回或禁用时踢掉在线会话 */
+    private final SupplierAccountMapper supplierAccountMapper;
 
     /**
      * 分页查询供应商，支持名称模糊、等级与状态过滤，按创建时间倒序
@@ -107,20 +114,37 @@ public class SupplierServiceImpl implements SupplierService {
     }
 
     /**
-     * 入驻审核：写入审核状态，审核结果为禁用（即驳回）时同步把供应商置为启用前的正常状态
+     * 入驻审核：通过则启用供应商，驳回则同步禁用并踢掉该供应商的全部在线账号，
+     * 避免驳回后仍能凭旧会话或再次登录进入供应商端
      *
      * @param id 供应商 ID
-     * @param status 审核结果，取 StatusEnum.CommontStatus
+     * @param status 审核结果：1-通过 2-驳回
      */
     @Override
     public void audit(Long id, String status) {
+        Supplier existing = supplierMapper.selectById(id);
+        if (existing == null) {
+            throw new BusinessException("供应商不存在");
+        }
+        boolean approved = StatusEnum.AuditStatus.APPROVED.getValue().equals(status);
+        boolean rejected = StatusEnum.AuditStatus.REJECTED.getValue().equals(status);
+        if (!approved && !rejected) {
+            throw new BusinessException("审核结果只能是 1-通过 或 2-驳回");
+        }
         Supplier supplier = new Supplier();
         supplier.setId(id);
         supplier.setAuditStatus(status);
-        if (StatusEnum.CommontStatus.DISABLED.getValue().equals(status)) {
-            supplier.setStatus(StatusEnum.CommontStatus.ENABLED.getValue());
-        }
+        supplier.setStatus(approved
+                ? StatusEnum.CommontStatus.ENABLED.getValue()
+                : StatusEnum.CommontStatus.DISABLED.getValue());
         supplierMapper.updateById(supplier);
+
+        if (rejected) {
+            List<SupplierAccount> accounts = supplierAccountMapper.selectList(
+                    new LambdaQueryWrapper<SupplierAccount>().eq(SupplierAccount::getSupplierId, id));
+            accounts.forEach(account -> StpUtil.logout(account.getId(), "supplier"));
+        }
+        log.info("[供应商审核] id: {}, auditStatus: {}, status: {}", id, status, supplier.getStatus());
     }
 
     /**
@@ -156,7 +180,6 @@ public class SupplierServiceImpl implements SupplierService {
             throw new BusinessException("供应商不存在");
         }
         
-        // 执行删除
         supplierMapper.deleteById(id);
         log.info("[供应商删除] 供应商ID: {} 删除成功", id);
     }

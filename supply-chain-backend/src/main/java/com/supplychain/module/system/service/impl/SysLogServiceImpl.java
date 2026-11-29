@@ -85,7 +85,6 @@ public class SysLogServiceImpl implements SysLogService {
             log.debug("[操作日志] 开始保存: module={}, type={}, operator={}", 
                 sysLog.getModule(), sysLog.getOperationType(), sysLog.getOperatorName());
             
-            // 设置创建时间（如果需要）
             if (sysLog.getCreateTime() == null) {
                 sysLog.setCreateTime(LocalDateTime.now());
             }
