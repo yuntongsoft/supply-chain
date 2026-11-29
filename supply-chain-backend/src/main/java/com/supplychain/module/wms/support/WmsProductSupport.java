@@ -1,5 +1,6 @@
 package com.supplychain.module.wms.support;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.product.mapper.ProductMapper;
@@ -8,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +62,21 @@ public class WmsProductSupport {
         }
         return productMapper.selectBatchIds(productIds).stream()
                 .collect(Collectors.toMap(Product::getId, product -> product, (first, second) -> first));
+    }
+
+    /**
+     * 按商品编码批量取商品资料，供 Excel 导入按编码匹配
+     *
+     * @param productCodes 商品编码集合
+     * @return 商品编码 → 商品资料
+     */
+    public Map<String, Product> loadProductsByCodes(Collection<String> productCodes) {
+        if (productCodes == null || productCodes.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return productMapper.selectList(new LambdaQueryWrapper<Product>()
+                        .in(Product::getProductCode, productCodes)).stream()
+                .collect(Collectors.toMap(Product::getProductCode, product -> product, (first, second) -> first));
     }
 
     /**

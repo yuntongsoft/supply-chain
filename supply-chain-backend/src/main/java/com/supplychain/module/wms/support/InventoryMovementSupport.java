@@ -2,6 +2,7 @@ package com.supplychain.module.wms.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsInventoryLog;
@@ -46,12 +47,28 @@ public class InventoryMovementSupport {
      */
     @Transactional(rollbackFor = Exception.class)
     public BigDecimal move(WmsInventoryMoveDTO cmd) {
+        return moveWithCost(cmd).getAfterQty();
+    }
+
+    /**
+     * 执行一次库存变动并返回本次成本快照
+     * 销售出库要在同一事务里把成本落到销售明细，不能等事务提交后再回查流水
+     *
+     * @param cmd 变动参数，changeQty 带符号
+     * @return 变动后数量、本次成本单价与成本金额（带符号）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public InventoryMoveResult moveWithCost(WmsInventoryMoveDTO cmd) {
         if (cmd.getWarehouseId() == null || cmd.getProductId() == null) {
             throw new BusinessException("WMS_MOVE_PARAM_INVALID", "库存变动缺少仓库或商品");
         }
         BigDecimal delta = cmd.getChangeQty() == null ? BigDecimal.ZERO : cmd.getChangeQty();
         if (delta.signum() == 0) {
-            return BigDecimal.ZERO;
+            return InventoryMoveResult.builder()
+                    .afterQty(BigDecimal.ZERO)
+                    .unitCost(BigDecimal.ZERO)
+                    .costAmount(BigDecimal.ZERO)
+                    .build();
         }
 
         // 无锁探测库存行：首笔入库先建行再锁读，避免对不存在的行加锁引发间隙锁死锁
@@ -91,8 +108,12 @@ public class InventoryMovementSupport {
 
         // 入库按入账后的新均价记成本，出库按出库前均价记成本
         BigDecimal moveCost = delta.signum() > 0 ? afterCost : beforeCost;
-        writeLog(cmd, beforeQty, delta, afterQty, moveCost);
-        return afterQty;
+        BigDecimal costAmount = writeLog(cmd, beforeQty, delta, afterQty, moveCost);
+        return InventoryMoveResult.builder()
+                .afterQty(afterQty)
+                .unitCost(moveCost)
+                .costAmount(costAmount)
+                .build();
     }
 
     /**
@@ -167,8 +188,8 @@ public class InventoryMovementSupport {
         return inventory;
     }
 
-    private void writeLog(WmsInventoryMoveDTO cmd, BigDecimal beforeQty, BigDecimal delta,
-                          BigDecimal afterQty, BigDecimal unitCost) {
+    private BigDecimal writeLog(WmsInventoryMoveDTO cmd, BigDecimal beforeQty, BigDecimal delta,
+                                BigDecimal afterQty, BigDecimal unitCost) {
         WmsInventoryLog entity = new WmsInventoryLog();
         entity.setWarehouseId(cmd.getWarehouseId());
         entity.setStoreId(cmd.getStoreId());
@@ -190,6 +211,7 @@ public class InventoryMovementSupport {
         entity.setOperateTime(cmd.getOperateTime() != null ? cmd.getOperateTime() : LocalDateTime.now());
         entity.setRemark(nullToEmpty(cmd.getRemark()));
         inventoryLogMapper.insert(entity);
+        return entity.getCostAmount();
     }
 
     private String nullToEmpty(String value) {

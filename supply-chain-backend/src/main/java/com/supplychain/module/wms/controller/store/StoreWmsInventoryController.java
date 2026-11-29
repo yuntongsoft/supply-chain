@@ -40,7 +40,12 @@ public class StoreWmsInventoryController {
     @Operation(summary = "门店库存列表")
     public Result<PageResult<WmsInventoryDTO>> list(@Valid PageParam param,
                                                     @RequestParam(required = false) String keyword) {
-        return Result.success(wmsInventoryService.pageInventory(param, getCurrentStoreId(), keyword));
+        PageResult<WmsInventoryDTO> page = wmsInventoryService.pageInventory(param, getCurrentStoreId(), keyword);
+        page.getRecords().forEach(row -> {
+            row.setUnitCost(null);
+            row.setAmount(null);
+        });
+        return Result.success(page);
     }
 
     @GetMapping("/summary")
@@ -54,7 +59,12 @@ public class StoreWmsInventoryController {
     public Result<PageResult<WmsInventoryLogDTO>> logList(@Valid PageParam param, WmsInventoryLogQueryVO query) {
         // 门店端一律以登录态门店为准，忽略入参里的 storeId
         query.setStoreId(getCurrentStoreId());
-        return Result.success(wmsInventoryService.pageLogs(param, query));
+        PageResult<WmsInventoryLogDTO> page = wmsInventoryService.pageLogs(param, query);
+        page.getRecords().forEach(row -> {
+            row.setUnitCost(null);
+            row.setCostAmount(null);
+        });
+        return Result.success(page);
     }
 
     /**
