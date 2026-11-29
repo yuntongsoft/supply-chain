@@ -108,11 +108,12 @@
 | 技术 | 版本 | 说明 |
 |------|------|------|
 | Java | 17 | LTS 版本 |
-| Spring Boot | 3.2.2 | 企业级框架 |
-| MyBatis Plus | 3.5.5 | 增强 ORM |
-| Sa-Token | 1.37.0 | 权限认证 |
+| Spring Boot | 3.5.16 | 企业级框架 |
+| MyBatis Plus | 3.5.9 | 增强 ORM |
+| Sa-Token | 1.46.0 | 权限认证 |
 | Knife4j | 4.5.0 | API 文档 |
-| MySQL | 8.0+ | 关系型数据库 |
+| Springdoc | 2.8.17 | OpenAPI 规范，覆盖 Knife4j 传递的旧版本 |
+| MySQL | 8.0.13+ | 关系型数据库 |
 | Hutool | 5.8.44 | 工具类库 |
 | Apache POI | 5.2.5 | Excel 导入导出 |
 | X-File-Storage | 2.0.0 | 文件存储 |
@@ -213,7 +214,7 @@ supply-chain/
 
 - JDK 17+
 - Node.js 18+
-- MySQL 8.0+
+- MySQL 8.0.13+
 - Maven 3.8+
 - pnpm（推荐）或 npm
 - HBuilderX（运行微信小程序）

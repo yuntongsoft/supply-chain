@@ -24,6 +24,14 @@ public class LongListTypeHandler  extends AbstractJsonTypeHandler<List<Long>> {
     /** 字段值中 Long 元素之间的分隔符（英文逗号） */
     private static final String COMMA = ",";
 
+    public LongListTypeHandler() {
+        super(List.class);
+    }
+
+    public LongListTypeHandler(Class<?> type) {
+        super(type);
+    }
+
     /**
      * 将数据库中的逗号分隔数字串解析为 Long 列表，空串返回 null
      *
@@ -31,7 +39,7 @@ public class LongListTypeHandler  extends AbstractJsonTypeHandler<List<Long>> {
      * @return Long 列表
      */
     @Override
-    protected List<Long> parse(String value) {
+    public List<Long> parse(String value) {
         if (StrUtil.isNotBlank(value)){
             long[] longs = StrUtil.splitToLong(value, COMMA);
             return  Arrays.stream(longs).boxed().collect(Collectors.toList());
@@ -46,7 +54,7 @@ public class LongListTypeHandler  extends AbstractJsonTypeHandler<List<Long>> {
      * @return 形如 "1,2,3" 的字符串
      */
     @Override
-    protected String toJson(List<Long> obj) {
+    public String toJson(List<Long> obj) {
         return CollUtil.join(obj, COMMA);
 
     }

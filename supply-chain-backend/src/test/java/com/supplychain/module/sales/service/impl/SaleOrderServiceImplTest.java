@@ -113,11 +113,11 @@ class SaleOrderServiceImplTest {
             }
             return moveResult("2.5000", "-5.00");
         });
-        when(saleOrderMapper.insert(any())).thenAnswer(invocation -> {
+        when(saleOrderMapper.insert(any(SaleOrder.class))).thenAnswer(invocation -> {
             ((SaleOrder) invocation.getArgument(0)).setId(ORDER_ID);
             return 1;
         });
-        when(saleOrderItemMapper.insert(any())).thenReturn(1);
+        when(saleOrderItemMapper.insert(any(SaleOrderItem.class))).thenReturn(1);
         when(saleOrderMapper.update(isNull(), any())).thenReturn(1);
 
         SaleOrderSaveVO vo = new SaleOrderSaveVO();

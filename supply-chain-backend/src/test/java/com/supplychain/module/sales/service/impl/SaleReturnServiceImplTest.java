@@ -77,11 +77,11 @@ class SaleReturnServiceImplTest {
         when(saleOrderMapper.selectByIdForUpdate(SALE_ORDER_ID)).thenReturn(saleOrder);
         when(saleOrderItemMapper.selectBatchIds(anyList())).thenReturn(List.of(originItem()));
         when(saleReturnItemMapper.selectReturnedQty(anyList())).thenReturn(List.of(returned()));
-        when(saleReturnOrderMapper.insert(any())).thenAnswer(invocation -> {
+        when(saleReturnOrderMapper.insert(any(SaleReturnOrder.class))).thenAnswer(invocation -> {
             ((SaleReturnOrder) invocation.getArgument(0)).setId(RETURN_ORDER_ID);
             return 1;
         });
-        when(saleReturnItemMapper.insert(any())).thenReturn(1);
+        when(saleReturnItemMapper.insert(any(SaleReturnItem.class))).thenReturn(1);
 
         Long id;
         try (MockedStatic<LoginUserUtil> login = operatorSession()) {
@@ -119,7 +119,7 @@ class SaleReturnServiceImplTest {
 
         assertEquals("RETURN_QUOTA_EXCEEDED", exception.getErrorCode());
         verifyNoInteractions(salesSupport);
-        verify(saleReturnOrderMapper, never()).insert(any());
+        verify(saleReturnOrderMapper, never()).insert(any(SaleReturnOrder.class));
     }
 
     @Test

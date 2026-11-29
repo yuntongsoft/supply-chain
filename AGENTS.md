@@ -1,0 +1,196 @@
+# 开发指南
+
+面向新贡献者和 AI 编码助手。功能清单、业务规则与迭代规划以根目录 [README.md](README.md) 为准；`supply-chain-backend/README.md` 是旧版说明，版本号和目录结构已过期，不要引用。
+
+## 仓库结构
+
+| 路径 | 说明 |
+| --- | --- |
+| `pom.xml` | Maven 聚合工程，同时作为 BOM 统一管理第三方依赖版本 |
+| `supply-chain-backend` | Spring Boot 3 后端，唯一 Maven 子模块 |
+| `supply-chain-admin` | Vue 3 + TypeScript + Element Plus 管理后台，pnpm 管理 |
+| `supply-chain-app` | uni-app 小程序，包含门店端与供应商端 |
+| `docs/screenshots` | README 使用的截图 |
+
+后端业务代码在 `com.supplychain.module` 下按模块分包：`dashboard`、`dict`、`file`、`inquiry`、`product`、`purchase`、`report`、`sales`、`store`、`supplier`、`system`、`wms`；公共能力在 `com.supplychain.common`。
+
+## 环境要求
+
+- JDK 17
+- Maven 3.8+
+- MySQL 8.0.13+（迁移脚本使用函数索引）
+- Node.js 18+ 与 pnpm（管理后台以 `pnpm-lock.yaml` 为准）
+- HBuilderX（运行微信小程序）
+
+## 本地启动
+
+### 数据库
+
+开发环境读取 `application-dev.yml`：`localhost:3306` 的 `gitee_supply_chain`，默认账号 `root/root`。
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gitee_supply_chain DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
+mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
+```
+
+`supply_chain.sql` 是基线。仓储与销售能力在 `supply-chain-backend/sql/upgrade_*.sql`，全新库按下面的期次顺序执行。`upgrade_2026_11_wms.sql` 是一期，但文件名排序会把它排到最后，不能直接按字典序跑：
+
+- `upgrade_2026_11_wms.sql`
+- `upgrade_2026_11_19_wms_outbound.sql`
+- `upgrade_2026_11_21_wms_stocktake.sql`
+- `upgrade_2026_11_23_wms_transfer.sql`
+- `upgrade_2026_11_27_wms_stocktake_full.sql`
+- `upgrade_2026_11_28_wms_cancel_reversal.sql`
+- `upgrade_2026_11_29_wms_cost.sql`
+- `upgrade_2026_11_30_sales.sql`
+
+旧库升级另按需执行 `upgrade_2026_11_05.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `upgrade_2026_11_20_menu_repair.sql`，再重跑一遍 `upgrade_2026_11_19_wms_outbound.sql`。
+
+每个脚本都可重复执行，头部写了依赖自检和执行说明，执行前先看头部注释。新增表或列时先跑迁移再启动新版本后端，否则接口会因缺表缺列报错。
+
+### 后端
+
+```bash
+cd supply-chain-backend
+mvn clean package
+java -jar target/supply-chain-backend.jar
+```
+
+默认启用 `dev` 配置，端口 `8081`，接口文档 `http://localhost:8081/doc.html`。生产启动追加 `--spring.profiles.active=prod`。
+
+`mvn clean package` 会执行单元测试；只为快速打包时可加 `-DskipTests`，但提交前必须补跑测试。
+
+### 管理后台
+
+```bash
+cd supply-chain-admin
+pnpm install
+pnpm dev
+```
+
+访问 `http://localhost:3000`，Vite 已把 `/api` 代理到 `http://localhost:8081`。提交前至少执行 `pnpm typecheck`；发布构建用 `pnpm build`。
+
+### 小程序
+
+用 HBuilderX 打开 `supply-chain-app`，运行到微信小程序模拟器。后端地址由 `VITE_API_BASE_URL` 注入，入口在 `utils/request.js`；未配置时开发环境回退到源码中的本机联调地址，生产构建必须显式注入。正式发布还需在微信公众平台配置 request 合法域名。
+
+## 后端约定
+
+### 包结构
+
+```
+module/<模块>/
+├── controller/admin|store|supplier
+├── service/ 与 service/impl/
+├── mapper/（XML 在 resources/mapper）
+├── entity/
+├── vo/       # 请求入参
+├── dto/      # 响应出参
+└── support/  # 无状态计算、校验、事务支撑
+```
+
+不是每个模块都有全部目录，新代码就近放入现有分层，不要另起一套结构。
+
+### 接口与数据对象
+
+- 管理端查询入参用 `XxxQueryVO`，写操作入参用 `XxxSaveVO`、`XxxAuditVO` 等；响应统一用 `XxxDTO`，不要把 entity 直接返回给前端。
+- 统一返回 `Result<T>`；分页返回 `Result<PageResult<T>>`，分页入参用 `PageParam`，兼容 `page/pageSize` 与 `page/size`，每页上限 100。
+- 参数校验使用 `jakarta.validation` 注解并在 Controller 加 `@Valid`；业务失败抛 `BusinessException(errorCode, message)`，由 `GlobalExceptionHandler` 统一转换。
+- Controller 加 `@Tag` 与 `@Operation`，保证 `/doc.html` 可读。
+
+### 认证与权限
+
+- 使用 Sa-Token，登录后请求头为 `Authorization: Bearer <token>`。
+- 路由前缀决定账号来源：`/api/admin/**`、`/api/store/**`、`/api/supplier/**`。门店与供应商 Token 不能调用管理端接口。
+- 管理端 Controller 用 `@SaCheckPermission` 控制查看权限，多数标在类上；写操作在方法上补动作码，例如 `wmsInbound:cancel`。
+- 管理端写接口必须声明 `@SaCheckPermission`，`AdminEndpointPermissionScanTest` 会在构建时拦截遗漏（仅登录态自身操作和上传在白名单）。
+- 需要审计的写操作加 `@OperationLog(module, operationType, description)`，描述支持 `#{#id}` 形式的 SpEL。
+- 不要随意往 `SaTokenConfig` 的公开路径里加接口。
+
+### 数据访问与事务
+
+- MyBatis-Plus：主键自增、逻辑删除字段 `deleted`、下划线转驼峰；复杂 SQL 放 `resources/mapper/**/*.xml`。
+- 多表或多行写入加 `@Transactional(rollbackFor = Exception.class)`。
+- 并发扣减、状态流转用条件更新、`selectForUpdate` 或唯一索引保证幂等，不要先查后改。
+- 金额用 `decimal(14,2)`，单价用 `decimal(10,4)`，数量用 `decimal(10,2)`；Java 侧统一 `BigDecimal`。
+
+### 业务不变量
+
+- 所有库存变动必须走 `InventoryMovementSupport`，禁止直接更新 `wms_inventory`。
+- 库存行 `quantity` 必须等于该仓库该商品全部 `wms_inventory_log.change_qty` 之和。
+- `wms_inventory.locked_qty` 只承载调拨在途占用；可用量 = `quantity - locked_qty`，出库、调拨、盘点都按可用量校验。
+- 作废与冲销通过写反向流水完成，不删除历史流水。
+- 门店端 WMS 响应通过 `WmsStoreViewSupport` 抹掉成本、单价、毛利；销售门店端接口不下发成本与毛利，页面也不得展示这些字段。
+- 销售提交与成本快照在同一事务内完成；退货按累计可退量校验；销售与退货作废仅限业务时间为当日或次日。
+- 系统是单组织多角色，不使用 `tenant_id`；数据边界靠门店、供应商和业务单据绑定。
+
+## 管理后台约定
+
+- 路由由后端菜单动态生成，菜单的 `component` 对应 `src/views/{component}.vue`。新增页面除了 Vue 文件，还必须在迁移脚本里插入菜单记录，否则路由不会注册。
+- 接口统一写在 `src/api/index.ts`，`src/api/request.ts` 的 `baseURL` 是 `/api/admin`，响应拦截器会解包 `data` 字段。
+- 401 会清理登录态并回登录页，403 只提示无权限、不清 Token；不要在前端重复处理这两类状态。
+- 按钮权限用 `v-permission`；一次点击会连续调用多个接口的按钮用 `v-permission.all`，避免中途 403。
+- 页面按业务域分目录（如 `views/wms`、`views/sales`），与后端模块不必一一对应；提交前跑 `pnpm typecheck`。
+
+## 小程序约定
+
+- 门店端页面在 `pages/store/**`，供应商端在 `pages/supplier/**`，两端不要互相引用页面。
+- 请求封装在 `utils/request.js`，统一携带 Token，并区分 401（清登录态）与 403（只提示）。
+- 业务接口按端拆在 `utils/store-api.js`、`utils/supplier-api.js`、`utils/store-receipt-api.js` 等文件。
+- 状态映射与字典读取使用 `utils/status.js`、`utils/dict.js`，不要在页面里硬编码状态文案。
+- 门店端不得展示成本、进价与毛利。
+
+## 数据库迁移
+
+- 每次结构或种子变更新增一个 `upgrade_YYYY_MM_DD_主题.sql`，不要修改已经执行过的迁移脚本。
+- 脚本必须可重复执行：建表用 `CREATE TABLE IF NOT EXISTS`，加列前查 `information_schema`，种子用唯一键或 `WHERE NOT EXISTS` 去重。
+- 菜单按 `menu_code` 定位，禁止写死 `sys_menu` 主键。历史上写死 ID 曾覆盖 4 个按钮权限；`uk_menu_code` 还会吞掉重复编码。
+- 脚本开头放依赖自检查询，缺前置数据时明确提示先执行哪个脚本，参考 `upgrade_2026_11_30_sales.sql`。
+- 不要插入绕过库存写入口的演示单据，否则会破坏「库存数量 = 流水累计」。
+- 种子中的密码与联系方式保持哈希或脱敏值，不要回填真实账号和手机号。
+
+## 测试与提交
+
+```bash
+# 后端单元测试（Mockito，不依赖数据库）
+cd supply-chain-backend
+mvn test
+
+# 后端完整构建（含测试）
+mvn clean package
+
+# 管理后台类型检查与构建
+cd supply-chain-admin
+pnpm typecheck
+pnpm build
+```
+
+- 单元测试通过、构建通过都只是门禁，不等于功能已验证。提交前必须跑通受影响链路的端到端流程，尤其是库存、审核、作废与跨端展示。
+- 不要提交 `target/`、`dist/`、`node_modules/` 等构建产物。
+- 提交前检查 `git status`，避免把本地配置、日志和密钥带进提交。
+
+## 配置与安全
+
+- 开发配置在 `application-dev.yml`；生产配置在 `application-prod.yml`，不提供数据源默认值，缺少环境变量会直接启动失败。
+- 生产必须提供：`SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`FILE_ACCESS_SECRET`（至少 32 字节）、`FILE_SERVER_URL`、`CORS_ALLOWED_ORIGINS`。
+- `application-dev.yml` 里的文件签名密钥只用于本地，不能带到生产。
+- 生产关闭接口文档；不要在 prod 打开 `springdoc` 或恢复 Knife4j 增强。
+- 不提交密钥、真实手机号、邮箱和明文密码。
+
+## 依赖与代码风格
+
+- 版本统一在根 `pom.xml` 的 `properties` 与 `dependencyManagement` 中管理，子模块声明依赖时不写 `<version>`。
+- Knife4j 4.5.0 的增强器与 springdoc 2.8.x 不兼容，当前 `knife4j.enable=false`；升级前先核对 springdoc 版本。
+- 遵循根目录 `.editorconfig`：UTF-8、LF；Java/XML 4 空格，前端、YAML、SQL 2 空格。
+- 注释用中文，只解释非显而易见的“为什么”；不要写步骤编号、复述代码或模板化 Javadoc。
+- 构造器注入统一用 Lombok `@RequiredArgsConstructor`。
+
+## 不要做
+
+- 不要引入 `tenant_id` 或多租户改造。
+- 不要绕过 `InventoryMovementSupport` 直接改库存表。
+- 不要向门店端返回或展示成本、进价、毛利。
+- 不要写非幂等迁移、不要修改历史迁移脚本、不要写死菜单主键。
+- 不要提交密钥、真实个人信息或未脱敏种子数据。
+- 不要引入 Actuator、指标、APM、traceId、告警等运维监控组件；本项目是私有化低流量部署。
+- 不要在未完成端到端验证时提交代码或宣称功能完成。

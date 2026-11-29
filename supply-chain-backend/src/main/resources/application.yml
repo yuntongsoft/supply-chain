@@ -62,9 +62,9 @@ springdoc:
   swagger-ui:
     enabled: true
 knife4j:
-  enable: true
-  setting:
-    language: zh-CN
+  # Knife4j 4.5.0 的增强器与 springdoc 2.8.x 二进制不兼容，关掉增强即可；
+  # /doc.html 与前端静态资源仍由 knife4j-openapi3-ui 提供
+  enable: false
 
 # 日志
 logging:

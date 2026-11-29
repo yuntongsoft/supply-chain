@@ -138,12 +138,12 @@ class WmsTransferServiceImplTest {
         when(transferOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(transferItemMapper.selectList(any())).thenReturn(items);
         when(transferOrderMapper.update(any(), any())).thenReturn(1);
-        when(outboundOrderMapper.insert(any())).thenAnswer(invocation -> {
+        when(outboundOrderMapper.insert(any(WmsOutboundOrder.class))).thenAnswer(invocation -> {
             WmsOutboundOrder voucher = invocation.getArgument(0);
             voucher.setId(501L);
             return 1;
         });
-        when(inboundOrderMapper.insert(any())).thenAnswer(invocation -> {
+        when(inboundOrderMapper.insert(any(WmsInboundOrder.class))).thenAnswer(invocation -> {
             WmsInboundOrder voucher = invocation.getArgument(0);
             voucher.setId(601L);
             return 1;
@@ -291,7 +291,7 @@ class WmsTransferServiceImplTest {
         when(productSupport.requireProducts(anyList(), anyString())).thenReturn(Map.of(21L, product(21L)));
         when(inventoryMapper.selectOne(any())).thenReturn(inventory(21L, "10", "2"));
         when(productSupport.latestUnitPrice(FROM_WAREHOUSE_ID, 21L)).thenReturn(new BigDecimal("3.00"));
-        when(transferOrderMapper.insert(any())).thenAnswer(invocation -> {
+        when(transferOrderMapper.insert(any(WmsTransferOrder.class))).thenAnswer(invocation -> {
             WmsTransferOrder inserted = invocation.getArgument(0);
             inserted.setId(ORDER_ID);
             return 1;
