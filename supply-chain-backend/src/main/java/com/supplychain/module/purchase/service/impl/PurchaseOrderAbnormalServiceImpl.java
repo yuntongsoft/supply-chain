@@ -26,7 +26,6 @@ import com.supplychain.module.purchase.vo.StoreAbnormalSubmitVO;
 import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.supplier.entity.SupplierAccount;
-import com.supplychain.module.system.dto.AdminUserDTO;
 import com.supplychain.module.system.service.SysNotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -132,11 +131,16 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
                 // 不区分「不存在」与「无权限」，避免暴露异常归属
                 throw new BusinessException("ABNORMAL_NOT_FOUND", "异常记录不存在");
             }
-        } else if (!(sessionAccount instanceof AdminUserDTO)) {
+        } else if (!"admin".equals(LoginUserUtil.getSource())) {
+            // 管理员会话把 SysUser 存在 user 键下，source 才是可靠的端来源标识
             throw new BusinessException("FORBIDDEN", "无权操作该异常");
         }
 
-        if (!StatusEnum.AbnormalStatus.PENDING.getCode().equals(abnormal.getAbnormalStatus())) {
+        // 已升级仍允许供应商响应，升级只代表超时提醒，不关闭响应入口
+        String abnormalStatus = abnormal.getAbnormalStatus();
+        boolean respondable = StatusEnum.AbnormalStatus.PENDING.getCode().equals(abnormalStatus)
+                || StatusEnum.AbnormalStatus.ESCALATED.getCode().equals(abnormalStatus);
+        if (!respondable) {
             throw new BusinessException("INVALID_STATUS", "异常状态不正确，无法响应");
         }
 

@@ -80,6 +80,16 @@ public class AbnormalSubmitSupport {
     private final PurchaseOrderReceivingStatusUpdater receivingStatusUpdater;
 
     /**
+     * 尚未进入收货环节的履约阶段：异常期间订单挂起，解除后回到原阶段
+     */
+    private static final Set<String> PRE_ABNORMAL_STAGES = Set.of(
+            StatusEnum.PurchaseOrderStatus.PENDING_DELIVERY.getValue(),
+            StatusEnum.PurchaseOrderStatus.PICKING.getValue(),
+            StatusEnum.PurchaseOrderStatus.PICKED.getValue(),
+            StatusEnum.PurchaseOrderStatus.SHIPPED.getValue(),
+            StatusEnum.PurchaseOrderStatus.STORE_PENDING_RECEIVE.getValue());
+
+    /**
      * 从 Session 中安全获取当前用户信息（支持管理员、供应商、门店）
      * @return 操作人 ID 与名称
      */
@@ -187,7 +197,7 @@ public class AbnormalSubmitSupport {
                 operatorId, operatorName);
 
         //更新采购单状态（需要判断是部分异常还是全部异常）
-        updateOrderStatusByAbnormal(orderId, storeId);
+        updateOrderStatusByAbnormal(order, storeId);
 
         //发送通知
         sysNotificationService.notifyAbnormal(order.getSupplierId(), order.getOrderNo());
@@ -255,7 +265,7 @@ public class AbnormalSubmitSupport {
         }
 
         //更新采购单状态（需要判断是部分异常还是全部异常）- 管理员标记不传门店ID
-        updateOrderStatusByAbnormal(orderId, null);
+        updateOrderStatusByAbnormal(order, null);
 
         //发送通知（同时通知所有相关门店和供应商）
         for (Long storeId : storeIds) {
@@ -360,10 +370,13 @@ public class AbnormalSubmitSupport {
     /**
      * 根据异常情况更新采购单状态
      * 需要判断是部分异常还是全部异常
-     * @param orderId 采购单ID
+     * @param order 采购单，异常前阶段从这里取当前状态
      * @param storeId 门店ID（可选，门店上报异常时传入；不传则表示整单异常）
      */
-    private void updateOrderStatusByAbnormal(Long orderId, Long storeId) {
+    private void updateOrderStatusByAbnormal(PurchaseOrder order, Long storeId) {
+        capturePreAbnormalStage(order);
+        Long orderId = order.getId();
+
         PurchaseOrderItem updateItem = new PurchaseOrderItem();
         updateItem.setPickingStatus(StatusEnum.ReceivingStatus.EXCEPTION.getValue());
         
@@ -393,6 +406,23 @@ public class AbnormalSubmitSupport {
     }
 
     /**
+     * 记录异常前履约阶段：只在订单尚未进入收货环节且首次上报异常时写入，
+     * 异常全部解除后由状态推进器恢复该阶段并清空
+     */
+    private void capturePreAbnormalStage(PurchaseOrder order) {
+        String status = order.getStatus();
+        if (order.getPreAbnormalStatus() != null || !PRE_ABNORMAL_STAGES.contains(status)) {
+            return;
+        }
+        PurchaseOrder update = new PurchaseOrder();
+        update.setId(order.getId());
+        update.setPreAbnormalStatus(status);
+        purchaseOrderMapper.updateById(update);
+        order.setPreAbnormalStatus(status);
+        log.info("[异常前阶段] 订单ID: {}, 记录阶段: {}", order.getId(), status);
+    }
+
+    /**
      * 自动创建异常记录
      */
     public void safeAutoCreateAbnormal(PurchaseOrder order, String type, String description) {
@@ -407,7 +437,8 @@ public class AbnormalSubmitSupport {
 
     private void autoCreateAbnormal(PurchaseOrder order, String type, String description) {
         // 定时任务读到的采购单可能已被处理，加锁后再基于最新数据判断
-        if (purchaseOrderMapper.selectByIdForUpdate(order.getId()) == null) {
+        PurchaseOrder lockedOrder = purchaseOrderMapper.selectByIdForUpdate(order.getId());
+        if (lockedOrder == null) {
             return;
         }
 
@@ -450,7 +481,7 @@ public class AbnormalSubmitSupport {
         }
 
         // 更新订单状态（需要判断是部分异常还是全部异常）- 系统自动创建不传门店ID
-        updateOrderStatusByAbnormal(order.getId(), null);
+        updateOrderStatusByAbnormal(lockedOrder, null);
 
         // 发送通知
         sysNotificationService.notifyAbnormal(order.getSupplierId(), order.getOrderNo());

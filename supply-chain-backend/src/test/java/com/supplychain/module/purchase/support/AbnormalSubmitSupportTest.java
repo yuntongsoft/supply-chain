@@ -165,6 +165,51 @@ class AbnormalSubmitSupportTest {
     }
 
     @Test
+    void adminMarkAbnormalShouldCapturePreAbnormalStage() {
+        AbnormalSubmitSupport support = newSupport();
+
+        PurchaseOrder order = new PurchaseOrder();
+        order.setId(500L);
+        order.setSupplierId(30L);
+        order.setOrderNo("PO-1");
+        order.setStatus(StatusEnum.PurchaseOrderStatus.PICKING.getValue());
+
+        PurchaseOrderItem item = new PurchaseOrderItem();
+        item.setOrderId(500L);
+        item.setStoreId(1L);
+
+        Store store = new Store();
+        store.setId(1L);
+        store.setStoreName("门店A");
+
+        StoreAbnormalSubmitVO vo = new StoreAbnormalSubmitVO();
+        vo.setAbnormalType("QUANTITY");
+        vo.setDescription("少件");
+
+        when(purchaseOrderMapper.selectByIdForUpdate(500L)).thenReturn(order);
+        when(abnormalMapper.selectCount(any())).thenReturn(0L);
+        when(purchaseOrderItemMapper.selectList(any())).thenReturn(List.of(item));
+        when(storeMapper.selectBatchIds(anyCollection())).thenReturn(List.of(store));
+        when(receivingRecordMapper.selectOne(any())).thenReturn(null);
+
+        AdminUserDTO adminUser = AdminUserDTO.builder().id(7L).username("admin").build();
+        SaSession session = mock(SaSession.class);
+        when(session.get("account")).thenReturn(adminUser);
+        try (MockedStatic<StpUtil> stpUtil = mockStatic(StpUtil.class)) {
+            stpUtil.when(StpUtil::getTokenSession).thenReturn(session);
+
+            support.adminMarkAbnormal(500L, vo);
+        }
+
+        ArgumentCaptor<PurchaseOrder> orderCaptor = ArgumentCaptor.forClass(PurchaseOrder.class);
+        verify(purchaseOrderMapper).updateById(orderCaptor.capture());
+        assertEquals(StatusEnum.PurchaseOrderStatus.PICKING.getValue(),
+                orderCaptor.getValue().getPreAbnormalStatus(),
+                "首次上报异常时记录异常前阶段");
+        verify(receivingStatusUpdater).update(500L);
+    }
+
+    @Test
     void adminMarkAbnormalShouldRejectCompletedOrder() {
         AbnormalSubmitSupport support = newSupport();
 

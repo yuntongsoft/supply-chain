@@ -1,9 +1,12 @@
 package com.supplychain.module.purchase.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
+import com.supplychain.module.purchase.entity.PurchaseOrderAbnormal;
 import com.supplychain.module.purchase.entity.PurchaseOrderItem;
+import com.supplychain.module.purchase.mapper.PurchaseOrderAbnormalMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.store.entity.ReceivingRecord;
@@ -43,6 +46,10 @@ public class PurchaseOrderReceivingStatusUpdater {
      * 收货记录 Mapper，获取各门店的收货与异常情况
      */
     private final ReceivingRecordMapper receivingRecordMapper;
+    /**
+     * 采购单异常 Mapper，判断订单是否仍有未解除异常
+     */
+    private final PurchaseOrderAbnormalMapper abnormalMapper;
 
     /**
      * 根据收货记录重新计算并回写采购单状态
@@ -50,6 +57,40 @@ public class PurchaseOrderReceivingStatusUpdater {
      * @param orderId 采购单 ID
      */
     public void update(Long orderId) {
+        PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
+        if (order == null) {
+            return;
+        }
+
+        // 未进入收货环节的订单在异常期间处于挂起状态，最后一个异常解除后回到异常前阶段，
+        // 不能按收货记录推导，否则从未发货的订单会被算成部分收货
+        if (order.getPreAbnormalStatus() != null) {
+            long openAbnormalCount = abnormalMapper.selectCount(
+                    new LambdaQueryWrapper<PurchaseOrderAbnormal>()
+                            .eq(PurchaseOrderAbnormal::getOrderId, orderId)
+                            .in(PurchaseOrderAbnormal::getAbnormalStatus,
+                                    StatusEnum.AbnormalStatus.PENDING.getCode(),
+                                    StatusEnum.AbnormalStatus.PROCESSING.getCode(),
+                                    StatusEnum.AbnormalStatus.ESCALATED.getCode()));
+            if (openAbnormalCount > 0) {
+                PurchaseOrder orderUpdate = new PurchaseOrder();
+                orderUpdate.setId(orderId);
+                orderUpdate.setStatus(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue());
+                purchaseOrderMapper.updateById(orderUpdate);
+            } else {
+                PurchaseOrder restored = new PurchaseOrder();
+                restored.setId(orderId);
+                restored.setStatus(order.getPreAbnormalStatus());
+                purchaseOrderMapper.updateById(restored);
+                purchaseOrderMapper.update(null, new LambdaUpdateWrapper<PurchaseOrder>()
+                        .eq(PurchaseOrder::getId, orderId)
+                        .set(PurchaseOrder::getPreAbnormalStatus, null));
+            }
+            log.info("[更新采购单状态] 订单ID: {}, 异常前阶段: {}, 未解除异常数: {}",
+                    orderId, order.getPreAbnormalStatus(), openAbnormalCount);
+            return;
+        }
+
         Set<Long> orderStoreIds = purchaseOrderItemMapper.selectList(
                         new LambdaQueryWrapper<PurchaseOrderItem>()
                                 .eq(PurchaseOrderItem::getOrderId, orderId))

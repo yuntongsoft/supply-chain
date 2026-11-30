@@ -44,6 +44,7 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 - `2026-11-28-wms-cancel-reversal.sql`
 - `2026-11-29-wms-cost.sql`
 - `2026-11-30-sales.sql`
+- `2026-11-30-purchase-order-abnormal-hold.sql`（采购单增加异常前阶段列，异常解除后据此恢复履约阶段）
 - `2026-11-30-drop-distributed-lock.sql`（删除已迁移到 Redis 的 MySQL 锁表，可在任意期次之后执行）
 
 旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。

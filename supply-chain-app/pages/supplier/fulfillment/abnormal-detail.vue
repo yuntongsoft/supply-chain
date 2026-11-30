@@ -87,7 +87,7 @@
     </view>
 
     <!-- 底部操作按钮 -->
-    <view v-if="detail.abnormalStatus === '0'" class="footer-actions">
+    <view v-if="['0', '4'].includes(detail.abnormalStatus)" class="footer-actions">
       <button class="btn-respond" @tap="showRespondDialog">立即响应</button>
     </view>
   </view>
@@ -115,7 +115,7 @@ function getDictLabelStr(categoryCode, value){
 async function loadDetail() {
   try {
     const res = await getAbnormalDetail(abnormalId.value)
-    // 统一成字符串状态码，模板按 '0' 判断是否可响应
+    // 统一成字符串状态码，模板按 '0' / '4' 判断是否可响应
     detail.value = { ...res.data, abnormalStatus: String(res.data?.abnormalStatus ?? '') }
     
     // 解析证据图片并获取预览地址

@@ -66,6 +66,12 @@ public class PurchaseOrder extends BaseEntity {
     private String status;
 
     /**
+     * 异常前履约阶段：首次上报异常时记录，异常全部解除后回到该阶段
+     */
+    @TableField("pre_abnormal_status")
+    private String preAbnormalStatus;
+
+    /**
      * 交货时间
      */
     @TableField("delivery_time")

@@ -66,7 +66,7 @@
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="handleViewDetail(row)">查看详情</el-button>
             <el-button
-              v-if="['0', '1'].includes(String(row.abnormalStatus))"
+              v-if="['0', '1', '4'].includes(String(row.abnormalStatus))"
               v-permission="'purchaseOrder:abnormal:handle'"
               link
               type="warning"
