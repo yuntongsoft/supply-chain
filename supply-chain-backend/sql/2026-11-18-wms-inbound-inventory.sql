@@ -3,7 +3,7 @@
 -- 日期：2026-11-18    分支：wms-dev
 --
 -- 执行方式（脚本可重复执行）：
---   mysql -uroot -p supply_chain < upgrade_2026_11_wms.sql
+--   mysql -uroot -p supply_chain < 2026-11-18-wms-inbound-inventory.sql
 --
 -- 内容：
 --   1) 5 张 wms_ 表：仓库、库存、入库单、入库明细、库存流水
@@ -369,7 +369,7 @@ SELECT '路由为 /wms 但 menu_code 不是 wms* 的行数（应为 0）',
           AND `menu_code` NOT LIKE 'wms%'),
        IF((SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 0 AND `path` LIKE '/wms%'
              AND `menu_code` NOT LIKE 'wms%') = 0,
-          'OK', '固定 ID 写法覆盖过既有菜单，执行 upgrade_2026_11_20_menu_repair.sql 修正')
+          'OK', '固定 ID 写法覆盖过既有菜单，执行 2026-11-20-menu-repair.sql 修正')
 UNION ALL
 SELECT '角色 1/2 的仓储菜单授权行数（应为 8）',
        (SELECT COUNT(*) FROM `sys_role_menu` rm

@@ -277,7 +277,9 @@ mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gitee_supply_chain DEFAULT CH
 mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 ```
 
-> 初始化脚本尚未包含门店仓储（`wms_`）表与菜单，导入后需再依次执行 `supply-chain-backend/sql/upgrade_2026_11_wms.sql`（一期：入库单与库存）、`supply-chain-backend/sql/upgrade_2026_11_19_wms_outbound.sql`（二期：出库单）、`supply-chain-backend/sql/upgrade_2026_11_21_wms_stocktake.sql`（三期：盘点单）、`supply-chain-backend/sql/upgrade_2026_11_23_wms_transfer.sql`（四期：调拨单）、`supply-chain-backend/sql/upgrade_2026_11_27_wms_stocktake_full.sql`（五期：全盘盘点）和 `supply-chain-backend/sql/upgrade_2026_11_28_wms_cancel_reversal.sql`（六期：单据作废冲销）、`supply-chain-backend/sql/upgrade_2026_11_29_wms_cost.sql`（七期：库存成本落账与成本报表）和 `supply-chain-backend/sql/upgrade_2026_11_30_sales.sql`（八期：销售与退货，九期：毛利分析）。已有旧库升级时，按需执行 `supply-chain-backend/sql/upgrade_flow_2026_11_01.sql` 和 `supply-chain-backend/sql/upgrade_menu_2026_11_01.sql`（以上脚本均幂等，可重复执行）。
+> ⚠️ **请修改默认配置**：`supply-chain-backend/src/main/resources/application-dev.yml` 中的数据库账号密码（`root/root`）与文件签名密钥都是本地占位值，请按自己的环境修改。生产环境必须通过环境变量注入数据库与 Redis 连接信息，不要在配置文件中填写真实口令。
+
+> 初始化脚本尚未包含门店仓储（`wms_`）表与菜单，导入后需再依次执行 `supply-chain-backend/sql/2026-11-18-wms-inbound-inventory.sql`（一期：入库单与库存）、`supply-chain-backend/sql/2026-11-19-wms-outbound.sql`（二期：出库单）、`supply-chain-backend/sql/2026-11-21-wms-stocktake.sql`（三期：盘点单）、`supply-chain-backend/sql/2026-11-23-wms-transfer.sql`（四期：调拨单）、`supply-chain-backend/sql/2026-11-27-wms-stocktake-full.sql`（五期：全盘盘点）和 `supply-chain-backend/sql/2026-11-28-wms-cancel-reversal.sql`（六期：单据作废冲销）、`supply-chain-backend/sql/2026-11-29-wms-cost.sql`（七期：库存成本落账与成本报表）和 `supply-chain-backend/sql/2026-11-30-sales.sql`（八期：销售与退货，九期：毛利分析）。已有旧库升级时，按需执行 `supply-chain-backend/sql/2026-11-01-quote-purchase-fields.sql` 和 `supply-chain-backend/sql/2026-11-01-menu-restructure.sql`（以上脚本均幂等，可重复执行）。
 
 > 七期脚本须先于后端重启执行：库存流水新增 `unit_cost`、`cost_amount` 两列，未执行前新版本后端的库存变动与成本报表会因缺列报错。八期脚本同样须先于后端重启执行：新增销售四表并把库存流水 `change_type` 注释扩到 `15`/`16`，未执行前销售与退货接口会因缺表报错。
 

@@ -3,7 +3,7 @@
 -- 日期：2026-11-19    分支：wms-dev
 --
 -- 执行方式（脚本可重复执行）：
---   mysql -uroot -p supply_chain < upgrade_2026_11_19_wms_outbound.sql
+--   mysql -uroot -p supply_chain < 2026-11-19-wms-outbound.sql
 --
 -- 内容：
 --   1) 2 张 wms_ 表：出库单、出库明细
@@ -31,7 +31,7 @@ SELECT dependency, status FROM (
     SELECT 1 AS ord, '一期表 wms_inventory_log' AS dependency,
            IF(EXISTS(SELECT 1 FROM information_schema.tables
                      WHERE table_schema = DATABASE() AND table_name = 'wms_inventory_log'),
-             'OK', 'MISSING：本库没跑过一期，先执行 upgrade_2026_11_wms.sql 再执行本脚本') AS status
+             'OK', 'MISSING：本库没跑过一期，先执行 2026-11-18-wms-inbound-inventory.sql 再执行本脚本') AS status
     UNION ALL
     SELECT 2, '仓储目录 sys_menu.menu_code = wms（未删除）',
            IF(EXISTS(SELECT 1 FROM sys_menu WHERE deleted = 0 AND menu_code = 'wms'),
@@ -126,7 +126,7 @@ SET @wms_parent_id = (SELECT m.id FROM `sys_menu` m WHERE m.deleted = 0 AND m.me
 -- 父级缺失时下面四条插入会被守卫跳过，客户端只显示 Affected rows: 0 看不出原因，
 -- 所以把判断结果打到结果页；缺的是哪一项由第 0 节说明
 SELECT IF(@wms_parent_id IS NULL,
-          'SKIP：没有 deleted=0 的仓储目录，出库单菜单未写入，补跑 upgrade_2026_11_wms.sql 后重跑本节',
+          'SKIP：没有 deleted=0 的仓储目录，出库单菜单未写入，补跑 2026-11-18-wms-inbound-inventory.sql 后重跑本节',
           CONCAT('OK：仓储目录 menu_id = ', @wms_parent_id)) AS step_3_parent_check;
 
 INSERT IGNORE INTO `sys_menu`

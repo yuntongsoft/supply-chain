@@ -3,7 +3,7 @@
 -- 日期：2026-11-27    分支：wms-dev
 --
 -- 执行方式（脚本可重复执行）：
---   mysql -uroot -p supply_chain < upgrade_2026_11_27_wms_stocktake_full.sql
+--   mysql -uroot -p supply_chain < 2026-11-27-wms-stocktake-full.sql
 --
 -- 内容：
 --   1) wms_stocktake_item.actual_qty 改为可空（NULL = 未盘）
@@ -31,18 +31,18 @@ SELECT dependency, status FROM (
            IF((SELECT COUNT(*) FROM information_schema.tables
                WHERE table_schema = DATABASE()
                  AND table_name IN ('wms_stocktake_order', 'wms_stocktake_item')) = 2,
-             'OK', 'MISSING：本库没跑过三期，先执行 upgrade_2026_11_21_wms_stocktake.sql 再执行本脚本') AS status
+             'OK', 'MISSING：本库没跑过三期，先执行 2026-11-21-wms-stocktake.sql 再执行本脚本') AS status
     UNION ALL
     SELECT 2, '一期表 wms_inventory / wms_inventory_log',
            IF((SELECT COUNT(*) FROM information_schema.tables
                WHERE table_schema = DATABASE()
                  AND table_name IN ('wms_inventory', 'wms_inventory_log')) = 2,
-             'OK', 'MISSING：全盘范围取门店仓在库行，先执行 upgrade_2026_11_wms.sql')
+             'OK', 'MISSING：全盘范围取门店仓在库行，先执行 2026-11-18-wms-inbound-inventory.sql')
     UNION ALL
     SELECT 3, '门店仓表 wms_warehouse',
            IF(EXISTS(SELECT 1 FROM information_schema.tables
                      WHERE table_schema = DATABASE() AND table_name = 'wms_warehouse'),
-             'OK', 'MISSING：全盘按门店仓取范围，先执行一期脚本 upgrade_2026_11_wms.sql')
+             'OK', 'MISSING：全盘按门店仓取范围，先执行一期脚本 2026-11-18-wms-inbound-inventory.sql')
     UNION ALL
     SELECT 4, '启用门店（store.status = 0）',
            IF(EXISTS(SELECT 1 FROM `store` WHERE deleted = 0 AND status = '0'),

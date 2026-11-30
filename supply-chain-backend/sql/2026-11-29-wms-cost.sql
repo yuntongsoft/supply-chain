@@ -14,10 +14,10 @@ SET @has_log_table = (SELECT COUNT(*) FROM information_schema.TABLES
                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wms_inventory_log');
 
 SELECT IF(@wms_dir_id IS NULL,
-          'SKIP：缺少 deleted=0 的仓储目录，请先执行 upgrade_2026_11_wms.sql',
+          'SKIP：缺少 deleted=0 的仓储目录，请先执行 2026-11-18-wms-inbound-inventory.sql',
           CONCAT('OK：仓储目录 menu_id = ', @wms_dir_id)) AS step_0_wms_dir_check;
 SELECT IF(@has_log_table = 0,
-          'SKIP：缺少 wms_inventory_log，请先执行 upgrade_2026_11_wms.sql',
+          'SKIP：缺少 wms_inventory_log，请先执行 2026-11-18-wms-inbound-inventory.sql',
           'OK：wms_inventory_log 已存在') AS step_0_log_table_check;
 
 -- ------------------------------------------------------------
@@ -47,7 +47,7 @@ PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 -- 一期建列时注释写的是「本期不落账」，这里同步成实际含义
 SET @ddl = (
   SELECT IF(COUNT(*) = 0,
-            'SELECT ''SKIP：缺少 wms_inventory.unit_cost，请先执行 upgrade_2026_11_wms.sql'' AS step_1_comment',
+            'SELECT ''SKIP：缺少 wms_inventory.unit_cost，请先执行 2026-11-18-wms-inbound-inventory.sql'' AS step_1_comment',
             'ALTER TABLE `wms_inventory` MODIFY COLUMN `unit_cost` decimal(10, 4) NOT NULL DEFAULT 0.0000 '
               'COMMENT ''库存单位成本（移动加权平均）：入库按本次单价加权更新，出库按当前均价记账、均价不变''')
   FROM information_schema.COLUMNS
@@ -80,7 +80,7 @@ SET @ddl = IF(
     ') t ON t.warehouse_id = inv.warehouse_id AND t.product_id = inv.product_id ',
     'SET inv.unit_cost = ROUND(t.cost_amount / t.cost_qty, 4) ',
     'WHERE inv.deleted = 0 AND inv.unit_cost = 0 AND t.cost_qty > 0 AND t.cost_amount > 0'),
-  'SELECT ''SKIP：缺少库存或入库明细表，请先执行 upgrade_2026_11_wms.sql'' AS step_2_backfill');
+  'SELECT ''SKIP：缺少库存或入库明细表，请先执行 2026-11-18-wms-inbound-inventory.sql'' AS step_2_backfill');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 -- ------------------------------------------------------------

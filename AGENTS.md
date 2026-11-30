@@ -34,18 +34,19 @@ mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gitee_supply_chain DEFAULT CH
 mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 ```
 
-`supply_chain.sql` 是基线。仓储与销售能力在 `supply-chain-backend/sql/upgrade_*.sql`，全新库按下面的期次顺序执行。`upgrade_2026_11_wms.sql` 是一期，但文件名排序会把它排到最后，不能直接按字典序跑：
+`supply_chain.sql` 是基线。仓储与销售能力在 `supply-chain-backend/sql/` 的日期脚本里，命名格式 `YYYY-MM-DD-主题.sql`，按文件名排序即执行顺序。全新库按下面的期次顺序执行：
 
-- `upgrade_2026_11_wms.sql`
-- `upgrade_2026_11_19_wms_outbound.sql`
-- `upgrade_2026_11_21_wms_stocktake.sql`
-- `upgrade_2026_11_23_wms_transfer.sql`
-- `upgrade_2026_11_27_wms_stocktake_full.sql`
-- `upgrade_2026_11_28_wms_cancel_reversal.sql`
-- `upgrade_2026_11_29_wms_cost.sql`
-- `upgrade_2026_11_30_sales.sql`
+- `2026-11-18-wms-inbound-inventory.sql`
+- `2026-11-19-wms-outbound.sql`
+- `2026-11-21-wms-stocktake.sql`
+- `2026-11-23-wms-transfer.sql`
+- `2026-11-27-wms-stocktake-full.sql`
+- `2026-11-28-wms-cancel-reversal.sql`
+- `2026-11-29-wms-cost.sql`
+- `2026-11-30-sales.sql`
+- `2026-11-30-drop-distributed-lock.sql`（删除已迁移到 Redis 的 MySQL 锁表，可在任意期次之后执行）
 
-旧库升级另按需执行 `upgrade_2026_11_05.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `upgrade_2026_11_20_menu_repair.sql`，再重跑一遍 `upgrade_2026_11_19_wms_outbound.sql`。
+旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。
 
 每个脚本都可重复执行，头部写了依赖自检和执行说明，执行前先看头部注释。新增表或列时先跑迁移再启动新版本后端，否则接口会因缺表缺列报错。
 
@@ -152,10 +153,10 @@ module/<模块>/
 
 ## 数据库迁移
 
-- 每次结构或种子变更新增一个 `upgrade_YYYY_MM_DD_主题.sql`，不要修改已经执行过的迁移脚本。
+- 每次结构或种子变更新增一个 `YYYY-MM-DD-主题.sql`（主题用英文短横线连接，如 `2026-11-30-sales.sql`），不要修改已经执行过的迁移脚本。
 - 脚本必须可重复执行：建表用 `CREATE TABLE IF NOT EXISTS`，加列前查 `information_schema`，种子用唯一键或 `WHERE NOT EXISTS` 去重。
 - 菜单按 `menu_code` 定位，禁止写死 `sys_menu` 主键。历史上写死 ID 曾覆盖 4 个按钮权限；`uk_menu_code` 还会吞掉重复编码。
-- 脚本开头放依赖自检查询，缺前置数据时明确提示先执行哪个脚本，参考 `upgrade_2026_11_30_sales.sql`。
+- 脚本开头放依赖自检查询，缺前置数据时明确提示先执行哪个脚本，参考 `2026-11-30-sales.sql`。
 - 不要插入绕过库存写入口的演示单据，否则会破坏「库存数量 = 流水累计」。
 - 种子中的密码与联系方式保持哈希或脱敏值，不要回填真实账号和手机号。
 

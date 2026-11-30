@@ -13,10 +13,10 @@ SET @wms_dir_id = (SELECT `id` FROM `sys_menu` WHERE `menu_code` = 'wms' AND `de
 SET @wms_inbound_id = (SELECT `id` FROM `sys_menu` WHERE `menu_code` = 'wms_inbound' AND `deleted` = 0 LIMIT 1);
 
 SELECT IF(@wms_dir_id IS NULL,
-          'SKIP：缺少 deleted=0 的仓储目录，请先执行 upgrade_2026_11_wms.sql',
+          'SKIP：缺少 deleted=0 的仓储目录，请先执行 2026-11-18-wms-inbound-inventory.sql',
           CONCAT('OK：仓储目录 menu_id = ', @wms_dir_id)) AS step_0_wms_dir_check;
 SELECT IF(@wms_inbound_id IS NULL,
-          'SKIP：缺少入库单菜单，请先执行 upgrade_2026_11_wms.sql',
+          'SKIP：缺少入库单菜单，请先执行 2026-11-18-wms-inbound-inventory.sql',
           CONCAT('OK：入库单 menu_id = ', @wms_inbound_id)) AS step_0_inbound_check;
 
 -- ------------------------------------------------------------
@@ -60,7 +60,7 @@ WHERE r.id IN (1, 2);
 -- ------------------------------------------------------------
 SET @ddl = (
   SELECT IF(COUNT(*) = 0,
-            'SELECT ''SKIP：缺少 wms_inventory_log.change_type，请先执行 upgrade_2026_11_wms.sql'' AS step_3_comment',
+            'SELECT ''SKIP：缺少 wms_inventory_log.change_type，请先执行 2026-11-18-wms-inbound-inventory.sql'' AS step_3_comment',
             CONCAT('ALTER TABLE `wms_inventory_log` MODIFY COLUMN `change_type` varchar(32) ',
                    'CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '''' ',
                    'COMMENT ''变动类型: 1-采购入库 2-期初入库 3-盘盈入库 4-调拨入库 5-其他入库 6-退货入库 ',

@@ -27,13 +27,13 @@ SELECT dependency, status FROM (
            IF((SELECT COUNT(*) FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wms_inventory_log'
                   AND COLUMN_NAME IN ('unit_cost', 'cost_amount')) = 2,
-              'OK', 'MISSING：先执行 upgrade_2026_11_29_wms_cost.sql') AS status
+              'OK', 'MISSING：先执行 2026-11-29-wms-cost.sql') AS status
     UNION ALL
     SELECT 2, '门店仓 wms_warehouse 与库存表 wms_inventory',
            IF((SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA = DATABASE()
                   AND TABLE_NAME IN ('wms_warehouse', 'wms_inventory')) = 2,
-              'OK', 'MISSING：先执行 upgrade_2026_11_wms.sql')
+              'OK', 'MISSING：先执行 2026-11-18-wms-inbound-inventory.sql')
     UNION ALL
     SELECT 3, '角色 1 与 2（超级管理员 / 采购运营）',
            IF((SELECT COUNT(*) FROM sys_role WHERE id IN (1, 2) AND deleted = 0) = 2,

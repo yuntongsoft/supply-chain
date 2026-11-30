@@ -11,15 +11,15 @@
 --      四个按钮权限在全库不存在，角色管理里勾选不到「分配权限」等动作。
 --   3) 二期出库单菜单段找不到父级目录，四条插入被 FROM DUAL 守卫跳过。
 --
--- 成因：upgrade_2026_11_05.sql 的按钮段不写死 ID，从 AUTO_INCREMENT = 7004 起自动编号，
---   占用了 7004-7036；upgrade_2026_11_wms.sql 的 4) 段却把仓储菜单写死为 7010-7013，
+-- 成因：2026-11-05-rbac-index-password.sql 的按钮段不写死 ID，从 AUTO_INCREMENT = 7004 起自动编号，
+--   占用了 7004-7036；2026-11-18-wms-inbound-inventory.sql 的 4) 段却把仓储菜单写死为 7010-7013，
 --   INSERT ... ON DUPLICATE KEY UPDATE 命中主键后按更新列表覆盖了这四行，
 --   而更新列表里没有 menu_code，于是旧行的编码留着、内容换成了仓储页面。
 --   一期脚本的 4) 段已改为按 menu_code 幂等，本脚本只修数据。
 --
 -- 执行方式（可重复执行）：
---   mysql -uroot -p supply_chain < upgrade_2026_11_20_menu_repair.sql
---   执行完再跑一遍 upgrade_2026_11_19_wms_outbound.sql，出库单菜单才会挂上目录。
+--   mysql -uroot -p supply_chain < 2026-11-20-menu-repair.sql
+--   执行完再跑一遍 2026-11-19-wms-outbound.sql，出库单菜单才会挂上目录。
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -76,7 +76,7 @@ WHERE @wms_dir_id IS NOT NULL AND `menu_code` IN ('wms_inventory', 'wms_inbound'
 
 -- ------------------------------------------------------------
 -- 3) 重建被覆盖掉的 4 个系统管理按钮权限
---    父级按 menu_code 现取；排序沿用 upgrade_2026_11_05.sql 7.2 的原始定义
+--    父级按 menu_code 现取；排序沿用 2026-11-05-rbac-index-password.sql 7.2 的原始定义
 -- ------------------------------------------------------------
 SET @p_system_role := (SELECT `id` FROM `sys_menu` WHERE `menu_code` = 'system_role' AND `deleted` = 0 LIMIT 1);
 SET @p_system_menu := (SELECT `id` FROM `sys_menu` WHERE `menu_code` = 'system_menu' AND `deleted` = 0 LIMIT 1);
@@ -110,7 +110,7 @@ SELECT @p_system_menu, '编辑菜单', 'system_menu_edit', 'button', NULL, NULL,
 FROM DUAL WHERE @p_system_menu IS NOT NULL;
 
 -- 被覆盖时这几行原有的角色授权跟着一起丢了，只补超级管理员；
--- 采购运营按 upgrade_2026_11_05.sql 9.1 的口径不授予系统管理写权限
+-- 采购运营按 2026-11-05-rbac-index-password.sql 9.1 的口径不授予系统管理写权限
 SET @role_super := (SELECT `id` FROM `sys_role` WHERE `role_code` = 'SUPER_ADMIN' AND `deleted` = 0 LIMIT 1);
 
 INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`)
@@ -121,7 +121,7 @@ WHERE @role_super IS NOT NULL AND m.`deleted` = 0
 -- ------------------------------------------------------------
 -- 4) 修复结果自检
 --    期望：wms_dir_menu_code = wms；错位行数 = 0；四个按钮码齐了且已授权给角色 1；
---    出库单菜单行数为 0 是正常的，补跑 upgrade_2026_11_19_wms_outbound.sql 第 3 节后应为 4
+--    出库单菜单行数为 0 是正常的，补跑 2026-11-19-wms-outbound.sql 第 3 节后应为 4
 -- ------------------------------------------------------------
 SELECT (SELECT menu_code FROM `sys_menu` WHERE `path` = '/wms' AND deleted = 0) AS wms_dir_menu_code,
        (SELECT COUNT(*) FROM `sys_menu` WHERE deleted = 0 AND `path` LIKE '/wms%'

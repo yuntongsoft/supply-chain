@@ -3,7 +3,7 @@
 -- 日期：2026-11-23    分支：wms-dev
 --
 -- 执行方式（脚本可重复执行）：
---   mysql -uroot -p supply_chain < upgrade_2026_11_23_wms_transfer.sql
+--   mysql -uroot -p supply_chain < 2026-11-23-wms-transfer.sql
 --
 -- 内容：
 --   1) 2 张 wms_ 表：调拨单、调拨明细
@@ -33,13 +33,13 @@ SELECT dependency, status FROM (
            IF((SELECT COUNT(*) FROM information_schema.tables
                WHERE table_schema = DATABASE()
                  AND table_name IN ('wms_inventory', 'wms_inventory_log')) = 2,
-             'OK', 'MISSING：本库没跑过一期，先执行 upgrade_2026_11_wms.sql 再执行本脚本') AS status
+             'OK', 'MISSING：本库没跑过一期，先执行 2026-11-18-wms-inbound-inventory.sql 再执行本脚本') AS status
     UNION ALL
     SELECT 2, '二期表 wms_outbound_order / wms_outbound_item',
            IF((SELECT COUNT(*) FROM information_schema.tables
                WHERE table_schema = DATABASE()
                  AND table_name IN ('wms_outbound_order', 'wms_outbound_item')) = 2,
-             'OK', 'MISSING：调拨审核要生成出库单，先执行 upgrade_2026_11_19_wms_outbound.sql')
+             'OK', 'MISSING：调拨审核要生成出库单，先执行 2026-11-19-wms-outbound.sql')
     UNION ALL
     SELECT 3, '仓储目录 sys_menu.menu_code = wms（未删除）',
            IF(EXISTS(SELECT 1 FROM sys_menu WHERE deleted = 0 AND menu_code = 'wms'),
@@ -148,7 +148,7 @@ WHERE `menu_code` = 'wms' AND deleted = 1;
 SET @wms_parent_id = (SELECT m.id FROM `sys_menu` m WHERE m.deleted = 0 AND m.menu_code = 'wms' LIMIT 1);
 
 SELECT IF(@wms_parent_id IS NULL,
-          'SKIP：没有 deleted=0 的仓储目录，调拨单菜单未写入，补跑 upgrade_2026_11_wms.sql 后重跑本节',
+          'SKIP：没有 deleted=0 的仓储目录，调拨单菜单未写入，补跑 2026-11-18-wms-inbound-inventory.sql 后重跑本节',
           CONCAT('OK：仓储目录 menu_id = ', @wms_parent_id)) AS step_3_parent_check;
 
 INSERT IGNORE INTO `sys_menu`
