@@ -8,6 +8,7 @@
     <a href="#-在线体验">体验</a> •
     <a href="#-功能特性">功能</a> •
     <a href="#-技术栈">技术栈</a> •
+    <a href="#-系统架构">架构</a> •
     <a href="#-项目结构">结构</a> •
     <a href="#-快速开始">部署</a> •
     <a href="#-后续规划">规划</a> •
@@ -136,6 +137,49 @@
 |------|------|
 | UniApp（Vue 3） | 跨平台开发框架 |
 | 微信小程序 / H5 / App | 目标平台 |
+
+---
+
+## 🏗 系统架构
+
+单体后端 + 三类客户端的私有化部署形态：管理后台、门店端与供应商端共用同一后端，按路由前缀和登录类型隔离数据边界。
+
+```mermaid
+flowchart TB
+    subgraph client["客户端"]
+        admin["管理后台<br/>Vue 3 + Element Plus"]
+        store["门店端小程序<br/>uni-app"]
+        supplier["供应商端小程序<br/>uni-app"]
+    end
+
+    subgraph backend["后端服务 · Spring Boot 3 / JDK 17"]
+        gateway["认证与路由隔离<br/>Sa-Token<br/>/api/admin · /api/store · /api/supplier"]
+        modules["业务模块<br/>dashboard · dict · file · inquiry · product · purchase<br/>report · sales · store · supplier · system · wms"]
+        common["公共能力<br/>统一返回 · 全局异常 · 操作日志 · 参数校验"]
+        scheduler["分布式锁与定时任务<br/>Redisson · 过期询价 / 逾期检查 / 异常升级"]
+    end
+
+    subgraph storage["数据与存储"]
+        mysql[("MySQL 8<br/>业务数据 · 库存台账")]
+        redis[("Redis<br/>分布式锁")]
+        file[("文件存储<br/>本地磁盘 / 对象存储")]
+    end
+
+    admin -->|HTTP| gateway
+    store -->|HTTP| gateway
+    supplier -->|HTTP| gateway
+    gateway --> modules
+    common -.-> modules
+    scheduler --> modules
+    modules --> mysql
+    modules --> file
+    scheduler --> redis
+```
+
+- **接入层**：三类客户端分别走 `/api/admin`、`/api/store`、`/api/supplier`，Sa-Token 按登录类型隔离；门店与供应商 Token 不能调用管理端接口。
+- **业务层**：按业务域分包，统一采用 Controller（admin / store / supplier）→ Service → Mapper 分层，复杂 SQL 放在 `resources/mapper` 下的 XML。
+- **公共层**：统一返回、异常处理、权限注解、操作日志等横切能力；库存变动只允许经由 `InventoryMovementSupport` 写入口，保证库存数量与流水累计一致。
+- **中间件**：MySQL 承载业务数据与库存流水，Redis 只用于分布式锁（多实例互斥与定时任务防重），文件按配置落本地磁盘或对象存储。
 
 ---
 
