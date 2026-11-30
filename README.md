@@ -277,7 +277,7 @@ mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gitee_supply_chain DEFAULT CH
 mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 ```
 
-> ⚠️ **请修改默认配置**：`supply-chain-backend/src/main/resources/application-dev.yml` 中的数据库账号密码（`root/root`）与文件签名密钥都是本地占位值，请按自己的环境修改。生产环境必须通过环境变量注入数据库与 Redis 连接信息，不要在配置文件中填写真实口令。
+> ⚠️ **请修改默认配置**：仓库不保存数据库账号密码，启动前通过环境变量 `SPRING_DATASOURCE_USERNAME`（默认 `root`）与 `SPRING_DATASOURCE_PASSWORD` 提供；`application-dev.yml` 中的文件签名密钥同样只是本地占位值。生产环境必须通过环境变量注入数据库与 Redis 连接信息，不要在配置文件中填写真实口令。
 
 > 初始化脚本尚未包含门店仓储（`wms_`）表与菜单，导入后需再依次执行 `supply-chain-backend/sql/2026-11-18-wms-inbound-inventory.sql`（一期：入库单与库存）、`supply-chain-backend/sql/2026-11-19-wms-outbound.sql`（二期：出库单）、`supply-chain-backend/sql/2026-11-21-wms-stocktake.sql`（三期：盘点单）、`supply-chain-backend/sql/2026-11-23-wms-transfer.sql`（四期：调拨单）、`supply-chain-backend/sql/2026-11-27-wms-stocktake-full.sql`（五期：全盘盘点）和 `supply-chain-backend/sql/2026-11-28-wms-cancel-reversal.sql`（六期：单据作废冲销）、`supply-chain-backend/sql/2026-11-29-wms-cost.sql`（七期：库存成本落账与成本报表）和 `supply-chain-backend/sql/2026-11-30-sales.sql`（八期：销售与退货，九期：毛利分析）。已有旧库升级时，按需执行 `supply-chain-backend/sql/2026-11-01-quote-purchase-fields.sql` 和 `supply-chain-backend/sql/2026-11-01-menu-restructure.sql`（以上脚本均幂等，可重复执行）。
 
@@ -296,10 +296,15 @@ docker run -d --name supply-chain-redis -p 6379:6379 redis:7-alpine
 ```bash
 cd supply-chain-backend
 
-# 数据库连接在 src/main/resources/application-dev.yml 中配置
+# 数据库账号密码不写入仓库，启动前通过环境变量提供
+export SPRING_DATASOURCE_USERNAME=root
+export SPRING_DATASOURCE_PASSWORD=你的数据库密码
+
 mvn clean package -DskipTests
 java -jar target/supply-chain-backend.jar
 ```
+
+Windows 下用 `set` 设置同样的环境变量，或直接在 IDE 运行配置里填写。
 
 - 默认启用 `dev` 配置，数据库为 `gitee_supply_chain`
 - 服务端口为 `8081`，API 文档：`http://localhost:8081/doc.html`

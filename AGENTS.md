@@ -27,7 +27,7 @@
 
 ### 数据库
 
-开发环境读取 `application-dev.yml`：`localhost:3306` 的 `gitee_supply_chain`，默认账号 `root/root`。
+开发环境读取 `application-dev.yml`：`localhost:3306` 的 `gitee_supply_chain`；账号默认 `root`，密码不写入仓库，启动前通过 `SPRING_DATASOURCE_PASSWORD` 环境变量提供。
 
 ```bash
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gitee_supply_chain DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
