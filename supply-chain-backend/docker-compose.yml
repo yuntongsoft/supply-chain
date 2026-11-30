@@ -1,9 +1,7 @@
-version: '3.8'
-
 services:
   mysql:
     image: mysql:8.0
-    container_name: supply-chain.sql-mysql
+    container_name: supply-chain-mysql
     restart: unless-stopped
     ports:
       - "3306:3306"
@@ -12,7 +10,16 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       TZ: Asia/Shanghai
     volumes:
-      - ./sql/supply_chain.sql:/docker-entrypoint-initdb.d/01-supply_chain.sql:ro
+      - ./sql/supply_chain.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/2026-11-18-wms-inbound-inventory.sql:/docker-entrypoint-initdb.d/02-wms-inbound.sql:ro
+      - ./sql/2026-11-19-wms-outbound.sql:/docker-entrypoint-initdb.d/03-wms-outbound.sql:ro
+      - ./sql/2026-11-21-wms-stocktake.sql:/docker-entrypoint-initdb.d/04-wms-stocktake.sql:ro
+      - ./sql/2026-11-23-wms-transfer.sql:/docker-entrypoint-initdb.d/05-wms-transfer.sql:ro
+      - ./sql/2026-11-27-wms-stocktake-full.sql:/docker-entrypoint-initdb.d/06-wms-stocktake-full.sql:ro
+      - ./sql/2026-11-28-wms-cancel-reversal.sql:/docker-entrypoint-initdb.d/07-wms-cancel-reversal.sql:ro
+      - ./sql/2026-11-29-wms-cost.sql:/docker-entrypoint-initdb.d/08-wms-cost.sql:ro
+      - ./sql/2026-11-30-sales.sql:/docker-entrypoint-initdb.d/09-sales.sql:ro
+      - ./sql/2026-11-30-drop-distributed-lock.sql:/docker-entrypoint-initdb.d/10-drop-distributed-lock.sql:ro
       - mysql-data:/var/lib/mysql
     command:
       --default-authentication-plugin=mysql_native_password
@@ -29,7 +36,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: supply-chain.sql-redis
+    container_name: supply-chain-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
@@ -49,7 +56,7 @@ services:
     build:
       context: ..
       dockerfile: supply-chain-backend/Dockerfile
-    container_name: supply-chain.sql-backend
+    container_name: supply-chain-backend
     restart: unless-stopped
     ports:
       - "8081:8081"
@@ -61,6 +68,7 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS 必须配置，多个来源用逗号分隔}
       FILE_SERVER_URL: ${FILE_SERVER_URL:?FILE_SERVER_URL 必须指向对外可访问的后端地址}
       FILE_ACCESS_SECRET: ${FILE_ACCESS_SECRET:?FILE_ACCESS_SECRET 至少 32 字节}
       TZ: Asia/Shanghai

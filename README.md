@@ -62,7 +62,9 @@
 
 > 💡 **提示**：演示数据会定期重置，请放心操作。微信内如无法直接打开链接，请点击右上角「⋯」→「在浏览器中打开」。
 >
-> 本地导入 `supply-chain-backend/sql/supply_chain.sql` 后，内置账号为：门店 `store_bj_cy / admin123`、供应商 `supp_xinyuan / admin123`、后台管理员 `admin / admin123`。
+> 演示环境运行的是功能更全的发行版，界面品牌为「店采销…」，与仓库名称不一致属正常。
+>
+> 本地导入 `supply-chain-backend/sql/supply_chain.sql` 后，内置账号为：门店 `store_bj_cy / 123456`、供应商 `supp_xinyuan / 123456`、后台管理员 `admin / 123456`。
 
 ---
 
@@ -329,16 +331,30 @@ pnpm dev
 
 ### 方式二：Docker Compose（可选）
 
-仓库提供 `supply-chain-backend/Dockerfile` 与 `docker-compose.yml` 作为容器化参考，使用前需按实际环境补齐：
+仓库提供 `supply-chain-backend/Dockerfile` 与 `docker-compose.yml`。首次初始化会按顺序执行基线 `sql/supply_chain.sql`、门店仓储与销售迁移脚本、锁表清理脚本，不需要再手工导入 SQL。
 
-- 准备 `.env`，配置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`SPRING_DATASOURCE_URL/USERNAME/PASSWORD`、`REDIS_PASSWORD`
-- 将初始化 SQL 放到 `supply-chain-backend/sql/init.sql`
-- compose 已包含 Redis 服务，后端通过 `SPRING_DATA_REDIS_HOST=redis` 连接
+使用前在 `supply-chain-backend/.env` 中准备：
+
+```ini
+MYSQL_ROOT_PASSWORD=change-me
+MYSQL_DATABASE=supply_chain
+SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/supply_chain?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+SPRING_DATASOURCE_USERNAME=root
+SPRING_DATASOURCE_PASSWORD=change-me
+REDIS_PASSWORD=change-me
+FILE_SERVER_URL=http://<对外可访问地址>:8081
+FILE_ACCESS_SECRET=<至少 32 字节随机串>
+CORS_ALLOWED_ORIGINS=http://<前端地址>:3000
+```
+
+`SPRING_DATASOURCE_URL` 的主机名必须是 `mysql`；数据源账号对接的是 MySQL root 时，`SPRING_DATASOURCE_PASSWORD` 与 `MYSQL_ROOT_PASSWORD` 保持一致。`FILE_ACCESS_SECRET` 不足 32 字节后端会拒绝启动。
 
 ```bash
 cd supply-chain-backend
 docker compose up -d --build
 ```
+
+初始化脚本只在 `mysql-data` 卷为空时执行。已有数据卷升级时，比照「方式一」的清单手工执行新增脚本，或在确认数据可丢弃后 `docker compose down -v` 重建。
 
 ---
 
