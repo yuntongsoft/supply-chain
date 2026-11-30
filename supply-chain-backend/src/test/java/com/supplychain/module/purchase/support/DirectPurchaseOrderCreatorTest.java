@@ -38,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -128,7 +130,11 @@ class DirectPurchaseOrderCreatorTest {
         inquiryItem.setSpecification("500g/袋");
         inquiryItem.setUnit("袋");
 
-        when(distributedLock.tryLock("purchase_order:direct_create:10", 60)).thenReturn(true);
+        doAnswer(invocation -> {
+            Runnable action = invocation.getArgument(2);
+            action.run();
+            return null;
+        }).when(distributedLock).executeWithLock(anyString(), anyString(), any(Runnable.class));
         when(creationSupport.validateInquiryExists(10L)).thenReturn(inquiry);
         when(purchaseOrderMapper.selectCount(any())).thenReturn(0L);
         when(quoteMapper.selectByInquiryId(10L)).thenReturn(List.of(quote));
@@ -142,8 +148,7 @@ class DirectPurchaseOrderCreatorTest {
 
         creator.createFromDirectInquiry(vo);
 
-        verify(distributedLock).tryLock("purchase_order:direct_create:10", 60);
-        verify(distributedLock).unlock("purchase_order:direct_create:10");
+        verify(distributedLock).executeWithLock(eq("purchase_order:direct_create:10"), anyString(), any(Runnable.class));
 
         ArgumentCaptor<PurchaseOrder> orderCaptor = ArgumentCaptor.forClass(PurchaseOrder.class);
         verify(purchaseOrderMapper).insert(orderCaptor.capture());

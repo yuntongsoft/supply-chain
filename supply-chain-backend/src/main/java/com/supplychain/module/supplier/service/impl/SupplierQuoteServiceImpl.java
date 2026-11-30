@@ -29,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -74,6 +74,8 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
     private final FileUploadInfoService fileUploadInfoService;
     private final ProductSupplierBindingMapper productSupplierBindingMapper; // 添加供应商绑定校验
     private final DistributedLock distributedLock; // 分布式锁防止并发报价
+    /** 事务模板，锁内执行，事务提交后才释放锁 */
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 查询指定供应商在某询价单下的报价，联表一次取回报价单与明细
@@ -110,109 +112,99 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
      * @param supplierId 当前登录供应商 ID
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void submit(SupplierQuoteSubmitVO vo, Long supplierId) {
         log.info("请求参数: inquiryId={}, supplierId={}", vo.getInquiryId(), supplierId);
-            
+
         Long inquiryId = vo.getInquiryId();
-    
-        // 使用分布式锁防止并发报价（同一供应商对同一询价单）
         String lockKey = "supplier_quote:" + inquiryId + ":" + supplierId;
-        boolean locked = distributedLock.tryLock(lockKey, 30); // 30秒超时
-        if (!locked) {
-            log.warn("[并发控制] 供应商 {} 对询价单 {} 的报价正在处理中，拒绝重复提交", supplierId, inquiryId);
-            throw new BusinessException("报价提交中，请勿重复操作");
+        distributedLock.executeWithLock(lockKey, "报价提交中，请勿重复操作", () ->
+                transactionTemplate.executeWithoutResult(status -> doSubmit(vo, supplierId)));
+    }
+
+    private void doSubmit(SupplierQuoteSubmitVO vo, Long supplierId) {
+        Long inquiryId = vo.getInquiryId();
+        InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
+        if (inquiry == null) {
+            log.warn("询价单不存在: inquiryId={}", inquiryId);
+            throw new BusinessException("询价单不存在");
         }
-    
-        try {
-            InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
-            if (inquiry == null) {
-                log.warn("询价单不存在: inquiryId={}", inquiryId);
-                throw new BusinessException("询价单不存在");
-            }
-                
-            if (inquiry.getDeadline() != null && LocalDateTime.now().isAfter(inquiry.getDeadline())) {
-                log.warn("询价已截止: inquiryId={}, deadline={}", inquiryId, inquiry.getDeadline());
-                throw new BusinessException("询价已截止，无法提交报价");
-            }
-            log.debug("询价单校验通过: {}", inquiry.getInquiryNo());
-    
-            Supplier supplier = supplierMapper.selectById(supplierId);
-            if (supplier == null) {
-                log.error("供应商信息不存在: supplierId={}", supplierId);
-                throw new BusinessException("供应商信息不存在");
-            }
-                
-            validateSupplierProductBinding(inquiryId, supplierId, vo.getItems());
-                
-            log.debug("供应商信息: {}", supplier.getSupplierName());
-    
-            // 校验是否已报价（同一询价单同一供应商只能报价一次）
-            QuoteDTO existingQuote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
-                
-            if (existingQuote != null) {
-                // 检查当前报价状态，如果已报价则不允许修改
-                String currentStatus = existingQuote.getStatus();
-                if (!StatusEnum.QuoteStatus.PENDING_QUOTE.getValue().equals(currentStatus)) {
-                    log.warn("供应商已报价，不允许再次报价: inquiryId={}, supplierId={}, currentStatus={}", 
-                            inquiryId, supplierId, currentStatus);
-                    throw new BusinessException("报价已提交，不允许修改");
-                }
-                log.info("检测到有待报价记录，执行更新操作: quoteId={}", existingQuote.getId());
-            }
-                
-            Quote quote;
-            boolean isUpdate = false;
-            if (existingQuote != null) {
-                quote = BeanUtil.copyProperties(existingQuote, Quote.class);
-                isUpdate = true;
-            } else {
-                log.info("未找到报价记录，创建新记录: inquiryId={}, supplierId={}", inquiryId, supplierId);
-                quote = new Quote();
-                quote.setInquiryId(inquiryId);
-                quote.setSupplierId(supplierId);
-                quote.setSupplierName(supplier.getSupplierName());
-                quote.setStatus(StatusEnum.QuoteStatus.PENDING_QUOTE.getValue()); // 待报价
-                try {
-                    quoteMapper.insert(quote);
-                    log.info("创建报价记录成功: quoteId={}", quote.getId());
-                } catch (DuplicateKeyException e) {
-                    // 并发初始化或重复提交时由唯一索引兜底，提示刷新后重试
-                    throw new BusinessException("QUOTE_DUPLICATE", "报价记录已存在，请刷新后重试");
-                }
-            }
-    
-            updateQuoteBasicInfo(quote, vo);
-                
-            // 删除旧明细和素材
-            if (isUpdate) {
-                deleteOldQuoteItems(quote.getId());
-            }
-    
-            // 插入新明细和素材，计算总金额
-            // 明细重建前续期，避免批量写入耗时超过初始租约后锁被其他实例抢占
-            distributedLock.renew(lockKey, 30);
-            BigDecimal totalAmount = insertNewQuoteItems(quote, vo.getItems());
-                
-            quote.setTotalAmount(totalAmount);
-            quote.setStatus(StatusEnum.QuoteStatus.QUOTED.getValue()); // 已报价（平台比价中）
-            quote.setQuoteSubmitTime(LocalDateTime.now());
-            quoteMapper.updateById(quote);
-                
-            updateInquiryOrderStatus(inquiryId);
-                
-            log.info("操作类型: {}, 报价单ID: {}, 供应商: {}, 总金额: {}", 
-                    isUpdate ? "更新" : "新建", quote.getId(), supplier.getSupplierName(), totalAmount);
-    
-            // 重新计算供应商统计指标（报价次数、中标率等）
-            supplierManagementService.recalculateSupplierStats(supplierId);
-    
-            // 通知管理员供应商已报价
-            sysNotificationService.notifyQuoteSubmit(supplier.getSupplierName(), inquiry.getInquiryNo());
-        } finally {
-            // 确保释放锁
-            distributedLock.unlock(lockKey);
+            
+        if (inquiry.getDeadline() != null && LocalDateTime.now().isAfter(inquiry.getDeadline())) {
+            log.warn("询价已截止: inquiryId={}, deadline={}", inquiryId, inquiry.getDeadline());
+            throw new BusinessException("询价已截止，无法提交报价");
         }
+        log.debug("询价单校验通过: {}", inquiry.getInquiryNo());
+
+        Supplier supplier = supplierMapper.selectById(supplierId);
+        if (supplier == null) {
+            log.error("供应商信息不存在: supplierId={}", supplierId);
+            throw new BusinessException("供应商信息不存在");
+        }
+            
+        validateSupplierProductBinding(inquiryId, supplierId, vo.getItems());
+            
+        log.debug("供应商信息: {}", supplier.getSupplierName());
+
+        // 校验是否已报价（同一询价单同一供应商只能报价一次）
+        QuoteDTO existingQuote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
+            
+        if (existingQuote != null) {
+            // 检查当前报价状态，如果已报价则不允许修改
+            String currentStatus = existingQuote.getStatus();
+            if (!StatusEnum.QuoteStatus.PENDING_QUOTE.getValue().equals(currentStatus)) {
+                log.warn("供应商已报价，不允许再次报价: inquiryId={}, supplierId={}, currentStatus={}", 
+                        inquiryId, supplierId, currentStatus);
+                throw new BusinessException("报价已提交，不允许修改");
+            }
+            log.info("检测到有待报价记录，执行更新操作: quoteId={}", existingQuote.getId());
+        }
+            
+        Quote quote;
+        boolean isUpdate = false;
+        if (existingQuote != null) {
+            quote = BeanUtil.copyProperties(existingQuote, Quote.class);
+            isUpdate = true;
+        } else {
+            log.info("未找到报价记录，创建新记录: inquiryId={}, supplierId={}", inquiryId, supplierId);
+            quote = new Quote();
+            quote.setInquiryId(inquiryId);
+            quote.setSupplierId(supplierId);
+            quote.setSupplierName(supplier.getSupplierName());
+            quote.setStatus(StatusEnum.QuoteStatus.PENDING_QUOTE.getValue()); // 待报价
+            try {
+                quoteMapper.insert(quote);
+                log.info("创建报价记录成功: quoteId={}", quote.getId());
+            } catch (DuplicateKeyException e) {
+                // 并发初始化或重复提交时由唯一索引兜底，提示刷新后重试
+                throw new BusinessException("QUOTE_DUPLICATE", "报价记录已存在，请刷新后重试");
+            }
+        }
+
+        updateQuoteBasicInfo(quote, vo);
+            
+        // 删除旧明细和素材
+        if (isUpdate) {
+            deleteOldQuoteItems(quote.getId());
+        }
+
+        // 插入新明细和素材，计算总金额
+        BigDecimal totalAmount = insertNewQuoteItems(quote, vo.getItems());
+            
+        quote.setTotalAmount(totalAmount);
+        quote.setStatus(StatusEnum.QuoteStatus.QUOTED.getValue()); // 已报价（平台比价中）
+        quote.setQuoteSubmitTime(LocalDateTime.now());
+        quoteMapper.updateById(quote);
+            
+        updateInquiryOrderStatus(inquiryId);
+            
+        log.info("操作类型: {}, 报价单ID: {}, 供应商: {}, 总金额: {}", 
+                isUpdate ? "更新" : "新建", quote.getId(), supplier.getSupplierName(), totalAmount);
+
+        // 重新计算供应商统计指标（报价次数、中标率等）
+        supplierManagementService.recalculateSupplierStats(supplierId);
+
+        // 通知管理员供应商已报价
+        sysNotificationService.notifyQuoteSubmit(supplier.getSupplierName(), inquiry.getInquiryNo());
     }
 
     /**
@@ -294,81 +286,76 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
      * @param supplierId 当前登录供应商 ID
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void withdraw(Long inquiryId, Long supplierId) {
         log.info("[报价撤回] 开始，inquiryId={}, supplierId={}", inquiryId, supplierId);
 
-        // 与提交共用同一把锁，避免「撤回 + 提交」并发写入同一条报价
         String lockKey = "supplier_quote:" + inquiryId + ":" + supplierId;
-        if (!distributedLock.tryLock(lockKey, 30)) {
-            throw new BusinessException("OPERATION_NOT_ALLOWED", "报价正在处理中，请稍后重试");
+        distributedLock.executeWithLock(lockKey, "报价正在处理中，请稍后重试", () ->
+                transactionTemplate.executeWithoutResult(status -> doWithdraw(inquiryId, supplierId)));
+    }
+
+    private void doWithdraw(Long inquiryId, Long supplierId) {
+        InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
+        if (inquiry == null) {
+            throw new BusinessException("RESOURCE_NOT_FOUND", "询价单不存在");
+        }
+        String inquiryStatus = inquiry.getStatus();
+        if (StatusEnum.InquiryStatus.COMPLETED.getValue().equals(inquiryStatus)
+                || StatusEnum.InquiryStatus.CLOSED.getValue().equals(inquiryStatus)
+                || StatusEnum.InquiryStatus.EXPIRED.getValue().equals(inquiryStatus)) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "询价单已结束或关闭，报价不可撤回");
+        }
+        if (inquiry.getDeadline() != null && LocalDateTime.now().isAfter(inquiry.getDeadline())) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "询价已截止，报价不可撤回");
         }
 
-        try {
-            InquiryOrder inquiry = inquiryOrderMapper.selectById(inquiryId);
-            if (inquiry == null) {
-                throw new BusinessException("RESOURCE_NOT_FOUND", "询价单不存在");
-            }
-            String inquiryStatus = inquiry.getStatus();
-            if (StatusEnum.InquiryStatus.COMPLETED.getValue().equals(inquiryStatus)
-                    || StatusEnum.InquiryStatus.CLOSED.getValue().equals(inquiryStatus)
-                    || StatusEnum.InquiryStatus.EXPIRED.getValue().equals(inquiryStatus)) {
-                throw new BusinessException("OPERATION_NOT_ALLOWED", "询价单已结束或关闭，报价不可撤回");
-            }
-            if (inquiry.getDeadline() != null && LocalDateTime.now().isAfter(inquiry.getDeadline())) {
-                throw new BusinessException("OPERATION_NOT_ALLOWED", "询价已截止，报价不可撤回");
-            }
-
-            QuoteDTO existingQuote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
-            if (existingQuote == null) {
-                throw new BusinessException("RESOURCE_NOT_FOUND", "未找到报价记录");
-            }
-            String currentStatus = existingQuote.getStatus();
-            if (!StatusEnum.QuoteStatus.QUOTED.getValue().equals(currentStatus)
-                    && !StatusEnum.QuoteStatus.COMPARING.getValue().equals(currentStatus)) {
-                throw new BusinessException("OPERATION_NOT_ALLOWED",
-                        "当前报价状态为「" + StatusEnum.QuoteStatus.getLabel(currentStatus) + "」，不可撤回");
-            }
-            boolean hasWonItem = existingQuote.getItems() != null && existingQuote.getItems().stream()
-                    .anyMatch(i -> StatusEnum.QuoteStatus.WON.getValue().equals(i.getStatus())
-                            || StatusEnum.QuoteStatus.PARTIALLY_WON.getValue().equals(i.getStatus()));
-            if (hasWonItem) {
-                throw new BusinessException("OPERATION_NOT_ALLOWED", "报价已中标，不可撤回");
-            }
-
-            deleteOldQuoteItems(existingQuote.getId());
-            restorePendingQuoteItems(inquiryId, supplierId, existingQuote.getId());
-
-            int updated = quoteMapper.update(null, new LambdaUpdateWrapper<Quote>()
-                    .eq(Quote::getId, existingQuote.getId())
-                    .eq(Quote::getStatus, currentStatus)
-                    .set(Quote::getStatus, StatusEnum.QuoteStatus.PENDING_QUOTE.getValue())
-                    .set(Quote::getTotalAmount, BigDecimal.ZERO)
-                    .set(Quote::getQuoteSubmitTime, null));
-            if (updated != 1) {
-                throw new BusinessException("OPERATION_NOT_ALLOWED", "报价状态已变更，请刷新后重试");
-            }
-
-            Long activeCount = quoteMapper.selectCount(new LambdaQueryWrapper<Quote>()
-                    .eq(Quote::getInquiryId, inquiryId)
-                    .in(Quote::getStatus,
-                            StatusEnum.QuoteStatus.QUOTED.getValue(),
-                            StatusEnum.QuoteStatus.COMPARING.getValue(),
-                            StatusEnum.QuoteStatus.WON.getValue(),
-                            StatusEnum.QuoteStatus.PARTIALLY_WON.getValue()));
-            if (activeCount == null || activeCount == 0) {
-                inquiryOrderMapper.update(null, new LambdaUpdateWrapper<InquiryOrder>()
-                        .eq(InquiryOrder::getId, inquiryId)
-                        .eq(InquiryOrder::getStatus, inquiryStatus)
-                        .set(InquiryOrder::getStatus, StatusEnum.InquiryStatus.PENDING_QUOTE.getValue()));
-                log.info("[报价撤回] 询价单 {} 已无有效报价，状态回退为待报价", inquiry.getInquiryNo());
-            }
-
-            supplierManagementService.recalculateSupplierStats(supplierId);
-            log.info("[报价撤回] 完成，inquiryId={}, supplierId={}", inquiryId, supplierId);
-        } finally {
-            distributedLock.unlock(lockKey);
+        QuoteDTO existingQuote = quoteMapper.selectByInquiryAndSupplier(inquiryId, supplierId);
+        if (existingQuote == null) {
+            throw new BusinessException("RESOURCE_NOT_FOUND", "未找到报价记录");
         }
+        String currentStatus = existingQuote.getStatus();
+        if (!StatusEnum.QuoteStatus.QUOTED.getValue().equals(currentStatus)
+                && !StatusEnum.QuoteStatus.COMPARING.getValue().equals(currentStatus)) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED",
+                    "当前报价状态为「" + StatusEnum.QuoteStatus.getLabel(currentStatus) + "」，不可撤回");
+        }
+        boolean hasWonItem = existingQuote.getItems() != null && existingQuote.getItems().stream()
+                .anyMatch(i -> StatusEnum.QuoteStatus.WON.getValue().equals(i.getStatus())
+                        || StatusEnum.QuoteStatus.PARTIALLY_WON.getValue().equals(i.getStatus()));
+        if (hasWonItem) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "报价已中标，不可撤回");
+        }
+
+        deleteOldQuoteItems(existingQuote.getId());
+        restorePendingQuoteItems(inquiryId, supplierId, existingQuote.getId());
+
+        int updated = quoteMapper.update(null, new LambdaUpdateWrapper<Quote>()
+                .eq(Quote::getId, existingQuote.getId())
+                .eq(Quote::getStatus, currentStatus)
+                .set(Quote::getStatus, StatusEnum.QuoteStatus.PENDING_QUOTE.getValue())
+                .set(Quote::getTotalAmount, BigDecimal.ZERO)
+                .set(Quote::getQuoteSubmitTime, null));
+        if (updated != 1) {
+            throw new BusinessException("OPERATION_NOT_ALLOWED", "报价状态已变更，请刷新后重试");
+        }
+
+        Long activeCount = quoteMapper.selectCount(new LambdaQueryWrapper<Quote>()
+                .eq(Quote::getInquiryId, inquiryId)
+                .in(Quote::getStatus,
+                        StatusEnum.QuoteStatus.QUOTED.getValue(),
+                        StatusEnum.QuoteStatus.COMPARING.getValue(),
+                        StatusEnum.QuoteStatus.WON.getValue(),
+                        StatusEnum.QuoteStatus.PARTIALLY_WON.getValue()));
+        if (activeCount == null || activeCount == 0) {
+            inquiryOrderMapper.update(null, new LambdaUpdateWrapper<InquiryOrder>()
+                    .eq(InquiryOrder::getId, inquiryId)
+                    .eq(InquiryOrder::getStatus, inquiryStatus)
+                    .set(InquiryOrder::getStatus, StatusEnum.InquiryStatus.PENDING_QUOTE.getValue()));
+            log.info("[报价撤回] 询价单 {} 已无有效报价，状态回退为待报价", inquiry.getInquiryNo());
+        }
+
+        supplierManagementService.recalculateSupplierStats(supplierId);
+        log.info("[报价撤回] 完成，inquiryId={}, supplierId={}", inquiryId, supplierId);
     }
 
     /**

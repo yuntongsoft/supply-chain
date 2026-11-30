@@ -110,16 +110,12 @@ public class PurchaseOrderFromWonQuotesCreator {
      */
     public void createFromWonQuotes(PurchaseOrderCreateVO vo) {
         String lockKey = "purchase_order:auto_create:" + vo.getInquiryId();
-        if (!distributedLock.tryLock(lockKey, 60)) {
-            throw new BusinessException("OPERATION_NOT_ALLOWED", "该询价单正在生成采购单，请稍后重试");
-        }
         try {
-            transactionTemplate.executeWithoutResult(status -> doAutoCreateFromWonQuotes(vo));
+            distributedLock.executeWithLock(lockKey, "该询价单正在生成采购单，请稍后重试", () ->
+                    transactionTemplate.executeWithoutResult(status -> doAutoCreateFromWonQuotes(vo)));
         } catch (DuplicateKeyException e) {
             // 唯一索引 uk_inquiry_supplier 兜底并发建单，转业务提示避免 500
             throw new BusinessException("OPERATION_NOT_ALLOWED", "该询价单已生成采购单，请勿重复下单");
-        } finally {
-            distributedLock.unlock(lockKey);
         }
     }
 

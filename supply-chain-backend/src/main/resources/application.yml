@@ -27,6 +27,13 @@ spring:
       idle-timeout: 300000
       max-lifetime: 1200000
       connection-timeout: 30000
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      # 本地 Redis 默认无密码；此处不要写空默认值，Redisson 会把空串当密码发送 AUTH 而被拒绝
+      database: ${SPRING_DATA_REDIS_DATABASE:0}
+      timeout: 3s
 
 # MyBatis-Plus
 mybatis-plus:

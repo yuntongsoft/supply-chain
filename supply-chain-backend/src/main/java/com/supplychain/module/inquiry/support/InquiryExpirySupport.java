@@ -14,6 +14,7 @@ import com.supplychain.module.inquiry.mapper.QuoteMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -39,6 +40,8 @@ public class InquiryExpirySupport {
     private final QuoteItemMapper quoteItemMapper;
     /** 分布式锁，防止多实例重复执行过期检查 */
     private final DistributedLock distributedLock;
+    /** 事务模板，锁内执行，事务提交后才释放锁 */
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 处理过期询价单
@@ -46,58 +49,54 @@ public class InquiryExpirySupport {
      * 并发安全：添加分布式锁，防止多实例重复执行
      */
     public void processExpiredInquiries() {
-        // 使用分布式锁，防止多实例重复执行
-        boolean locked = distributedLock.tryLock("processExpiredInquiries", 300); // 5分钟超时
-        if (!locked) {
+        boolean executed = distributedLock.tryExecuteWithLock("processExpiredInquiries", () ->
+                transactionTemplate.executeWithoutResult(status -> doProcessExpiredInquiries()));
+        if (!executed) {
             log.warn("[过期检查] 其他实例正在执行，跳过本次调度");
+        }
+    }
+
+    private void doProcessExpiredInquiries() {
+        log.info("[过期检查] 开始检查过期询价单");
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // 直接查询已过期的询价单（使用数据库条件过滤）
+        List<InquiryOrder> expiredOrders = inquiryOrderMapper.selectList(
+                new LambdaQueryWrapper<InquiryOrder>()
+                        .ne(InquiryOrder::getStatus, StatusEnum.InquiryStatus.COMPLETED.getValue())
+                        .ne(InquiryOrder::getStatus, StatusEnum.InquiryStatus.CLOSED.getValue())
+                        .ne(InquiryOrder::getStatus, StatusEnum.InquiryStatus.EXPIRED.getValue())
+                        .lt(InquiryOrder::getDeadline, now));
+
+        if (expiredOrders.isEmpty()) {
+            log.debug("[过期检查] 无过期询价单");
             return;
         }
 
-        try {
-            log.info("[过期检查] 开始检查过期询价单");
-
-            LocalDateTime now = LocalDateTime.now();
-
-            // 直接查询已过期的询价单（使用数据库条件过滤）
-            List<InquiryOrder> expiredOrders = inquiryOrderMapper.selectList(
-                    new LambdaQueryWrapper<InquiryOrder>()
-                            .ne(InquiryOrder::getStatus, StatusEnum.InquiryStatus.COMPLETED.getValue())
-                            .ne(InquiryOrder::getStatus, StatusEnum.InquiryStatus.CLOSED.getValue())
-                            .ne(InquiryOrder::getStatus, StatusEnum.InquiryStatus.EXPIRED.getValue())
-                            .lt(InquiryOrder::getDeadline, now));
-
-            if (expiredOrders.isEmpty()) {
-                log.debug("[过期检查] 无过期询价单");
-                return;
-            }
-
-            // 已有中标明细的询价单仍在锁定/建单流程中，置为过期会让已定标数据失去归属
-            Set<Long> awardedInquiryIds = findAwardedInquiryIds(
-                    expiredOrders.stream().map(InquiryOrder::getId).collect(Collectors.toList()));
-            if (!awardedInquiryIds.isEmpty()) {
-                expiredOrders.removeIf(order -> awardedInquiryIds.contains(order.getId()));
-                log.info("[过期检查] 跳过已定标询价单 {} 张", awardedInquiryIds.size());
-            }
-            if (expiredOrders.isEmpty()) {
-                log.debug("[过期检查] 剩余询价单均已定标，无需过期");
-                return;
-            }
-
-            List<Long> expiredInquiryIds = expiredOrders.stream()
-                    .map(InquiryOrder::getId)
-                    .collect(Collectors.toList());
-
-            // 批量更新询价单状态
-            batchUpdateInquiryStatus(expiredInquiryIds, StatusEnum.InquiryStatus.EXPIRED.getValue(), now);
-
-            // 批量更新报价单状态
-            batchUpdateQuoteStatus(expiredInquiryIds, StatusEnum.QuoteStatus.EXPIRED.getValue());
-
-            log.info("[过期检查] 处理完成，共 {} 张询价单过期", expiredOrders.size());
-        } finally {
-            // 确保释放锁
-            distributedLock.unlock("processExpiredInquiries");
+        // 已有中标明细的询价单仍在锁定/建单流程中，置为过期会让已定标数据失去归属
+        Set<Long> awardedInquiryIds = findAwardedInquiryIds(
+                expiredOrders.stream().map(InquiryOrder::getId).collect(Collectors.toList()));
+        if (!awardedInquiryIds.isEmpty()) {
+            expiredOrders.removeIf(order -> awardedInquiryIds.contains(order.getId()));
+            log.info("[过期检查] 跳过已定标询价单 {} 张", awardedInquiryIds.size());
         }
+        if (expiredOrders.isEmpty()) {
+            log.debug("[过期检查] 剩余询价单均已定标，无需过期");
+            return;
+        }
+
+        List<Long> expiredInquiryIds = expiredOrders.stream()
+                .map(InquiryOrder::getId)
+                .collect(Collectors.toList());
+
+        // 批量更新询价单状态
+        batchUpdateInquiryStatus(expiredInquiryIds, StatusEnum.InquiryStatus.EXPIRED.getValue(), now);
+
+        // 批量更新报价单状态
+        batchUpdateQuoteStatus(expiredInquiryIds, StatusEnum.QuoteStatus.EXPIRED.getValue());
+
+        log.info("[过期检查] 处理完成，共 {} 张询价单过期", expiredOrders.size());
     }
 
     /**

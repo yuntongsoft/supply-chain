@@ -233,7 +233,6 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
      * @param supplyRequirement 供应要求
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void manualCreateByProducts(List<Long> productIds, List<Long> supplierIds, LocalDateTime deadline, 
                                        Integer validDays, String supplyRequirement) {
         inquiryQuoteInitializer.createByProductsWithSuppliers(productIds, supplierIds, deadline, validDays, supplyRequirement);
@@ -319,7 +318,6 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
      */
     @Override
     @Scheduled(cron = "0 */10 * * * ?")
-    @Transactional(rollbackFor = Exception.class)
     public void processExpiredInquiries() {
         inquiryExpirySupport.processExpiredInquiries();
     }

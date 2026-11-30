@@ -19,6 +19,7 @@
 - JDK 17
 - Maven 3.8+
 - MySQL 8.0.13+（迁移脚本使用函数索引）
+- Redis 6.0+（分布式锁，本地默认 `localhost:6379`）
 - Node.js 18+ 与 pnpm（管理后台以 `pnpm-lock.yaml` 为准）
 - HBuilderX（运行微信小程序）
 
@@ -47,6 +48,14 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 旧库升级另按需执行 `upgrade_2026_11_05.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `upgrade_2026_11_20_menu_repair.sql`，再重跑一遍 `upgrade_2026_11_19_wms_outbound.sql`。
 
 每个脚本都可重复执行，头部写了依赖自检和执行说明，执行前先看头部注释。新增表或列时先跑迁移再启动新版本后端，否则接口会因缺表缺列报错。
+
+### Redis
+
+分布式锁走 Redis，后端启动时建立连接，Redis 不可用时直接启动失败。本地默认连接 `localhost:6379`、无密码、`database 0`：
+
+```bash
+docker run -d --name supply-chain-redis -p 6379:6379 redis:7-alpine
+```
 
 ### 后端
 
@@ -112,6 +121,7 @@ module/<模块>/
 - MyBatis-Plus：主键自增、逻辑删除字段 `deleted`、下划线转驼峰；复杂 SQL 放 `resources/mapper/**/*.xml`。
 - 多表或多行写入加 `@Transactional(rollbackFor = Exception.class)`。
 - 并发扣减、状态流转用条件更新、`selectForUpdate` 或唯一索引保证幂等，不要先查后改。
+- 分布式锁统一用 `DistributedLock` 的模板方法：锁在事务外获取，锁内开启并提交业务事务，提交后释放；不要在 `@Transactional` 方法内直接加锁。
 - 金额用 `decimal(14,2)`，单价用 `decimal(10,4)`，数量用 `decimal(10,2)`；Java 侧统一 `BigDecimal`。
 
 ### 业务不变量
@@ -172,7 +182,7 @@ pnpm build
 ## 配置与安全
 
 - 开发配置在 `application-dev.yml`；生产配置在 `application-prod.yml`，不提供数据源默认值，缺少环境变量会直接启动失败。
-- 生产必须提供：`SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`FILE_ACCESS_SECRET`（至少 32 字节）、`FILE_SERVER_URL`、`CORS_ALLOWED_ORIGINS`。
+- 生产必须提供：`SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`SPRING_DATA_REDIS_HOST`、`SPRING_DATA_REDIS_PORT`、`SPRING_DATA_REDIS_PASSWORD`、`FILE_ACCESS_SECRET`（至少 32 字节）、`FILE_SERVER_URL`、`CORS_ALLOWED_ORIGINS`。
 - `application-dev.yml` 里的文件签名密钥只用于本地，不能带到生产。
 - 生产关闭接口文档；不要在 prod 打开 `springdoc` 或恢复 Knife4j 增强。
 - 不提交密钥、真实手机号、邮箱和明文密码。

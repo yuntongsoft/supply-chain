@@ -365,7 +365,6 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
      */
     @Override
     @Scheduled(cron = "0 0 */4 * * ?")
-    @Transactional(rollbackFor = Exception.class)
     public void escalateAbnormals() {
         abnormalSchedulerSupport.escalateAbnormals();
     }

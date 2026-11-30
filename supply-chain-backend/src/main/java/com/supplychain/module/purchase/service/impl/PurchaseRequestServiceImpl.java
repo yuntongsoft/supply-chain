@@ -29,6 +29,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
@@ -93,6 +94,8 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
      * 分布式锁，防止并发触发需求汇总产生重复汇总记录
      */
     private final DistributedLock distributedLock;
+    /** 事务模板，锁内执行，事务提交后才释放锁 */
+    private final TransactionTemplate transactionTemplate;
 
     // 分页查询
 
@@ -144,11 +147,18 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     // 审核功能
 
     /**
-     * 审核门店要货单：通过后自动进入需求汇总，驳回必须填写原因
+     * 审核门店要货单：通过后自动进入需求汇总，驳回必须填写原因。
+     * 审核写库先独立提交，再在事务外获取需求汇总锁，避免锁在事务内获取。
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void review(Long id, String result, String rejectReason) {
+        transactionTemplate.executeWithoutResult(status -> doReview(id, result, rejectReason));
+        if ("pass".equals(result)) {
+            getAggregate();
+        }
+    }
+
+    private void doReview(Long id, String result, String rejectReason) {
         log.info("[要货单审核] 开始，ID: {}, 结果: {}", id, result);
 
         PurchaseRequest request = purchaseRequestMapper.selectById(id);
@@ -190,9 +200,8 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
 
         saveReviewLog(id, reviewResult, rejectReason);
 
-        // 通过后立即进入需求汇总，总部基于汇总结果展开询价；驳回则通知门店
+        // 通过后由调用方在事务外触发需求汇总；驳回则通知门店
         if ("pass".equals(result)) {
-            getAggregate();
             sysNotificationService.notifyRequestApproved(request.getStoreId(), request.getRequestNo());
         } else {
             sysNotificationService.notifyRequestRejected(request.getStoreId(), request.getRequestNo(), rejectReason);
@@ -219,24 +228,30 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     }
 
     /**
-     * 批量审核要货单，逐条复用单条审核逻辑，任一单据审核失败则整体回滚
+     * 批量审核要货单，逐条复用单条审核逻辑，任一单据审核失败则整体回滚；
+     * 全部提交后在同一事务外汇总一次，避免每单重复加锁
      *
      * @param ids          要货单 ID 列表
      * @param result       审核结果，pass-通过，reject-驳回
      * @param rejectReason 驳回原因，驳回时必填
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void batchReview(List<Long> ids, String result, String rejectReason) {
         log.info("[批量审核] 开始，数量: {}, 结果: {}", ids.size(), result);
 
-        for (Long id : ids) {
-            try {
-                review(id, result, rejectReason);
-            } catch (BusinessException e) {
-                log.error("[批量审核] 要货单[{}]审核失败: {}", id, e.getMessage());
-                throw e;
+        transactionTemplate.executeWithoutResult(status -> {
+            for (Long id : ids) {
+                try {
+                    doReview(id, result, rejectReason);
+                } catch (BusinessException e) {
+                    log.error("[批量审核] 要货单[{}]审核失败: {}", id, e.getMessage());
+                    throw e;
+                }
             }
+        });
+
+        if ("pass".equals(result)) {
+            getAggregate();
         }
 
         log.info("[批量审核] 完成，成功数量: {}", ids.size());
@@ -251,17 +266,9 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
      * @return 新生成的需求汇总明细列表，无可汇总数据时返回空列表
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public List<DemandAggregateItem> getAggregate() {
-        String lockKey = "purchase_request:aggregate";
-        if (!distributedLock.tryLock(lockKey, 60)) {
-            throw new BusinessException("OPERATION_NOT_ALLOWED", "需求汇总正在执行，请稍后重试");
-        }
-        try {
-            return doGetAggregate();
-        } finally {
-            distributedLock.unlock(lockKey);
-        }
+        return distributedLock.executeWithLock("purchase_request:aggregate", "需求汇总正在执行，请稍后重试",
+                () -> transactionTemplate.execute(status -> doGetAggregate()));
     }
 
     private List<DemandAggregateItem> doGetAggregate() {

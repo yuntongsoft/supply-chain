@@ -11,6 +11,7 @@ import com.supplychain.module.system.service.SysNotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -47,6 +48,8 @@ public class AbnormalSchedulerSupport {
      * 分布式锁，避免定时任务在多实例下重复执行
      */
     private final DistributedLock distributedLock; // 分布式锁
+    /** 事务模板，锁内执行，事务提交后才释放锁 */
+    private final TransactionTemplate transactionTemplate;
     /**
      * 异常提交支撑，逾期订单按单条隔离自动创建异常
      */
@@ -59,16 +62,15 @@ public class AbnormalSchedulerSupport {
      * </p>
      */
     public void checkOverdueOrders() {
-        // 使用分布式锁，防止多实例重复执行
-        boolean locked = distributedLock.tryLock("checkOverdueOrders", 600); // 10分钟超时
-        if (!locked) {
+        boolean executed = distributedLock.tryExecuteWithLock("checkOverdueOrders", this::doCheckOverdueOrders);
+        if (!executed) {
             log.warn("[定时任务] 其他实例正在执行逾期订单检测，跳过本次调度");
-            return;
         }
+    }
 
+    private void doCheckOverdueOrders() {
+        log.info("[定时任务] 开始检测逾期订单");
         try {
-            log.info("[定时任务] 开始检测逾期订单");
-
             //查询超过24小时未配货的订单
             List<PurchaseOrder> overduePickingOrders = purchaseOrderMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrder>()
@@ -99,9 +101,6 @@ public class AbnormalSchedulerSupport {
                     overduePickingOrders.size(), overdueShippingOrders.size());
         } catch (Exception e) {
             log.error("[定时任务] 逾期订单检测失败", e);
-        } finally {
-            // 确保释放锁
-            distributedLock.unlock("checkOverdueOrders");
         }
     }
 
@@ -112,16 +111,16 @@ public class AbnormalSchedulerSupport {
      * </p>
      */
     public void escalateAbnormals() {
-        // 使用分布式锁，防止多实例重复执行
-        boolean locked = distributedLock.tryLock("escalateAbnormals", 600); // 10分钟超时
-        if (!locked) {
+        boolean executed = distributedLock.tryExecuteWithLock("escalateAbnormals", () ->
+                transactionTemplate.executeWithoutResult(status -> doEscalateAbnormals()));
+        if (!executed) {
             log.warn("[定时任务] 其他实例正在执行异常升级检测，跳过本次调度");
-            return;
         }
+    }
 
+    private void doEscalateAbnormals() {
+        log.info("[定时任务] 开始检测需升级的异常");
         try {
-            log.info("[定时任务] 开始检测需升级的异常");
-
             // 查询超过48小时未处理的异常
             List<PurchaseOrderAbnormal> pendingAbnormals = abnormalMapper.selectList(
                     new LambdaQueryWrapper<PurchaseOrderAbnormal>()
@@ -162,9 +161,6 @@ public class AbnormalSchedulerSupport {
             log.info("[定时任务] 异常升级检测完成，升级数量: {}", pendingAbnormals.size());
         } catch (Exception e) {
             log.error("[定时任务] 异常升级检测失败", e);
-        } finally {
-            // 确保释放锁
-            distributedLock.unlock("escalateAbnormals");
         }
     }
 }

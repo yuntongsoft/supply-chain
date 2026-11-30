@@ -99,19 +99,23 @@ public class InquiryQuoteInitializer {
         log.info("[批量创建询价单] 开始，商品数量: {}, validDays: {}", productIds.size(), validDays);
 
         // 使用分布式锁，防止并发创建
-        String lockKey = "autoCreateInquiry:" + productIds.stream().sorted().map(String::valueOf).collect(Collectors.joining(","));
-        boolean locked = distributedLock.tryLock(lockKey, 60);
-        if (!locked) {
+        String lockKey = inquiryCreateLockKey(productIds);
+        boolean executed = distributedLock.tryExecuteWithLock(lockKey, () ->
+                transactionTemplate.executeWithoutResult(status ->
+                        doCreateByProducts(productIds, deadline, validDays, supplyRequirement)));
+        if (!executed) {
             log.warn("[批量创建询价单] 获取锁失败，可能并发创建，跳过处理");
-            return;
         }
+    }
 
-        try {
-            transactionTemplate.executeWithoutResult(status ->
-                    doCreateByProducts(productIds, deadline, validDays, supplyRequirement));
-        } finally {
-            distributedLock.unlock(lockKey);
-        }
+    /**
+     * 询价单创建锁键：同一商品集合的自动与手动创建互斥
+     */
+    private String inquiryCreateLockKey(List<Long> productIds) {
+        return "inquiry:create:" + productIds.stream()
+                .sorted()
+                .map(String::valueOf)
+                .collect(Collectors.joining(","));
     }
 
     private void doCreateByProducts(List<Long> productIds, LocalDateTime deadline,
@@ -202,14 +206,22 @@ public class InquiryQuoteInitializer {
         if (supplierIds == null || supplierIds.isEmpty()) {
             throw new BusinessException("INVALID_PARAMS", "供应商列表不能为空");
         }
-        
+
+        distributedLock.executeWithLock(inquiryCreateLockKey(productIds), "询价单正在创建，请稍后重试", () ->
+                transactionTemplate.executeWithoutResult(status ->
+                        doCreateByProductsWithSuppliers(productIds, supplierIds, deadline, validDays, supplyRequirement)));
+    }
+
+    private void doCreateByProductsWithSuppliers(List<Long> productIds, List<Long> supplierIds, LocalDateTime deadline,
+                                                 Integer validDays, String supplyRequirement) {
         //校验每个商品是否有所指定的供应商绑定，并复用校验时查出的绑定关系
         Map<Long, Set<Long>> boundSuppliersByProduct = validateProductSupplierBinding(productIds, supplierIds);
         
-        //批量查询所有商品的明细
+        //批量查询所有商品的待询价明细，已询价的历史需求不重复纳入
         List<DemandAggregateItem> allItems = demandAggregateItemMapper.selectList(
                 new LambdaQueryWrapper<DemandAggregateItem>()
-                        .in(DemandAggregateItem::getProductId, productIds));
+                        .in(DemandAggregateItem::getProductId, productIds)
+                        .eq(DemandAggregateItem::getInquiryStatus, StatusEnum.DemandAggregateStatus.PENDING.getValue()));
 
         if (allItems.isEmpty()) {
             throw new BusinessException("NO_ITEMS_FOUND", "未找到任何商品明细");

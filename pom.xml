@@ -28,6 +28,7 @@
         <hutool.version>5.8.44</hutool.version>
         <knife4j.version>4.5.0</knife4j.version>
         <poi.version>5.2.5</poi.version>
+        <redisson.version>3.50.0</redisson.version>
         <!-- 文件存储 -->
         <x-file-storage.version>2.0.0</x-file-storage.version>
     </properties>
@@ -103,6 +104,13 @@
                 <groupId>org.dromara.x-file-storage</groupId>
                 <artifactId>x-file-storage-spring</artifactId>
                 <version>${x-file-storage.version}</version>
+            </dependency>
+
+            <!-- 分布式锁；3.50.0 的 starter 对应 Spring Boot 3.5 -->
+            <dependency>
+                <groupId>org.redisson</groupId>
+                <artifactId>redisson-spring-boot-starter</artifactId>
+                <version>${redisson.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

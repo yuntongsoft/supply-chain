@@ -116,18 +116,12 @@ public class DirectPurchaseOrderCreator {
                 vo.getStoreQuantities() != null ? vo.getStoreQuantities().size() : 0);
 
         String lockKey = "purchase_order:direct_create:" + vo.getInquiryId();
-        if (!distributedLock.tryLock(lockKey, 60)) {
-            throw new BusinessException("OPERATION_NOT_ALLOWED", "该询价单正在生成采购单，请稍后重试");
-        }
-        try {
-            // 采购价与建单同一事务，事务提交后才释放锁
-            transactionTemplate.executeWithoutResult(status -> {
-                creationSupport.applyPriceUpdates(vo.getInquiryId(), vo.getPriceUpdates());
-                doCreateFromDirectInquiry(vo);
-            });
-        } finally {
-            distributedLock.unlock(lockKey);
-        }
+        distributedLock.executeWithLock(lockKey, "该询价单正在生成采购单，请稍后重试", () ->
+                // 采购价与建单同一事务，事务提交后才释放锁
+                transactionTemplate.executeWithoutResult(status -> {
+                    creationSupport.applyPriceUpdates(vo.getInquiryId(), vo.getPriceUpdates());
+                    doCreateFromDirectInquiry(vo);
+                }));
     }
 
     /**

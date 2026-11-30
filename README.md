@@ -114,6 +114,7 @@
 | Knife4j | 4.5.0 | API 文档 |
 | Springdoc | 2.8.17 | OpenAPI 规范，覆盖 Knife4j 传递的旧版本 |
 | MySQL | 8.0.13+ | 关系型数据库 |
+| Redisson | 3.50.0 | Redis 分布式锁 |
 | Hutool | 5.8.44 | 工具类库 |
 | Apache POI | 5.2.5 | Excel 导入导出 |
 | X-File-Storage | 2.0.0 | 文件存储 |
@@ -215,6 +216,7 @@ supply-chain/
 - JDK 17+
 - Node.js 18+
 - MySQL 8.0.13+
+- Redis 6.0+
 - Maven 3.8+
 - pnpm（推荐）或 npm
 - HBuilderX（运行微信小程序）
@@ -235,7 +237,15 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 
 > 七期脚本须先于后端重启执行：库存流水新增 `unit_cost`、`cost_amount` 两列，未执行前新版本后端的库存变动与成本报表会因缺列报错。八期脚本同样须先于后端重启执行：新增销售四表并把库存流水 `change_type` 注释扩到 `15`/`16`，未执行前销售与退货接口会因缺表报错。
 
-**2. 启动后端**
+**2. 启动 Redis**
+
+分布式锁依赖 Redis，后端启动时会建立连接，Redis 不可用时启动失败。本地默认连接 `localhost:6379`、无密码：
+
+```bash
+docker run -d --name supply-chain-redis -p 6379:6379 redis:7-alpine
+```
+
+**3. 启动后端**
 
 ```bash
 cd supply-chain-backend
@@ -249,7 +259,7 @@ java -jar target/supply-chain-backend.jar
 - 服务端口为 `8081`，API 文档：`http://localhost:8081/doc.html`
 - 生产环境启动时追加 `--spring.profiles.active=prod`
 
-**3. 启动管理后台**
+**4. 启动管理后台**
 
 ```bash
 cd supply-chain-admin
@@ -259,7 +269,7 @@ pnpm dev
 
 访问 `http://localhost:3000`。开发代理已在 `vite.config.ts` 中指向 `http://localhost:8081`，后端端口不同时修改该处即可。
 
-**4. 启动微信小程序**
+**5. 启动微信小程序**
 
 使用 HBuilderX 打开 `supply-chain-app`，运行到微信小程序模拟器。后端地址配置在 `supply-chain-app/utils/request.js` 的 `apiBaseUrl`，请改为实际可访问的地址；本地调试可在微信开发者工具中勾选「不校验合法域名」，正式发布需在微信公众平台配置 request 合法域名。
 
@@ -267,9 +277,9 @@ pnpm dev
 
 仓库提供 `supply-chain-backend/Dockerfile` 与 `docker-compose.yml` 作为容器化参考，使用前需按实际环境补齐：
 
-- 准备 `.env`，配置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`SPRING_DATASOURCE_URL/USERNAME/PASSWORD`
+- 准备 `.env`，配置 `MYSQL_ROOT_PASSWORD`、`MYSQL_DATABASE`、`SPRING_DATASOURCE_URL/USERNAME/PASSWORD`、`REDIS_PASSWORD`
 - 将初始化 SQL 放到 `supply-chain-backend/sql/init.sql`
-- 后端实际端口为 `8081`，需将 compose 中的 `8080:8080` 调整为 `8081:8081`
+- compose 已包含 Redis 服务，后端通过 `SPRING_DATA_REDIS_HOST=redis` 连接
 
 ```bash
 cd supply-chain-backend

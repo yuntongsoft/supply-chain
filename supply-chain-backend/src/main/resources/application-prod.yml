@@ -11,6 +11,14 @@ spring:
       idle-timeout: 300000
       max-lifetime: 1200000
       connection-timeout: 30000
+  data:
+    redis:
+      # 分布式锁依赖 Redis，生产地址与密码必须由环境变量注入，缺失时启动失败
+      host: ${SPRING_DATA_REDIS_HOST}
+      port: ${SPRING_DATA_REDIS_PORT}
+      password: ${SPRING_DATA_REDIS_PASSWORD}
+      database: ${SPRING_DATA_REDIS_DATABASE:0}
+      timeout: 3s
 
 # MyBatis-Plus 生产配置
 mybatis-plus:
