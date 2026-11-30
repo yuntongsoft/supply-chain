@@ -19,7 +19,7 @@
 - JDK 17
 - Maven 3.8+
 - MySQL 8.0.13+（迁移脚本使用函数索引）
-- Redis 6.0+（分布式锁，本地默认 `localhost:6379`）
+- Redis 6.0+（登录态会话与分布式锁，本地默认 `localhost:6379`）
 - Node.js 18+ 与 pnpm（管理后台以 `pnpm-lock.yaml` 为准）
 - HBuilderX（运行微信小程序）
 
@@ -52,7 +52,7 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 
 ### Redis
 
-分布式锁走 Redis，后端启动时建立连接，Redis 不可用时直接启动失败。本地默认连接 `localhost:6379`、无密码、`database 0`：
+登录态会话与分布式锁都走 Redis，后端启动时建立连接，Redis 不可用时直接启动失败。Sa-Token 的会话数据由 `SaTokenRedisDao` 基于 Redisson 存进 Redis，键统一在 `supply-chain:satoken:` 前缀下（本机 Redis 常被多个项目共用，Sa-Token 默认键只带 token 名，不加前缀会和其他应用互相覆盖）；清空这些键或更换 `database` 会让已签发的 Token 全部失效。本地默认连接 `localhost:6379`、无密码、`database 0`：
 
 ```bash
 docker run -d --name supply-chain-redis -p 6379:6379 redis:7-alpine
@@ -110,7 +110,7 @@ module/<模块>/
 
 ### 认证与权限
 
-- 使用 Sa-Token，登录后请求头为 `Authorization: Bearer <token>`。
+- 使用 Sa-Token，登录后请求头为 `Authorization: Bearer <token>`；登录态与会话存 Redis，多实例共享，不要改回默认内存 DAO。
 - 路由前缀决定账号来源：`/api/admin/**`、`/api/store/**`、`/api/supplier/**`。门店与供应商 Token 不能调用管理端接口。
 - 管理端 Controller 用 `@SaCheckPermission` 控制查看权限，多数标在类上；写操作在方法上补动作码，例如 `wmsInbound:cancel`。
 - 管理端写接口必须声明 `@SaCheckPermission`，`AdminEndpointPermissionScanTest` 会在构建时拦截遗漏（仅登录态自身操作和上传在白名单）。
@@ -177,6 +177,7 @@ pnpm build
 ```
 
 - 单元测试通过、构建通过都只是门禁，不等于功能已验证。提交前必须跑通受影响链路的端到端流程，尤其是库存、审核、作废与跨端展示。
+- `mvn test` 会同时生成 JaCoCo 覆盖率报告：`supply-chain-backend/target/site/jacoco/index.html`。覆盖率只用于观察趋势，不设阈值门禁，不要为刷数字写空测试；新增测试优先覆盖刚修复的缺陷与状态流转分支。报告排除 entity、dto、vo、enums 等纯数据类，统计口径只含业务代码。
 - 不要提交 `target/`、`dist/`、`node_modules/` 等构建产物。
 - 提交前检查 `git status`，避免把本地配置、日志和密钥带进提交。
 

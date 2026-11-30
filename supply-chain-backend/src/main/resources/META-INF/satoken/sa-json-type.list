@@ -1,0 +1,6 @@
+# Sa-Token 会话存 Redis 后按 Jackson 反序列化，业务实体必须在此登记，否则读取会话时抛 SaJsonConvertException
+com.supplychain.module.system.entity.SysUser
+com.supplychain.module.store.entity.Store
+com.supplychain.module.store.entity.StoreAccount
+com.supplychain.module.supplier.entity.Supplier
+com.supplychain.module.supplier.entity.SupplierAccount

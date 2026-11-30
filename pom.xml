@@ -31,6 +31,9 @@
         <redisson.version>3.50.0</redisson.version>
         <!-- 文件存储 -->
         <x-file-storage.version>2.0.0</x-file-storage.version>
+        <jacoco.version>0.8.12</jacoco.version>
+        <!-- 由 jacoco prepare-agent 覆盖；预先声明空值，保证 surefire 的 argLine 始终可展开 -->
+        <jacocoArgLine></jacocoArgLine>
     </properties>
 
     <dependencyManagement>
@@ -141,11 +144,45 @@
                     <forkCount>1</forkCount>
                     <reuseForks>true</reuseForks>
                     <!-- Java 17 在 Windows 默认 GBK，固定编码与时区，避免中文输出和业务日期断言随机器变化 -->
-                    <argLine>-Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai</argLine>
+                    <argLine>-Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai @{jacocoArgLine}</argLine>
                     <trimStackTrace>false</trimStackTrace>
                     <testFailureIgnore>false</testFailureIgnore>
                     <failIfNoTests>false</failIfNoTests>
                 </configuration>
+            </plugin>
+
+            <!-- 覆盖率只出报告、不设阈值：先观察趋势，避免为达标写空测试。
+                 统计口径只含业务代码，排除纯数据与枚举类，避免百分比被 getter/常量稀释 -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <configuration>
+                    <propertyName>jacocoArgLine</propertyName>
+                    <excludes>
+                        <exclude>com/supplychain/module/*/entity/*</exclude>
+                        <exclude>com/supplychain/module/*/dto/*</exclude>
+                        <exclude>com/supplychain/module/*/vo/*</exclude>
+                        <exclude>com/supplychain/common/entity/*</exclude>
+                        <exclude>com/supplychain/common/dto/*</exclude>
+                        <exclude>com/supplychain/common/enums/*</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

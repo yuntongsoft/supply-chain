@@ -111,7 +111,7 @@
 | Java | 17 | LTS 版本 |
 | Spring Boot | 3.5.16 | 企业级框架 |
 | MyBatis Plus | 3.5.9 | 增强 ORM |
-| Sa-Token | 1.46.0 | 权限认证 |
+| Sa-Token | 1.46.0 | 权限认证 · 登录态存 Redis |
 | Knife4j | 4.5.0 | API 文档 |
 | Springdoc | 2.8.17 | OpenAPI 规范，覆盖 Knife4j 传递的旧版本 |
 | MySQL | 8.0.13+ | 关系型数据库 |
@@ -161,7 +161,7 @@ flowchart TB
 
     subgraph storage["数据与存储"]
         mysql[("MySQL 8<br/>业务数据 · 库存台账")]
-        redis[("Redis<br/>分布式锁")]
+        redis[("Redis<br/>登录会话 · 分布式锁")]
         file[("文件存储<br/>本地磁盘 / 对象存储")]
     end
 
@@ -173,13 +173,14 @@ flowchart TB
     scheduler --> modules
     modules --> mysql
     modules --> file
+    gateway --> redis
     scheduler --> redis
 ```
 
 - **接入层**：三类客户端分别走 `/api/admin`、`/api/store`、`/api/supplier`，Sa-Token 按登录类型隔离；门店与供应商 Token 不能调用管理端接口。
 - **业务层**：按业务域分包，统一采用 Controller（admin / store / supplier）→ Service → Mapper 分层，复杂 SQL 放在 `resources/mapper` 下的 XML。
 - **公共层**：统一返回、异常处理、权限注解、操作日志等横切能力；库存变动只允许经由 `InventoryMovementSupport` 写入口，保证库存数量与流水累计一致。
-- **中间件**：MySQL 承载业务数据与库存流水，Redis 只用于分布式锁（多实例互斥与定时任务防重），文件按配置落本地磁盘或对象存储。
+- **中间件**：MySQL 承载业务数据与库存流水；Redis 承载 Sa-Token 登录态会话（重启不丢登录、多实例共享）与分布式锁（多实例互斥与定时任务防重）；文件按配置落本地磁盘或对象存储。
 
 ---
 
@@ -285,7 +286,7 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 
 **2. 启动 Redis**
 
-分布式锁依赖 Redis，后端启动时会建立连接，Redis 不可用时启动失败。本地默认连接 `localhost:6379`、无密码：
+登录态会话与分布式锁都依赖 Redis，后端启动时会建立连接，Redis 不可用时启动失败。本地默认连接 `localhost:6379`、无密码；会话键统一加 `supply-chain:satoken:` 前缀，本机 Redis 与其他项目共用也不会互相覆盖：
 
 ```bash
 docker run -d --name supply-chain-redis -p 6379:6379 redis:7-alpine
