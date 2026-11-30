@@ -94,11 +94,15 @@ request.interceptors.response.use(
       // 只提示，不清 token、不踢回登录页，避免受限角色表单内容丢失
       ElMessage.error('没有操作权限，请联系管理员')
     } else if (error.response?.status === 500) {
-      ElMessage.error('服务器内部错误')
+      // 后端 500 的 body 带具体原因（如数据保存失败），比固定文案更有助于定位
+      ElMessage.error(error.response?.data?.msg || '服务器内部错误')
     } else if (error.response?.status === 404) {
       // 404 多半是前端已经引用了新接口、服务器还在跑旧包。不提示的话页面只会
       // 停在「读取中」或永远灰着的按钮上，客户看不出是版本没对上，只会以为功能坏了
       ElMessage.error('接口不存在，服务器可能仍在运行旧版本，请联系实施人员更新后端')
+    } else if (error.response?.data?.msg) {
+      // 405/415 等协议层错误后端已给出统一提示，避免静默失败
+      ElMessage.error(error.response.data.msg)
     } else if (error.code === 'ECONNABORTED') {
       ElMessage.error('请求超时，请稍后重试')
     } else if (!error.response) {
