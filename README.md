@@ -327,27 +327,20 @@ pnpm dev
 
 **5. 启动微信小程序**
 
-使用 HBuilderX 打开 `supply-chain-app`，运行到微信小程序模拟器。后端地址配置在 `supply-chain-app/utils/request.js` 的 `apiBaseUrl`，请改为实际可访问的地址；本地调试可在微信开发者工具中勾选「不校验合法域名」，正式发布需在微信公众平台配置 request 合法域名。
+使用 HBuilderX 打开 `supply-chain-app`，运行到微信小程序模拟器。后端地址由 `VITE_API_BASE_URL` 注入，请求入口在 `supply-chain-app/utils/request.js`；开发环境未配置时回退到源码内的本机联调地址，生产构建必须显式注入。本地调试可在微信开发者工具中勾选「不校验合法域名」，正式发布需在微信公众平台配置 request 合法域名。
 
 ### 方式二：Docker Compose（可选）
 
 仓库提供 `supply-chain-backend/Dockerfile` 与 `docker-compose.yml`。首次初始化会按顺序执行基线 `sql/supply_chain.sql`、门店仓储与销售迁移脚本、锁表清理脚本，不需要再手工导入 SQL。
 
-使用前在 `supply-chain-backend/.env` 中准备：
+使用前把示例文件复制成 `.env` 并填入实际值，`docker-compose.yml` 读取同目录的 `.env`：
 
-```ini
-MYSQL_ROOT_PASSWORD=change-me
-MYSQL_DATABASE=supply_chain
-SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/supply_chain?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
-SPRING_DATASOURCE_USERNAME=root
-SPRING_DATASOURCE_PASSWORD=change-me
-REDIS_PASSWORD=change-me
-FILE_SERVER_URL=http://<对外可访问地址>:8081
-FILE_ACCESS_SECRET=<至少 32 字节随机串>
-CORS_ALLOWED_ORIGINS=http://<前端地址>:3000
+```bash
+cd supply-chain-backend
+cp .env.example .env
 ```
 
-`SPRING_DATASOURCE_URL` 的主机名必须是 `mysql`；数据源账号对接的是 MySQL root 时，`SPRING_DATASOURCE_PASSWORD` 与 `MYSQL_ROOT_PASSWORD` 保持一致。`FILE_ACCESS_SECRET` 不足 32 字节后端会拒绝启动。
+示例中的变量含义见 `supply-chain-backend/.env.example`，`.env` 已被 `.gitignore` 忽略。`SPRING_DATASOURCE_URL` 的主机名必须是 `mysql`；数据源账号对接的是 MySQL root 时，`SPRING_DATASOURCE_PASSWORD` 与 `MYSQL_ROOT_PASSWORD` 保持一致。`FILE_ACCESS_SECRET` 不足 32 字节后端会拒绝启动。
 
 ```bash
 cd supply-chain-backend
@@ -414,7 +407,8 @@ docker compose up -d --build
 ## 参与贡献
 
 - Bug 与需求请提 Issue，附复现步骤、日志或截图；
-- 改代码前先开 Issue 对齐方案，PR 保持单一主题；
+- 改代码前先开 Issue 对齐方案，PR 保持单一主题，流程与门禁命令见 [CONTRIBUTING.md](CONTRIBUTING.md)；
+- 安全漏洞不要开公开 Issue，请按 [SECURITY.md](SECURITY.md) 私下报告；
 - 文档、截图和演示数据改进同样欢迎。
 
 如果这个项目对你有帮助，欢迎 Star 关注后续更新。

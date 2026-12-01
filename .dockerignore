@@ -1,5 +1,8 @@
 .git
 .idea
+.env
+.env.*
+!.env.example
 docs
 supply-chain-admin
 supply-chain-app
