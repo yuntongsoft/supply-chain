@@ -1,0 +1,675 @@
+# 数据库设计
+
+MySQL 8.0.13+（迁移脚本使用函数索引）、InnoDB、utf8mb4。基线为 `supply-chain-backend/sql/supply_chain.sql`，之后按文件名顺序执行 `YYYY-MM-DD-主题.sql` 迁移脚本，完整顺序见 [AGENTS.md](../AGENTS.md)。
+
+执行完整迁移后共 49 张表：基线 35 张、迁移新增 15 张，`2026-11-30-drop-distributed-lock.sql` 删除 1 张（`sys_distributed_lock`，锁已迁移到 Redis）。
+
+## 通用约定
+
+- 主键统一为自增 `id`；逻辑删除字段 `deleted`（0 未删除、1 已删除），MyBatis-Plus 自动过滤。
+- 唯一索引普遍采用函数索引 `(IF(deleted = 0, 0, NULL))`，即只约束未删除记录，因此需要 MySQL 8.0.13+。
+- 状态、类型全部存 `varchar` 码值，不建字典外键；码值与文案集中在 `StatusEnum`，前端通过 `utils/status.js`、`utils/dict.js` 映射。
+- 除 `sys_role_menu` 的两条物理外键外，其余关联都由业务代码维护，没有数据库级外键约束。
+- 系统是单组织多角色，所有表都没有 `tenant_id`，数据边界靠门店、供应商和业务单据绑定。
+- 金额与数量精度不统一：销售与库存成本相关字段使用 `decimal(14,2)`（金额）、`decimal(10,4)`（单价），早期采购与仓储单据为 `decimal(12,2)`（金额）、`decimal(10,2)`（单价）。
+
+## 组织、账号与权限
+
+```mermaid
+erDiagram
+    STORE ||--o{ STORE_ACCOUNT : "门店账号"
+    STORE ||--o| WMS_WAREHOUSE : "一店一仓"
+    SUPPLIER ||--o{ SUPPLIER_ACCOUNT : "供应商账号"
+    SYS_ROLE ||--o{ SYS_USER : "角色"
+    SYS_ROLE ||--o{ SYS_ROLE_MENU : ""
+    SYS_MENU ||--o{ SYS_ROLE_MENU : ""
+    SYS_MENU ||--o{ SYS_MENU : "父子菜单"
+
+    STORE {
+        bigint id PK
+        varchar store_code UK "门店编码"
+        varchar store_name
+        varchar region
+        varchar status
+    }
+    STORE_ACCOUNT {
+        bigint id PK
+        bigint store_id FK
+        varchar account UK "登录账号"
+        varchar password "BCrypt 哈希"
+        varchar status
+    }
+    SUPPLIER {
+        bigint id PK
+        varchar supplier_code UK
+        varchar supplier_name
+        varchar audit_status
+        varchar status
+    }
+    SUPPLIER_ACCOUNT {
+        bigint id PK
+        bigint supplier_id FK
+        varchar account UK
+        varchar password
+        varchar status
+    }
+    SYS_USER {
+        bigint id PK
+        varchar username UK
+        bigint role_id FK
+        varchar status
+    }
+    SYS_ROLE {
+        bigint id PK
+        varchar role_code
+        varchar role_name
+    }
+    SYS_ROLE_MENU {
+        bigint role_id PK, FK
+        bigint menu_id PK, FK
+    }
+    SYS_MENU {
+        bigint id PK
+        bigint parent_id FK
+        varchar menu_code UK
+        varchar menu_type
+        varchar permission "按钮权限码"
+        varchar component "对应前端视图路径"
+    }
+    WMS_WAREHOUSE {
+        bigint id PK
+        varchar warehouse_code UK
+        bigint store_id FK, UK "一店一仓"
+        varchar warehouse_type
+    }
+```
+
+管理端用户挂单一 `role_id`，角色与菜单通过 `sys_role_menu` 多对多关联；菜单按 `menu_code` 定位，新增页面必须在迁移脚本里插入菜单记录。门店与供应商各自独立账号表，登录后 Token 记录来源，路由前缀决定可访问的接口。
+
+## 商品与供应商
+
+```mermaid
+erDiagram
+    PRODUCT_CATEGORY ||--o{ PRODUCT_CATEGORY : "父子分类"
+    PRODUCT_CATEGORY ||--o{ PRODUCT : "分类"
+    PRODUCT ||--o{ PRODUCT_SUPPLIER_BINDING : ""
+    SUPPLIER ||--o{ PRODUCT_SUPPLIER_BINDING : ""
+
+    PRODUCT_CATEGORY {
+        bigint id PK
+        varchar category_code UK
+        bigint parent_id FK
+        int level
+    }
+    PRODUCT {
+        bigint id PK
+        varchar product_code UK
+        varchar product_name
+        bigint category_id FK
+        decimal reference_price
+        varchar status
+    }
+    PRODUCT_SUPPLIER_BINDING {
+        bigint id PK
+        bigint product_id FK
+        bigint supplier_id FK
+        decimal supply_price
+        int supply_cycle
+    }
+    SUPPLIER {
+        bigint id PK
+        varchar supplier_code UK
+        varchar supplier_name
+        varchar status
+    }
+```
+
+`product_supplier_binding` 的唯一键是 `(product_id, supplier_id)`（未删除记录），同一商品可绑定多个供应商。供应商报价必须绑定本次询价涉及的商品，提交时按明细校验。
+
+## 要货 → 汇总 → 询价 → 采购 → 收货
+
+```mermaid
+erDiagram
+    STORE ||--o{ PURCHASE_REQUEST : "发起要货"
+    PURCHASE_REQUEST ||--o{ PURCHASE_REQUEST_ITEM : ""
+    PURCHASE_REQUEST ||--o{ PURCHASE_REQUEST_REVIEW_LOG : "审核记录"
+    PURCHASE_REQUEST_ITEM ||--o{ DEMAND_AGGREGATE_ITEM : "汇总"
+    DEMAND_AGGREGATE ||--o{ DEMAND_AGGREGATE_ITEM : ""
+    DEMAND_AGGREGATE ||--o{ INQUIRY_ORDER : "发起询价"
+    INQUIRY_ORDER ||--o{ INQUIRY_ORDER_ITEM : ""
+    INQUIRY_ORDER ||--o{ QUOTE : "供应商报价"
+    SUPPLIER ||--o{ QUOTE : ""
+    QUOTE ||--o{ QUOTE_ITEM : ""
+    INQUIRY_ORDER_ITEM ||--o{ QUOTE_ITEM : ""
+    INQUIRY_ORDER ||--o{ PURCHASE_ORDER : "定标"
+    QUOTE ||--o| PURCHASE_ORDER : "中标报价"
+    SUPPLIER ||--o{ PURCHASE_ORDER : ""
+    PURCHASE_ORDER ||--o{ PURCHASE_ORDER_ITEM : "按门店分配"
+    QUOTE_ITEM ||--o{ PURCHASE_ORDER_ITEM : ""
+    STORE ||--o{ PURCHASE_ORDER_ITEM : ""
+    PURCHASE_ORDER ||--o{ PURCHASE_ORDER_FULFILLMENT : "履约阶段"
+    PURCHASE_ORDER ||--o{ PURCHASE_ORDER_ABNORMAL : "异常事件"
+    PURCHASE_ORDER ||--o{ RECEIVING_RECORD : "门店收货"
+    RECEIVING_RECORD ||--o{ RECEIVING_ITEM : ""
+    PURCHASE_ORDER_ITEM ||--o{ RECEIVING_ITEM : ""
+    PRODUCT ||--o{ PURCHASE_REQUEST_ITEM : ""
+    PRODUCT ||--o{ DEMAND_AGGREGATE_ITEM : ""
+    PRODUCT ||--o{ INQUIRY_ORDER_ITEM : ""
+    PRODUCT ||--o{ QUOTE_ITEM : ""
+    PRODUCT ||--o{ PURCHASE_ORDER_ITEM : ""
+    PRODUCT ||--o{ RECEIVING_ITEM : ""
+    STORE ||--o{ DEMAND_AGGREGATE_ITEM : "来源门店"
+    STORE ||--o{ PURCHASE_ORDER_FULFILLMENT : ""
+    STORE ||--o{ PURCHASE_ORDER_ABNORMAL : "门店上报"
+    STORE ||--o{ RECEIVING_RECORD : ""
+    SYS_USER ||--o{ PURCHASE_REQUEST_REVIEW_LOG : "审核人"
+
+    PURCHASE_REQUEST {
+        bigint id PK
+        varchar request_no UK
+        bigint store_id FK
+        varchar status
+        tinyint aggregated
+    }
+    PURCHASE_REQUEST_ITEM {
+        bigint id PK
+        bigint request_id FK
+        bigint product_id FK
+        decimal quantity
+        decimal reference_price
+    }
+    PURCHASE_REQUEST_REVIEW_LOG {
+        bigint id PK
+        bigint request_id FK
+        bigint reviewer_id FK
+        varchar review_result
+    }
+    DEMAND_AGGREGATE {
+        bigint id PK
+        varchar aggregate_no UK
+    }
+    DEMAND_AGGREGATE_ITEM {
+        bigint id PK
+        bigint aggregate_id FK
+        bigint request_item_id FK
+        bigint store_id FK
+        decimal total_quantity
+        varchar inquiry_status
+    }
+    INQUIRY_ORDER {
+        bigint id PK
+        varchar inquiry_no UK
+        bigint aggregate_id FK
+        tinyint inquiry_mode
+        varchar status
+        datetime expire_time
+    }
+    INQUIRY_ORDER_ITEM {
+        bigint id PK
+        bigint inquiry_id FK
+        bigint product_id FK
+        decimal quantity
+        varchar aggregate_item_ids "来源汇总明细，逗号分隔"
+    }
+    QUOTE {
+        bigint id PK
+        bigint inquiry_id FK
+        bigint supplier_id FK
+        decimal total_amount
+        varchar status
+    }
+    QUOTE_ITEM {
+        bigint id PK
+        bigint quote_id FK
+        bigint inquiry_item_id FK
+        decimal unit_price
+        decimal quantity
+        decimal purchase_quantity
+        decimal max_supply_quantity
+        text store_allocations
+    }
+    PURCHASE_ORDER {
+        bigint id PK
+        varchar order_no UK
+        bigint inquiry_id FK
+        bigint quote_id FK
+        bigint supplier_id FK
+        decimal total_amount
+        varchar status
+        varchar pre_abnormal_status "异常前履约阶段"
+    }
+    PURCHASE_ORDER_ITEM {
+        bigint id PK
+        bigint order_id FK
+        bigint quote_item_id FK
+        bigint store_id FK
+        decimal quantity
+        decimal unit_price
+        decimal actual_shipped_quantity
+    }
+    PURCHASE_ORDER_FULFILLMENT {
+        bigint id PK
+        bigint order_id FK
+        varchar stage
+        varchar delivery_type
+        bigint store_id FK
+    }
+    PURCHASE_ORDER_ABNORMAL {
+        bigint id PK
+        bigint order_id FK
+        bigint store_id FK "门店上报时有值"
+        varchar abnormal_type
+        varchar abnormal_status
+        decimal refund_amount
+        int escalation_count
+    }
+    RECEIVING_RECORD {
+        bigint id PK
+        bigint order_id FK
+        bigint store_id FK
+        varchar status
+        varchar pre_abnormal_status "异常前收货状态"
+        tinyint abnormal_placeholder
+    }
+    RECEIVING_ITEM {
+        bigint id PK
+        bigint receiving_id FK
+        bigint order_item_id FK
+        decimal ordered_quantity
+        decimal actual_quantity
+        decimal damaged_quantity
+    }
+    STORE {
+        bigint id PK
+        varchar store_code UK
+        varchar store_name
+    }
+    SUPPLIER {
+        bigint id PK
+        varchar supplier_code UK
+        varchar supplier_name
+    }
+    PRODUCT {
+        bigint id PK
+        varchar product_code UK
+        varchar product_name
+    }
+    SYS_USER {
+        bigint id PK
+        varchar username UK
+        bigint role_id FK
+    }
+```
+
+几个关键约束：
+
+- `purchase_order` 唯一键 `(inquiry_id, supplier_id)`：一次询价对一个供应商只生成一张采购单。
+- `receiving_record` 唯一键 `(order_id, store_id)`：同一采购单同一门店只有一条收货记录；破损数量包含在实收数量内，入库量 = 实收 − 破损。
+- 采购单的履约阶段由 `purchase_order_fulfillment` 按门店记录，异常挂起时把当前阶段写进 `purchase_order.pre_abnormal_status`，解除后据此恢复，避免异常恢复后停在错误节点。
+- 异常事件单独成表，`purchase_order_abnormal.abnormal_status` 与订单状态解耦，一个订单可以产生多条异常记录。
+
+## 门店仓储（WMS）
+
+```mermaid
+erDiagram
+    STORE ||--o| WMS_WAREHOUSE : "门店仓"
+    WMS_WAREHOUSE ||--o{ WMS_INVENTORY : ""
+    PRODUCT ||--o{ WMS_INVENTORY : ""
+    WMS_WAREHOUSE ||--o{ WMS_INVENTORY_LOG : ""
+    PRODUCT ||--o{ WMS_INVENTORY_LOG : ""
+    WMS_WAREHOUSE ||--o{ WMS_INBOUND_ORDER : ""
+    WMS_WAREHOUSE ||--o{ WMS_OUTBOUND_ORDER : ""
+    WMS_WAREHOUSE ||--o{ WMS_STOCKTAKE_ORDER : ""
+    WMS_WAREHOUSE ||--o{ WMS_TRANSFER_ORDER : "调出仓/调入仓"
+    STORE ||--o{ WMS_INBOUND_ORDER : ""
+    STORE ||--o{ WMS_OUTBOUND_ORDER : ""
+    STORE ||--o{ WMS_STOCKTAKE_ORDER : ""
+    STORE ||--o{ WMS_TRANSFER_ORDER : "调出门店/调入门店"
+    SUPPLIER ||--o{ WMS_INBOUND_ORDER : "采购入库"
+    SUPPLIER ||--o{ WMS_OUTBOUND_ORDER : "采购退货"
+    PURCHASE_ORDER ||--o{ WMS_INBOUND_ORDER : ""
+    PURCHASE_ORDER ||--o{ WMS_OUTBOUND_ORDER : "采购退货"
+    PRODUCT ||--o{ WMS_INBOUND_ITEM : ""
+    PRODUCT ||--o{ WMS_OUTBOUND_ITEM : ""
+    PRODUCT ||--o{ WMS_STOCKTAKE_ITEM : ""
+    PRODUCT ||--o{ WMS_TRANSFER_ITEM : ""
+
+    WMS_INBOUND_ORDER ||--o{ WMS_INBOUND_ITEM : ""
+    WMS_OUTBOUND_ORDER ||--o{ WMS_OUTBOUND_ITEM : ""
+    WMS_STOCKTAKE_ORDER ||--o{ WMS_STOCKTAKE_ITEM : ""
+    WMS_TRANSFER_ORDER ||--o{ WMS_TRANSFER_ITEM : ""
+    WMS_TRANSFER_ORDER ||--o| WMS_OUTBOUND_ORDER : "调出仓自动生成"
+    WMS_TRANSFER_ORDER ||--o| WMS_INBOUND_ORDER : "调入仓自动生成"
+    RECEIVING_RECORD ||--o| WMS_INBOUND_ORDER : "收货确认自动生成"
+    RECEIVING_ITEM ||--o| WMS_INBOUND_ITEM : ""
+
+    WMS_WAREHOUSE {
+        bigint id PK
+        varchar warehouse_code UK
+        bigint store_id FK, UK "一店一仓"
+        varchar warehouse_type
+    }
+    WMS_INVENTORY {
+        bigint id PK
+        bigint warehouse_id FK, UK
+        bigint store_id FK
+        bigint product_id FK, UK
+        decimal quantity "账面数量"
+        decimal locked_qty "调拨在途占用"
+        decimal unit_cost "移动加权均价"
+        int version
+    }
+    WMS_INVENTORY_LOG {
+        bigint id PK
+        bigint warehouse_id FK
+        bigint store_id FK
+        bigint product_id FK
+        varchar change_type "1-16"
+        decimal change_qty
+        decimal before_qty
+        decimal after_qty
+        varchar source_type
+        bigint source_id
+        decimal unit_cost "成本快照"
+        decimal cost_amount
+    }
+    WMS_INBOUND_ORDER {
+        bigint id PK
+        varchar inbound_no UK
+        bigint warehouse_id FK
+        bigint store_id FK
+        bigint order_id FK "采购单"
+        bigint supplier_id FK
+        varchar inbound_type "1-6"
+        varchar source_type
+        bigint source_id
+        varchar status
+        decimal total_amount
+    }
+    WMS_INBOUND_ITEM {
+        bigint id PK
+        bigint inbound_id FK
+        bigint receiving_item_id FK
+        bigint order_item_id FK
+        decimal expected_qty
+        decimal received_qty
+        decimal qualified_qty
+        decimal damaged_qty
+        decimal unit_price
+    }
+    WMS_OUTBOUND_ORDER {
+        bigint id PK
+        varchar outbound_no UK
+        bigint warehouse_id FK
+        bigint store_id FK
+        bigint order_id FK "采购退货必填"
+        bigint supplier_id FK "采购退货回填"
+        varchar outbound_type "0-5"
+        varchar source_type
+        varchar status
+    }
+    WMS_OUTBOUND_ITEM {
+        bigint id PK
+        bigint outbound_id FK
+        bigint order_item_id FK
+        decimal outbound_qty
+        decimal unit_price
+    }
+    WMS_STOCKTAKE_ORDER {
+        bigint id PK
+        varchar stocktake_no UK
+        bigint warehouse_id FK
+        bigint store_id FK
+        varchar stocktake_type "0 全盘 / 1 抽盘"
+        int total_items
+        int missed_items
+        decimal diff_amount
+        varchar status
+    }
+    WMS_STOCKTAKE_ITEM {
+        bigint id PK
+        bigint stocktake_id FK
+        bigint product_id FK
+        decimal book_qty
+        decimal actual_qty
+        decimal diff_qty
+    }
+    WMS_TRANSFER_ORDER {
+        bigint id PK
+        varchar transfer_no UK
+        bigint from_store_id FK
+        bigint from_warehouse_id FK
+        bigint to_store_id FK
+        bigint to_warehouse_id FK
+        bigint outbound_id FK
+        bigint inbound_id FK
+        varchar status
+    }
+    WMS_TRANSFER_ITEM {
+        bigint id PK
+        bigint transfer_id FK
+        bigint product_id FK
+        decimal book_qty
+        decimal transfer_qty
+    }
+    STORE {
+        bigint id PK
+        varchar store_code UK
+        varchar store_name
+    }
+    PRODUCT {
+        bigint id PK
+        varchar product_code UK
+        varchar product_name
+    }
+    RECEIVING_RECORD {
+        bigint id PK
+        bigint order_id FK
+        bigint store_id FK
+        varchar status
+    }
+    RECEIVING_ITEM {
+        bigint id PK
+        bigint receiving_id FK
+        bigint order_item_id FK
+        decimal actual_quantity
+        decimal damaged_quantity
+    }
+    SUPPLIER {
+        bigint id PK
+        varchar supplier_code UK
+        varchar supplier_name
+    }
+    PURCHASE_ORDER {
+        bigint id PK
+        varchar order_no UK
+    }
+```
+
+仓储只到「门店仓 + 商品」粒度，不含批次与库位。几处由代码保证的关联没有外键：
+
+- 收货确认生成入库单：`wms_inbound_order.source_type = 'receiving_record'`、`source_id` 指向 `receiving_record.id`，唯一索引 `(source_type, source_id)` 保证一张收货记录只生成一次入库单。
+- 调拨审核生成成对凭证：出库单与入库单的 `source_type = 'wms_transfer_order'`，入库单 `source_id` 指向调拨单；调拨单回写 `outbound_id`、`inbound_id`。
+- 入库单的 `source_type` 只有 `receiving_record`（收货确认自动生成）和 `wms_transfer_order`（调拨审核自动生成）两种；出库单、盘点单、调拨单的 `source_type` 取 `manual`（总部代登记）或 `store_submit`（门店发起），门店发起的单据才允许门店撤回、才向门店推送审核结果。
+- 库存流水通过 `source_type + source_id` 反向定位业务单据，不建外键。
+
+### 库存台账不变式
+
+- `wms_inventory.quantity` 必须等于该仓库该商品全部 `wms_inventory_log.change_qty` 之和；所有库存变动只能走 `InventoryMovementSupport`，禁止直接更新 `wms_inventory`。
+- 可用量 = `quantity - locked_qty`；`locked_qty` 只承载调拨在途占用，出库、调拨、盘点都按可用量校验。
+- `wms_inventory` 唯一键 `(warehouse_id, product_id)`，一个仓库一个商品只有一行。
+- 成本按入库单价做移动加权平均更新 `unit_cost`，出库不改变均价；流水逐笔记录 `unit_cost` 与 `cost_amount` 快照，历史流水不回算。
+- 作废与冲销只写反向流水，不删除历史流水：入库作废写类型 `13`，出库作废写类型 `14`。
+
+库存流水变动类型（`wms_inventory_log.change_type`）：
+
+| 码值 | 含义 | 码值 | 含义 |
+| --- | --- | --- | --- |
+| 1 | 采购入库 | 9 | 调拨出库 |
+| 2 | 期初入库 | 10 | 退供出库 |
+| 3 | 盘盈入库 | 11 | 领用出库 |
+| 4 | 调拨入库 | 12 | 其他出库 |
+| 5 | 其他入库 | 13 | 入库作废回滚 |
+| 6 | 退货入库 | 14 | 出库作废回滚 |
+| 7 | 报损出库 | 15 | 销售出库 |
+| 8 | 盘亏出库 | 16 | 销售退货入库 |
+
+## 销售与毛利
+
+```mermaid
+erDiagram
+    STORE ||--o{ SALE_ORDER : ""
+    WMS_WAREHOUSE ||--o{ SALE_ORDER : ""
+    SALE_ORDER ||--o{ SALE_ORDER_ITEM : ""
+    SALE_ORDER ||--o{ SALE_RETURN_ORDER : "退货"
+    STORE ||--o{ SALE_RETURN_ORDER : ""
+    SALE_RETURN_ORDER ||--o{ SALE_RETURN_ITEM : ""
+    SALE_ORDER_ITEM ||--o{ SALE_RETURN_ITEM : "按原销售明细退"
+    PRODUCT ||--o{ SALE_ORDER_ITEM : ""
+    PRODUCT ||--o{ SALE_RETURN_ITEM : ""
+
+    SALE_ORDER {
+        bigint id PK
+        varchar sale_no UK
+        bigint store_id FK
+        bigint warehouse_id FK
+        varchar source_type "manual / store / import"
+        varchar external_no UK "与 store_id 组合唯一"
+        decimal gross_amount
+        decimal discount_amount
+        decimal net_amount
+        decimal total_cost_amount
+        varchar status
+    }
+    SALE_ORDER_ITEM {
+        bigint id PK
+        bigint order_id FK
+        bigint product_id FK
+        decimal qty
+        decimal sale_price
+        decimal net_amount
+        decimal cost_unit "出库前移动均价快照"
+        decimal cost_amount
+    }
+    SALE_RETURN_ORDER {
+        bigint id PK
+        varchar return_no UK
+        bigint store_id FK
+        bigint sale_order_id FK
+        decimal refund_amount
+        decimal total_cost_amount
+        varchar status
+    }
+    SALE_RETURN_ITEM {
+        bigint id PK
+        bigint return_order_id FK
+        bigint sale_item_id FK
+        decimal qty
+        decimal refund_price
+        decimal refund_amount
+        decimal cost_unit
+        decimal cost_amount
+    }
+    STORE {
+        bigint id PK
+        varchar store_code UK
+        varchar store_name
+    }
+    WMS_WAREHOUSE {
+        bigint id PK
+        bigint store_id FK, UK
+    }
+    PRODUCT {
+        bigint id PK
+        varchar product_code UK
+        varchar product_name
+    }
+```
+
+- 销售提交与成本快照在同一事务内完成，缺货整单失败；导入按 `(store_id, external_no)` 唯一键幂等。
+- 销售不生成出库单，直接写库存流水类型 `15`；退货写类型 `16` 并回补库存。
+- 退货按原销售明细累计可退量校验，成本按原 `cost_unit` 冲减。
+- 销售与退货作废仅限业务时间为当日或次日；销售作废写类型 `14` 回补库存，退货作废写类型 `13` 扣回库存。
+- 毛利报表只汇总 `sale_order`、`sale_return_order` 落账金额，不重新计算成本。
+
+## 系统支撑
+
+```mermaid
+erDiagram
+    SYS_DICT_CATEGORY ||--o{ SYS_DICT_ITEM : ""
+
+    SYS_CONFIG {
+        bigint id PK
+        varchar config_key UK
+        varchar config_value
+        varchar config_group
+    }
+    SYS_DICT_CATEGORY {
+        bigint id PK
+        varchar category_code UK
+        varchar category_name
+    }
+    SYS_DICT_ITEM {
+        bigint id PK
+        bigint category_id FK
+        varchar item_value
+        varchar item_label
+    }
+    SYS_LOG {
+        bigint id PK
+        varchar module
+        bigint business_id "多态，指向被操作单据"
+        varchar operator_name
+        varchar result
+    }
+    SYS_NOTIFICATION {
+        bigint id PK
+        bigint receiver_id "多态接收人"
+        tinyint receiver_type "0 门店 / 1 供应商 / 2 管理员"
+        varchar is_read
+    }
+    SYS_NOTICE_CONFIG {
+        bigint id PK
+        varchar notice_code
+        varchar notice_name
+    }
+    FILE_UPLOAD_INFO {
+        bigint id PK
+        varchar filename
+        varchar url
+        bigint size
+    }
+    FILE_STORAGE_CONFIG {
+        bigint id PK
+        varchar name UK
+        varchar storage "local/minio/oss/cos"
+    }
+```
+
+| 表 | 用途 |
+| --- | --- |
+| `sys_config` | 系统参数，`config_key` 唯一 |
+| `sys_dict_category` / `sys_dict_item` | 字典分类与字典项，`category_code` 唯一 |
+| `sys_log` | 操作日志，记录模块、业务 ID、操作人、结果 |
+| `sys_notification` | 站内通知，按接收人类型区分管理端、门店、供应商 |
+| `sys_notice_config` | 通知渠道与触发规则配置 |
+| `file_upload_info` | 上传文件元数据，预览/下载地址由 `FILE_ACCESS_SECRET` 签名 |
+| `file_storage_config` | 文件存储配置（本地磁盘或对象存储），`name` 唯一 |
+| `sys_role_menu` | 唯一的物理外键表，角色删除时级联删除菜单关联 |
+
+### 未画入 ER 的列
+
+下列列在多张表里重复出现，语义是快照或多态引用，逐条连线会把图挤乱，统一在正文说明：
+
+- 操作人快照：`operator_id` / `operator_name` 出现在 WMS 四类单据、库存流水与 `sys_log` 等表，`operator_name` 冗余存储，不联表 `sys_user`。
+- 审核与作废快照：多数业务单据带 `audit_id` / `audit_name`（审核通过人），销售单与销售退货单另有 `void_id`（作废人）；都是留痕快照，不建外键。
+- 多态引用：`wms_inventory_log.source_id` 由 `source_type` 决定指向哪类单据；`sys_log.business_id` 由 `module` 决定；`sys_notification.receiver_id` 由 `receiver_type` 区分门店 / 供应商 / 管理员；`file_upload_info.object_id` 由 `object_type` 区分业务对象。这些列没有统一目标表。
+- 冗余门店：WMS 单据、`wms_inventory`、`wms_inventory_log` 同时存 `store_id` 与 `warehouse_id`，用于门店端免联表查询，二者指向同一门店，由代码保证一致。
+- `inquiry_order_item.aggregate_item_ids`：逗号分隔的汇总明细 ID 集合，用于回溯本次询价合并了哪些门店需求，不是单值外键。
+
+## 迁移与基线
+
+- 基线 `supply_chain.sql` 已包含全部采购链路、账号权限与系统表；`2026-11-05-rbac-index-password.sql` 为旧库补唯一索引与密码哈希。
+- 门店仓储按七次迁移推进：入库与库存、出库、盘点、全盘、调拨、作废冲销、成本；销售与毛利在 `2026-11-30-sales.sql`。
+- 每个迁移脚本可重复执行，头部带依赖自检；新增表或列时先执行迁移再启动新版本后端。
+- 菜单与种子数据按 `menu_code`、业务编码定位，不写死主键。

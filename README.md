@@ -186,12 +186,15 @@ flowchart TB
 - **公共层**：统一返回、异常处理、权限注解、操作日志等横切能力；库存变动只允许经由 `InventoryMovementSupport` 写入口，保证库存数量与流水累计一致。
 - **中间件**：MySQL 承载业务数据与库存流水；Redis 承载 Sa-Token 登录态会话（重启不丢登录、多实例共享）与分布式锁（多实例互斥与定时任务防重）；文件按配置落本地磁盘或对象存储。
 
+表关系、关键字段与库存台账不变式见 [docs/database-design.md](docs/database-design.md)。
+
 ---
 
 ## 📁 项目结构
 
 ```
 supply-chain/
+├── docker-compose.yml                   # 一键启动入口，include 引入后端子目录编排
 ├── supply-chain-backend/                # 后端服务（Spring Boot）
 │   ├── src/main/java/com/supplychain/
 │   │   ├── common/                      # 公共能力：注解、切面、配置、常量、枚举、异常、工具
@@ -331,23 +334,21 @@ pnpm dev
 
 ### 方式二：Docker Compose（可选）
 
-仓库提供 `supply-chain-backend/Dockerfile` 与 `docker-compose.yml`。首次初始化会按顺序执行基线 `sql/supply_chain.sql`、门店仓储与销售迁移脚本、锁表清理脚本，不需要再手工导入 SQL。
+仓库根目录的 `docker-compose.yml` 是一键启动入口，用 `include` 引入 `supply-chain-backend/docker-compose.yml`，完整编排仍维护在子目录，需要 Docker Compose v2.20+。首次初始化会按顺序执行基线 `sql/supply_chain.sql`、门店仓储与销售迁移脚本、锁表清理脚本，不需要再手工导入 SQL。
 
-使用前把示例文件复制成 `.env` 并填入实际值，`docker-compose.yml` 读取同目录的 `.env`：
+使用前把示例文件复制成 `.env` 并填入实际值，包装文件会读取该文件做变量插值：
 
 ```bash
-cd supply-chain-backend
-cp .env.example .env
+cp supply-chain-backend/.env.example supply-chain-backend/.env
 ```
 
-示例中的变量含义见 `supply-chain-backend/.env.example`，`.env` 已被 `.gitignore` 忽略。`SPRING_DATASOURCE_URL` 的主机名必须是 `mysql`；数据源账号对接的是 MySQL root 时，`SPRING_DATASOURCE_PASSWORD` 与 `MYSQL_ROOT_PASSWORD` 保持一致。`FILE_ACCESS_SECRET` 不足 32 字节后端会拒绝启动。
+示例中的变量含义见 `supply-chain-backend/.env.example`，`.env` 已被 `.gitignore` 忽略。`SPRING_DATASOURCE_URL` 的主机名必须是 `mysql`；数据源账号对接的是 MySQL root 时，`SPRING_DATASOURCE_PASSWORD` 与 `MYSQL_ROOT_PASSWORD` 保持一致。`FILE_ACCESS_SECRET` 不足 32 字节后端会拒绝启动。Compose 版本过旧不支持 `include` 时，进入 `supply-chain-backend` 目录执行同样的 `cp` 与 `docker compose up` 即可。
 
 ```bash
-cd supply-chain-backend
 docker compose up -d --build
 ```
 
-初始化脚本只在 `mysql-data` 卷为空时执行。已有数据卷升级时，比照「方式一」的清单手工执行新增脚本，或在确认数据可丢弃后 `docker compose down -v` 重建。
+初始化脚本只在 `mysql-data` 卷为空时执行。已有数据卷升级时，比照「方式一」的清单手工执行新增脚本，或在确认数据可丢弃后 `docker compose down -v` 重建。根目录入口的项目名取目录名 `supply-chain`，与在子目录启动生成的卷名不同；如果此前已在子目录跑过，先在那里 `docker compose down` 再切换入口。
 
 ---
 

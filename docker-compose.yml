@@ -1,0 +1,5 @@
+# 根目录一键启动入口：完整编排维护在 supply-chain-backend/docker-compose.yml，这里只做引入。
+# 需要 Docker Compose v2.20+；首次使用先把 supply-chain-backend/.env.example 复制为 supply-chain-backend/.env 并填入实际值。
+include:
+  - path: supply-chain-backend/docker-compose.yml
+    env_file: supply-chain-backend/.env
