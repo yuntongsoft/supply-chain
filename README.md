@@ -15,6 +15,10 @@
   </p>
 </p>
 
+<p align="center">
+  <a href="https://github.com/yuntongsoft/supply-chain/actions/workflows/ci.yml"><img src="https://github.com/yuntongsoft/supply-chain/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
 ---
 
 基于 Java 17 + Spring Boot 3 + Vue 3 的开源供应链协同采购平台，面向有多门店采购与库存台账需求的企业，包含后端服务、PC 管理后台，以及门店端与供应商端小程序。
@@ -409,6 +413,7 @@ docker compose up -d --build
 
 - Bug 与需求请提 Issue，附复现步骤、日志或截图；
 - 改代码前先开 Issue 对齐方案，PR 保持单一主题，流程与门禁命令见 [CONTRIBUTING.md](CONTRIBUTING.md)；
+- CI 在 GitHub 镜像仓的 Actions 中运行，push 与 PR 触发后端单测、管理后台类型检查与构建；推送 `v*` 标签会自动创建 Release，附带后端 jar 与管理后台 `dist` 压缩包，工作流定义在 `.github/workflows/`；
 - 安全漏洞不要开公开 Issue，请按 [SECURITY.md](SECURITY.md) 私下报告；
 - 文档、截图和演示数据改进同样欢迎。
 

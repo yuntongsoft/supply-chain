@@ -33,7 +33,7 @@ pnpm typecheck
 pnpm build
 ```
 
-仓库目前没有 CI，以上命令需要在本地跑通，并把结果写进 PR 描述。小程序改动在 HBuilderX 的微信小程序模拟器中走通页面。
+GitHub 镜像仓在 push 与 PR 时运行 GitHub Actions：后端 `mvn clean package`（含单元测试），管理后台 `pnpm typecheck` 与 `pnpm build`。CI 只覆盖编译、单测与构建，本地仍要跑通上面的命令，并把受影响链路的验证方式写进 PR 描述。小程序改动在 HBuilderX 的微信小程序模拟器中走通页面。
 
 单元测试和构建只是门禁，不等于功能可用。涉及库存、审核、作废、跨端展示的改动，需要把受影响的端到端流程实际跑一遍，并在 PR 中说明验证方式。
 

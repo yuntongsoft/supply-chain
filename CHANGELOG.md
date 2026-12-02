@@ -8,6 +8,8 @@
 
 - 补充 `CONTRIBUTING.md`、`SECURITY.md` 与 `supply-chain-backend/.env.example`，说明协作流程、漏洞报告渠道与部署变量。
 - Docker Compose 首次启动按顺序自动执行基线 SQL 与门店仓储、销售迁移脚本，不再需要手工导入。
+- 根目录 `docker-compose.yml` 作为一键启动入口，通过 `include` 引入后端子目录编排。
+- GitHub Actions：push 与 PR 运行后端单测、管理后台类型检查与构建，推送 `v*` 标签自动创建 Release 并附带构建产物。
 
 ### 变更
 
