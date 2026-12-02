@@ -162,16 +162,20 @@ AI 能力尚在规划与实现之前，先按 [docs/ai-integration-plan.md](docs
 - 唯一调用入口是 `common/ai/AiGateway`，业务 Service 不直接持有 `HttpClient`、不直接读密钥。
 - 唯一总闸：`sys_config` 键 `ai_global_enabled`，关闭时不发起任何外呼。
 - 模型连接信息由管理端「AI 模型管理」维护，密钥 AES-GCM 加密落库、只写不回显；口令来自环境变量 `AI_CREDENTIAL_KEY`。
-- 上送数据先过 `AiDataSanitizer`：S3 个人信息永不进 prompt；S2 价格/成本默认只送本地模型；云端模型上限 S1。
+- 上送数据先过 `AiDataSanitizer`：S3 个人信息永不进 prompt；S2 价格/成本默认只送本地模型，云端模型默认上限 S1，要上送 S2 必须管理员把该模型 `sensitivity_level` 显式提到 2。
 - 独立线程池 `aiTaskExecutor`（core 2 / max 4），不复用操作日志的 `taskExecutor`。
+- 串联草稿必须异步：业务事务内只写 `ai_task_log(status=0)`，`afterCommit` 后再投 `aiTaskExecutor`；审核事务内不外呼，`@Transactional(rollbackFor = Exception.class)` 下 AI 超时会让整笔审核回滚。
+- 采纳结果由提交接口的可空 `aiTaskId` 回写 `ai_task_log`（条件更新 `status 1→2`），批量草稿（补货建议）改由业务行 ID 取该行落库的 `ai_task_id`；回写失败不影响提交；不做「按 `task_type+biz_id` 反查最近一条」的隐式匹配。
+- 会写 `ai_task_log` 的接口用 POST：`AdminEndpointPermissionScanTest` 只扫 POST/PUT/DELETE/PATCH，GET 会绕过门禁，且一次 5~30 秒的 GET 会被浏览器预取与代理重试。
 - AI 只起草不自动提交；不直接写库；不绕过 `InventoryMovementSupport`。
+- 门店端与供应商端不下发模型生成的自由文本理由，出参类不定义该字段，只出结构化数量与固定模板文案。
 - 门店端与供应商端不开放模型配置入口；门店端不出现成本、进价、毛利。
 
 ## 数据库迁移
 
 - 每次结构或种子变更新增一个 `YYYY-MM-DD-主题.sql`（主题用英文短横线连接，如 `2026-11-30-sales.sql`），不要修改已经执行过的迁移脚本。
 - 脚本必须可重复执行：建表用 `CREATE TABLE IF NOT EXISTS`，加列前查 `information_schema`，种子用唯一键或 `WHERE NOT EXISTS` 去重。
-- 菜单按 `menu_code` 定位，禁止写死 `sys_menu` 主键。历史上写死 ID 曾覆盖 4 个按钮权限；`uk_menu_code` 还会吞掉重复编码。
+- 菜单按 `menu_code` 定位，禁止写死 `sys_menu` 主键。历史上写死 ID 曾覆盖 4 个按钮权限；`uk_menu_code` 还会吞掉重复编码。`sys_config` 的 `uk_config_key` 与 `sys_menu` 的 `uk_menu_code` 都不含 `deleted` 表达式，被逻辑删除的旧行仍占用键，幂等种子要先 `UPDATE` 复活再 `INSERT`。
 - 脚本开头放依赖自检查询，缺前置数据时明确提示先执行哪个脚本，参考 `2026-11-30-sales.sql`。
 - 不要插入绕过库存写入口的演示单据，否则会破坏「库存数量 = 流水累计」。
 - 种子中的密码与联系方式保持哈希或脱敏值，不要回填真实账号和手机号。
@@ -218,12 +222,13 @@ pnpm build
 
 - 不要引入 `tenant_id` 或多租户改造。
 - 不要绕过 `InventoryMovementSupport` 直接改库存表。
-- 不要向门店端返回或展示成本、进价、毛利。
+- 不要向门店端返回或展示成本、进价、毛利，也不要把 AI 生成的自由文本理由下发到门店端或供应商端。
 - 不要写非幂等迁移、不要修改历史迁移脚本、不要写死菜单主键。
 - 不要提交密钥、真实个人信息或未脱敏种子数据。
 - 不要引入 Actuator、指标、APM、traceId、告警等运维监控组件；本项目是私有化低流量部署。
 - 不要引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 的设计落地。
 - 不要让 AI 直接写库或绕过 `InventoryMovementSupport` 改库存；AI 只起草，人工确认后再走现有 Service。
+- 不要在审核或提交事务内同步调用 AI；串联草稿一律 `afterCommit` 异步。
 - 不要把模型密钥、个人信息、价格与成本直发外部模型；上送前必须过 `AiDataSanitizer`，密钥只写不回显。
 - 不要在门店端或供应商端开放模型配置或开关；配置只在管理端。
 - 不要在未完成端到端验证时提交代码或宣称功能完成。

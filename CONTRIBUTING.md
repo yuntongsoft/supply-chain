@@ -76,6 +76,7 @@ GitHub 镜像仓在 push 与 PR 时运行 GitHub Actions：后端 `mvn clean pac
 - 不要引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 的设计落地；
 - 不要让 AI 直接写库或绕过 `InventoryMovementSupport` 改库存；不要把模型密钥、个人信息、价格与成本直发外部模型；
 - 不要在门店端或供应商端开放模型配置或开关；
+- 不要把 AI 生成的自由文本理由下发到门店端或供应商端，两端只出结构化数量与固定模板文案；也不要在审核或提交事务内同步调用模型；
 - 不要提交 `target/`、`dist/`、`node_modules/` 等构建产物和本地配置。
 
 ## 安全问题
