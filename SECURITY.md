@@ -44,3 +44,15 @@
 - 登录使用 Sa-Token，请求头为 `Authorization: Bearer <token>`，会话存 Redis；`/api/admin`、`/api/store`、`/api/supplier` 按前缀区分账号来源，门店与供应商 Token 不能调用管理端接口。
 - 数据边界由门店、供应商与业务单据绑定，系统为单组织多角色，不使用 `tenant_id`。
 - 仓库不包含生产密钥；部署时请参考 `supply-chain-backend/.env.example`，不要把真实 `.env` 提交到仓库。
+
+## 外部模型接入（设计阶段）
+
+AI 接入外部模型的能力尚在规划与实现中，启用后按下列策略执行，详见 [docs/ai-integration-plan.md](docs/ai-integration-plan.md)：
+
+- 数据库开关：`sys_config` 键 `ai_global_enabled` 为唯一总闸，关闭即完全停用，不发起任何外呼。
+- 模型地址与密钥由管理端维护，密钥 AES-GCM 加密落库，口令来自环境变量 `AI_CREDENTIAL_KEY`（≥32 字节，缺失即拒绝保存模型）；接口只返回掩码，密钥不回显、不写日志、不进错误提示。
+- 数据分级：S3 个人信息（手机号、姓名、身份证、邮箱、地址、openid、密钥、附件中的聊天与截图）永不进入 prompt；S2 商业敏感（报价单价、采购价、成本、毛利）默认只允许本地模型，云端模型需管理员显式把该模型 `sensitivity_level` 提到 2；S1 内部数据经匿名化后上送。
+- 出网前复扫 S3 规则，命中即中止调用并记 `SENSITIVE_BLOCKED`；返回内容同样过滤后再落日志或展示给前端。
+- 模型地址仅允许 https（本机例外），由管理员配置，不接受任何用户输入参与 URL 拼接；`HttpClient` 禁用重定向，防止 302 把密钥带到别的 host。
+- `ai_task_log` 默认只存脱敏后的摘要与计数，不存业务原文，保留期 180 天。
+- 门店端与供应商端不开放模型配置入口；门店端不出现成本、进价、毛利。

@@ -10,6 +10,8 @@
 | `supply-chain-backend` | Spring Boot 3 后端，唯一 Maven 子模块 |
 | `supply-chain-admin` | Vue 3 + TypeScript + Element Plus 管理后台，pnpm 管理 |
 | `supply-chain-app` | uni-app 小程序，包含门店端与供应商端 |
+| `docs/database-design.md` | 表关系、关键字段与库存台账不变式 |
+| `docs/ai-integration-plan.md` | AI 接入的分阶段计划（设计阶段，尚未落地代码） |
 | `docs/screenshots` | README 使用的截图 |
 
 后端业务代码在 `com.supplychain.module` 下按模块分包：`dashboard`、`dict`、`file`、`inquiry`、`product`、`purchase`、`report`、`sales`、`store`、`supplier`、`system`、`wms`；公共能力在 `com.supplychain.common`。
@@ -152,6 +154,19 @@ module/<模块>/
 - 状态映射与字典读取使用 `utils/status.js`、`utils/dict.js`，不要在页面里硬编码状态文案。
 - 门店端不得展示成本、进价与毛利。
 
+## AI 接入（设计阶段）
+
+AI 能力尚在规划与实现之前，先按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 的约束写代码，不要提前引入框架或改表：
+
+- 接入方式：JDK 17 `java.net.http.HttpClient` + 已装配的 Jackson，打 OpenAI 兼容的 `/chat/completions`；不引 Spring AI、向量库、工作流引擎、Agent 编排框架。
+- 唯一调用入口是 `common/ai/AiGateway`，业务 Service 不直接持有 `HttpClient`、不直接读密钥。
+- 唯一总闸：`sys_config` 键 `ai_global_enabled`，关闭时不发起任何外呼。
+- 模型连接信息由管理端「AI 模型管理」维护，密钥 AES-GCM 加密落库、只写不回显；口令来自环境变量 `AI_CREDENTIAL_KEY`。
+- 上送数据先过 `AiDataSanitizer`：S3 个人信息永不进 prompt；S2 价格/成本默认只送本地模型；云端模型上限 S1。
+- 独立线程池 `aiTaskExecutor`（core 2 / max 4），不复用操作日志的 `taskExecutor`。
+- AI 只起草不自动提交；不直接写库；不绕过 `InventoryMovementSupport`。
+- 门店端与供应商端不开放模型配置入口；门店端不出现成本、进价、毛利。
+
 ## 数据库迁移
 
 - 每次结构或种子变更新增一个 `YYYY-MM-DD-主题.sql`（主题用英文短横线连接，如 `2026-11-30-sales.sql`），不要修改已经执行过的迁移脚本。
@@ -193,6 +208,7 @@ pnpm build
 ## 依赖与代码风格
 
 - 版本统一在根 `pom.xml` 的 `properties` 与 `dependencyManagement` 中管理，子模块声明依赖时不写 `<version>`。
+- 不引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，详见 [docs/ai-integration-plan.md](docs/ai-integration-plan.md)。
 - Knife4j 4.5.0 的增强器与 springdoc 2.8.x 不兼容，当前 `knife4j.enable=false`；升级前先核对 springdoc 版本。
 - 遵循根目录 `.editorconfig`：UTF-8、LF；Java/XML 4 空格，前端、YAML、SQL 2 空格。
 - 注释用中文，只解释非显而易见的“为什么”；不要写步骤编号、复述代码或模板化 Javadoc。
@@ -206,4 +222,8 @@ pnpm build
 - 不要写非幂等迁移、不要修改历史迁移脚本、不要写死菜单主键。
 - 不要提交密钥、真实个人信息或未脱敏种子数据。
 - 不要引入 Actuator、指标、APM、traceId、告警等运维监控组件；本项目是私有化低流量部署。
+- 不要引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 的设计落地。
+- 不要让 AI 直接写库或绕过 `InventoryMovementSupport` 改库存；AI 只起草，人工确认后再走现有 Service。
+- 不要把模型密钥、个人信息、价格与成本直发外部模型；上送前必须过 `AiDataSanitizer`，密钥只写不回显。
+- 不要在门店端或供应商端开放模型配置或开关；配置只在管理端。
 - 不要在未完成端到端验证时提交代码或宣称功能完成。
