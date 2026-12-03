@@ -160,7 +160,7 @@ AI 能力尚在规划与实现之前，先按 [docs/ai-integration-plan.md](docs
 
 - 接入方式：JDK 17 `java.net.http.HttpClient` + 已装配的 Jackson，打 OpenAI 兼容的 `/chat/completions`；不引 Spring AI、向量库、工作流引擎、Agent 编排框架。
 - 唯一调用入口是 `common/ai/AiGateway`，业务 Service 不直接持有 `HttpClient`、不直接读密钥。
-- 唯一总闸：`sys_config` 键 `ai_global_enabled`，关闭时不发起任何外呼。
+- 唯一开闸是 `sys_config` 键 `ai_global_enabled`，关闭时不发起任何外呼；另有一个只能收紧不能放开的环节级键（见下），不存在第二个「打开 AI」的入口。
 - 模型连接信息由管理端「AI 模型管理」维护，密钥 AES-GCM 加密落库、只写不回显；口令来自环境变量 `AI_CREDENTIAL_KEY`。
 - 上送数据先过 `AiDataSanitizer`：S3 个人信息永不进 prompt；S2 价格/成本默认只送本地模型，云端模型默认上限 S1，要上送 S2 必须管理员把该模型 `sensitivity_level` 显式提到 2。
 - 独立线程池 `aiTaskExecutor`（core 2 / max 4），不复用操作日志的 `taskExecutor`。
@@ -170,6 +170,14 @@ AI 能力尚在规划与实现之前，先按 [docs/ai-integration-plan.md](docs
 - AI 只起草不自动提交；不直接写库；不绕过 `InventoryMovementSupport`。
 - 门店端与供应商端不下发模型生成的自由文本理由，出参类不定义该字段，只出结构化数量与固定模板文案。
 - 门店端与供应商端不开放模型配置入口；门店端不出现成本、进价、毛利。
+- 开关管的是「是否外呼」，不是「业务功能是否存在」：禁止把「请先开启 AI」做成提交、审核或定标的前置条件，也禁止做成阻断性弹窗；关闸时已存的 AI 值只在服务端出参屏蔽并给 `aiDisabled` 标识，库里字节不动，不返回空列表、不改写纯规则行的说明。
+- 环节级收紧另用一个键 `ai_llm_disabled_tasks`（逗号分隔 `task_type`），只能在总闸之上收紧不能反向放开；纯规则环节出现在这个串里时保存直接报错。
+- 新增 `sys_config` 键必须同时交付读取方与「改值即变行为」的断言用例，否则就是死键；判定读取要覆盖「行缺失 / `status=1` / `config_value` 非 `'1'`」三态且都不抛异常，表读不到时同样判未启用。
+- 出网前与入站后都要扫：模型回复里再出现 S3 内容时整条结果丢弃、按失败降级，不做打码后交付；商业敏感词按发起端隐去，`ai_task_log` 要落发起端与声明分级。
+- 采纳与修改指标不加「人改过」标记列，按 `draft_values` 的结构化引用与业务既成事实回查比对，比较前按语义值归一（数值 `compareTo`、日期到秒、JSON 键排序），任一侧为空时单独一档不并入分母。
+- 建议类计算复用现有算法与口径，不另写 AI 版本：门店分配沿用 `InquiryStoreAllocationSupport.autoAllocateStores` 的剩余需求分母，供货周期与询价截止日统一用最近秩法取 P90 并给样本下限与脏值过滤。
+- `ai_task_log` 的写入走 `REQUIRES_NEW` 独立事务并在调用侧吞异常：业务回滚不能带走拦截记录，记账失败不能带崩业务；结论串一律「先替换密钥 → 再脱敏 → 再截断」。
+- AI 入口显隐判定每端只收在一处 composable，走只要本端登录态的 `/api/{admin|store|supplier}/ai/entrances`（门店与供应商 Token 调不动 `/api/admin/**`），不复用挂 `system:ai:view` 的配置接口；依据抽屉只在管理端，且不提供任何写库动作。
 
 ## 数据库迁移
 
