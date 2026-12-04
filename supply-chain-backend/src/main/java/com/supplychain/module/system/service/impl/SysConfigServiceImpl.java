@@ -4,6 +4,7 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.ai.AiSwitchGuard;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -31,8 +33,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SysConfigServiceImpl implements SysConfigService {
 
+    private static final String AI_ON = "1";
+    private static final String AI_OFF = "0";
+
     /** 系统参数 Mapper，操作 sys_config 表 */
     private final SysConfigMapper sysConfigMapper;
+
+    /** AI 开关键名的取值约束以读取方为准，避免两处口径漂移 */
+    private final AiSwitchGuard aiSwitchGuard;
 
     /**
      * 分页查询系统参数，支持按参数分组、状态精确过滤，关键字匹配参数名称或参数键
@@ -103,7 +111,8 @@ public class SysConfigServiceImpl implements SysConfigService {
         if (count > 0) {
             throw new BusinessException("参数键名已存在");
         }
-        
+        validateAiKey(config.getConfigKey(), config.getConfigValue());
+
         if (config.getStatus() == null) {
             config.setStatus(StatusEnum.CommontStatus.ENABLED.getValue());
         }
@@ -122,8 +131,31 @@ public class SysConfigServiceImpl implements SysConfigService {
         if (existing == null) {
             throw new BusinessException("系统参数不存在");
         }
+        String key = StrUtil.isBlank(config.getConfigKey()) ? existing.getConfigKey() : config.getConfigKey();
+        String value = config.getConfigValue() == null ? existing.getConfigValue() : config.getConfigValue();
+        validateAiKey(key, value);
         sysConfigMapper.updateById(BeanUtil.copyProperties(config, SysConfig.class));
         log.info("更新系统参数: {}", config.getConfigKey());
+    }
+
+    /**
+     * AI 两个键的取值约束。判定侧只认 '1' 与登记过的环节编码，写入时放开格式
+     * 就会造出「管理员以为开了、实际按未启用判」的死配置，因此在此拦下。
+     */
+    private void validateAiKey(String configKey, String configValue) {
+        if (AiSwitchGuard.KEY_GLOBAL.equals(configKey)) {
+            if (!AI_ON.equals(configValue) && !AI_OFF.equals(configValue)) {
+                throw new BusinessException("AI 总开关取值只能是 0（关闭）或 1（开启）");
+            }
+            return;
+        }
+        if (AiSwitchGuard.KEY_LLM_DISABLED.equals(configKey)) {
+            Set<String> illegal = aiSwitchGuard.unknownOrRuleOnlyTasks(configValue);
+            if (!illegal.isEmpty()) {
+                throw new BusinessException("环节级收紧只能填写会调用模型的环节，以下不合法："
+                        + String.join("、", illegal));
+            }
+        }
     }
 
     /**
