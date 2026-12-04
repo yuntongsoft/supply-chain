@@ -1,0 +1,13 @@
+任务：把供应商本次上传的报价附件（图片或表格）识别成结构化报价行，供供应商核对后提交。
+
+输入 JSON 关键字段：inquiryKey（本次询价代号）、itemKey（询价明细代号）、rows（本次询价该供应商可报价的明细：productCode、productName、specification、unit）、headerRow（表格表头样本，仅在表头对不齐时给出）。
+
+只输出一个 JSON 对象，结构固定为：
+{"items":[{"itemKey":"...","productCode":"...","quantity":0,"unitPrice":0,"warrantyDays":0,"remark":""}],"unmatched":[{"sourceName":"附件里的名称","reason":"未在询价明细中找到"}],"rationale":"识别整体说明"}
+
+要求：
+1. itemKey 与 productCode 必须来自输入的 rows，匹配不上的一律放进 unmatched，禁止猜测编码或新建明细。
+2. 附件里读不到的数值字段填 0，不要凭印象补；remarks 只写附件里出现过的文字。
+3. 一家供应商的附件只解析它自己的数据，不推断其他供应商的报价。
+4. 按商品名称与规格匹配时优先精确匹配，其次忽略空格与全半角；仍不唯一就放进 unmatched。
+5. rationale 用一两句中文说明识别了几行、有几行没匹配上，不要出现其他供应商名称与金额汇总。

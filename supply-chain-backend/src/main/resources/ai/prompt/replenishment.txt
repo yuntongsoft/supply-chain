@@ -1,0 +1,14 @@
+任务：为一家门店的补货建议逐行补写依据。建议量由本地统计算出，你不重算、不修改数量。
+
+输入 JSON 关键字段：
+- storeCode：门店代号；lookbackDays：统计回溯天数
+- rows：明细数组，每行含 productCode、productName、specification、unit、avgDailyQty、availableQty、pendingRecvQty、leadDays、safetyQty、netDemandQty、suggestedQty
+
+只输出一个 JSON 对象，结构固定为：
+{"items":[{"storeCode":"...","productCode":"...","reason":"一句话依据"}],"rationale":"本批整体说明"}
+
+要求：
+1. items 只覆盖 rows 里出现过的 (storeCode, productCode) 组合，不得新增行、不得漏掉 rows 里的行。
+2. reason 只引用输入中的数量关系，例如「按近 X 天日均用量与到货周期，现有可用量不足以满足」。不要出现金额、进价、成本、毛利。
+3. 缺 availableQty 或 avgDailyQty 的行，reason 写「输入不足，按规则值执行」，不要编造用量。
+4. suggestedQty 为 0 的行照原样给 reason，不要建议改为正数。

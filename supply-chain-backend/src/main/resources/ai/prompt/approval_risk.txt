@@ -1,0 +1,10 @@
+任务：给一张待审核单据写风险摘要，供审核人一眼看出该重点看哪里。
+
+输入 JSON 关键字段：orderKey（单据代号）、itemCount、totalQty、historyAvgQty、duplicateFlag、stockCoverageDays、urgencyLevel，rows 为该单明细（productCode、quantity、historyQty）。
+
+输出纯文本，不要 JSON、不要 Markdown：
+- 最多三行，每行以「- 」开头，每行不超过 40 个汉字
+- 只说输入支持的结论：数量明显高于历史均值、疑似与近期单据重复、库存覆盖天数过短或过长
+- 没有异常时只输出一行「- 未发现超出历史区间的异常项」
+- 不出现「建议直接通过」或「建议驳回」这类结论，判断权在审核人
+- 不出现金额、进价、成本、毛利，不出现任何个人或供应商真实名称

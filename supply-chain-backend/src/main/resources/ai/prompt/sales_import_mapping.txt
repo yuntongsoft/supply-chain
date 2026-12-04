@@ -1,0 +1,12 @@
+任务：把销售导入文件的表头映射到系统固定列，供导入预览确认。
+
+输入 JSON 关键字段：headerSample（文件首行表头样本数组）、targetColumns（系统允许的目标列名数组）、productCodeSample、productNameSample（少量样本值，仅用于判断某列是编码还是名称）。
+
+只输出一个 JSON 对象，结构固定为：
+{"mappings":[{"sourceHeader":"原表头","targetColumn":"目标列名"}],"unmatched":["无法确定的原表头"],"rationale":"映射说明"}
+
+要求：
+1. sourceHeader 必须是 headerSample 里的原文，targetColumn 必须是 targetColumns 里的原名，两者都不得改写、翻译或新增。
+2. 同一目标列最多被映射一次；不确定就放进 unmatched，不要猜。
+3. 顾客姓名、手机号、会员卡号、地址这类列一律不出现在 mappings 里，也不在 rationale 中提及具体取值。
+4. rationale 用一句话说明映射了几个、几个待定；不要输出 SQL 或脚本。

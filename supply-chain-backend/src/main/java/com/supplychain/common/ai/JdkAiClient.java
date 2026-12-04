@@ -1,0 +1,175 @@
+package com.supplychain.common.ai;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.UnknownHostException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 全仓唯一的出网 HTTP 出口（AI-outbound-scan 门禁的白名单类）。
+ * 使用 JDK 自带 HttpClient，不引入 Spring AI；单例复用连接池，禁止跟随重定向。
+ *
+ * @author supply-chain
+ * @since 2026-12-04
+ */
+@Slf4j
+@Component
+public class JdkAiClient implements AiClient {
+
+    /** 建连超时固定 5 秒：地址不通要快速失败，不能等满业务超时 */
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+    /** 上游错误响应只保留前若干字符，避免把整页 HTML 塞进日志与错误列 */
+    private static final int MAX_ERROR_BODY_CHARS = 512;
+
+    private final HttpClient httpClient;
+    private final ObjectMapper objectMapper;
+
+    public JdkAiClient(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+        this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                // 302 会把 Authorization 头带到别的 host，密钥可能随之出境
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .connectTimeout(CONNECT_TIMEOUT)
+                .build();
+    }
+
+    @Override
+    public AiChatResponse chat(AiEndpoint endpoint, AiChatRequest request) {
+        long startedAt = System.currentTimeMillis();
+        String body;
+        try {
+            body = objectMapper.writeValueAsString(buildPayload(endpoint, request));
+        } catch (Exception e) {
+            log.warn("[AI] 请求体序列化失败: model={}", endpoint.displayName(), e);
+            return AiChatResponse.fail(AiErrorCode.BAD_JSON, 0, "请求体序列化失败", elapsed(startedAt));
+        }
+
+        HttpRequest httpRequest;
+        try {
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint.chatUrl()))
+                    .timeout(Duration.ofMillis(Math.max(1000, request.timeoutMs())))
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .header("Accept", "application/json");
+            // 本地 Ollama/vLLM 一般不设密钥：留空就不发这个头，发一个空 Bearer 反而让部分网关直接回 401
+            if (endpoint.apiKey() != null && !endpoint.apiKey().isBlank()) {
+                builder.header("Authorization", "Bearer " + endpoint.apiKey());
+            }
+            httpRequest = builder
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+        } catch (Exception e) {
+            // URI 非法属于配置错误，不外呼也不重试
+            return AiChatResponse.fail(AiErrorCode.CONN_ERROR, 0, "模型地址非法", elapsed(startedAt));
+        }
+
+        try {
+            HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return parse(endpoint, response.statusCode(), response.body(), elapsed(startedAt));
+        } catch (HttpTimeoutException e) {
+            return AiChatResponse.fail(AiErrorCode.TIMEOUT, 0, "请求超时", elapsed(startedAt));
+        } catch (UnknownHostException e) {
+            return AiChatResponse.fail(AiErrorCode.CONN_ERROR, 0, "模型地址无法解析", elapsed(startedAt));
+        } catch (IOException e) {
+            return AiChatResponse.fail(AiErrorCode.CONN_ERROR, 0, "连接模型服务失败", elapsed(startedAt));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return AiChatResponse.fail(AiErrorCode.CONN_ERROR, 0, "调用被中断", elapsed(startedAt));
+        }
+    }
+
+    private Map<String, Object> buildPayload(AiEndpoint endpoint, AiChatRequest request) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("model", endpoint.model());
+        payload.put("messages", toMessages(request.messages()));
+        payload.put("stream", false);
+        Double temperature = request.temperature() != null ? request.temperature() : endpoint.temperature();
+        if (temperature != null) {
+            payload.put("temperature", temperature);
+        }
+        Integer maxTokens = request.maxTokens() != null ? request.maxTokens() : endpoint.maxTokens();
+        if (maxTokens != null && maxTokens > 0) {
+            payload.put("max_tokens", maxTokens);
+        }
+        if (request.jsonMode() && endpoint.supportsJsonMode()) {
+            payload.put("response_format", Map.of("type", "json_object"));
+        }
+        return payload;
+    }
+
+    private List<Map<String, Object>> toMessages(List<AiChatRequest.AiChatMessage> messages) {
+        return messages.stream()
+                .map(message -> Map.<String, Object>of("role", message.role(), "content", message.content()))
+                .toList();
+    }
+
+    private AiChatResponse parse(AiEndpoint endpoint, int status, String rawBody, long durationMs) {
+        String body = rawBody == null ? "" : rawBody;
+        if (status < 200 || status >= 300) {
+            return AiChatResponse.fail(byStatus(status), status, truncate(body), durationMs);
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(body);
+        } catch (Exception e) {
+            // 内网服务回 HTML 或纯文本时走这里，按 §6.1 归成一句结论，不回显响应体
+            String hint = looksLikeHtml(body) ? "返回的是网页而不是模型应答，通常是被网关重定向到登录页" : "模型返回内容不是 JSON";
+            return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, hint, durationMs);
+        }
+        if (root == null || root.isNull()) {
+            return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, "模型返回空响应", durationMs);
+        }
+        JsonNode choice = root.path("choices").isArray() && !root.path("choices").isEmpty()
+                ? root.path("choices").get(0) : null;
+        if (choice == null) {
+            return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, truncate(body), durationMs);
+        }
+        String content = choice.path("message").path("content").asText("");
+        String finishReason = choice.path("finish_reason").asText(null);
+        JsonNode usage = root.path("usage");
+        Integer promptTokens = usage.hasNonNull("prompt_tokens") ? usage.path("prompt_tokens").asInt() : null;
+        Integer completionTokens = usage.hasNonNull("completion_tokens") ? usage.path("completion_tokens").asInt() : null;
+        if (content.isBlank()) {
+            return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, "模型返回内容为空", durationMs);
+        }
+        return AiChatResponse.ok(content, finishReason, promptTokens, completionTokens, durationMs);
+    }
+
+    private AiErrorCode byStatus(int status) {
+        return switch (status) {
+            case 401, 403 -> AiErrorCode.UPSTREAM_AUTH;
+            case 429 -> AiErrorCode.RATE_LIMITED;
+            default -> status >= 500 ? AiErrorCode.UPSTREAM_5XX : AiErrorCode.UPSTREAM_4XX;
+        };
+    }
+
+    private boolean looksLikeHtml(String body) {
+        String head = body.stripLeading();
+        return head.startsWith("<") || head.toLowerCase().startsWith("<!doctype");
+    }
+
+    private String truncate(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= MAX_ERROR_BODY_CHARS ? value : value.substring(0, MAX_ERROR_BODY_CHARS) + "…";
+    }
+
+    private long elapsed(long startedAt) {
+        return System.currentTimeMillis() - startedAt;
+    }
+}
