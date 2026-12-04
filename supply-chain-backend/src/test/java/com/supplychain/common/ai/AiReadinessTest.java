@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -29,15 +28,13 @@ import static org.mockito.Mockito.when;
 class AiReadinessTest {
 
     @Mock
-    private AiSwitchGuard switchGuard;
-    @Mock
     private AiModelResolver modelResolver;
     @Mock
     private AiCredentialCipher credentialCipher;
 
     @Test
     void ruleOnlyTaskStaysReadyWhenSwitchIsOff() {
-        AiReadiness readiness = new AiReadiness(switchGuard, modelResolver, credentialCipher);
+        AiReadiness readiness = new AiReadiness(modelResolver, credentialCipher);
 
         Map<AiTaskType, AiReadiness.State> result = readiness.evaluate(
                 List.of(AiTaskType.SUPPLIER_SHORTLIST, AiTaskType.STOCKTAKE_HINT), List.of(), off());
@@ -49,7 +46,7 @@ class AiReadinessTest {
 
     @Test
     void offSwitchMustReportDisabledWithReason() {
-        AiReadiness.State state = new AiReadiness(switchGuard, modelResolver, credentialCipher)
+        AiReadiness.State state = new AiReadiness(modelResolver, credentialCipher)
                 .evaluate(List.of(AiTaskType.REPLENISHMENT), List.of(), off())
                 .get(AiTaskType.REPLENISHMENT);
 
@@ -62,7 +59,7 @@ class AiReadinessTest {
     void taskLevelSwitchMustMapToItsOwnCode() {
         AiSwitchGuard.Snapshot snapshot = on("replenishment");
 
-        AiReadiness.State state = new AiReadiness(switchGuard, modelResolver, credentialCipher)
+        AiReadiness.State state = new AiReadiness(modelResolver, credentialCipher)
                 .evaluate(List.of(AiTaskType.REPLENISHMENT), List.of(), snapshot)
                 .get(AiTaskType.REPLENISHMENT);
 
@@ -75,7 +72,7 @@ class AiReadinessTest {
     void missingCredentialKeyMustNotBeReportedAsNoModel() {
         when(credentialCipher.isAvailable()).thenReturn(false);
 
-        AiReadiness.State state = new AiReadiness(switchGuard, modelResolver, credentialCipher)
+        AiReadiness.State state = new AiReadiness(modelResolver, credentialCipher)
                 .evaluate(List.of(AiTaskType.REPLENISHMENT), List.of(model(2, "chat", 1)), on(null))
                 .get(AiTaskType.REPLENISHMENT);
 
@@ -88,7 +85,7 @@ class AiReadinessTest {
         when(credentialCipher.isAvailable()).thenReturn(true);
         when(modelResolver.hasCapableModel(List.of(), AiTaskType.REPLENISHMENT)).thenReturn(false);
 
-        AiReadiness.State state = new AiReadiness(switchGuard, modelResolver, credentialCipher)
+        AiReadiness.State state = new AiReadiness(modelResolver, credentialCipher)
                 .evaluate(List.of(AiTaskType.REPLENISHMENT), List.of(), on(null))
                 .get(AiTaskType.REPLENISHMENT);
 
@@ -102,12 +99,16 @@ class AiReadinessTest {
         List<AiModel> models = List.of(model(1, "chat", 0));
         when(credentialCipher.isAvailable()).thenReturn(true);
         when(modelResolver.hasCapableModel(models, AiTaskType.BID_EVALUATION)).thenReturn(false);
+        when(modelResolver.missingRequirement(models.get(0), AiTaskType.BID_EVALUATION))
+                .thenReturn("上送上限 S1，本环节要 S2、JSON 输出未开启");
 
-        AiReadiness.State state = new AiReadiness(switchGuard, modelResolver, credentialCipher)
+        AiReadiness.State state = new AiReadiness(modelResolver, credentialCipher)
                 .evaluate(List.of(AiTaskType.BID_EVALUATION), models, on(null))
                 .get(AiTaskType.BID_EVALUATION);
 
         assertEquals(AiReadiness.Code.NO_MODEL, state.code());
+        // 成因要点名到模型与缺项，只复述本环节要求等于让管理员挨个模型去比
+        assertTrue(state.message().contains("云端模型"));
         assertTrue(state.message().contains("JSON"));
         assertTrue(state.message().contains("S2"));
     }
@@ -118,7 +119,7 @@ class AiReadinessTest {
         when(credentialCipher.isAvailable()).thenReturn(true);
         when(modelResolver.hasCapableModel(models, AiTaskType.REPLENISHMENT)).thenReturn(true);
 
-        AiReadiness.State state = new AiReadiness(switchGuard, modelResolver, credentialCipher)
+        AiReadiness.State state = new AiReadiness(modelResolver, credentialCipher)
                 .evaluate(List.of(AiTaskType.REPLENISHMENT), models, on(null))
                 .get(AiTaskType.REPLENISHMENT);
 
@@ -127,17 +128,19 @@ class AiReadinessTest {
         assertNull(state.message());
     }
 
-    /** 单环节判定要复用同一套规则，否则配置页与业务入口会给出两种结论 */
+    /** 批量判定必须逐条走同一段逻辑：同一个环节单独判与夹在别的环节里判，码与成因要一模一样 */
     @Test
-    void singleTaskEvaluateMustReuseTheSameSnapshot() {
-        AiSwitchGuard.Snapshot snapshot = on(null);
-        when(switchGuard.snapshot()).thenReturn(snapshot);
+    void batchEvaluateMustAgreeWithSingleEvaluate() {
+        AiSwitchGuard.Snapshot snapshot = on("report_qa");
+        AiReadiness readiness = new AiReadiness(modelResolver, credentialCipher);
 
-        AiReadiness.State state = new AiReadiness(switchGuard, modelResolver, credentialCipher)
-                .evaluate(AiTaskType.SUPPLIER_SHORTLIST, List.of());
+        AiReadiness.State single = readiness.evaluate(AiTaskType.REPORT_QA, List.of(), snapshot);
+        AiReadiness.State batch = readiness
+                .evaluate(List.of(AiTaskType.APPROVAL_RISK, AiTaskType.REPORT_QA), List.of(), snapshot)
+                .get(AiTaskType.REPORT_QA);
 
-        assertTrue(state.ready());
-        verify(switchGuard).snapshot();
+        assertEquals(AiReadiness.Code.TASK_DISABLED, single.code());
+        assertEquals(single, batch);
     }
 
     private AiSwitchGuard.Snapshot off() {
@@ -167,6 +170,7 @@ class AiReadinessTest {
 
     private AiModel model(int sensitivityLevel, String capability, int supportsJsonMode) {
         AiModel model = new AiModel();
+        model.setModelName("云端模型");
         model.setSensitivityLevel(sensitivityLevel);
         model.setCapability(capability);
         model.setSupportsJsonMode(supportsJsonMode);

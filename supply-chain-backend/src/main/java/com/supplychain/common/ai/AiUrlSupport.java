@@ -7,8 +7,9 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * 模型地址规范化。管理员粘贴的是控制台整串，常见形态有四种，
- * 拼错时上游回 404，现场看不出是自己拼错还是对方没这个型号，所以保存时就归一。
+ * 模型地址规范化：管理员粘的是控制台整串，落库只存基址。
+ * 留一半端点后缀入库，拼出的对话地址会指向一个不存在的型号，回 404 之后分不清是自己拼错还是对方下架，
+ * 所以这一步必须在保存时就做完。
  *
  * @author supply-chain
  * @since 2026-12-04
@@ -71,8 +72,7 @@ public final class AiUrlSupport {
     }
 
     /**
-     * 由基址拼出对话补全端点：基址已带版本段时只补 /chat/completions，
-     * 否则补 /v1/chat/completions；结果禁止出现 /v1/v1 或以斜杠收尾。
+     * 由基址拼出对话补全端点：基址已带版本段时只补 /chat/completions，否则补 /v1/chat/completions
      */
     public static String resolveChatUrl(String baseUrl) {
         String base = baseUrl == null ? "" : baseUrl.trim();
@@ -85,7 +85,7 @@ public final class AiUrlSupport {
         String url = VERSION_SEGMENT.matcher(base).find()
                 ? base + "/chat/completions"
                 : base + "/v1/chat/completions";
-        if (url.contains("/v1/v1") || url.endsWith("/")) {
+        if (url.contains("/v1/v1")) {
             throw new BusinessException("AI_URL_INVALID", "模型地址版本段重复，请只填到基址");
         }
         return url;

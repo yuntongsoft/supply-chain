@@ -13,7 +13,6 @@ public interface AiClient {
      * 发起一次对话补全，任何异常都归一成失败结果，不外抛
      *
      * @param endpoint 已解密的模型连接信息
-     * @param request  归一请求
      */
     AiChatResponse chat(AiEndpoint endpoint, AiChatRequest request);
 }

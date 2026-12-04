@@ -213,6 +213,7 @@ pnpm build
 
 - 开发配置在 `application-dev.yml`；生产配置在 `application-prod.yml`，不提供数据源默认值，缺少环境变量会直接启动失败。
 - 生产必须提供：`SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`SPRING_DATA_REDIS_HOST`、`SPRING_DATA_REDIS_PORT`、`SPRING_DATA_REDIS_PASSWORD`、`FILE_ACCESS_SECRET`（至少 32 字节）、`FILE_SERVER_URL`、`CORS_ALLOWED_ORIGINS`。
+- `AI_CREDENTIAL_KEY`（模型密钥的 AES-GCM 口令，至少 32 字节）不在必配清单里：不配也能启动，只用本地/内网模型也不受影响，但保存带密钥的云端模型会被拒；换口令会让已存密钥全部解不开，只能重新录入。
 - `application-dev.yml` 里的文件签名密钥只用于本地，不能带到生产。
 - 生产关闭接口文档；不要在 prod 打开 `springdoc` 或恢复 Knife4j 增强。
 - 不提交密钥、真实手机号、邮箱和明文密码。

@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -25,7 +26,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AiModelResolver {
 
-    private static final String ENABLED = "0";
+    private static final String STATUS_ENABLED = "0";
     private static final String CAPABILITY_CHAT = "chat";
     private static final String CAPABILITY_VISION = "vision";
 
@@ -40,7 +41,7 @@ public class AiModelResolver {
         List<AiModel> candidates;
         try {
             candidates = aiModelMapper.selectList(new LambdaQueryWrapper<AiModel>()
-                    .eq(AiModel::getStatus, ENABLED)
+                    .eq(AiModel::getStatus, STATUS_ENABLED)
                     .orderByDesc(AiModel::getIsDefault)
                     .orderByAsc(AiModel::getPriority)
                     .orderByAsc(AiModel::getId));
@@ -66,13 +67,6 @@ public class AiModelResolver {
     }
 
     /**
-     * 是否存在满足条件的启用模型，供 entrances 的 ready 判定
-     */
-    public boolean hasCapableModel(AiTaskType task) {
-        return hasCapableModel(listEnabled(), task);
-    }
-
-    /**
      * 一批启用模型里是否有能担起本环节的：entrances 一次取模型、逐环节判定，
      * 避免每环节一条 SELECT（开关判定在业务链路上，查询次数就是它的成本上限）
      */
@@ -88,23 +82,45 @@ public class AiModelResolver {
     public List<AiModel> listEnabled() {
         try {
             return aiModelMapper.selectList(new LambdaQueryWrapper<AiModel>()
-                    .eq(AiModel::getStatus, ENABLED));
+                    .eq(AiModel::getStatus, STATUS_ENABLED));
         } catch (Exception e) {
             log.warn("[AI选模] 读取启用模型列表失败: {}", e.getMessage());
             return List.of();
         }
     }
 
-    private boolean matches(AiModel model, AiTaskType task, int needLevel) {
-        if (model.getSensitivityLevel() == null || model.getSensitivityLevel() < needLevel) {
-            return false;
+    /**
+     * 本模型差哪几项才能担这个环节，判定就是它的空值形态，两套说法不可能各走一路。
+     *
+     * @param needLevel 本次上送要求的数据分级
+     * @return 缺项串；满足全部条件返回 null
+     */
+    public String missingRequirement(AiModel model, AiTaskType task, int needLevel) {
+        List<String> gaps = new ArrayList<>(3);
+        int level = model.getSensitivityLevel() == null ? 1 : model.getSensitivityLevel();
+        if (level < needLevel) {
+            gaps.add("上送上限 S" + level + "，本环节要 S" + needLevel);
         }
         Set<String> capability = split(model.getCapability());
-        if (task.isRequireVision() ? !capability.contains(CAPABILITY_VISION) : !capability.contains(CAPABILITY_CHAT)) {
-            return false;
+        if (task.isRequireVision() && !capability.contains(CAPABILITY_VISION)) {
+            gaps.add("没有视觉能力");
         }
-        // requireJson 的任务不退化成「发自由文本再抽 JSON」，找不到 json_mode 模型就直接降级
-        return !task.isRequireJson() || Integer.valueOf(1).equals(model.getSupportsJsonMode());
+        if (!task.isRequireVision() && !capability.contains(CAPABILITY_CHAT)) {
+            gaps.add("没有文本能力");
+        }
+        // requireJson 的任务不退化成「发自由文本再抽 JSON」，这一位没开就不算能用
+        if (task.isRequireJson() && !Integer.valueOf(1).equals(model.getSupportsJsonMode())) {
+            gaps.add("JSON 输出未开启");
+        }
+        return gaps.isEmpty() ? null : String.join("、", gaps);
+    }
+
+    public String missingRequirement(AiModel model, AiTaskType task) {
+        return missingRequirement(model, task, task.getDataLevel());
+    }
+
+    private boolean matches(AiModel model, AiTaskType task, int needLevel) {
+        return missingRequirement(model, task, needLevel) == null;
     }
 
     private AiEndpoint toEndpoint(AiModel model) {
@@ -118,7 +134,6 @@ public class AiModelResolver {
                 AiUrlSupport.resolveChatUrl(model.getBaseUrl()),
                 apiKey,
                 model.getModelId(),
-                List.copyOf(split(model.getCapability())),
                 Integer.valueOf(1).equals(model.getSupportsJsonMode()),
                 model.getSensitivityLevel() == null ? 1 : model.getSensitivityLevel(),
                 model.getMaxTokens(),
@@ -126,8 +141,11 @@ public class AiModelResolver {
                 model.getTemperature() == null ? null : model.getTemperature().doubleValue());
     }
 
+    /**
+     * 落 ai_task_log.model 的展示串：模型行可能被停用或改名，把实际调用的模型标识一起留下才认得出当时是谁
+     */
     private String displayName(AiModel model) {
-        if (model.getProvider() == null || model.getProvider().isBlank()) {
+        if (model.getModelId() == null || model.getModelId().isBlank()) {
             return model.getModelName();
         }
         return model.getModelName() + " · " + model.getModelId();

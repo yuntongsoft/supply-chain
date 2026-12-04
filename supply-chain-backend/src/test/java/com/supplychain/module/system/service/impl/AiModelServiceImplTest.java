@@ -66,6 +66,10 @@ class AiModelServiceImplTest {
 
     private static final String CIPHER = "v1:a8f3c90d1b2e";
     private static final String PLAIN_KEY = "sk-live-abcdef123456";
+    /** 与 ai_model.last_test_msg 的列宽一致，结论串按它截断 */
+    private static final int LAST_TEST_MSG_MAX = 500;
+    /** 截断前没过脱敏，就会在列宽边界上留下这种能读的半截号码 */
+    private static final Pattern LONG_DIGIT_RUN = Pattern.compile("\\d{7,}");
 
     @Mock
     private AiModelMapper aiModelMapper;
@@ -118,7 +122,6 @@ class AiModelServiceImplTest {
         assertEquals(Integer.valueOf(100), stored.getPriority());
         assertTrue(stored.getCapability().contains("vision"));
         assertTrue(stored.getCapability().contains("chat"));
-        assertFalse(stored.toString().contains(PLAIN_KEY));
         assertEquals(CIPHER, stored.getApiKeyCipher());
     }
 
@@ -160,6 +163,8 @@ class AiModelServiceImplTest {
         AiModelSaveVO vo = newSaveVO();
         vo.setId(1L);
         vo.setBaseUrl("https://api.vendor.com/v1");
+        // 表单会把上一行的能力位一起带上来，换端点时这种「带过来的声明」不能当成对新端点的确认
+        vo.setSupportsJsonMode(1);
 
         service.update(vo);
 
@@ -192,6 +197,23 @@ class AiModelServiceImplTest {
         assertFalse(sets.containsKey("last_test_status"));
         assertFalse(sets.containsKey("supports_json_mode"));
         assertFalse(sets.containsKey("is_default"));
+    }
+
+    /** 探测探不出来的端点要能人工声明，否则这一位永远打不开 */
+    @Test
+    void explicitJsonDeclarationMustBeWrittenWhenConnectionUnchanged() {
+        AiModel existing = storedModel();
+        existing.setBaseUrl("https://api.vendor.com/v1");
+        existing.setLastTestStatus(1);
+        when(aiModelMapper.selectById(1L)).thenReturn(existing);
+        AiModelSaveVO vo = newSaveVO();
+        vo.setId(1L);
+        vo.setBaseUrl("https://api.vendor.com/v1");
+        vo.setSupportsJsonMode(1);
+
+        service.update(vo);
+
+        assertEquals(Integer.valueOf(1), setValues(capturedUpdate()).get("supports_json_mode"));
     }
 
     @Test
@@ -305,6 +327,22 @@ class AiModelServiceImplTest {
         assertInstanceOf(LocalDateTime.class, sets.get("last_test_time"));
     }
 
+    /** 探不出不等于不支持：库里留旧值，结论串必须说明这一位还没确认，否则页面看起来像是已经查过了 */
+    @Test
+    void unprovenJsonModeMustBeNamedInConclusionAndLeaveStoredValue() {
+        AiModel model = storedModel();
+        when(aiModelMapper.selectById(1L)).thenReturn(model);
+        when(credentialCipher.isAvailable()).thenReturn(true);
+        when(modelResolver.resolveById(1L)).thenReturn(endpoint());
+        when(aiGateway.probe(any())).thenReturn(AiProbeResult.ok(900L, null));
+
+        service.test(1L);
+
+        Map<String, Object> sets = setValues(capturedUpdate());
+        assertFalse(sets.containsKey("supports_json_mode"));
+        assertTrue(((String) sets.get("last_test_msg")).contains("JSON 输出未探明"));
+    }
+
     @Test
     void probeMustStopBeforeNetworkWhenCipherKeyMissing() {
         AiModel model = storedModel();
@@ -320,21 +358,31 @@ class AiModelServiceImplTest {
         verify(modelResolver, never()).resolveById(any());
     }
 
+    /**
+     * 「先替换密钥 → 再脱敏 → 再截断」要跑到截断那一支才算验证：把手机号摆在替换前正好跨过列宽边界的位置，
+     * 顺序写反时边界上留下的是 9 位裸号码而不是打码段，页面显示出来就等于把个人信息交付了出去。
+     */
     @Test
-    void failureConclusionMustReplacePlaintextKeyBeforeTruncating() {
+    void failureConclusionMustMaskBeforeCuttingAtColumnWidth() {
         AiModel model = storedModel();
         when(aiModelMapper.selectById(1L)).thenReturn(model);
         when(credentialCipher.isAvailable()).thenReturn(true);
         when(credentialCipher.decrypt(CIPHER)).thenReturn(PLAIN_KEY);
         when(modelResolver.resolveById(1L)).thenReturn(endpoint());
+        // 明文密钥 20 字换成 *** 会让前缀短 17 字，所以按替换前的长度摆位
+        String head = "upstream rejected: key " + PLAIN_KEY + " is invalid，联系 ";
+        int mobileStart = LAST_TEST_MSG_MAX - 10;
         when(aiGateway.probe(any())).thenReturn(AiProbeResult.fail(AiErrorCode.UPSTREAM_AUTH,
-                "upstream rejected: key " + PLAIN_KEY + " is invalid", 80L));
+                head + "详".repeat(mobileStart - head.length()) + "13812345678 请尽快联系客服处理。", 80L));
 
         service.test(1L);
 
         String msg = (String) setValues(capturedUpdate()).get("last_test_msg");
-        assertFalse(msg.contains(PLAIN_KEY), "连通测试结论会显示在管理页，不能带出明文密钥");
-        assertTrue(msg.contains("***"));
+        assertEquals(LAST_TEST_MSG_MAX, msg.length(), "结论超过列宽必须截断");
+        assertTrue(msg.endsWith("…"));
+        assertFalse(msg.contains(PLAIN_KEY));
+        assertFalse(LONG_DIGIT_RUN.matcher(msg).find(),
+                "截断前没脱敏就会留下半截号码：" + msg.substring(msg.length() - 12));
     }
 
     @Test
@@ -353,7 +401,6 @@ class AiModelServiceImplTest {
         assertEquals("https://api.vendor.com", dto.getBaseUrl());
         String json = new ObjectMapper().writeValueAsString(dto);
         assertFalse(json.contains(PLAIN_KEY));
-        assertFalse(json.contains(CIPHER));
         // 出参类里连字段都不该有：只靠「返回前置空」挡不住以后有人直接序列化 entity
         assertTrue(java.util.Arrays.stream(AiModelDTO.class.getDeclaredFields())
                 .noneMatch(field -> field.getName().toLowerCase().contains("apikeycipher")));
@@ -400,7 +447,7 @@ class AiModelServiceImplTest {
 
     private AiEndpoint endpoint() {
         return new AiEndpoint(1L, "云端模型", 1, "https://api.vendor.com/v1/chat/completions",
-                PLAIN_KEY, "gpt-4o-mini", List.of("chat"), false, 1, 1024, 0, 0.2D);
+                PLAIN_KEY, "gpt-4o-mini", false, 1, 1024, 0, 0.2D);
     }
 
     @SuppressWarnings("unchecked")

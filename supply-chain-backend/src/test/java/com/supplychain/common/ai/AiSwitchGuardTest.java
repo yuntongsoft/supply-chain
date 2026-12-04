@@ -33,11 +33,10 @@ class AiSwitchGuardTest {
     void missingRowMustReadAsDisabled() {
         when(sysConfigMapper.selectList(any())).thenReturn(List.of());
 
-        AiSwitchGuard guard = new AiSwitchGuard(sysConfigMapper);
+        AiSwitchGuard.Snapshot snapshot = new AiSwitchGuard(sysConfigMapper).snapshot();
 
-        assertFalse(guard.isEnabled());
-        assertEquals(AiSwitchGuard.Reason.ROW_MISSING, guard.global().reason());
-        assertFalse(guard.llmEnabled(AiTaskType.REPLENISHMENT));
+        assertEquals(AiSwitchGuard.Reason.ROW_MISSING, snapshot.global().reason());
+        assertFalse(snapshot.gate(AiTaskType.REPLENISHMENT).enabled());
     }
 
     /** 行在但被禁用与行被删掉是两种现场，排障时要能分开 */
@@ -46,7 +45,8 @@ class AiSwitchGuardTest {
         when(sysConfigMapper.selectList(any()))
                 .thenReturn(List.of(row(AiSwitchGuard.KEY_GLOBAL, "1", "1")));
 
-        assertEquals(AiSwitchGuard.Reason.ROW_DISABLED, new AiSwitchGuard(sysConfigMapper).global().reason());
+        assertEquals(AiSwitchGuard.Reason.ROW_DISABLED,
+                new AiSwitchGuard(sysConfigMapper).snapshot().global().reason());
     }
 
     @Test
@@ -55,10 +55,8 @@ class AiSwitchGuardTest {
                 .thenReturn(List.of(row(AiSwitchGuard.KEY_GLOBAL, "0", "0"),
                         row(AiSwitchGuard.KEY_LLM_DISABLED, "", "0")));
 
-        AiSwitchGuard guard = new AiSwitchGuard(sysConfigMapper);
-
-        assertFalse(guard.isEnabled());
-        assertEquals(AiSwitchGuard.Reason.VALUE_OFF, guard.global().reason());
+        assertEquals(AiSwitchGuard.Reason.VALUE_OFF,
+                new AiSwitchGuard(sysConfigMapper).snapshot().global().reason());
     }
 
     /** 老库没跑迁移时 sys_config 查不到会抛异常，这里必须平静地判未启用 */
@@ -66,22 +64,21 @@ class AiSwitchGuardTest {
     void unreadableConfigTableMustDegradeInsteadOfThrowing() {
         when(sysConfigMapper.selectList(any())).thenThrow(new RuntimeException("Table 'sys_config' doesn't exist"));
 
-        AiSwitchGuard guard = new AiSwitchGuard(sysConfigMapper);
+        AiSwitchGuard.Snapshot snapshot = new AiSwitchGuard(sysConfigMapper).snapshot();
 
-        assertFalse(guard.isEnabled());
-        assertEquals(AiSwitchGuard.Reason.TABLE_MISSING, guard.global().reason());
-        assertFalse(guard.llmEnabled(AiTaskType.REPLENISHMENT));
-        assertTrue(guard.disabledTasks().isEmpty());
+        assertEquals(AiSwitchGuard.Reason.TABLE_MISSING, snapshot.global().reason());
+        assertFalse(snapshot.gate(AiTaskType.REPLENISHMENT).enabled());
+        assertTrue(snapshot.disabledTasks().isEmpty());
     }
 
     @Test
     void onlyValueOneWithEnabledRowOpensTheGate() {
         givenRows(row(AiSwitchGuard.KEY_GLOBAL, "1", "0"));
 
-        AiSwitchGuard guard = new AiSwitchGuard(sysConfigMapper);
+        AiSwitchGuard.Snapshot snapshot = new AiSwitchGuard(sysConfigMapper).snapshot();
 
-        assertTrue(guard.isEnabled());
-        assertTrue(guard.llmEnabled(AiTaskType.REPLENISHMENT));
+        assertTrue(snapshot.global().enabled());
+        assertTrue(snapshot.gate(AiTaskType.REPLENISHMENT).enabled());
     }
 
     /** 环节级键只能收紧不能反向放开，命中后原因要落在环节上而不是总闸 */
@@ -90,14 +87,12 @@ class AiSwitchGuardTest {
         givenRows(row(AiSwitchGuard.KEY_GLOBAL, "1", "0"),
                 row(AiSwitchGuard.KEY_LLM_DISABLED, " replenishment ,,quote_ocr", "0"));
 
-        AiSwitchGuard guard = new AiSwitchGuard(sysConfigMapper);
+        AiSwitchGuard.Snapshot snapshot = new AiSwitchGuard(sysConfigMapper).snapshot();
 
-        assertFalse(guard.llmEnabled(AiTaskType.REPLENISHMENT));
-        assertEquals(AiSwitchGuard.Reason.TASK_DISABLED, guard.gate(AiTaskType.REPLENISHMENT).reason());
-        assertFalse(guard.llmEnabled(AiTaskType.QUOTE_OCR));
-        assertTrue(guard.llmEnabled(AiTaskType.APPROVAL_RISK));
-        assertEquals(2, guard.disabledTasks().size());
-        assertTrue(guard.disabledTasks().contains("quote_ocr"));
+        assertEquals(AiSwitchGuard.Reason.TASK_DISABLED, snapshot.gate(AiTaskType.REPLENISHMENT).reason());
+        assertTrue(snapshot.gate(AiTaskType.APPROVAL_RISK).enabled());
+        assertEquals(2, snapshot.disabledTasks().size());
+        assertTrue(snapshot.disabledTasks().contains("quote_ocr"));
     }
 
     @Test
@@ -105,7 +100,8 @@ class AiSwitchGuardTest {
         givenRows(row(AiSwitchGuard.KEY_GLOBAL, "1", "0"),
                 row(AiSwitchGuard.KEY_LLM_DISABLED, "replenishment", "1"));
 
-        assertTrue(new AiSwitchGuard(sysConfigMapper).llmEnabled(AiTaskType.REPLENISHMENT));
+        assertTrue(new AiSwitchGuard(sysConfigMapper).snapshot()
+                .gate(AiTaskType.REPLENISHMENT).enabled());
     }
 
     /** 总闸关闭时不发起任何外呼，收紧串里的环节不能反过来把自己的闸打开 */
@@ -114,10 +110,10 @@ class AiSwitchGuardTest {
         givenRows(row(AiSwitchGuard.KEY_GLOBAL, "0", "0"),
                 row(AiSwitchGuard.KEY_LLM_DISABLED, "replenishment", "0"));
 
-        AiSwitchGuard guard = new AiSwitchGuard(sysConfigMapper);
+        AiSwitchGuard.Snapshot snapshot = new AiSwitchGuard(sysConfigMapper).snapshot();
 
-        assertEquals(AiSwitchGuard.Reason.VALUE_OFF, guard.gate(AiTaskType.REPLENISHMENT).reason());
-        assertEquals(AiSwitchGuard.Reason.VALUE_OFF, guard.gate(AiTaskType.APPROVAL_RISK).reason());
+        assertEquals(AiSwitchGuard.Reason.VALUE_OFF, snapshot.gate(AiTaskType.REPLENISHMENT).reason());
+        assertEquals(AiSwitchGuard.Reason.VALUE_OFF, snapshot.gate(AiTaskType.APPROVAL_RISK).reason());
     }
 
     /** 纯规则环节的产出来自既有业务算法，关掉 AI 不能顺手关掉业务功能 */
@@ -125,11 +121,10 @@ class AiSwitchGuardTest {
     void ruleOnlyTaskIsNeverLlmEnabledButStaysVisible() {
         givenRows(row(AiSwitchGuard.KEY_GLOBAL, "1", "0"));
 
-        AiSwitchGuard guard = new AiSwitchGuard(sysConfigMapper);
+        AiSwitchGuard.Snapshot snapshot = new AiSwitchGuard(sysConfigMapper).snapshot();
 
-        assertFalse(guard.llmEnabled(AiTaskType.SUPPLIER_SHORTLIST));
-        assertEquals(AiSwitchGuard.Reason.RULE_ONLY_TASK, guard.gate(AiTaskType.SUPPLIER_SHORTLIST).reason());
-        assertTrue(guard.gate(AiTaskType.SUPPLIER_SHORTLIST).message().contains("纯规则"));
+        assertEquals(AiSwitchGuard.Reason.RULE_ONLY_TASK, snapshot.gate(AiTaskType.SUPPLIER_SHORTLIST).reason());
+        assertTrue(snapshot.gate(AiTaskType.SUPPLIER_SHORTLIST).message().contains("纯规则"));
     }
 
     /** entrances 逐环节判定，一次快照只能有一条 SELECT，否则成本随环节数线性上涨 */

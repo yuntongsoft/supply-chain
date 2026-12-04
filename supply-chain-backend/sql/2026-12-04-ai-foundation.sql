@@ -9,12 +9,9 @@
 -- 约定：
 --   - 不预置模型行：端点示例只在管理页给已验证的一组，出厂塞一个不可用的默认模型
 --     会让「已开启但未就绪」在现场看起来是同一个状态。
---   - ai_task_log 只存摘要与计数，不存业务原文：input_digest / payload_digest 是哈希，
---     prompt_chars / reply_chars 是长度，draft_values 只装结构化引用（ID 与数量）。
---   - status=0 的串联行由业务事务插入，AI 执行完成后被更新为 1 或 4；
---     (task_type, biz_type, biz_id) 上的索引供串联去重，(status, trigger_type, create_time)
---     供兜底任务扫超过阈值的待执行行。
---   - error_msg 存 AiErrorCode 枚举名（固定值域供指标分组），给人看的那句进 error_detail。
+--   - ai_task_log 不存业务原文：只留摘要、长度与结构化引用。
+--   - status=0 的串联行由业务事务插入，AI 执行完成后更新为 1 或 4；
+--     idx_task_biz 供串联去重，idx_pending 供兜底任务扫超过阈值的待执行行。
 --   - 总开关默认 '0'：本脚本只把 AI 能力接进来，开不开由管理员在现场决定。
 -- ============================================================
 
@@ -22,7 +19,7 @@
 SET NAMES utf8mb4;
 
 -- ------------------------------------------------------------
--- 0) 依赖自检：sys_config / sys_menu / 角色先确认，缺项时后面的种子段会被跳过
+-- 0) 依赖自检：只报状态不中断，缺项时后面的建表与种子会直接报错或空写入
 -- ------------------------------------------------------------
 SELECT dependency, status FROM (
     SELECT 1 AS ord, 'sys_config 与 sys_menu 表' AS dependency,

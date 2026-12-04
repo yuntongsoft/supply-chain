@@ -49,13 +49,12 @@ class AiDataSanitizerTest {
         assertTrue(out.blockedFields().contains("FIELD:costPrice"));
         assertTrue(out.blockedFields().contains("FIELD:purchaseAmount"));
         assertTrue(out.blockedFields().contains("FIELD:supplierContactMobileNote"));
-        assertTrue(out.usable());
+        assertFalse(out.blocked());
+        assertTrue(out.missingInputs().isEmpty());
     }
 
     /**
-     * 契约口径：出口键集合必须**恰好等于**该环节白名单（分级不足的 S2 列除外）。
-     * 这条管的是「没有第四个来源往 prompt 里塞键」，以及白名单里混进 S3 键时也要被拦住；
-     * 白名单本身被改动能不能测出来见 {@link #bidEvaluationWhitelistIsTheOnlyGate()}。
+     * 出境键集合只能有白名单这一个来源：多出任意一键，就说明有第四条路径在往 prompt 里塞东西。
      */
     @Test
     void promptKeysMustEqualWhitelistForEveryLlmTask() throws Exception {
@@ -168,9 +167,10 @@ class AiDataSanitizerTest {
         assertTrue(out.prompt().contains("138****5678"));
         assertTrue(out.prompt().contains("w***@example.com"));
         assertTrue(out.blockedFields().containsAll(List.of("MOBILE", "ID_CARD", "EMAIL", "BANK_CARD")));
-        assertTrue(out.maskedChars() > 0);
+        // masked_chars 按命中的原字符数累计：手机号与身份证打码后等长，按长度差会得到 0
+        assertEquals(FAKE_MOBILE.length() + FAKE_ID_CARD.length() + FAKE_EMAIL.length() + FAKE_BANK_CARD.length(),
+                out.maskedChars());
         assertFalse(out.blocked());
-        assertTrue(out.usable());
     }
 
     /** 打码只作用于字符串，数值形态的个人标识靠出网前复扫兜住并中止外呼 */
@@ -185,7 +185,6 @@ class AiDataSanitizerTest {
 
         assertTrue(out.blocked());
         assertTrue(out.blockedFields().contains("SCAN:MOBILE"));
-        assertFalse(out.usable());
     }
 
     /** 条码与长数量是合法业务数值，误判成 S3 会把整个环节拒发 */
@@ -200,7 +199,7 @@ class AiDataSanitizerTest {
         AiSanitized out = sanitizer.sanitize(AiTaskType.REPLENISHMENT, payload, 1);
 
         assertFalse(out.blocked());
-        assertTrue(out.usable());
+        assertTrue(out.missingInputs().isEmpty());
     }
 
     @Test
@@ -249,7 +248,6 @@ class AiDataSanitizerTest {
         assertTrue(out.missingInputs().contains("itemKey"));
         assertTrue(out.missingInputs().contains("rows"));
         assertFalse(out.missingInputs().contains("inquiryKey"));
-        assertFalse(out.usable());
     }
 
     @Test
@@ -258,7 +256,6 @@ class AiDataSanitizerTest {
 
         assertEquals("{}", out.prompt());
         assertEquals(2, out.missingInputs().size());
-        assertFalse(out.usable());
     }
 
     /** 入站命中 S3 是整条丢弃，不做「打码后照样交付」 */

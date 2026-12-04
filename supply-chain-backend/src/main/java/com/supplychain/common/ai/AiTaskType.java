@@ -7,9 +7,8 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * AI 环节注册表：能力位、数据分级上限、字段白名单与端可见性都在这里登记。
- * 不建 ai_capability 表（见 ai-integration-plan §3.1），但保留那张表真正在做事的三项语义：
- * 白名单之外的字段不出境、任务声明分级高于模型上限即剔除或拒发、环节清单固定在代码里。
+ * AI 环节注册表：能力位、数据分级上限、字段白名单与端可见性都在这里登记，
+ * 登记口径与 ai-integration-plan §3.1 的三项语义一一对应，改这里就是改契约。
  *
  * @author supply-chain
  * @since 2026-12-04
@@ -74,7 +73,6 @@ public enum AiTaskType {
             fields(),
             fields("abnormalKey")),
 
-    /** 收货预填与差异提示 */
     RECEIPT_PREFILL("receipt_prefill", "收货预填", true, false, false, 1, Risk.LOW,
             ends(AiEnd.STORE),
             fields("orderKey", "rows", "productCode", "productName", "specification", "unit",

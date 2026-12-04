@@ -10,6 +10,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 
@@ -28,7 +29,7 @@ public class AiCredentialCipher {
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
     private static final int MIN_KEY_BYTES = 32;
-    /** 密文前缀，将来轮换口令时凭它区分新旧格式 */
+    /** 密文带此前缀；无前缀的历史值仍按原样试解，别让一次格式调整把已存密钥全判成坏行 */
     private static final String PREFIX = "v1:";
 
     private final SecureRandom secureRandom = new SecureRandom();
@@ -58,9 +59,7 @@ public class AiCredentialCipher {
         return keyBytes != null;
     }
 
-    /**
-     * 加密明文密钥，返回带版本前缀的 Base64（IV + 密文 + 认证标签）
-     */
+    /** 落库格式：{@code v1:Base64(IV + 密文 + 认证标签)} */
     public String encrypt(String plainText) {
         requireAvailable();
         try {
@@ -116,8 +115,8 @@ public class AiCredentialCipher {
     private static byte[] sha256(byte[] input) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(input);
-        } catch (Exception e) {
-            throw new IllegalStateException("AI 密钥口令派生失败", e);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 }

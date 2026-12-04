@@ -346,20 +346,28 @@ class AiGatewayTest {
         verify(aiClient, times(1)).chat(any(), any());
     }
 
-    /** 失败结论的加工顺序定死为「先替换密钥 → 再脱敏 → 再截断」，写反会把密钥留给前端 */
+    /**
+     * 加工顺序要跑到截断那一支才算验证：结论前缀 18 字 + 密钥占位后的 45 字，把手机号起点顶到 988，
+     * 正好跨过 1000 列宽。先截断会留下「13812345」这种正则认不出的片段，先脱敏交付的才是打码形态。
+     */
     @Test
-    void failureTextMustReplaceKeyBeforeTruncating() {
+    void failureTextMustMaskAndReplaceKeyBeforeTruncating() {
         givenOpenGate();
         when(modelResolver.resolve(any(), anyInt())).thenReturn(endpoint(1, FAKE_KEY, true, 2));
         when(aiClient.chat(any(), any())).thenReturn(AiChatResponse.fail(AiErrorCode.UPSTREAM_4XX, 400,
-                "{\"message\":\"invalid api key " + FAKE_KEY + ", quota mailto:support@example.com\"}", 100));
+                "{\"message\":\"invalid api key " + FAKE_KEY + "，配额不足 support@example.com，联系 "
+                        + "详".repeat(925) + FAKE_MOBILE + "。请重试。\"}", 100));
 
-        AiCallResult result = gateway.call(AiCallRequest.builder().task(AiTaskType.REPLENISHMENT)
+        gateway.call(AiCallRequest.builder().task(AiTaskType.REPLENISHMENT)
                 .payload(replenishmentPayload()).outputFields(Set.of("suggestedQty")).build());
 
-        assertFalse(result.getErrorMessage().contains(FAKE_KEY));
-        assertFalse(result.getErrorMessage().contains("support@example.com"));
-        assertFalse(capturedRecord().getErrorDetail().contains(FAKE_KEY));
+        String detail = capturedRecord().getErrorDetail();
+        assertEquals(AiTaskLedger.ERROR_DETAIL_MAX, detail.length(), "超出列宽的结论必须截断");
+        assertTrue(detail.endsWith("…"));
+        assertTrue(detail.contains(FAKE_MOBILE.substring(0, 3) + "****" + FAKE_MOBILE.substring(7)),
+                "手机号要在截断前被打码，否则留下的数字片段既没拦住也没法排障");
+        assertFalse(detail.contains(FAKE_KEY));
+        assertFalse(detail.contains("support@example.com"));
     }
 
     @Test
@@ -404,10 +412,31 @@ class AiGatewayTest {
         assertNull(result.supportsJsonMode());
     }
 
+    /** 探针的上限要留够余量：思考模型会把小预算全花在思维链上，带围栏的 JSON 也会被截成半截，判出的「不支持」是探针的问题不是端点的 */
+    @Test
+    void jsonProbeMustLeaveRoomForAWholeObject() {
+        when(aiClient.chat(any(), any()))
+                .thenReturn(AiChatResponse.ok("OK", "stop", 3, 2, 120))
+                .thenReturn(AiChatResponse.ok("{\"ok\":true}", "stop", 4, 6, 130));
+        ArgumentCaptor<AiChatRequest> captor = ArgumentCaptor.forClass(AiChatRequest.class);
+
+        AiProbeResult result = gateway.probe(endpoint(1, FAKE_KEY, false, 1));
+
+        assertEquals(Boolean.TRUE, result.supportsJsonMode());
+        verify(aiClient, times(2)).chat(any(), captor.capture());
+        assertTrue(captor.getAllValues().get(0).maxTokens() >= 128);
+        assertFalse(captor.getAllValues().get(0).jsonMode());
+        assertTrue(captor.getAllValues().get(1).jsonMode());
+        assertTrue(captor.getAllValues().get(1).maxTokens() >= 128);
+        // 探针用的是自己的短超时：模型配的 5000ms 不该出现在这里，配成 600s 更不该把测试按钮挂住
+        assertEquals(20000, captor.getAllValues().get(0).timeoutMs());
+        assertEquals(20000, captor.getAllValues().get(1).timeoutMs());
+    }
+
     @Test
     void probeWithoutUrlMustFailWithoutCallingClient() {
         AiProbeResult result = gateway.probe(new AiEndpoint(9L, "测试模型", 1, "", FAKE_KEY, "gpt-test",
-                List.of("chat"), false, 1, 1024, 5000, 0.2));
+                false, 1, 1024, 5000, 0.2));
 
         assertFalse(result.success());
         assertEquals(AiErrorCode.CONN_ERROR, result.errorCode());
@@ -436,7 +465,7 @@ class AiGatewayTest {
                 ? "http://localhost:11434/v1/chat/completions"
                 : "https://api.example.com/v1/chat/completions";
         return new AiEndpoint(9L, "测试模型 · gpt-test", endpointType, url, apiKey, "gpt-test",
-                List.of("chat"), jsonMode, sensitivity, 1024, 5000, 0.2);
+                jsonMode, sensitivity, 1024, 5000, 0.2);
     }
 
     private Map<String, Object> replenishmentPayload() {

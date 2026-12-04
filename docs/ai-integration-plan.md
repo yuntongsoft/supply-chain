@@ -218,7 +218,7 @@ flowchart LR
 | `SENSITIVE_BLOCKED` | 出网前复扫命中 S3 规则，或任务声明的分级高于登记分级 | 中止调用，落一行 `status=4` 与 `blocked_fields`（§6.4 第 6 步），不落原始 payload |
 | `TIMEOUT` / `UPSTREAM_5XX` / `RATE_LIMITED` / `CONN_ERROR` | 网络与上游 | 只有这几类允许重试，次数上限由 `ai.retry` 决定（默认 1 次），退避按次递增（第 1 次 1s、第 2 次 3s）；重试仍失败即降级返回规则结果 |
 | `UPSTREAM_4XX` / `UPSTREAM_AUTH` | 401/403/400 | 不重试，列表标记模型待检修 |
-| `BAD_JSON` / `TOKEN_LIMIT` | 响应不可解析、响应 `finish_reason=length` 导致 JSON 被截断（`max_tokens` 配小了） | 不重试，草稿置空 |
+| `BAD_JSON` / `TOKEN_LIMIT` | 响应不可解析、响应 `finish_reason=length` 导致 JSON 被截断（`max_tokens` 配小了）。HTTP 200 却空正文也算这一类，但结论串要按 `finish_reason` 分开说：`length` 是「上限全部耗在思维链上」，其余把原因值带出来（超长的脏值不带），否则管理员只能看见「内容为空」而往网络上查 | 不重试，草稿置空 |
 
 响应解析分两条路径，不按「兜底顺序」写：`requireJson` 的任务必须带 `response_format={"type":"json_object"}` 且只接受可完整反序列化的对象，解析失败就是 `BAD_JSON`，不去截花括号；不要求结构化的一次文字（摘要、回复草稿）才允许截取首个 `{` 到末个 `}` 兜底。两条路径都要过 AI-0-7 的字段回查——真正的防幻觉关口是回查，不是提示词。
 
@@ -263,9 +263,9 @@ flowchart LR
 | `api_key_cipher` | AES-GCM 密文；接口只返回掩码，空值提交表示不变更 |
 | `model_id` | 传给接口的实际模型标识 |
 | `capability` | 能力位：chat、vision；报价识别只选含 vision 的模型 |
-| `supports_json_mode` | 连通测试探测结果，决定是否下发 `response_format` |
+| `supports_json_mode` | 连通测试探测结果，决定是否下发 `response_format`；探测未探明（超时或回复不是完整对象）时由管理员按厂商文档显式声明，改过连接信息仍一律清零重测——表单带过来的旧值不算对新端点的确认 |
 | `sensitivity_level` | 该模型允许上送的最高数据分级（1 或 2），默认 1 |
-| `max_tokens`、`timeout_ms`、`temperature` | 调用参数，逐模型可不同。`timeout_ms` 填 0 表示沿用系统默认，本地大模型首字慢要能单独放宽；**连通测试用一条固定短超时（10s 量级）的最小请求，不受 `timeout_ms` 影响**，否则有人把本地模型调成 600s 之后，「测试连通」按钮会转十分钟才给结论 |
+| `max_tokens`、`timeout_ms`、`temperature` | 调用参数，逐模型可不同。`timeout_ms` 填 0 表示沿用系统默认，本地大模型首字慢要能单独放宽；**连通测试用一条固定短超时（20s，本地模型首次加载权重就要十几秒）的最小请求，不受 `timeout_ms` 影响**，否则有人把本地模型调成 600s 之后，「测试连通」按钮会转十分钟才给结论。探针的回复上限同样固定且不跟着 `max_tokens` 走下限——它取 128 而不是几个 token，因为思考模型会先把这段预算花在思维链上，预算太小会把能用的端点报成「正文为空」 |
 | `priority`、`status`、`is_default` | 排序、启停、默认标记；`status` 沿用仓库配置类表的约定 0-启用 1-停用（单据表的 0 另有含义，不要照抄）；文本与视觉各一个默认 |
 | `last_test_status/time/msg` | 连通测试结果，失败不允许启用；结果句按 §6.1 的归一方法生成，且必须先替换明文密钥再入库，这一列会被列表页直接渲染 |
 

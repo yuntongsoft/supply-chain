@@ -18,16 +18,14 @@ public final class AiPatterns {
     /** 手机号（含 +86 与前导分隔） */
     public static final Pattern MOBILE = Pattern.compile("(?<![0-9])(?:\\+?86[- ]?)?(1[3-9]\\d{9})(?![0-9])");
 
-    /** 二代身份证（8+ 位连续数字，宁多勿漏） */
+    /** 二代身份证：18 位，含生日段与末位校验位，更短的旧证形态不在这里兜 */
     public static final Pattern ID_CARD = Pattern.compile("(?<![0-9A-Za-z])\\d{6}(?:19|20)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])\\d{3}[0-9Xx](?![0-9A-Za-z])");
 
-    /** 邮箱 */
     public static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
 
     /** 银行卡号（16~19 位连续数字） */
     public static final Pattern BANK_CARD = Pattern.compile("(?<![0-9])\\d{16,19}(?![0-9])");
 
-    /** 固定电话 */
     public static final Pattern LANDLINE = Pattern.compile("(?<![0-9])0\\d{2,3}-?\\d{7,8}(?![0-9])");
 
     /** 带 token/key/sign 的 URL，整串替换只留协议与域名 */
@@ -39,7 +37,7 @@ public final class AiPatterns {
     public static final Pattern CREDENTIAL = Pattern.compile(
             "(?i)\\b(?:sk|pk|api[_-]?key|bearer)[_-]?[0-9a-z]{8,}\\b");
 
-    /** 微信 openid */
+    /** 微信 openid：固定 28 位且以小写 o 开头，短于这个长度的业务编码不会误伤 */
     public static final Pattern OPENID = Pattern.compile("(?<![0-9A-Za-z])o[0-9A-Za-z_-]{27}(?![0-9A-Za-z])");
 
     /**

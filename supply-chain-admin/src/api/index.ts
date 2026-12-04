@@ -1,4 +1,5 @@
 import request from './request'
+import type { AiEntrance, AiModel, AiSettings } from '@/types'
 
 // ==================== 通用类型 ====================
 export interface PageParam {
@@ -933,5 +934,42 @@ export const saleApi = {
     endTime?: string
   }) {
     return request.get('/sales/report/margin', { params })
+  },
+}
+
+// ==================== AI 能力 Ai ====================
+export const aiApi = {
+  getSettings() {
+    return request.get<AiSettings>('/ai/settings')
+  },
+  /** 两个开关键一次写回，避免「总闸已开、环节串没保存」的半套状态 */
+  saveSettings(data: { enabled: string; llmDisabledTasks: string[] }) {
+    return request.put<AiSettings>('/ai/settings', data)
+  },
+  /** 显隐判定的唯一接口：只要本端登录态，业务页不要改用 getSettings */
+  getEntrances() {
+    return request.get<AiEntrance>('/ai/entrances')
+  },
+  getModelList(params: { keyword?: string; status?: string; endpointType?: number } & PageParam) {
+    return request.get<PageResult<AiModel>>('/ai/model/list', { params })
+  },
+  saveModel(data: AiModel) {
+    return request.post<number>('/ai/model/save', data)
+  },
+  updateModel(data: AiModel) {
+    return request.put<void>('/ai/model/update', data)
+  },
+  deleteModel(id: number) {
+    return request.delete<void>(`/ai/model/${id}`)
+  },
+  toggleModelStatus(id: number, status: string) {
+    return request.put<void>(`/ai/model/${id}/status`, null, { params: { status } })
+  },
+  setDefaultModel(id: number) {
+    return request.put<void>(`/ai/model/${id}/default`)
+  },
+  /** 连通测试是关闸后唯一仍然外呼的动作：探针不含业务数据，否则配置页会被自己锁死 */
+  testModel(id: number) {
+    return request.post<AiModel>(`/ai/model/${id}/test`)
   },
 }

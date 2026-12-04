@@ -35,6 +35,9 @@ public class JdkAiClient implements AiClient {
     /** 上游错误响应只保留前若干字符，避免把整页 HTML 塞进日志与错误列 */
     private static final int MAX_ERROR_BODY_CHARS = 512;
 
+    /** 结束原因本应是短枚举，超长的按上游脏值处理，不拼进给管理员看的结论句 */
+    private static final int MAX_FINISH_REASON_CHARS = 24;
+
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
 
@@ -144,9 +147,23 @@ public class JdkAiClient implements AiClient {
         Integer promptTokens = usage.hasNonNull("prompt_tokens") ? usage.path("prompt_tokens").asInt() : null;
         Integer completionTokens = usage.hasNonNull("completion_tokens") ? usage.path("completion_tokens").asInt() : null;
         if (content.isBlank()) {
-            return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, "模型返回内容为空", durationMs);
+            return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, emptyContentHint(finishReason), durationMs);
         }
         return AiChatResponse.ok(content, finishReason, promptTokens, completionTokens, durationMs);
+    }
+
+    /**
+     * 200 却空正文的两种成因要分开说：思考模型把回复上限全花在思维链上时 finish_reason=length，
+     * 报成「内容为空」会让人去查网络；审核拦截与端点自己回空是另一类，只能把上游给的原因原样带出来。
+     */
+    private String emptyContentHint(String finishReason) {
+        if ("length".equals(finishReason)) {
+            return "回复上限用尽但正文为空，思考模型的思维链会先吃掉这段上限";
+        }
+        if (finishReason == null || finishReason.isBlank() || finishReason.length() > MAX_FINISH_REASON_CHARS) {
+            return "模型返回内容为空";
+        }
+        return "模型返回内容为空（结束原因 " + finishReason + "）";
     }
 
     private AiErrorCode byStatus(int status) {

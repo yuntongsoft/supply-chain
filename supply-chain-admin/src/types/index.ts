@@ -109,3 +109,67 @@ export interface PageResult<T> {
   size: number
   pages?: number
 }
+
+// AI 能力类型：code 只认后端 AiTaskType 登记的环节标识，不接受接口路径或权限码
+export interface AiTaskState {
+  code: string
+  label: string
+  llmUsable: boolean
+  ready: boolean
+  reason: 'READY' | 'RULE_ONLY' | 'AI_DISABLED' | 'TASK_DISABLED' | 'NO_MODEL' | 'CREDENTIAL' | string
+  message: string
+}
+
+export interface AiEntrance {
+  end: string
+  enabled: boolean
+  ready: boolean
+  reason?: string
+  tasks: AiTaskState[]
+}
+
+export interface AiModel {
+  id?: number
+  modelName: string
+  provider?: string
+  endpointType: number
+  baseUrl: string
+  modelId: string
+  apiKey?: string
+  capability?: string
+  supportsJsonMode?: number
+  sensitivityLevel?: number
+  maxTokens?: number
+  timeoutMs?: number
+  temperature?: number
+  priority?: number
+  status?: string
+  isDefault?: number
+  lastTestStatus?: number
+  lastTestTime?: string
+  lastTestMsg?: string
+  remark?: string
+  createTime?: string
+  hasApiKey?: boolean
+  apiKeyMask?: string
+}
+
+export interface AiSettings {
+  enabled: boolean
+  switchReason: string
+  switchMessage: string
+  ready: boolean
+  readyMessage?: string
+  credentialReady: boolean
+  enabledModelCount: number
+  defaultModelName?: string
+  defaultModelId?: string
+  endpointType?: number
+  sensitivityLevel?: number
+  supportsJsonMode?: boolean
+  lastTestStatus?: number
+  lastTestTime?: string
+  lastTestMsg?: string
+  llmDisabledTasks: string[]
+  tasks: AiTaskState[]
+}

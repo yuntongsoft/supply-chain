@@ -70,8 +70,10 @@ class AiTaskLogRetentionTest {
         });
 
         retention.purge();
-        assertTrue(cutoff.get().isAfter(LocalDateTime.now().minusDays(2)),
+        LocalDateTime now = LocalDateTime.now();
+        assertTrue(cutoff.get().isBefore(now.minusHours(23)),
                 "配置写成 0 或负数时按 1 天兜底，不能把当天的审计一起删掉");
+        assertTrue(cutoff.get().isAfter(now.minusDays(2)), "兜底是 1 天而不是把保留期拉长");
     }
 
     @Test

@@ -87,6 +87,7 @@ public class AiModelServiceImpl implements AiModelService {
         entity.setBaseUrl(AiUrlSupport.normalizeBaseUrl(vo.getBaseUrl(), vo.getEndpointType()));
         entity.setModelId(vo.getModelId().trim());
         entity.setCapability(normalizeCapability(vo.getCapability()));
+        entity.setSupportsJsonMode(Integer.valueOf(1).equals(vo.getSupportsJsonMode()) ? 1 : 0);
         // 新增一律 S1 起：放开到 S2 要让价格与成本出境，必须是连通之后另一次显式编辑
         entity.setSensitivityLevel(1);
         entity.setMaxTokens(vo.getMaxTokens());
@@ -144,9 +145,12 @@ public class AiModelServiceImpl implements AiModelService {
         if (connectionChanged) {
             update.set(AiModel::getLastTestStatus, TEST_UNTESTED)
                     .set(AiModel::getLastTestMsg, "连接信息已变更，请重新测试")
-                    // supportsJsonMode 与默认标记都是对旧端点得出的结论，换地址后都不能留
+                    // 默认标记与 JSON 能力位都是对旧端点得出的结论，换地址后不能留；
+                    // 表单会把旧值一起带上来，所以这里不能认这次请求里的「声明」
                     .set(AiModel::getSupportsJsonMode, 0)
                     .set(AiModel::getIsDefault, 0);
+        } else if (vo.getSupportsJsonMode() != null) {
+            update.set(AiModel::getSupportsJsonMode, Integer.valueOf(1).equals(vo.getSupportsJsonMode()) ? 1 : 0);
         }
         aiModelMapper.update(null, update);
         log.info("[AI模型] 更新: id={}, 连接信息变更={}", existing.getId(), connectionChanged);
@@ -249,8 +253,15 @@ public class AiModelServiceImpl implements AiModelService {
         StringBuilder text = new StringBuilder();
         text.append(result.success() ? "连通正常" : StrUtil.blankToDefault(result.message(), "连通失败"));
         text.append("，耗时 ").append(result.durationMs()).append("ms");
-        if (result.success() && result.supportsJsonMode() != null) {
-            text.append(result.supportsJsonMode() ? "，支持 JSON 输出" : "，不支持 JSON 输出");
+        if (result.success()) {
+            // 三态都要说出口：探不出来的时候库里留的是旧值，只写「连通正常」等于让管理员以为已经确认过
+            if (Boolean.TRUE.equals(result.supportsJsonMode())) {
+                text.append("，支持 JSON 输出");
+            } else if (Boolean.FALSE.equals(result.supportsJsonMode())) {
+                text.append("，不支持 JSON 输出");
+            } else {
+                text.append("，JSON 输出未探明（探测请求超时或回复不是完整 JSON 对象），可在编辑里显式声明");
+            }
         }
         // 与 ai_task_log 同一套加工顺序与同一个方法：先替换明文密钥 → 再脱敏 → 最后按列宽截断
         return failureText.finish(text.toString(), credentialCipher.decrypt(model.getApiKeyCipher()), LAST_TEST_MSG_MAX);

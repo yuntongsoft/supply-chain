@@ -11,7 +11,7 @@ import lombok.Getter;
 @Getter
 public enum AiErrorCode {
 
-    /** 总闸关闭或本环节关了 LLM：不外呼、不新建日志行 */
+    /** 总闸关闭或本环节关了 LLM：不外呼、不新建行，串联已挂的 pending 行按本码标为跳过 */
     AI_DISABLED("AI 未开启或该环节已关闭模型调用", false),
 
     /** 没有满足能力与分级要求的启用模型 */

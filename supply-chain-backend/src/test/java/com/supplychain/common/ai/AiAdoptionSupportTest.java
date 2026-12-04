@@ -121,6 +121,7 @@ class AiAdoptionSupportTest {
             support.adopt(AiTaskType.QUOTE_OCR, AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID, OPERATOR_ID);
             triggerAfterCommit();
         });
+        verify(ledger).adopt(TASK_ID, OPERATOR_ID);
     }
 
     @Test
@@ -128,6 +129,9 @@ class AiAdoptionSupportTest {
         when(ledger.invalidateByBiz(AiBizType.INQUIRY_ORDER, BIZ_ID, null, null, "询价单已关闭")).thenReturn(2);
 
         support.invalidate(AiBizType.INQUIRY_ORDER, BIZ_ID, "询价单已关闭");
+        // 失效回退也要等提交：审核事务里退采纳行，回滚后就留下一批状态被改过的草稿
+        verify(ledger, never()).invalidateByBiz(anyString(), anyLong(), any(), any(), anyString());
+
         triggerAfterCommit();
 
         verify(ledger).invalidateByBiz(AiBizType.INQUIRY_ORDER, BIZ_ID, null, null, "询价单已关闭");

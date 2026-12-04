@@ -138,7 +138,7 @@ class AiTaskLedgerTest {
         assertNotNull(call.patch().getAdoptedTime());
         assertTrue(call.wrapper().getParamNameValuePairs().containsValue(AiTaskLedger.STATUS_GENERATED));
         assertTrue(call.wrapper().getParamNameValuePairs().containsValue(ROW_ID));
-        // 采纳只改状态与采纳人，不得顺手清空上一轮的 rationale
+        // 采纳只写 patch 里那几列，不额外挂 SET 片段：上一轮的 rationale 要留着复盘
         assertTrue(call.wrapper().getSqlSet() == null || call.wrapper().getSqlSet().isEmpty());
     }
 
@@ -202,11 +202,13 @@ class AiTaskLedgerTest {
         assertEquals(0, ledger.invalidateByBiz("inquiry_order", 12L, null, null, "询价已关闭"));
     }
 
+    /** 串联去重与「续写上一轮」都建立在读上：读不到就当作没有，记账表的故障不能挡住业务动作 */
     @Test
-    void findPendingMustFallBackToNoDuplicateOnError() {
+    void dedupReadsMustFallBackToNothingOnError() {
         when(aiTaskLogMapper.selectOne(any())).thenThrow(new RuntimeException("Communications link failure"));
 
         assertNull(ledger.findPending(AiTaskType.PURCHASE_ORDER_DRAFT.getCode(), "purchase_order", 4L));
+        assertNull(ledger.findGenerated(AiTaskType.QUOTE_OCR.getCode(), "inquiry_quote", 3L));
     }
 
     @Test
@@ -240,6 +242,7 @@ class AiTaskLedgerTest {
 
         ArgumentCaptor<LambdaQueryWrapper<AiTaskLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
         verify(aiTaskLogMapper).selectList(wrapper.capture());
+        // 时间条件是惰性登记进 paramNameValuePairs 的，不先取一次 SQL 片段就断言不到
         wrapper.getValue().getSqlSegment();
         assertTrue(wrapper.getValue().getParamNameValuePairs().values().stream()
                 .filter(LocalDateTime.class::isInstance)
@@ -264,13 +267,6 @@ class AiTaskLedgerTest {
     void skipOnAlreadyHandledRowMustReturnZero() {
         stubUpdate(0);
         assertEquals(0, ledger.skip(4L, AiErrorCode.QUEUE_BUSY, "已有生成任务在跑"));
-    }
-
-    @Test
-    void findGeneratedMustFallBackToNewRowOnError() {
-        when(aiTaskLogMapper.selectOne(any())).thenThrow(new RuntimeException("Table doesn't exist"));
-
-        assertNull(ledger.findGenerated(AiTaskType.QUOTE_OCR.getCode(), "inquiry_quote", 3L));
     }
 
     @Test

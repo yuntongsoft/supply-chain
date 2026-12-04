@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +22,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AiReadiness {
 
-    private final AiSwitchGuard switchGuard;
+    /** 成因句里最多点名几个模型，再多页面那一格就成清单了 */
+    private static final int SHOWN_MODELS = 3;
+
     private final AiModelResolver modelResolver;
     private final AiCredentialCipher credentialCipher;
 
@@ -68,15 +71,11 @@ public class AiReadiness {
         return result;
     }
 
-    public State evaluate(AiTaskType task, List<AiModel> enabledModels) {
-        return evaluate(task, enabledModels, switchGuard.snapshot());
-    }
-
     /**
      * 纯规则环节不受总闸约束：它的产出是既有业务算法，关掉 AI 等于用 AI 开关关掉业务功能。
      * 这里返回 ready=true 只表示「本环节存在」，是否标 AI 由调用方按数据来源决定。
      */
-    private State evaluate(AiTaskType task, List<AiModel> enabledModels, AiSwitchGuard.Snapshot snapshot) {
+    public State evaluate(AiTaskType task, List<AiModel> enabledModels, AiSwitchGuard.Snapshot snapshot) {
         if (!task.isLlmUsable()) {
             return new State(true, Code.RULE_ONLY, Code.RULE_ONLY.getMessage());
         }
@@ -97,20 +96,24 @@ public class AiReadiness {
     }
 
     /**
-     * NO_MODEL 的三种成因在页面上要能分开，否则「没加模型」与「模型没放开到该分级」看起来一样
+     * NO_MODEL 的成因按模型点名：只列本环节的要求，管理员就得拿着每个模型去比对能力位与分级，
+     * 而页面上那一格是给处置动作用的，不是模型清单，所以最多列三个。
      */
     private String noModelReason(AiTaskType task, List<AiModel> enabledModels) {
         if (enabledModels.isEmpty()) {
             return "还没有启用的模型，请到系统管理-AI 模型中添加";
         }
-        StringBuilder sb = new StringBuilder("已启用的模型都不满足本环节要求：");
-        if (task.isRequireVision()) {
-            sb.append("需要视觉能力、");
+        List<String> gaps = new ArrayList<>();
+        for (AiModel model : enabledModels) {
+            String gap = modelResolver.missingRequirement(model, task);
+            if (gap != null) {
+                gaps.add(model.getModelName() + " " + gap);
+            }
+            if (gaps.size() == SHOWN_MODELS) {
+                break;
+            }
         }
-        if (task.isRequireJson()) {
-            sb.append("需要支持 JSON 输出、");
-        }
-        sb.append("允许上送的最高数据分级为 S").append(task.getDataLevel());
-        return sb.toString();
+        String tail = enabledModels.size() > gaps.size() ? " 等 " + enabledModels.size() + " 个启用模型" : "";
+        return "已启用的模型都不满足本环节要求：" + String.join("；", gaps) + tail;
     }
 }

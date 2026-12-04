@@ -16,8 +16,8 @@ import java.util.Set;
 /**
  * 上送数据的唯一脱敏点，顺序与 ai-integration-plan §6.4 一致：
  * 白名单 → 主体匿名化 → 正则打码 → 分级拦截 → 出网前复扫 → 版本位。
- * 出网前那道正则管的是手机号与身份证，管不住「多发了一个库里本来就有的成本字段」，
- * 所以字段白名单是 S2 出境的唯一守点，不做「降一档照样送」。
+ * 正则只认手机号、证件号这类形态，认不出「payload 里多带了一个成本字段」，
+ * 所以白名单与分级拦截才是 S2 出境的守点，不做「降一档照样送」。
  *
  * 白名单与分级拦截按键名生效、逐层递归：明细数组统一登记为 rows，
  * rows 里每个商品的单价与成本同样要被拦住，不会因为套了一层就出得去。
@@ -63,7 +63,7 @@ public class AiDataSanitizer {
         }
 
         String prompt = toJson(kept);
-        // 第 6 步：出网前复扫。打码只处理过值，键名与嵌套结构里的残留在这里兜住，命中即中止
+        // 打码只逐值处理过，键名与序列化后新拼出的形态在这里兜住，命中即中止外呼
         AiMask.Result rescan = AiMask.maskAll(prompt);
         if (!rescan.hitTypes().isEmpty()) {
             for (String type : rescan.hitTypes()) {
@@ -89,10 +89,7 @@ public class AiDataSanitizer {
         return value;
     }
 
-    /**
-     * 入站过滤：模型回复里再出现 S3 串时整条丢弃（返回 null），不做打码后交付；
-     * 未命中 S3 时按发起端隐去商业词——管理端原样保留。
-     */
+    /** 命中 S3 时返回 null 表示整条丢弃；未命中则按发起端隐去商业词，管理端原样保留 */
     public String inboundFilter(String text, AiEnd end) {
         if (text == null) {
             return null;

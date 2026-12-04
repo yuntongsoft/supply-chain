@@ -55,6 +55,8 @@ class AiUrlSupportTest {
                 AiUrlSupport.resolveChatUrl("http://localhost:11434"));
         assertEquals("https://api.vendor.com/openai/v1/chat/completions",
                 AiUrlSupport.resolveChatUrl("https://api.vendor.com/openai/v1"));
+        assertThrows(BusinessException.class,
+                () -> AiUrlSupport.resolveChatUrl("https://api.vendor.com/v1/v1"));
     }
 
     @Test

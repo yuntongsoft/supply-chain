@@ -43,6 +43,18 @@ public class AiGateway {
     /** 排障日志里的载荷首段长度，超过就只给摘要不给全文 */
     private static final int LOG_HEAD_CHARS = 400;
 
+    /**
+     * 连通测试的固定超时：管理员放宽 timeout_ms 是留给本地大模型首字的，不能顺带把「测试连通」按钮挂住十几分钟。
+     * 取 20s 是因为本地模型首次加载权重就要十几秒，收得太紧会把能用的端点报成连不通。
+     */
+    private static final int PROBE_TIMEOUT_MS = 20000;
+
+    /**
+     * 探针的回复上限：正文只要 "OK" 或 {"ok":true}，但思考模型会先把这段预算花在思维链上，
+     * 带围栏的写法也要占几个 token，收得太紧会把能用的端点报成「返回内容为空」或半截对象。
+     */
+    private static final int PROBE_MAX_TOKENS = 128;
+
     private final AiSwitchGuard switchGuard;
     private final AiModelResolver modelResolver;
     private final AiDataSanitizer dataSanitizer;
@@ -207,7 +219,8 @@ public class AiGateway {
      * 连通测试：固定探针、不含业务数据、不写 ai_task_log，且不受总闸约束——
      * 总闸管的是「起草」，关闸后连配模型都不能测，等于把配置页锁死。
      *
-     * @return supportsJsonMode 为 null 表示这次探不出来（超时/鉴权类），调用侧保留原值
+     * @return supportsJsonMode 为 null 表示这次探不出来（超时或回复不是完整对象），调用侧保留原值——
+     *         原值可能是上次探测的结论，也可能是管理员显式声明的
      */
     public AiProbeResult probe(AiEndpoint endpoint) {
         if (isBlank(endpoint.chatUrl())) {
@@ -219,12 +232,12 @@ public class AiGateway {
         if (properties.isMock()) {
             return AiProbeResult.ok(0, Boolean.TRUE);
         }
-        AiChatResponse text = aiClient.chat(endpoint, probeRequest(false, endpoint));
+        AiChatResponse text = aiClient.chat(endpoint, probeRequest(false));
         if (!text.success()) {
             return AiProbeResult.fail(text.errorCode(),
                     failureText.describe(text, endpoint.apiKey(), AiTaskLedger.ERROR_DETAIL_MAX), text.durationMs());
         }
-        AiChatResponse json = aiClient.chat(endpoint.forcingJsonMode(), probeRequest(true, endpoint));
+        AiChatResponse json = aiClient.chat(endpoint.forcingJsonMode(), probeRequest(true));
         Boolean supportsJsonMode = null;
         if (json.success() && readObject(json.content()) != null) {
             supportsJsonMode = Boolean.TRUE;
@@ -234,9 +247,11 @@ public class AiGateway {
         return new AiProbeResult(true, null, "连通正常", text.durationMs() + json.durationMs(), supportsJsonMode);
     }
 
-    private AiChatRequest probeRequest(boolean json, AiEndpoint endpoint) {
+    /** 两条探针共用一个上限：文本探针过短会把思考模型判成空回复，JSON 探针过短会把对象截成半截 */
+    private AiChatRequest probeRequest(boolean json) {
         String prompt = json ? "只输出一个 JSON 对象，形如 {\"ok\":true}" : "只回复 OK 两个字母";
-        return new AiChatRequest(List.of(AiChatRequest.AiChatMessage.text("user", prompt)), json, 0.0, 16, endpoint.timeoutMs());
+        return new AiChatRequest(List.of(AiChatRequest.AiChatMessage.text("user", prompt)), json, 0.0,
+                PROBE_MAX_TOKENS, PROBE_TIMEOUT_MS);
     }
 
     private Attempted invoke(AiEndpoint endpoint, AiChatRequest chat) {

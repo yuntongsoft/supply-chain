@@ -40,12 +40,22 @@
       </view>
 
       <view class="sec">
-        <text class="sec-title">五、信息存储与安全</text>
+        <text class="sec-title">五、AI 辅助与数据处理</text>
+        <text class="sec-p">平台可能使用第三方大模型为部分业务环节生成辅助建议（例如报价要素识别、补货建议草稿），建议仅供核对，最终结果由人工确认。</text>
+        <text class="sec-p">1. 是否调用外部模型由平台管理员统一开关，未开启时不会产生任何对外发送。</text>
+        <text class="sec-p">2. 发送前先脱敏：姓名、手机号、身份证号等个人信息不进入模型输入；价格、成本等商业敏感内容默认只发送给自己本地或内网部署的模型。</text>
+        <text class="sec-p">3. 您上传的报价图片、收货凭证默认只保存在平台内，仅在管理员启用具备视觉能力的模型且该环节需要识别时才发送，未启用时不外发。</text>
+        <text class="sec-p">4. AI 只起草，不会直接写入或修改您的单据，也不会自动提交任何操作。</text>
+        <text class="sec-p">5. 为核查建议是否被采纳，平台保留每次调用的过程记录（模型标识、涉及字段、耗时与结论状态），默认保留 180 天，其中不含个人信息原文。</text>
+      </view>
+
+      <view class="sec">
+        <text class="sec-title">六、信息存储与安全</text>
         <text class="sec-p">我们采用业界领先的安全技术来保护您的数据安全，包括数据加密存储、访问控制、安全审计等措施。我们会按照法律法规要求保存您的个人信息，保存期限为您使用本服务期间。</text>
       </view>
 
       <view class="sec">
-        <text class="sec-title">六、您的权利</text>
+        <text class="sec-title">七、您的权利</text>
         <text class="sec-p">您对您的个人信息享有以下权利：</text>
         <text class="sec-p">1. 访问您的个人信息</text>
         <text class="sec-p">2. 更正不准确的个人信息</text>
@@ -54,12 +64,12 @@
       </view>
 
       <view class="sec">
-        <text class="sec-title">七、政策更新</text>
+        <text class="sec-title">八、政策更新</text>
         <text class="sec-p">我们可能会不时更新本隐私政策。更新后的政策自发布之日起生效。我们将通过应用内公告或邮件通知您重大变更。</text>
       </view>
 
       <view class="sec">
-        <text class="sec-title">八、联系我们</text>
+        <text class="sec-title">九、联系我们</text>
         <text class="sec-p">如您对本隐私政策有任何疑问，请通过以下方式联系我们：</text>
         <text class="sec-p">客服电话：18252040633</text>
         <text class="sec-p">服务邮箱：yuntongsoft@qq.com</text>

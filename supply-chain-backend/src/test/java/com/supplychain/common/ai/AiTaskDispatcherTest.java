@@ -132,13 +132,27 @@ class AiTaskDispatcherTest {
         assertDoesNotThrow(this::triggerAfterCommit);
     }
 
+    /**
+     * 池参数与投递路径一起钉住：任务要经 AiTaskDispatcher 落到 ai-task- 线程上，
+     * 线程名同时是排障日志与成因串里区分两套池的唯一线索（操作日志池前缀 async-task-，CallerRuns）。
+     */
     @Test
-    void aiPoolMustBeIndependentAndBounded() {
+    void aiPoolMustBeIndependentAndBounded() throws InterruptedException {
         ThreadPoolTaskExecutor pool = new AsyncConfig().aiTaskExecutor();
+        AtomicReference<String> threadName = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(1);
         try {
             assertEquals(2, pool.getCorePoolSize());
             assertEquals(4, pool.getMaxPoolSize());
             assertEquals(20, pool.getQueueCapacity());
+
+            assertTrue(new AiTaskDispatcher(pool).submit(() -> {
+                threadName.set(Thread.currentThread().getName());
+                done.countDown();
+            }));
+            assertTrue(done.await(5, TimeUnit.SECONDS), "任务要跑到池的工作线程上，不能在调用线程执行");
+            assertTrue(threadName.get().startsWith("ai-task-"), "实际线程：" + threadName.get());
+            assertNotEquals(Thread.currentThread().getName(), threadName.get());
         } finally {
             pool.shutdown();
         }
@@ -160,25 +174,6 @@ class AiTaskDispatcherTest {
             assertFalse(dispatcher.submit(blocking(release)));
         } finally {
             release.countDown();
-            pool.shutdown();
-        }
-    }
-
-    @Test
-    void aiJobMustRunOffCallerThreadInItsOwnPool() throws InterruptedException {
-        ThreadPoolTaskExecutor pool = new AsyncConfig().aiTaskExecutor();
-        CountDownLatch done = new CountDownLatch(1);
-        AtomicReference<String> threadName = new AtomicReference<>();
-        try {
-            pool.execute(() -> {
-                threadName.set(Thread.currentThread().getName());
-                done.countDown();
-            });
-
-            assertTrue(done.await(5, TimeUnit.SECONDS));
-            assertNotEquals(Thread.currentThread().getName(), threadName.get());
-            assertTrue(threadName.get().startsWith("ai-task-"));
-        } finally {
             pool.shutdown();
         }
     }

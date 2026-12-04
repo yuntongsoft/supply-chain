@@ -59,6 +59,12 @@ public class AiModelSaveVO {
     @Schema(description = "能力位，逗号分隔：chat、vision")
     private String capability;
 
+    /** 连通测试能探就以探测为准；上游不认 response_format 但确实出合法 JSON 的端点，只有这里能声明 */
+    @Min(value = 0, message = "JSON 输出只能是 0-不支持 或 1-支持")
+    @Max(value = 1, message = "JSON 输出只能是 0-不支持 或 1-支持")
+    @Schema(description = "是否支持 JSON 输出：0-否 1-是，留空表示不变更")
+    private Integer supportsJsonMode;
+
     /** 新增一律从 S1 起，放开到 S2 必须是保存之后的另一次编辑 */
     @Min(value = 1, message = "数据分级只能是 1-内部 或 2-商业敏感")
     @Max(value = 2, message = "数据分级只能是 1-内部 或 2-商业敏感")

@@ -108,6 +108,8 @@ class AiOutboundScanTest {
                 if (payload == null || payload.getName().startsWith("java.")) {
                     continue;
                 }
+                // 只看直接出参类的字段：两端的出参都是平铺 DTO，嵌套列表元素里的字段不在这一条的射程内，
+                // 真要把草稿嵌进子对象，靠的是「两端出参类不定义该字段」这条约定而不是这个扫描
                 for (Field field : payload.getDeclaredFields()) {
                     if (FREE_TEXT_FIELDS.contains(field.getName())) {
                         violations.add(controller.getSimpleName() + "#" + method.getName()
@@ -147,9 +149,17 @@ class AiOutboundScanTest {
         Path migration = migrationFile("2026-12-04-ai-foundation.sql");
         assertTrue(Files.exists(migration), "缺少 AI 基座迁移脚本: " + relativize(migration));
         String sql = read(migration);
-        assertTrue(sql.contains("ai_global_enabled"), "总开关键未随迁移落库，读取侧只能永远按未启用处理");
-        assertTrue(sql.contains("ai_llm_disabled_tasks"), "环节级收紧键未随迁移落库");
-        assertTrue(sql.contains("system:ai:view"), "AI 管理页权限码未在菜单种子里登记");
+        assertTrue(seeded(sql, "'ai_global_enabled'"), "总开关键未随迁移落库，读取侧只能永远按未启用处理");
+        assertTrue(seeded(sql, "'ai_llm_disabled_tasks'"), "环节级收紧键未随迁移落库");
+        assertTrue(seeded(sql, "'system:ai:view'"), "AI 管理页权限码未在菜单种子里登记");
+    }
+
+    /** 脚本头部的说明注释里也写了这些键名，只按整段子串判会在种子被注释掉时空过 */
+    private boolean seeded(String sql, String literal) {
+        return sql.lines()
+                .map(String::strip)
+                .filter(line -> !line.startsWith("--"))
+                .anyMatch(line -> line.contains(literal));
     }
 
     private Path migrationFile(String name) {

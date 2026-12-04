@@ -2,7 +2,6 @@ package com.supplychain.module.system.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,6 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -60,8 +61,8 @@ class AiSettingsServiceImplTest {
 
     @Mock
     private AiSwitchGuard switchGuard;
-    @Mock
-    private AiModelResolver modelResolver;
+    /** 成因句要由真实选模条件算出来：桩出来的措辞测不到管理员在页面上看到的那句话 */
+    private final AiModelResolver modelResolver = mock(AiModelResolver.class, CALLS_REAL_METHODS);
     @Mock
     private AiCredentialCipher credentialCipher;
 
@@ -185,16 +186,16 @@ class AiSettingsServiceImplTest {
         }
         AiSettingsServiceImpl service = service(rows == null || rows.isEmpty() ? Map.of() : rows, models);
         lenient().when(credentialCipher.isAvailable()).thenReturn(true);
-        lenient().when(modelResolver.hasCapableModel(any(), any()))
-                .thenAnswer(invocation -> capableTasks.contains(invocation.getArgument(1)));
+        lenient().doAnswer(invocation -> capableTasks.contains(invocation.getArgument(1)))
+                .when(modelResolver).hasCapableModel(any(), any());
         return service;
     }
 
     private AiSettingsServiceImpl service(Map<String, SysConfig> rows, List<AiModel> models) {
         when(switchGuard.snapshot()).thenReturn(new AiSwitchGuard.Snapshot(rows));
-        when(modelResolver.listEnabled()).thenReturn(models);
+        doReturn(models).when(modelResolver).listEnabled();
         return new AiSettingsServiceImpl(switchGuard,
-                new AiReadiness(switchGuard, modelResolver, credentialCipher), modelResolver, credentialCipher,
+                new AiReadiness(modelResolver, credentialCipher), modelResolver, credentialCipher,
                 mock(SysConfigMapper.class));
     }
 
@@ -278,9 +279,9 @@ class AiSettingsServiceImplTest {
         lenient().when(mapper.selectList(any())).thenReturn(rows);
         lenient().when(mapper.selectOne(any())).thenAnswer(invocation -> matchByKey(rows, invocation));
         lenient().when(credentialCipher.isAvailable()).thenReturn(true);
-        lenient().when(modelResolver.listEnabled()).thenReturn(List.of());
+        lenient().doReturn(List.of()).when(modelResolver).listEnabled();
         AiSwitchGuard guard = new AiSwitchGuard(mapper);
-        return new AiSettingsServiceImpl(guard, new AiReadiness(guard, modelResolver, credentialCipher),
+        return new AiSettingsServiceImpl(guard, new AiReadiness(modelResolver, credentialCipher),
                 modelResolver, credentialCipher, mapper);
     }
 

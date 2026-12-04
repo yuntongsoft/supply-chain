@@ -38,10 +38,10 @@ public class AiSwitchGuard {
     /** 总闸开：写入侧与判定侧共用这两个常量，否则会出现「页面存得下、判定读不懂」的死配置 */
     public static final String VALUE_ON = "1";
 
-    /** 总闸关 */
     public static final String VALUE_OFF = "0";
 
-    private static final String ENABLED = "0";
+    /** sys_config.status 的「启用」值是 0，与总闸的 '1'/'0' 不是同一套取值 */
+    private static final String STATUS_ENABLED = "0";
 
     private final SysConfigMapper sysConfigMapper;
 
@@ -73,27 +73,11 @@ public class AiSwitchGuard {
         }
     }
 
-    public State global() {
-        return snapshot().global();
-    }
-
-    public boolean isEnabled() {
-        return global().enabled();
-    }
-
     /**
      * 本环节是否允许调用大模型：总闸开 + 环节本身接模型 + 未被环节级收紧
      */
     public State gate(AiTaskType task) {
         return snapshot().gate(task);
-    }
-
-    public boolean llmEnabled(AiTaskType task) {
-        return gate(task).enabled();
-    }
-
-    public Set<String> disabledTasks() {
-        return snapshot().disabledTasks();
     }
 
     /**
@@ -171,7 +155,7 @@ public class AiSwitchGuard {
         if (row == null) {
             return new State(false, Reason.ROW_MISSING);
         }
-        if (row.getStatus() != null && !ENABLED.equals(row.getStatus())) {
+        if (row.getStatus() != null && !STATUS_ENABLED.equals(row.getStatus())) {
             return new State(false, Reason.ROW_DISABLED);
         }
         if (!VALUE_ON.equals(row.getConfigValue())) {
@@ -185,7 +169,7 @@ public class AiSwitchGuard {
     }
 
     private static Set<String> parse(SysConfig row) {
-        if (row == null || (row.getStatus() != null && !ENABLED.equals(row.getStatus()))
+        if (row == null || (row.getStatus() != null && !STATUS_ENABLED.equals(row.getStatus()))
                 || row.getConfigValue() == null) {
             return Set.of();
         }

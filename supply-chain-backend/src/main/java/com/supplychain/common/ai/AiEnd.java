@@ -22,13 +22,4 @@ public enum AiEnd {
         this.code = code;
         this.label = label;
     }
-
-    public static AiEnd of(String code) {
-        for (AiEnd end : values()) {
-            if (end.code.equals(code)) {
-                return end;
-            }
-        }
-        return ADMIN;
-    }
 }

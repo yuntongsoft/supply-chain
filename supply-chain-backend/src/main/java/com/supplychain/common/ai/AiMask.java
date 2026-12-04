@@ -20,7 +20,7 @@ public final class AiMask {
 
     /**
      * @param text      打码后的文本
-     * @param chars     被打掉的字符数
+     * @param chars     被替换掉的原字符数，落 ai_task_log.masked_chars
      * @param hitTypes  命中的类型名，落 ai_task_log.blocked_fields
      */
     public record Result(String text, int chars, Set<String> hitTypes) {
@@ -39,18 +39,17 @@ public final class AiMask {
         if (text == null || text.isEmpty()) {
             return new Result("", 0, Set.of());
         }
-        Set<String> hits = new LinkedHashSet<>();
+        Tally tally = new Tally();
         String value = text;
-        int before = value.length();
-        value = replace(value, AiPatterns.MOBILE, m -> keepHeadTail(m.group(1), 3, 4, "****"), hits, "MOBILE");
-        value = replace(value, AiPatterns.ID_CARD, m -> "******************", hits, "ID_CARD");
-        value = replace(value, AiPatterns.EMAIL, m -> maskEmail(m.group()), hits, "EMAIL");
-        value = replace(value, AiPatterns.BANK_CARD, m -> keepHeadTail(m.group(), 4, 4, "************"), hits, "BANK_CARD");
-        value = replace(value, AiPatterns.LANDLINE, m -> "****", hits, "LANDLINE");
-        value = replace(value, AiPatterns.OPENID, m -> "***", hits, "OPENID");
-        value = replace(value, AiPatterns.CREDENTIAL, m -> "***", hits, "CREDENTIAL");
-        value = replace(value, AiPatterns.SIGNED_URL, m -> m.group(1) + "/***", hits, "SIGNED_URL");
-        return new Result(value, Math.max(0, before - value.length()), hits);
+        value = replace(value, AiPatterns.MOBILE, m -> keepHeadTail(m.group(1), 3, 4, "****"), tally, "MOBILE");
+        value = replace(value, AiPatterns.ID_CARD, m -> "******************", tally, "ID_CARD");
+        value = replace(value, AiPatterns.EMAIL, m -> maskEmail(m.group()), tally, "EMAIL");
+        value = replace(value, AiPatterns.BANK_CARD, m -> keepHeadTail(m.group(), 4, 4, "************"), tally, "BANK_CARD");
+        value = replace(value, AiPatterns.LANDLINE, m -> "****", tally, "LANDLINE");
+        value = replace(value, AiPatterns.OPENID, m -> "***", tally, "OPENID");
+        value = replace(value, AiPatterns.CREDENTIAL, m -> "***", tally, "CREDENTIAL");
+        value = replace(value, AiPatterns.SIGNED_URL, m -> m.group(1) + "/***", tally, "SIGNED_URL");
+        return new Result(value, tally.chars, tally.types);
     }
 
     /**
@@ -68,30 +67,19 @@ public final class AiMask {
         return value;
     }
 
-    public static boolean hasBusinessWord(String text) {
-        if (text == null || text.isEmpty()) {
-            return false;
-        }
-        for (String word : AiPatterns.BUSINESS_WORDS) {
-            if (text.contains(word)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static String replace(String text, Pattern pattern,
                                   Function<Matcher, String> replacement,
-                                  Set<String> hits, String type) {
+                                  Tally tally, String type) {
         Matcher matcher = pattern.matcher(text);
         if (!matcher.find()) {
             return text;
         }
         StringBuilder buffer = new StringBuilder();
         do {
-            String hit = replacement.apply(matcher);
-            matcher.appendReplacement(buffer, Matcher.quoteReplacement(hit));
-            hits.add(type);
+            // 手机号与身份证打码后与原串等长，按首尾长度差计数会得到恒为 0 的 masked_chars
+            tally.chars += matcher.group().length();
+            tally.types.add(type);
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(replacement.apply(matcher)));
         } while (matcher.find());
         matcher.appendTail(buffer);
         return buffer.toString();
@@ -110,5 +98,11 @@ public final class AiMask {
             return "***";
         }
         return email.charAt(0) + "***" + email.substring(at);
+    }
+
+    /** 一次 maskAll 的累积态：命中的类型与被打掉的字符数 */
+    private static final class Tally {
+        private final Set<String> types = new LinkedHashSet<>();
+        private int chars;
     }
 }
