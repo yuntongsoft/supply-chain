@@ -59,4 +59,22 @@ public class AsyncConfig {
         
         return executor;
     }
+
+    /**
+     * AI 起草线程池：一次调用 5~30 秒，与操作日志共用的 taskExecutor 会互相拖累，所以单独一套。
+     * 队列满即拒（调用侧回「已有生成任务在跑」），串联行留在 status=0 等兜底重投，不丢任务。
+     */
+    @Bean("aiTaskExecutor")
+    public ThreadPoolTaskExecutor aiTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(20);
+        executor.setThreadNamePrefix("ai-task-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        // 停机不等在途 AI 任务：串联行按 status=0 留在库里，重启后由兜底任务重投或明确跳过
+        executor.setWaitForTasksToCompleteOnShutdown(false);
+        executor.initialize();
+        return executor;
+    }
 }

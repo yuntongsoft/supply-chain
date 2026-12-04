@@ -42,7 +42,7 @@ public class OperationLogAspect {
     
     /** 敏感字段，写入日志前统一脱敏 */
     private static final Pattern SENSITIVE_FIELD_PATTERN = Pattern.compile(
-            "(\"(?:password|oldPassword|newPassword|confirmPassword|token|accessToken|refreshToken|secret|clientSecret)\"\\s*:\\s*)\"[^\"]*\"",
+            "(\"(?:password|oldPassword|newPassword|confirmPassword|token|accessToken|refreshToken|secret|clientSecret|apiKey|apiKeyCipher|api_key)\"\\s*:\\s*)\"[^\"]*\"",
             Pattern.CASE_INSENSITIVE);
     /** 操作描述中的 SpEL 占位符 */
     private static final Pattern SPEL_PATTERN = Pattern.compile("#\\{([^}]+)}");
