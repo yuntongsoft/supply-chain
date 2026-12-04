@@ -2,8 +2,12 @@ package com.supplychain.module.inquiry.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.supplychain.common.ai.AiAdoptionSupport;
+import com.supplychain.common.ai.AiBizType;
+import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.inquiry.entity.InquiryOrder;
 import com.supplychain.module.inquiry.entity.Quote;
 import com.supplychain.module.inquiry.entity.QuoteItem;
@@ -39,6 +43,8 @@ public class InquiryAwardSupport {
     private final PurchaseOrderMapper purchaseOrderMapper;
     /** 供应商管理服务，用于查询供应商等级与履约指标 */
     private final SupplierManagementService supplierManagementService;
+    /** AI 采纳回写：定标确认/取消中标都要同步 ai_task_log 的处置状态 */
+    private final AiAdoptionSupport aiAdoptionSupport;
 
     /**
      * 选中报价（标记为已中标）。
@@ -46,7 +52,7 @@ public class InquiryAwardSupport {
      * 中标状态记在报价明细上：同一份报价单可以部分商品中标，因此不能改报价单主状态。
      * 同一询价单的同一商品只保留一个中标供应商，选中后其余报价明细置为未中标。
      */
-    public void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity) {
+    public void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity, Long aiTaskId) {
         log.info("[选中报价] 开始，报价单ID: {}, 商品ID: {}, 采购数量: {}", quoteId, productId, purchaseQuantity);
 
         Quote quote = quoteMapper.selectById(quoteId);
@@ -103,14 +109,23 @@ public class InquiryAwardSupport {
         log.info("[选中报价] 完成，报价单ID: {}, 商品ID: {} 已标记为已中标", quoteId, productId);
 
         supplierManagementService.recalculateSupplierStats(quote.getSupplierId());
+        aiAdoptionSupport.adopt(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, inquiry.getId(),
+                aiTaskId, LoginUserUtil.getOperatorId());
     }
 
     /**
      * 取消选中报价（取消中标状态）。
      *
      * 同时清空采购数量，避免取消后仍按旧数量生成采购单。
+     * 失效回退放在外层：内层有若干条抛异常出口，只有真正取消成功才该把已采纳行退回。
      */
     public void cancelQuoteSelection(Long quoteId, Long productId) {
+        InquiryOrder inquiry = doCancelQuoteSelection(quoteId, productId);
+        aiAdoptionSupport.invalidate(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, inquiry.getId(),
+                null, "取消中标，评标建议退回待处置");
+    }
+
+    private InquiryOrder doCancelQuoteSelection(Long quoteId, Long productId) {
         log.info("[取消报价选中] 开始，报价单ID: {}, 商品ID: {}", quoteId, productId);
         
         Quote quote = quoteMapper.selectById(quoteId);
@@ -142,6 +157,7 @@ public class InquiryAwardSupport {
         log.info("[取消报价选中] 完成，报价单ID: {}, 商品ID: {} 已标记为待评标", quoteId, productId);
 
         supplierManagementService.recalculateSupplierStats(quote.getSupplierId());
+        return inquiry;
     }
 
     /**

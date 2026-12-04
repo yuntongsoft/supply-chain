@@ -28,4 +28,9 @@ public class QuoteSelectVO {
      * 采购数量
      */
     private Integer purchaseQuantity;
+
+    /**
+     * 本次定标是否是按 AI 评标草稿提交的：不带就是纯人工定标，行为与 AI 上线前一致
+     */
+    private Long aiTaskId;
 }

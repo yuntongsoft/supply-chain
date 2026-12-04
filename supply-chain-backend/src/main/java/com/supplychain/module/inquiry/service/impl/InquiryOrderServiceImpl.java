@@ -3,6 +3,8 @@ package com.supplychain.module.inquiry.service.impl;
 import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.ai.AiAdoptionSupport;
+import com.supplychain.common.ai.AiBizType;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.InquiryModeEnum;
@@ -88,6 +90,8 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
     private final InquiryPriceSupport inquiryPriceSupport;
     /** 比价报告与历史价格参考 */
     private final InquiryReportSupport inquiryReportSupport;
+    /** AI 草稿的失效回退 */
+    private final AiAdoptionSupport aiAdoptionSupport;
 
     // 分页查询
 
@@ -205,7 +209,9 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
         inquiryOrder.setId(id);
         inquiryOrder.setStatus(StatusEnum.InquiryStatus.CLOSED.getValue());
         inquiryOrderMapper.updateById(inquiryOrder);
-        
+
+        // 单据关掉之后这条评标建议就没有既成事实可比了，退回待处置而不是留在已采纳分子里
+        aiAdoptionSupport.invalidate(AiBizType.INQUIRY_ORDER, id, "询价单已关闭");
         log.info("[关闭询价单] 关闭成功");
     }
 
@@ -340,8 +346,8 @@ public class InquiryOrderServiceImpl implements InquiryOrderService {
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity) {
-        inquiryAwardSupport.selectQuote(quoteId, productId, purchaseQuantity);
+    public void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity, Long aiTaskId) {
+        inquiryAwardSupport.selectQuote(quoteId, productId, purchaseQuantity, aiTaskId);
     }
 
     /**

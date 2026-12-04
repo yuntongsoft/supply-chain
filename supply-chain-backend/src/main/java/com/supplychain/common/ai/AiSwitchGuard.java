@@ -35,7 +35,12 @@ public class AiSwitchGuard {
     /** 环节级收紧键，逗号分隔 task_type，只能收紧不能反向放开 */
     public static final String KEY_LLM_DISABLED = "ai_llm_disabled_tasks";
 
-    private static final String ON = "1";
+    /** 总闸开：写入侧与判定侧共用这两个常量，否则会出现「页面存得下、判定读不懂」的死配置 */
+    public static final String VALUE_ON = "1";
+
+    /** 总闸关 */
+    public static final String VALUE_OFF = "0";
+
     private static final String ENABLED = "0";
 
     private final SysConfigMapper sysConfigMapper;
@@ -169,7 +174,7 @@ public class AiSwitchGuard {
         if (row.getStatus() != null && !ENABLED.equals(row.getStatus())) {
             return new State(false, Reason.ROW_DISABLED);
         }
-        if (!ON.equals(row.getConfigValue())) {
+        if (!VALUE_ON.equals(row.getConfigValue())) {
             return new State(false, Reason.VALUE_OFF);
         }
         return new State(true, Reason.ON);

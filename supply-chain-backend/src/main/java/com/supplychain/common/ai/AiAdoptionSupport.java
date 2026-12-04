@@ -1,0 +1,76 @@
+package com.supplychain.common.ai;
+
+import com.supplychain.module.system.entity.AiTaskLog;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.util.Objects;
+
+/**
+ * 采纳回写与失效回退的唯一入口。业务 Service 在提交/撤回动作之后调这里，
+ * 一切回写都发生在业务事务提交之后且吞异常——AI-0-15 要求「不带该字段时行为与今天完全一致」，
+ * 也要求回写失败不能把已经落库的业务动作一起带回去。
+ *
+ * @author supply-chain
+ * @since 2026-12-04
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class AiAdoptionSupport {
+
+    private final AiTaskLedger ledger;
+    private final AiTaskDispatcher dispatcher;
+
+    /**
+     * 人工按草稿提交成功后标记已采纳。
+     *
+     * @param aiTaskId 前端带回来的草稿行 ID，为空表示这次不是从草稿提交的
+     */
+    public void adopt(AiTaskType task, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
+        if (aiTaskId == null) {
+            return;
+        }
+        dispatcher.runAfterCommit(() -> doAdopt(task, bizType, bizId, aiTaskId, operatorId));
+    }
+
+    /**
+     * 整张单据关闭：这张单上所有环节的已采纳行退回待采纳，否则采纳率分子里会留着已经被撤销的定标
+     */
+    public void invalidate(String bizType, Long bizId, String reason) {
+        invalidate(null, bizType, bizId, null, reason);
+    }
+
+    /**
+     * 只退一条链路：取消中标不该动供应商自己的识别草稿，供应商撤回报价也不该动总部的评标结论——
+     * 撤回方按状态机必然不是中标方，人工那次定标仍然是既成事实。
+     *
+     * @param task       环节，null 表示该单据上所有环节
+     * @param supplierId 只退这一家供应商的草稿，null 表示不按供应商过滤
+     */
+    public void invalidate(AiTaskType task, String bizType, Long bizId, Long supplierId, String reason) {
+        dispatcher.runAfterCommit(() -> {
+            int reverted = ledger.invalidateByBiz(bizType, bizId,
+                    task == null ? null : task.getCode(), supplierId, reason);
+            if (reverted > 0) {
+                log.info("[AI采纳] {}#{} 的已采纳行退回 {} 条：{}", bizType, bizId, reverted, reason);
+            }
+        });
+    }
+
+    private void doAdopt(AiTaskType task, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
+        AiTaskLog row = ledger.find(aiTaskId);
+        // 伪造他人或别单的 ID 时不回写、不报错、不影响提交：这一行不属于本次提交对象
+        if (row == null || !Objects.equals(task.getCode(), row.getTaskType())
+                || !Objects.equals(bizType, row.getBizType())
+                || !Objects.equals(bizId, row.getBizId())) {
+            log.warn("[AI采纳] 回写被忽略，任务与本次提交对象不一致: id={}, expect={}#{}",
+                    aiTaskId, bizType, bizId);
+            return;
+        }
+        if (ledger.adopt(aiTaskId, operatorId) == 0) {
+            log.info("[AI采纳] 未命中待采纳行（重复提交或已被处置）: id={}", aiTaskId);
+        }
+    }
+}

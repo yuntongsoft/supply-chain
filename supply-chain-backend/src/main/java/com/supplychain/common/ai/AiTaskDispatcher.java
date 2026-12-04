@@ -47,6 +47,32 @@ public class AiTaskDispatcher {
     }
 
     /**
+     * 提交后在调用线程原地执行的一次性收尾，供采纳回写这类毫秒级条件更新使用。
+     * 不占 aiTaskExecutor 队列：队列满时投递会被拒，把回写放进去等于丢掉真实采纳率的分子。
+     * 收尾动作的异常在这里吞掉——afterCommit 抛出去会让已经提交成功的业务请求变成 500。
+     */
+    public void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            runQuietly(action);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                runQuietly(action);
+            }
+        });
+    }
+
+    private void runQuietly(Runnable action) {
+        try {
+            action.run();
+        } catch (Exception e) {
+            log.warn("[AI投递] 提交后收尾未完成: {}", e.toString());
+        }
+    }
+
+    /**
      * @return false 表示线程池队列已满，调用侧按 AiErrorCode.QUEUE_BUSY 处理
      */
     public boolean submit(Runnable job) {

@@ -1,6 +1,7 @@
 package com.supplychain.common.ai;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
@@ -14,6 +15,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -145,10 +149,13 @@ class AiTaskLedgerTest {
     }
 
     @Test
-    void revertMustClearAdoptionAndMarkInvalidated() {
+    void invalidateByBizMustRevertAdoptedRowsAndClearAdoption() {
+        AiTaskLog adopted = new AiTaskLog();
+        adopted.setId(ROW_ID);
+        when(aiTaskLogMapper.selectList(any())).thenReturn(List.of(adopted));
         stubUpdate(1);
 
-        assertEquals(1, ledger.revert(ROW_ID, "询价已关闭"));
+        assertEquals(1, ledger.invalidateByBiz("inquiry_order", 12L, null, null, "询价已关闭"));
 
         UpdateCall call = updateCall();
         assertEquals(AiTaskLedger.STATUS_GENERATED, call.patch().getStatus().intValue());
@@ -158,6 +165,86 @@ class AiTaskLedgerTest {
         assertTrue(call.wrapper().getSqlSet().contains("adopted_by="));
         assertTrue(call.wrapper().getSqlSet().contains("adopted_time="));
         assertTrue(call.wrapper().getParamNameValuePairs().containsValue(AiTaskLedger.STATUS_ADOPTED));
+    }
+
+    /**
+     * 撤回报价只能退这家供应商自己的识别草稿：过滤条件少写一个，
+     * 就会把总部已经落地的评标采纳一起抹掉，采纳率凭空掉一格
+     */
+    @Test
+    void invalidateFiltersMustBePartOfTheQuery() {
+        when(aiTaskLogMapper.selectList(any())).thenReturn(List.of());
+
+        assertEquals(0, ledger.invalidateByBiz("inquiry_order", 12L,
+                AiTaskType.QUOTE_OCR.getCode(), 7L, "供应商已撤回报价"));
+
+        ArgumentCaptor<LambdaQueryWrapper<AiTaskLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(aiTaskLogMapper).selectList(wrapper.capture());
+        String sql = wrapper.getValue().getSqlSegment();
+        assertTrue(sql.contains("task_type ="));
+        assertTrue(sql.contains("supplier_id ="));
+        assertTrue(wrapper.getValue().getParamNameValuePairs().containsValue(AiTaskType.QUOTE_OCR.getCode()));
+        assertTrue(wrapper.getValue().getParamNameValuePairs().containsValue(7L));
+    }
+
+    @Test
+    void invalidateWithoutBizKeyMustNotTouchTable() {
+        assertEquals(0, ledger.invalidateByBiz(null, 12L, null, null, "询价已关闭"));
+        assertEquals(0, ledger.invalidateByBiz("inquiry_order", null, null, null, "询价已关闭"));
+        verify(aiTaskLogMapper, never()).selectList(any());
+    }
+
+    @Test
+    void invalidateMustSwallowMissingTable() {
+        when(aiTaskLogMapper.selectList(any()))
+                .thenThrow(new RuntimeException("Table 'gitee_supply_chain.ai_task_log' doesn't exist"));
+
+        assertEquals(0, ledger.invalidateByBiz("inquiry_order", 12L, null, null, "询价已关闭"));
+    }
+
+    @Test
+    void findPendingMustFallBackToNoDuplicateOnError() {
+        when(aiTaskLogMapper.selectOne(any())).thenThrow(new RuntimeException("Communications link failure"));
+
+        assertNull(ledger.findPending(AiTaskType.PURCHASE_ORDER_DRAFT.getCode(), "purchase_order", 4L));
+    }
+
+    @Test
+    void staleScanMustOnlyCoverChainedPendingRows() {
+        when(aiTaskLogMapper.selectList(any())).thenReturn(List.of());
+
+        assertEquals(0, ledger.findStalePending(5).size());
+
+        ArgumentCaptor<LambdaQueryWrapper<AiTaskLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(aiTaskLogMapper).selectList(wrapper.capture());
+        LambdaQueryWrapper<AiTaskLog> value = wrapper.getValue();
+        // eq 的条件值是惰性登记的，不先取一次 SQL 片段就断言不到
+        String sql = value.getSqlSegment();
+        assertTrue(value.getParamNameValuePairs().containsValue(AiTaskLedger.STATUS_PENDING));
+        assertTrue(value.getParamNameValuePairs().containsValue(AiTrigger.CHAINED.code()));
+        assertTrue(sql.contains("LIMIT 50"));
+    }
+
+    @Test
+    void staleScanMustReturnEmptyOnMissingTable() {
+        when(aiTaskLogMapper.selectList(any())).thenThrow(new RuntimeException("Table doesn't exist"));
+
+        assertTrue(ledger.findStalePending(5).isEmpty());
+    }
+
+    @Test
+    void nonPositiveStaleWindowMustStillCutInPast() {
+        when(aiTaskLogMapper.selectList(any())).thenReturn(List.of());
+
+        ledger.findStalePending(-30);
+
+        ArgumentCaptor<LambdaQueryWrapper<AiTaskLog>> wrapper = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(aiTaskLogMapper).selectList(wrapper.capture());
+        wrapper.getValue().getSqlSegment();
+        assertTrue(wrapper.getValue().getParamNameValuePairs().values().stream()
+                .filter(LocalDateTime.class::isInstance)
+                .map(LocalDateTime.class::cast)
+                .allMatch(time -> time.isBefore(LocalDateTime.now())));
     }
 
     @Test
@@ -184,6 +271,15 @@ class AiTaskLedgerTest {
         when(aiTaskLogMapper.selectOne(any())).thenThrow(new RuntimeException("Table doesn't exist"));
 
         assertNull(ledger.findGenerated(AiTaskType.QUOTE_OCR.getCode(), "inquiry_quote", 3L));
+    }
+
+    @Test
+    void findMustReturnNullInsteadOfThrowingWhenTableMissing() {
+        when(aiTaskLogMapper.selectById(ROW_ID))
+                .thenThrow(new RuntimeException("Table 'gitee_supply_chain.ai_task_log' doesn't exist"));
+
+        assertNull(ledger.find(ROW_ID));
+        assertNull(ledger.find(null));
     }
 
     @Test

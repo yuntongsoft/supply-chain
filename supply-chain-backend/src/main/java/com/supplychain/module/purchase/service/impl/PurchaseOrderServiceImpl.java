@@ -2,10 +2,14 @@ package com.supplychain.module.purchase.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.ai.AiAdoptionSupport;
+import com.supplychain.common.ai.AiBizType;
+import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
@@ -85,6 +89,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
      * 直接询价模式生成采购单
      */
     private final DirectPurchaseOrderCreator directPurchaseOrderCreator;
+    /** AI 草稿的采纳回写 */
+    private final AiAdoptionSupport aiAdoptionSupport;
 
     // 分页查询
 
@@ -320,6 +326,13 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void preEditUpdate(PurchaseOrderPreEditVO vo) {
+        doPreEditUpdate(vo);
+        // 预编辑保存就是人在这版草稿上确认过，回写采纳；不带 aiTaskId 时这一步不动任何行
+        aiAdoptionSupport.adopt(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, vo.getOrderId(),
+                vo.getAiTaskId(), LoginUserUtil.getOperatorId());
+    }
+
+    private void doPreEditUpdate(PurchaseOrderPreEditVO vo) {
         log.info("[采购单预编辑] 开始更新，订单ID: {}", vo.getOrderId());
 
         PurchaseOrder order = purchaseOrderMapper.selectById(vo.getOrderId());

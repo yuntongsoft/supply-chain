@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.List;
 
 /**
  * ai_task_log 的唯一写入点。
@@ -116,15 +117,6 @@ public class AiTaskLedger {
     }
 
     /**
-     * 失效回退：取消中标、询价关闭、要货撤回、报价撤回把 2→1 并记一句原因，
-     * 不设「已失效」状态，这一行要重新回到待处置而不是被统计吃掉
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
-    public int revert(Long id, String reason) {
-        return transit(id, STATUS_ADOPTED, STATUS_GENERATED, null, reason, true);
-    }
-
-    /**
      * 串联行被跳过（关闸 / 本环节关了 LLM / 上游单据已关闭）：0→4 并写清原因
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
@@ -164,6 +156,93 @@ public class AiTaskLedger {
         } catch (Exception e) {
             log.warn("[AI记账] 查重失败，按新行处理: {}", e.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * 回写与失效前的读取：读不到（行被清理、表未迁移）就返回 null，由调用侧跳过，不影响业务动作
+     */
+    public AiTaskLog find(Long id) {
+        if (id == null) {
+            return null;
+        }
+        try {
+            return aiTaskLogMapper.selectById(id);
+        } catch (Exception e) {
+            log.warn("[AI记账] 读取失败: id={}, err={}", id, e.toString());
+            return null;
+        }
+    }
+
+    /**
+     * 上游单据被撤回时把命中的已采纳行退回待采纳（不设「已失效」态，否则这一行会被统计吃掉）。
+     * 逐行走条件更新而不是一条批量 UPDATE，为的是每行都保留「只动 status=2」的守卫和同一句失效原因。
+     *
+     * @param taskType   只退这一个环节，null 表示该单据上所有环节
+     * @param supplierId 只退这一家供应商的草稿，null 表示不按供应商过滤
+     * @return 退回行数
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public int invalidateByBiz(String bizType, Long bizId, String taskType, Long supplierId, String reason) {
+        if (bizType == null || bizId == null) {
+            return 0;
+        }
+        try {
+            List<AiTaskLog> rows = aiTaskLogMapper.selectList(new LambdaQueryWrapper<AiTaskLog>()
+                    .select(AiTaskLog::getId)
+                    .eq(AiTaskLog::getBizType, bizType)
+                    .eq(AiTaskLog::getBizId, bizId)
+                    .eq(taskType != null, AiTaskLog::getTaskType, taskType)
+                    .eq(supplierId != null, AiTaskLog::getSupplierId, supplierId)
+                    .eq(AiTaskLog::getStatus, STATUS_ADOPTED));
+            int reverted = 0;
+            for (AiTaskLog row : rows) {
+                reverted += transit(row.getId(), STATUS_ADOPTED, STATUS_GENERATED, null, reason, true) > 0 ? 1 : 0;
+            }
+            return reverted;
+        } catch (Exception e) {
+            log.warn("[AI记账] 失效回退失败: biz={}#{}, err={}", bizType, bizId, e.toString());
+            return 0;
+        }
+    }
+
+    /**
+     * 串联投递去重：同一业务对象只允许一条待执行行，否则兜底任务会把同一下游草稿生成两遍
+     */
+    public Long findPending(String taskType, String bizType, Long bizId) {
+        try {
+            AiTaskLog row = aiTaskLogMapper.selectOne(new LambdaQueryWrapper<AiTaskLog>()
+                    .select(AiTaskLog::getId)
+                    .eq(AiTaskLog::getTaskType, taskType)
+                    .eq(bizType != null, AiTaskLog::getBizType, bizType)
+                    .eq(bizId != null, AiTaskLog::getBizId, bizId)
+                    .eq(AiTaskLog::getStatus, STATUS_PENDING)
+                    .orderByDesc(AiTaskLog::getId)
+                    .last("LIMIT 1"));
+            return row == null ? null : row.getId();
+        } catch (Exception e) {
+            log.warn("[AI记账] 待执行行查重失败，按无重复处理: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 兜底扫描：只捞串联行的 status=0，点击与定时路径不落待执行行
+     *
+     * @param beforeMinutes 创建时间早于此刻钟才算滞留，避免抢正在执行的那一行
+     */
+    public List<AiTaskLog> findStalePending(int beforeMinutes) {
+        try {
+            return aiTaskLogMapper.selectList(new LambdaQueryWrapper<AiTaskLog>()
+                    .select(AiTaskLog::getId, AiTaskLog::getTaskType)
+                    .eq(AiTaskLog::getStatus, STATUS_PENDING)
+                    .eq(AiTaskLog::getTriggerType, AiTrigger.CHAINED.code())
+                    .lt(AiTaskLog::getCreateTime, LocalDateTime.now().minusMinutes(Math.max(1, beforeMinutes)))
+                    .orderByAsc(AiTaskLog::getId)
+                    .last("LIMIT 50"));
+        } catch (Exception e) {
+            log.warn("[AI记账] 滞留串联行扫描失败，本轮跳过: {}", e.toString());
+            return List.of();
         }
     }
 

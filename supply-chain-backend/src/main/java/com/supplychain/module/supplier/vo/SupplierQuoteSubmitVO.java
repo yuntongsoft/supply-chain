@@ -37,6 +37,10 @@ public class SupplierQuoteSubmitVO {
     @Schema(description = "报价明细列表", required = true)
     private List<QuoteItemVO> items;
 
+    /** 报价识别草稿回填后提交时带回，手工填写不传 */
+    @Schema(description = "AI 草稿任务ID，用于回写采纳")
+    private Long aiTaskId;
+
     @Data
     @Schema(description = "报价明细项")
     public static class QuoteItemVO {

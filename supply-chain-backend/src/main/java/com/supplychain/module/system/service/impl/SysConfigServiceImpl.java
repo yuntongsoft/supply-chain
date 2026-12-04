@@ -33,9 +33,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SysConfigServiceImpl implements SysConfigService {
 
-    private static final String AI_ON = "1";
-    private static final String AI_OFF = "0";
-
     /** 系统参数 Mapper，操作 sys_config 表 */
     private final SysConfigMapper sysConfigMapper;
 
@@ -144,7 +141,7 @@ public class SysConfigServiceImpl implements SysConfigService {
      */
     private void validateAiKey(String configKey, String configValue) {
         if (AiSwitchGuard.KEY_GLOBAL.equals(configKey)) {
-            if (!AI_ON.equals(configValue) && !AI_OFF.equals(configValue)) {
+            if (!AiSwitchGuard.VALUE_ON.equals(configValue) && !AiSwitchGuard.VALUE_OFF.equals(configValue)) {
                 throw new BusinessException("AI 总开关取值只能是 0（关闭）或 1（开启）");
             }
             return;

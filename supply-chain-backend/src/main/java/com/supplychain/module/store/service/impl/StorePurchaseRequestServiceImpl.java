@@ -6,6 +6,8 @@ import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.ai.AiAdoptionSupport;
+import com.supplychain.common.ai.AiBizType;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
@@ -91,6 +93,8 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     private final QuoteMapper quoteMapper;
     /** 系统通知服务，要货单提交后推送通知给总部 */
     private final SysNotificationService sysNotificationService;
+    /** AI 草稿的采纳回写与失效回退 */
+    private final AiAdoptionSupport aiAdoptionSupport;
 
     private static final DateTimeFormatter TIMELINE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -419,6 +423,8 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             throw new BusinessException("OPERATION_NOT_ALLOWED", "要货单状态已变更，请刷新后重试");
         }
         log.info("[门店要货] 撤回要货单成功, id: {}, requestNo: {}, storeId: {}", id, request.getRequestNo(), storeId);
+        // 撤回后这张单不再有既成事实可比：已采纳的建议行退回待处置，待执行的串联行由兜底任务按原因跳过
+        aiAdoptionSupport.invalidate(AiBizType.PURCHASE_REQUEST, id, "要货单已撤回");
     }
 
     /**

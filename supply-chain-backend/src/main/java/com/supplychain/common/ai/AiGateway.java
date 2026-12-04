@@ -40,6 +40,9 @@ public class AiGateway {
     private static final String FINISH_LENGTH = "length";
     private static final String MOCK_TEXT = "本地模拟响应（ai.mock=true），未发起外呼";
 
+    /** 排障日志里的载荷首段长度，超过就只给摘要不给全文 */
+    private static final int LOG_HEAD_CHARS = 400;
+
     private final AiSwitchGuard switchGuard;
     private final AiModelResolver modelResolver;
     private final AiDataSanitizer dataSanitizer;
@@ -94,6 +97,12 @@ public class AiGateway {
         row.setMaskedChars(sanitized.maskedChars());
         row.setPayloadDigest(ledger.digest(sanitized.prompt()));
         row.setPromptChars(sanitized.prompt().length());
+        if (properties.isLogPayload()) {
+            // 日志文件没有分级隔离，排障时最多落到脱敏后的首段，原文进来就等于二次外泄
+            log.debug("[AI载荷] task={} model={} chars={} masked={} digest={} head={}",
+                    task.getCode(), endpoint.modelId(), row.getPromptChars(), row.getMaskedChars(),
+                    row.getPayloadDigest(), head(sanitized.prompt()));
+        }
         row.setBlockedFields(join(blocked));
         if (sanitized.blocked()) {
             return abandon(request, row, AiErrorCode.SENSITIVE_BLOCKED, "出网前复扫命中：" + scanHits(blocked), endpoint.apiKey());
@@ -381,6 +390,10 @@ public class AiGateway {
 
     private String join(Set<String> values) {
         return values == null || values.isEmpty() ? null : String.join(",", values);
+    }
+
+    private String head(String prompt) {
+        return prompt.length() <= LOG_HEAD_CHARS ? prompt : prompt.substring(0, LOG_HEAD_CHARS) + "…";
     }
 
     private String toJson(Object value) {

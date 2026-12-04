@@ -3,9 +3,13 @@ package com.supplychain.module.supplier.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.supplychain.common.ai.AiAdoptionSupport;
+import com.supplychain.common.ai.AiBizType;
+import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.DistributedLock;
+import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.entity.InquiryOrder;
 import com.supplychain.module.inquiry.entity.InquiryOrderItem;
@@ -76,6 +80,8 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
     private final DistributedLock distributedLock; // 分布式锁防止并发报价
     /** 事务模板，锁内执行，事务提交后才释放锁 */
     private final TransactionTemplate transactionTemplate;
+    /** AI 草稿的采纳回写与失效回退 */
+    private final AiAdoptionSupport aiAdoptionSupport;
 
     /**
      * 查询指定供应商在某询价单下的报价，联表一次取回报价单与明细
@@ -119,6 +125,9 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         String lockKey = "supplier_quote:" + inquiryId + ":" + supplierId;
         distributedLock.executeWithLock(lockKey, "报价提交中，请勿重复操作", () ->
                 transactionTemplate.executeWithoutResult(status -> doSubmit(vo, supplierId)));
+        // 锁内事务已提交才回写：提交失败时上面已经抛出，不会把一条没落库的报价标成已采纳
+        aiAdoptionSupport.adopt(AiTaskType.QUOTE_OCR, AiBizType.INQUIRY_ORDER, inquiryId,
+                vo.getAiTaskId(), LoginUserUtil.getOperatorId());
     }
 
     private void doSubmit(SupplierQuoteSubmitVO vo, Long supplierId) {
@@ -292,6 +301,10 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         String lockKey = "supplier_quote:" + inquiryId + ":" + supplierId;
         distributedLock.executeWithLock(lockKey, "报价正在处理中，请稍后重试", () ->
                 transactionTemplate.executeWithoutResult(status -> doWithdraw(inquiryId, supplierId)));
+        // 撤回后这家供应商的识别草稿不再对应既成事实，只退回它自己那一行；
+        // 按状态机撤回方必然不是中标方，总部的评标采纳结果不受影响
+        aiAdoptionSupport.invalidate(AiTaskType.QUOTE_OCR, AiBizType.INQUIRY_ORDER, inquiryId, supplierId,
+                "供应商已撤回报价");
     }
 
     private void doWithdraw(Long inquiryId, Long supplierId) {

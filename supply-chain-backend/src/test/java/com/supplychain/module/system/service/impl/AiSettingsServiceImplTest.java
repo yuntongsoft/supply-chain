@@ -1,5 +1,10 @@
 package com.supplychain.module.system.service.impl;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.supplychain.common.ai.AiCredentialCipher;
 import com.supplychain.common.ai.AiEnd;
@@ -7,16 +12,24 @@ import com.supplychain.common.ai.AiModelResolver;
 import com.supplychain.common.ai.AiReadiness;
 import com.supplychain.common.ai.AiSwitchGuard;
 import com.supplychain.common.ai.AiTaskType;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.system.dto.AiEntranceDTO;
 import com.supplychain.module.system.dto.AiSettingsDTO;
 import com.supplychain.module.system.dto.AiTaskStateDTO;
 import com.supplychain.module.system.entity.AiModel;
 import com.supplychain.module.system.entity.SysConfig;
+import com.supplychain.module.system.mapper.SysConfigMapper;
+import com.supplychain.module.system.vo.AiSettingsSaveVO;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,9 +38,12 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,6 +64,13 @@ class AiSettingsServiceImplTest {
     private AiModelResolver modelResolver;
     @Mock
     private AiCredentialCipher credentialCipher;
+
+    /** 保存链路要读 LambdaUpdate/LambdaQuery 生成的片段，列名解析依赖实体列缓存 */
+    @BeforeAll
+    static void installColumnCache() {
+        LambdaUtils.installCache(TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), SysConfig.class));
+    }
 
     @Test
     void entrancePayloadMustNotContainAnyModelConnectionDetail() throws Exception {
@@ -171,7 +194,109 @@ class AiSettingsServiceImplTest {
         when(switchGuard.snapshot()).thenReturn(new AiSwitchGuard.Snapshot(rows));
         when(modelResolver.listEnabled()).thenReturn(models);
         return new AiSettingsServiceImpl(switchGuard,
-                new AiReadiness(switchGuard, modelResolver, credentialCipher), modelResolver, credentialCipher);
+                new AiReadiness(switchGuard, modelResolver, credentialCipher), modelResolver, credentialCipher,
+                mock(SysConfigMapper.class));
+    }
+
+    @Test
+    void saveMustWriteBothKeysAndBeReadableByNextJudgement() {
+        SysConfigMapper mapper = mock(SysConfigMapper.class);
+        SysConfig global = row(AiSwitchGuard.KEY_GLOBAL, "0", "0");
+        SysConfig tasks = row(AiSwitchGuard.KEY_LLM_DISABLED, "", "0");
+        List<SysConfig> rows = new ArrayList<>(List.of(global, tasks));
+        AiSettingsServiceImpl service = saveService(mapper, rows);
+
+        AiSettingsDTO dto = service.saveSettings(save("1", List.of("replenishment")));
+
+        assertEquals("1", global.getConfigValue());
+        assertEquals("replenishment", tasks.getConfigValue());
+        assertTrue(dto.getEnabled());
+        assertEquals(List.of("replenishment"), dto.getLlmDisabledTasks());
+        assertEquals("AI_DISABLED", find(service.saveSettings(save("0", List.of())).getTasks(),
+                "replenishment").getReason());
+    }
+
+    /**
+     * 参数行缺失时补建而不是「保存成功但库里没这行」——出厂假开关就是这么来的
+     */
+    @Test
+    void saveMustCreateMissingParamRows() {
+        SysConfigMapper mapper = mock(SysConfigMapper.class);
+        List<SysConfig> rows = new ArrayList<>();
+        AiSettingsServiceImpl service = saveService(mapper, rows);
+        when(mapper.insert(any(SysConfig.class))).thenAnswer(invocation -> {
+            rows.add(invocation.getArgument(0));
+            return 1;
+        });
+
+        AiSettingsDTO dto = service.saveSettings(save("1", List.of("report_qa")));
+
+        ArgumentCaptor<SysConfig> inserted = ArgumentCaptor.forClass(SysConfig.class);
+        verify(mapper, times(2)).insert(inserted.capture());
+        SysConfig global = inserted.getAllValues().get(0);
+        assertEquals(AiSwitchGuard.KEY_GLOBAL, global.getConfigKey());
+        assertEquals("system", global.getConfigGroup());
+        assertEquals("0", global.getStatus());
+        assertTrue(dto.getEnabled());
+        assertEquals(List.of("report_qa"), dto.getLlmDisabledTasks());
+    }
+
+    /**
+     * 参数行被禁用时判定按未启用走，只写值会让页面显示已开启而服务端不外呼，所以写值同时恢复该行
+     */
+    @Test
+    void saveMustReEnableDisabledRow() {
+        SysConfigMapper mapper = mock(SysConfigMapper.class);
+        SysConfig global = row(AiSwitchGuard.KEY_GLOBAL, "0", "1");
+        List<SysConfig> rows = new ArrayList<>(List.of(global, row(AiSwitchGuard.KEY_LLM_DISABLED, "", "0")));
+        AiSettingsServiceImpl service = saveService(mapper, rows);
+
+        assertFalse(service.settings().getEnabled());
+        assertTrue(service.saveSettings(save("1", List.of())).getEnabled());
+        assertEquals("0", global.getStatus());
+    }
+
+    @Test
+    void saveMustRejectRuleOnlyAndUnknownTasks() {
+        SysConfigMapper mapper = mock(SysConfigMapper.class);
+        List<SysConfig> rows = new ArrayList<>(List.of(row(AiSwitchGuard.KEY_GLOBAL, "0", "0"),
+                row(AiSwitchGuard.KEY_LLM_DISABLED, "", "0")));
+        AiSettingsServiceImpl service = saveService(mapper, rows);
+
+        BusinessException ruleOnly = assertThrows(BusinessException.class,
+                () -> service.saveSettings(save("1", List.of("store_allocation"))));
+        assertTrue(ruleOnly.getMessage().contains("门店分配"));
+        assertThrows(BusinessException.class, () -> service.saveSettings(save("1", List.of("not_a_task"))));
+
+        verify(mapper, never()).updateById(any(SysConfig.class));
+        verify(mapper, never()).insert(any(SysConfig.class));
+        assertEquals("0", rows.get(0).getConfigValue());
+    }
+
+    /** 保存链路用真的 AiSwitchGuard：断言的是「写进去的值判定链读得到」，mock 掉判定就测不出这一层 */
+    private AiSettingsServiceImpl saveService(SysConfigMapper mapper, List<SysConfig> rows) {
+        lenient().when(mapper.selectList(any())).thenReturn(rows);
+        lenient().when(mapper.selectOne(any())).thenAnswer(invocation -> matchByKey(rows, invocation));
+        lenient().when(credentialCipher.isAvailable()).thenReturn(true);
+        lenient().when(modelResolver.listEnabled()).thenReturn(List.of());
+        AiSwitchGuard guard = new AiSwitchGuard(mapper);
+        return new AiSettingsServiceImpl(guard, new AiReadiness(guard, modelResolver, credentialCipher),
+                modelResolver, credentialCipher, mapper);
+    }
+
+    private SysConfig matchByKey(List<SysConfig> rows, InvocationOnMock invocation) {
+        LambdaQueryWrapper<SysConfig> wrapper = invocation.getArgument(0);
+        // eq 的条件值是惰性登记进 paramNameValuePairs 的，不先取一次 SQL 片段就读不到
+        wrapper.getSqlSegment();
+        Object key = wrapper.getParamNameValuePairs().values().iterator().next();
+        return rows.stream().filter(row -> key.equals(row.getConfigKey())).findFirst().orElse(null);
+    }
+
+    private AiSettingsSaveVO save(String enabled, List<String> disabledTasks) {
+        AiSettingsSaveVO vo = new AiSettingsSaveVO();
+        vo.setEnabled(enabled);
+        vo.setLlmDisabledTasks(disabledTasks);
+        return vo;
     }
 
     private List<String> codes(AiEntranceDTO dto) {

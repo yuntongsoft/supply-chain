@@ -86,8 +86,10 @@ public interface InquiryOrderService {
 
     /**
      * 选中报价（标记为已中标）
+     *
+     * @param aiTaskId 按 AI 评标草稿定标时带上，用于回写采纳；纯人工定标传 null
      */
-    void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity);
+    void selectQuote(Long quoteId, Long productId, Integer purchaseQuantity, Long aiTaskId);
 
     /**
      * 取消选中报价（取消中标状态）

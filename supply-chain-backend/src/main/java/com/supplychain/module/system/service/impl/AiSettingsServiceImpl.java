@@ -1,28 +1,38 @@
 package com.supplychain.module.system.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.ai.AiCredentialCipher;
 import com.supplychain.common.ai.AiEnd;
 import com.supplychain.common.ai.AiModelResolver;
 import com.supplychain.common.ai.AiReadiness;
 import com.supplychain.common.ai.AiSwitchGuard;
 import com.supplychain.common.ai.AiTaskType;
+import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.system.dto.AiEntranceDTO;
 import com.supplychain.module.system.dto.AiSettingsDTO;
 import com.supplychain.module.system.dto.AiTaskStateDTO;
 import com.supplychain.module.system.entity.AiModel;
+import com.supplychain.module.system.entity.SysConfig;
+import com.supplychain.module.system.mapper.SysConfigMapper;
 import com.supplychain.module.system.service.AiSettingsService;
+import com.supplychain.module.system.vo.AiSettingsSaveVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * AI 状态查询实现。判定只发生在 AiSwitchGuard 与 AiReadiness，本类按端裁剪并组装出参——
+ * AI 状态查询与开关写入。判定只发生在 AiSwitchGuard 与 AiReadiness，本类按端裁剪并组装出参——
  * 三端结论必须来自同一个方法，否则就会出现「管理页显示已开启、业务页的 AI 入口不出现」。
  *
  * @author supply-chain
@@ -33,10 +43,18 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AiSettingsServiceImpl implements AiSettingsService {
 
+    /** 参数行缺失时补建用的元数据，与基座迁移脚本的第 3 节保持一致 */
+    private static final String CONFIG_GROUP = "system";
+    private static final String GLOBAL_NAME = "AI 起草总开关";
+    private static final String GLOBAL_REMARK = "唯一开闸：1-开启 0-关闭。关闭后不发起任何外呼，已生成的草稿保留不删";
+    private static final String TASKS_NAME = "AI 环节级关闭清单";
+    private static final String TASKS_REMARK = "逗号分隔 task_type，只能在总闸之上收紧；纯规则环节写进来会被保存拒绝";
+
     private final AiSwitchGuard switchGuard;
     private final AiReadiness readiness;
     private final AiModelResolver modelResolver;
     private final AiCredentialCipher credentialCipher;
+    private final SysConfigMapper sysConfigMapper;
 
     @Override
     public AiSettingsDTO settings() {
@@ -65,6 +83,73 @@ public class AiSettingsServiceImpl implements AiSettingsService {
                 .llmDisabledTasks(new ArrayList<>(snapshot.disabledTasks()))
                 .tasks(tasks)
                 .build();
+    }
+
+    /**
+     * 两个键一次写：分开保存会出现总闸已开、环节串保存失败后库里留着半套状态。
+     * 保存后立即回读，页面拿到的就是判定链下一秒会读到的东西。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public AiSettingsDTO saveSettings(AiSettingsSaveVO vo) {
+        String disabledTasks = normalizeDisabledTasks(vo.getLlmDisabledTasks());
+        writeKey(AiSwitchGuard.KEY_GLOBAL, vo.getEnabled(), GLOBAL_NAME, GLOBAL_REMARK);
+        writeKey(AiSwitchGuard.KEY_LLM_DISABLED, disabledTasks, TASKS_NAME, TASKS_REMARK);
+        log.info("[AI开关] 总闸={}，环节级关闭={}", vo.getEnabled(), disabledTasks);
+        return settings();
+    }
+
+    /**
+     * 纯规则环节与未登记的编码都在这里挡掉：允许存进去就是一个「界面能勾、判定不读」的假开关。
+     */
+    private String normalizeDisabledTasks(List<String> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return "";
+        }
+        List<String> codes = tasks.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(code -> !code.isEmpty())
+                .distinct()
+                .toList();
+        Set<String> illegal = switchGuard.unknownOrRuleOnlyTasks(String.join(",", codes));
+        if (!illegal.isEmpty()) {
+            throw new BusinessException("环节级开关只能作用于会调用模型的环节，以下不合法："
+                    + illegal.stream().map(this::describe).collect(Collectors.joining("、")));
+        }
+        return String.join(",", codes);
+    }
+
+    /** 页面上的环节是中文名，报错回显编码等于让管理员去查编码表 */
+    private String describe(String code) {
+        AiTaskType task = AiTaskType.of(code);
+        return task == null ? code : task.getLabel() + "(" + code + ")";
+    }
+
+    /**
+     * 参数行被禁用时判定按「未启用」走，只写值会让页面显示已开启、服务端仍不外呼，
+     * 所以写值同时把该行恢复启用；行缺失则按迁移脚本的口径补建。
+     */
+    private void writeKey(String configKey, String configValue, String configName, String remark) {
+        SysConfig row = sysConfigMapper.selectOne(new LambdaQueryWrapper<SysConfig>()
+                .eq(SysConfig::getConfigKey, configKey)
+                .orderByAsc(SysConfig::getId)
+                .last("LIMIT 1"));
+        if (row == null) {
+            SysConfig config = new SysConfig();
+            config.setConfigKey(configKey);
+            config.setConfigValue(configValue);
+            config.setConfigName(configName);
+            config.setConfigGroup(CONFIG_GROUP);
+            config.setIsSystem("1");
+            config.setRemark(remark);
+            config.setStatus(StatusEnum.CommontStatus.ENABLED.getValue());
+            sysConfigMapper.insert(config);
+            return;
+        }
+        row.setConfigValue(configValue);
+        row.setStatus(StatusEnum.CommontStatus.ENABLED.getValue());
+        sysConfigMapper.updateById(row);
     }
 
     @Override

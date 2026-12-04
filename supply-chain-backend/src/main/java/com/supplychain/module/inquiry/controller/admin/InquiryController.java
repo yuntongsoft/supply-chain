@@ -136,7 +136,7 @@ public class InquiryController {
     @SaCheckPermission("inquiry:award")
     @Operation(summary = "选中报价（标记为已中标）")
     public Result<Void> selectQuote(@Valid @RequestBody QuoteSelectVO vo) {
-        inquiryOrderService.selectQuote(vo.getQuoteId(), vo.getProductId(), vo.getPurchaseQuantity());
+        inquiryOrderService.selectQuote(vo.getQuoteId(), vo.getProductId(), vo.getPurchaseQuantity(), vo.getAiTaskId());
         return Result.success();
     }
 

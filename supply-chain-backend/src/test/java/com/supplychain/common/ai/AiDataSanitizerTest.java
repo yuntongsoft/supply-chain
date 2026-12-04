@@ -1,11 +1,14 @@
 package com.supplychain.common.ai;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -47,6 +50,65 @@ class AiDataSanitizerTest {
         assertTrue(out.blockedFields().contains("FIELD:purchaseAmount"));
         assertTrue(out.blockedFields().contains("FIELD:supplierContactMobileNote"));
         assertTrue(out.usable());
+    }
+
+    /**
+     * 契约口径：出口键集合必须**恰好等于**该环节白名单（分级不足的 S2 列除外）。
+     * 这条管的是「没有第四个来源往 prompt 里塞键」，以及白名单里混进 S3 键时也要被拦住；
+     * 白名单本身被改动能不能测出来见 {@link #bidEvaluationWhitelistIsTheOnlyGate()}。
+     */
+    @Test
+    void promptKeysMustEqualWhitelistForEveryLlmTask() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        for (AiTaskType task : AiTaskType.values()) {
+            if (!task.isLlmUsable() || task.getPayloadFields().isEmpty()) {
+                continue;
+            }
+            Map<String, Object> wide = new LinkedHashMap<>();
+            for (String field : task.getPayloadFields()) {
+                wide.put(field, "rows".equals(field) ? List.of(row("productCode", "P01")) : "值-" + field);
+            }
+            wide.put("costPrice", "3.20");
+            wide.put("mobile", FAKE_MOBILE);
+
+            Set<String> sent = topKeys(mapper.readTree(
+                    sanitizer.sanitize(task, wide, task.getDataLevel()).prompt()));
+
+            Set<String> expected = new LinkedHashSet<>(task.getPayloadFields());
+            if (task.getDataLevel() < 2) {
+                expected.removeAll(task.getSensitiveFields());
+            }
+            assertEquals(expected, sent, task.getCode() + " 的出境键集合不等于白名单");
+        }
+    }
+
+    /**
+     * 白名单是逐字登记的出境清单：这里的期望值是写死的字面量，
+     * 从 AiTaskType 里删掉任一行出境字段，本用例就会少一个键而变红。
+     */
+    @Test
+    void bidEvaluationWhitelistIsTheOnlyGate() throws Exception {
+        Map<String, Object> wide = new LinkedHashMap<>();
+        wide.put("inquiryKey", "INQ-1");
+        wide.put("itemKey", "IT-1");
+        wide.put("supplierIndex", 1);
+        wide.put("leadDays", 3);
+        wide.put("rows", List.of(row("supplierName", "绿源蔬菜", "priceIndex", 0.75)));
+        wide.put("costPrice", "3.20");
+        wide.put("idCard", FAKE_ID_CARD);
+
+        AiSanitized out = sanitizer.sanitize(AiTaskType.BID_EVALUATION, wide, 2);
+
+        assertEquals(Set.of("inquiryKey", "itemKey", "supplierIndex", "leadDays", "rows"),
+                topKeys(new ObjectMapper().readTree(out.prompt())));
+        assertTrue(out.blockedFields().contains("FIELD:costPrice"));
+        assertTrue(out.blockedFields().contains("PII:idCard"));
+    }
+
+    private Set<String> topKeys(JsonNode node) {
+        Set<String> keys = new LinkedHashSet<>();
+        node.fieldNames().forEachRemaining(keys::add);
+        return keys;
     }
 
     /** S2 字段在分级不足的模型上整列剔除，套在明细数组里也一样 */
