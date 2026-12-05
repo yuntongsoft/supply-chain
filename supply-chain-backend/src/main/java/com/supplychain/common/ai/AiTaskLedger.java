@@ -80,8 +80,8 @@ public class AiTaskLedger {
     }
 
     /**
-     * 更新已有行（串联执行、重新生成）。patch 里为 null 的 rationale/draft_values 会被写空，
-     * 这正是「本次生成被拦截就不该留着上一轮结论」的语义。
+     * 更新已有行（串联执行、重新生成）。本轮没有结论时上一轮的 draft_values/rationale 要被写空，
+     * 否则前端会把旧草稿当成本轮结果交付。
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public boolean update(Long id, AiTaskLog patch) {
@@ -92,7 +92,17 @@ public class AiTaskLedger {
             patch.setId(id);
             patch.setBlockedFields(truncate(patch.getBlockedFields(), BLOCKED_FIELDS_MAX));
             patch.setErrorDetail(truncate(patch.getErrorDetail(), ERROR_DETAIL_MAX));
-            aiTaskLogMapper.updateById(patch);
+            // 抹空只能挂在这一条路径上，不能靠列上的 ALWAYS 策略：那会让采纳、跳过这些
+            // 只改状态的 UPDATE 一起抹掉上一轮，§7 修改率就没有比对依据了
+            LambdaUpdateWrapper<AiTaskLog> wrapper = new LambdaUpdateWrapper<AiTaskLog>()
+                    .eq(AiTaskLog::getId, id);
+            if (patch.getDraftValues() == null) {
+                wrapper.set(AiTaskLog::getDraftValues, null);
+            }
+            if (patch.getRationale() == null) {
+                wrapper.set(AiTaskLog::getRationale, null);
+            }
+            aiTaskLogMapper.update(patch, wrapper);
             return true;
         } catch (Exception e) {
             log.warn("[AI记账] 更新失败: id={}, err={}", id, e.toString());

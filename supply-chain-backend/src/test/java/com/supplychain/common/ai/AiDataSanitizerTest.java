@@ -54,31 +54,70 @@ class AiDataSanitizerTest {
     }
 
     /**
-     * 出境键集合只能有白名单这一个来源：多出任意一键，就说明有第四条路径在往 prompt 里塞东西。
+     * 出境键的期望集一律写死字面量：登记在 AiTaskType 里再拿来当期望值，白名单怎么改都不会失败，等于没测。
+     * 载荷按「字面量 ∪ 登记表」组装，所以少一行会少一键、多一行会多一键，两个方向都能变红。
      */
+    private static final Map<String, Set<String>> EXIT_KEYS = Map.ofEntries(
+            Map.entry("replenishment", Set.of("storeCode", "lookbackDays", "rows", "productCode", "productName",
+                    "specification", "unit", "netDemandQty", "avgDailyQty", "availableQty",
+                    "pendingRecvQty", "leadDays", "safetyQty", "suggestedQty")),
+            Map.entry("approval_risk", Set.of("orderKey", "itemCount", "totalQty", "historyAvgQty", "duplicateFlag",
+                    "stockCoverageDays", "urgencyLevel", "rows", "productCode", "quantity", "historyQty")),
+            Map.entry("quote_ocr", Set.of("inquiryKey", "itemKey", "headerRow", "rows", "productCode",
+                    "productName", "specification", "unit")),
+            Map.entry("bid_evaluation", Set.of("inquiryKey", "itemKey", "rows", "supplierIndex", "supplierName",
+                    "supplyQuantity", "leadDays", "deliveryDays", "warrantyDays", "priceIndex", "winRate",
+                    "performanceScore")),
+            Map.entry("purchase_order_draft", Set.of("quoteItemKey", "rows", "productCode", "productName",
+                    "specification", "unit", "suggestedQuantity", "storeAllocation", "supplierIndex", "storeCode",
+                    "quantity")),
+            Map.entry("abnormal_reply", Set.of("abnormalKey", "abnormalType", "abnormalDesc", "orderKey",
+                    "itemCount", "handleMethodOptions")),
+            Map.entry("receipt_prefill", Set.of("orderKey", "rows", "productCode", "productName", "specification",
+                    "unit", "expectedQty")),
+            Map.entry("sales_import_mapping", Set.of("headerSample", "targetColumns", "productCodeSample",
+                    "productNameSample")),
+            Map.entry("report_qa", Set.of("question", "metricCodes", "dimensionCodes", "dateRange", "storeScope",
+                    "start", "end")),
+            Map.entry("weekly_summary", Set.of("weekRange", "purchaseAmountBand", "salesAmountBand",
+                    "grossMarginBand", "inventoryTurnsBand", "abnormalCount")));
+
     @Test
-    void promptKeysMustEqualWhitelistForEveryLlmTask() throws Exception {
+    void exitKeysMustEqualTheLiteralWhitelistForEveryLlmTask() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        for (AiTaskType task : AiTaskType.values()) {
-            if (!task.isLlmUsable() || task.getPayloadFields().isEmpty()) {
-                continue;
-            }
+        assertEquals(EXIT_KEYS.keySet(), registeredLlmCodes(), "字面量期望集与 AiTaskType 的 llmUsable 登记对不上");
+
+        for (Map.Entry<String, Set<String>> entry : EXIT_KEYS.entrySet()) {
+            AiTaskType task = AiTaskType.of(entry.getKey());
             Map<String, Object> wide = new LinkedHashMap<>();
-            for (String field : task.getPayloadFields()) {
+            Set<String> feed = new LinkedHashSet<>(entry.getValue());
+            feed.addAll(task.getPayloadFields());
+            for (String field : feed) {
                 wide.put(field, "rows".equals(field) ? List.of(row("productCode", "P01")) : "值-" + field);
             }
             wide.put("costPrice", "3.20");
             wide.put("mobile", FAKE_MOBILE);
 
-            Set<String> sent = topKeys(mapper.readTree(
-                    sanitizer.sanitize(task, wide, task.getDataLevel()).prompt()));
+            AiSanitized out = sanitizer.sanitize(task, wide, task.getDataLevel());
+            Set<String> sent = topKeys(mapper.readTree(out.prompt()));
 
-            Set<String> expected = new LinkedHashSet<>(task.getPayloadFields());
-            if (task.getDataLevel() < 2) {
-                expected.removeAll(task.getSensitiveFields());
-            }
-            assertEquals(expected, sent, task.getCode() + " 的出境键集合不等于白名单");
+            assertEquals(entry.getValue(), sent, task.getCode() + " 的出境键与字面量期望集不一致");
+            assertFalse(out.prompt().contains("3.20"), task.getCode() + " 把未登记的成本字段带出境了");
+            assertFalse(out.prompt().contains(FAKE_MOBILE), task.getCode() + " 把个人标识带出境了");
+            assertTrue(out.blockedFields().contains("FIELD:costPrice"), task.getCode() + " 没留下剔除留痕");
+            // 未登记键是「剔掉这一列」，不是「整条拒发」：误判成 blocked 会让这个环节永远外呼不了
+            assertFalse(out.blocked(), task.getCode() + " 被误判为整条拒发");
         }
+    }
+
+    private Set<String> registeredLlmCodes() {
+        Set<String> codes = new LinkedHashSet<>();
+        for (AiTaskType task : AiTaskType.values()) {
+            if (task.isLlmUsable() && !task.getPayloadFields().isEmpty()) {
+                codes.add(task.getCode());
+            }
+        }
+        return codes;
     }
 
     /**

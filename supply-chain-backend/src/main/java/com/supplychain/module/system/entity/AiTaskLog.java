@@ -1,6 +1,5 @@
 package com.supplychain.module.system.entity;
 
-import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.supplychain.common.entity.BaseEntity;
@@ -112,10 +111,10 @@ public class AiTaskLog extends BaseEntity {
     private String errorDetail;
 
     /** 结构化引用（推荐的 quote_id、明细键、门店 ID 与数量、建议量），不复制金额与自由文本 */
-    @TableField(value = "draft_values", updateStrategy = FieldStrategy.ALWAYS)
+    @TableField("draft_values")
     private String draftValues;
 
     /** 模型依据文本，过完入站过滤才写，仅管理端下发 */
-    @TableField(value = "rationale", updateStrategy = FieldStrategy.ALWAYS)
+    @TableField("rationale")
     private String rationale;
 }

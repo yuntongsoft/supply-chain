@@ -112,16 +112,69 @@ class AiTaskLedgerTest {
         assertEquals(9L, patch.getId().longValue());
     }
 
+    /**
+     * 被拦截或调用失败时 patch 不带这两列，默认策略下会被整个跳过，
+     * 上一轮的草稿还挂在行上，前端就把它当本轮结果交付了
+     */
+    @Test
+    void updateWithoutNewResultMustStillClearLastRound() {
+        AiTaskLog patch = new AiTaskLog();
+        patch.setStatus(AiTaskLedger.STATUS_FAILED);
+
+        assertTrue(ledger.update(9L, patch));
+
+        UpdateCall call = updateCall();
+        assertTrue(call.wrapper().getSqlSet().contains("draft_values="), () -> "实际 SET: " + call.wrapper().getSqlSet());
+        assertTrue(call.wrapper().getSqlSet().contains("rationale="), () -> "实际 SET: " + call.wrapper().getSqlSet());
+        assertTrue(call.wrapper().getParamNameValuePairs().containsValue(9L));
+    }
+
+    /**
+     * 本轮有结论时两列由实体自己带出，包装器不能再挂同一列，
+     * 否则 MySQL 报 1110「Column specified twice」
+     */
+    @Test
+    void updateWithNewResultMustNotDuplicateThoseColumns() {
+        AiTaskLog patch = new AiTaskLog();
+        patch.setStatus(AiTaskLedger.STATUS_GENERATED);
+        patch.setDraftValues("{\"quoteId\":3}");
+        patch.setRationale("交期最短");
+
+        assertTrue(ledger.update(9L, patch));
+
+        String sqlSet = updateCall().wrapper().getSqlSet();
+        assertTrue(sqlSet == null || sqlSet.isEmpty());
+        // 靠把 patch 置空来实现抹空也能过上一条断言，但那是把调用方的对象改了
+        assertEquals("{\"quoteId\":3}", patch.getDraftValues());
+        assertEquals("交期最短", patch.getRationale());
+    }
+
+    /**
+     * 列上挂 FieldStrategy.ALWAYS 会让 updateById 无条件把这两列写进 SET，
+     * 于是采纳、跳过这类只改状态的语句一起抹掉上一轮结论，§7 修改率就再也比对不出来了
+     */
+    @Test
+    void entityGeneratedSetMustGuardThoseTwoColumns() {
+        String sqlSet = TableInfoHelper.getTableInfo(AiTaskLog.class).getAllSqlSet(true, "et.");
+        assertTrue(sqlSet.contains("<if"), "实体 SET 片段未带条件标记，断言方式需要重定：" + sqlSet);
+        String unconditional = sqlSet.replaceAll("<if[^>]*>[\\s\\S]*?</if>", "");
+        assertFalse(unconditional.contains("draft_values="), () -> "draft_values 被无条件写出: " + unconditional);
+        assertFalse(unconditional.contains("rationale="), () -> "rationale 被无条件写出: " + unconditional);
+        // 有值时仍要落库，不能被条件标记挡掉（策略写成 NEVER 会让列整个消失，负断言就空过了）
+        assertTrue(sqlSet.contains("draft_values=#{"));
+        assertTrue(sqlSet.contains("rationale=#{"));
+    }
+
     @Test
     void updateWithoutIdMustSkipSqlAndReportFailure() {
         assertFalse(ledger.update(null, new AiTaskLog()));
-        verify(aiTaskLogMapper, never()).updateById(any(AiTaskLog.class));
+        verify(aiTaskLogMapper, never()).update(any(), any());
     }
 
     @Test
     void updateFailureMustReturnFalseInsteadOfThrowing() {
         doThrow(new RuntimeException("Deadlock found when trying to get lock"))
-                .when(aiTaskLogMapper).updateById(any(AiTaskLog.class));
+                .when(aiTaskLogMapper).update(any(AiTaskLog.class), any(LambdaUpdateWrapper.class));
 
         assertFalse(ledger.update(9L, new AiTaskLog()));
     }

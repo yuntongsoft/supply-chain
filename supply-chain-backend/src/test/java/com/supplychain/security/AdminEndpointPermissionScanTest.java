@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -34,6 +35,10 @@ class AdminEndpointPermissionScanTest {
     );
 
     private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "DELETE", "PATCH");
+
+    /** AI 侧允许的权限码：写 ai_task_log、改 sys_config、带模型密钥的接口都只能挂这三个 */
+    private static final Set<String> AI_PERMISSION_CODES = Set.of(
+            "system:ai:view", "system:ai:edit", "system:ai:test");
 
     @Test
     void adminWriteEndpointsMustDeclarePermission() throws Exception {
@@ -64,6 +69,44 @@ class AdminEndpointPermissionScanTest {
         }
         assertTrue(violations.isEmpty(),
                 "以下管理端写接口缺少 @SaCheckPermission:\n" + String.join("\n", violations));
+    }
+
+    /**
+     * 上一条见到类级 @SaCheckPermission 就整类跳过，而 AiModelController 正是类级挂 view 的写法，
+     * 六个写接口一条都没进扫描面。这里按方法级注解逐条核，并给数量下限：
+     * 没有下限的话「一个都没扫到」和「全部合规」是同一条绿。
+     */
+    @Test
+    void aiWriteEndpointsMustDeclareTheirOwnPermission() throws Exception {
+        List<String> scanned = new ArrayList<>();
+        List<String> violations = new ArrayList<>();
+        for (Class<?> controller : scanRestControllers()) {
+            if (!isAdminController(controller) || !isAiController(controller)) {
+                continue;
+            }
+            for (Method method : controller.getDeclaredMethods()) {
+                if (!isWriteEndpoint(method)) {
+                    continue;
+                }
+                String key = controller.getSimpleName() + "#" + method.getName();
+                scanned.add(key + " " + resolvePath(controller, method));
+                SaCheckPermission declared =
+                        AnnotatedElementUtils.findMergedAnnotation(method, SaCheckPermission.class);
+                if (declared == null) {
+                    violations.add(key + " 没有方法级 @SaCheckPermission");
+                } else if (Arrays.stream(declared.value()).noneMatch(AI_PERMISSION_CODES::contains)) {
+                    violations.add(key + " 挂的不是 AI 权限码: " + Arrays.toString(declared.value()));
+                }
+            }
+        }
+        assertTrue(scanned.size() >= 7, "AI 写接口只扫到 " + scanned.size() + " 个（" + scanned + "），扫描面收窄了");
+        assertTrue(violations.isEmpty(),
+                "以下 AI 写接口的权限声明不合格:\n" + String.join("\n", violations));
+    }
+
+    private boolean isAiController(Class<?> controller) {
+        RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
+        return mapping != null && mapping.path().length > 0 && mapping.path()[0].startsWith("/api/admin/ai");
     }
 
     private List<Class<?>> scanRestControllers() throws ClassNotFoundException {
