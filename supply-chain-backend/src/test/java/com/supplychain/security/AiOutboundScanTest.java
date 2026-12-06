@@ -219,7 +219,8 @@ class AiOutboundScanTest {
                 controllers.add(load(slashed.replace('/', '.')));
             }
         }
-        assertEquals(4, controllers.size(), "AI 接口应集中在四控制器（管理端状态 + 模型管理 + 两端入口），实际: "
+        assertEquals(5, controllers.size(),
+                "AI 接口应集中在五控制器（管理端状态 + 调用记录 + 模型管理 + 两端入口），实际: "
                 + controllers.stream().map(Class::getSimpleName).toList());
         return controllers;
     }
@@ -234,18 +235,26 @@ class AiOutboundScanTest {
      */
     @Test
     void aiMenuComponentMustHaveAdminPage() {
-        String sql = read(migrationFile("2026-12-04-ai-foundation.sql"));
-        assertTrue(sql.contains("component = 'system/ai'"), "菜单种子的 component 口径变了，门禁要一起改");
-
+        List<String> migrations =
+                List.of("2026-12-04-ai-foundation.sql", "2026-12-06-ai-task-log-menu.sql");
+        Set<String> components = new TreeSet<>();
         List<String> missing = new ArrayList<>();
-        Matcher matcher = MENU_COMPONENTS.matcher(sql);
-        while (matcher.find()) {
-            String component = matcher.group(1);
-            if (!component.isBlank() && !Files.isRegularFile(adminSrc().resolve("views/" + component + ".vue"))) {
-                missing.add(component);
+        for (String name : migrations) {
+            Matcher matcher = MENU_COMPONENTS.matcher(read(migrationFile(name)));
+            while (matcher.find()) {
+                String component = matcher.group(1);
+                if (component.isBlank()) {
+                    continue;
+                }
+                components.add(component);
+                if (!Files.isRegularFile(adminSrc().resolve("views/" + component + ".vue"))) {
+                    missing.add(name + " -> " + component);
+                }
             }
         }
         assertTrue(missing.isEmpty(), "菜单 component 没有对应的管理端页面，点进去是空白: " + missing);
+        assertEquals(Set.of("system/ai", "system/ai-logs"), components,
+                "菜单种子的 component 口径变了，门禁要一起改");
     }
 
     private Path adminSrc() {

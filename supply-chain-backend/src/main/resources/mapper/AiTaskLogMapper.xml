@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.system.mapper.AiTaskLogMapper">
+
+    <!--
+      单号与名称顺着 ID 回查业务表，module/system 因此不需要 import 任何业务 Mapper。
+      三张单据表按 biz_type 各挂一条 LEFT JOIN，只有类型对得上的那条接得住，其余为 NULL。
+      joined 侧不写 deleted = 0：单据作废后审计行仍要读得出针对的是哪张单，否则历史结论无法复核。
+    -->
+    <sql id="logJoins">
+        FROM ai_task_log l
+        LEFT JOIN inquiry_order io ON io.id = l.biz_id AND l.biz_type = 'inquiry_order'
+        LEFT JOIN purchase_order po ON po.id = l.biz_id AND l.biz_type = 'purchase_order'
+        LEFT JOIN purchase_request pr ON pr.id = l.biz_id AND l.biz_type = 'purchase_request'
+        LEFT JOIN store st ON st.id = l.store_id
+        LEFT JOIN supplier sp ON sp.id = l.supplier_id
+        LEFT JOIN sys_user su ON su.id = l.adopted_by
+    </sql>
+
+    <!-- 状态计数与分页共用这一段；差一个条件就会出现「计数 12 条、列表只有 9 条」 -->
+    <sql id="logFilter">
+        l.deleted = 0
+        <if test="q.taskType != null and q.taskType != ''">
+            AND l.task_type = #{q.taskType}
+        </if>
+        <if test="q.endCode != null and q.endCode != ''">
+            AND l.end_code = #{q.endCode}
+        </if>
+        <if test="q.modelId != null">
+            AND l.model_id = #{q.modelId}
+        </if>
+        <if test="q.startTime != null">
+            AND l.create_time &gt;= #{q.startTime}
+        </if>
+        <if test="q.endTime != null">
+            AND l.create_time &lt;= #{q.endTime}
+        </if>
+        <if test="q.keyword != null and q.keyword != ''">
+            AND (
+            <if test="q.bizIdIfNumeric != null">
+                l.biz_id = #{q.bizIdIfNumeric} OR
+            </if>
+            io.inquiry_no LIKE CONCAT('%', #{q.keyword}, '%')
+            OR po.order_no LIKE CONCAT('%', #{q.keyword}, '%')
+            OR pr.request_no LIKE CONCAT('%', #{q.keyword}, '%')
+            )
+        </if>
+    </sql>
+
+    <select id="selectLogPage" resultType="com.supplychain.module.system.dto.AiTaskLogDTO">
+        SELECT
+            l.id, l.task_type, l.biz_type, l.biz_id, l.store_id, l.supplier_id,
+            l.end_code, l.need_level, l.model_id, l.model, l.prompt_version, l.sanitizer_version,
+            l.trigger_type, l.status, l.confidence, l.duration_ms, l.prompt_chars, l.reply_chars,
+            l.token_input, l.token_output, l.masked_chars, l.blocked_fields,
+            l.error_msg, l.error_detail, l.draft_values, l.rationale,
+            l.adopted_by, l.adopted_time, l.create_time,
+            COALESCE(io.inquiry_no, po.order_no, pr.request_no) AS biz_no,
+            st.store_name, sp.supplier_name, su.real_name AS adopted_name
+        <include refid="logJoins"/>
+        WHERE
+        <include refid="logFilter"/>
+        <if test="q.status != null">
+            AND l.status = #{q.status}
+        </if>
+        ORDER BY l.create_time DESC, l.id DESC
+    </select>
+
+    <!-- 只回状态与条数：采纳率与失败率不在这里算，plan §7 另有唯一口径入口 -->
+    <select id="countByStatus" resultType="java.util.LinkedHashMap">
+        SELECT l.status AS status, COUNT(*) AS total
+        <include refid="logJoins"/>
+        WHERE
+        <include refid="logFilter"/>
+        GROUP BY l.status
+    </select>
+
+</mapper>

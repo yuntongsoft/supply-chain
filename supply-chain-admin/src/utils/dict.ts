@@ -151,7 +151,14 @@ const BUILTIN_LABELS: Record<string, Record<string, string>> = {
     wechat: '微信',
     // 后端把空渠道归入 unknown 桶，不能让老板看到一个英文单词
     unknown: '未标注渠道'
-  }
+  },
+  // AI 调用记录的三个封闭枚举来自后端（AiTaskLedger 的 status、ai_task_log 的 end_code 与
+  // trigger_type、need_level），库里没有对应字典分类，文案与码值必须逐项对齐；
+  // 环节名不在这里——它由 AiTaskType 随出参下发，前端再存一份就成了第二份真相
+  ai_task_status: { '0': '待执行', '1': '已生成', '2': '已采纳', '3': '已忽略', '4': '失败/跳过' },
+  ai_end_code: { admin: '管理端', store: '门店端', supplier: '供应商端' },
+  ai_trigger_type: { '0': '手动点击', '1': '定时批量', '2': '上游串联' },
+  ai_need_level: { '1': 'S1 内部', '2': 'S2 商业敏感' }
 }
 
 export function useDict() {

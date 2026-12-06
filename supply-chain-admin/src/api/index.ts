@@ -1,5 +1,5 @@
 import request from './request'
-import type { AiEntrance, AiModel, AiSettings } from '@/types'
+import type { AiEntrance, AiLogQuery, AiModel, AiSettings, AiTaskLog, AiTaskStatusCount } from '@/types'
 
 // ==================== 通用类型 ====================
 export interface PageParam {
@@ -971,5 +971,11 @@ export const aiApi = {
   /** 连通测试是关闸后唯一仍然外呼的动作：探针不含业务数据，否则配置页会被自己锁死 */
   testModel(id: number) {
     return request.post<AiModel>(`/ai/model/${id}/test`)
+  },
+  getLogList(params: AiLogQuery & PageParam) {
+    return request.get<PageResult<AiTaskLog>>('/ai/log/list', { params })
+  },
+  getLogStatusCount(params: AiLogQuery) {
+    return request.get<AiTaskStatusCount>('/ai/log/status-count', { params })
   },
 }

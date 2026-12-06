@@ -117,6 +117,28 @@ export const WMS_CHANGE_TYPE_TAGS: Record<string, StatusTagType> = {
   '14': 'danger'
 }
 
+// AI 调用状态标签色（ai_task_log.status，码值见 common/ai/AiTaskLedger），失败档含拦截与降级
+export const AI_TASK_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'primary',
+  '2': 'success',
+  '3': 'info',
+  '4': 'danger'
+}
+
+// AI 发起端标签色，与操作日志页的 admin/store/supplier 三档保持一致
+export const AI_END_TAGS: Record<string, StatusTagType> = {
+  admin: 'primary',
+  store: 'success',
+  supplier: 'warning'
+}
+
+// AI 数据分级标签色：S2 商业敏感要一眼看出，它是上送前拦截的判据
+export const AI_NEED_LEVEL_TAGS: Record<string, StatusTagType> = {
+  '1': 'info',
+  '2': 'warning'
+}
+
 /**
  * 按标签色映射取 Element Plus 标签类型，未知状态回落 fallback
  */

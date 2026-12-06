@@ -173,3 +173,64 @@ export interface AiSettings {
   llmDisabledTasks: string[]
   tasks: AiTaskState[]
 }
+
+/** ai_task_log 的一行：bizNo/storeName/supplierName/adoptedName 是后端顺着 ID 回查出来的 */
+export interface AiTaskLog {
+  id: number
+  taskType: string
+  taskLabel: string
+  bizType?: string
+  bizId?: number
+  bizNo?: string
+  storeName?: string
+  supplierName?: string
+  /** admin/store/supplier */
+  endCode?: string
+  /** 本次声明的数据分级：1-内部 2-商业敏感 */
+  needLevel?: number
+  modelId?: number
+  model?: string
+  promptVersion?: string
+  sanitizerVersion?: string
+  /** 0-手动点击 1-定时批量 2-上游串联 */
+  triggerType?: number
+  /** 0-待执行/生成中 1-已生成 2-已采纳 3-已忽略 4-失败或跳过 */
+  status: number
+  confidence?: number
+  durationMs?: number
+  promptChars?: number
+  replyChars?: number
+  tokenInput?: number
+  tokenOutput?: number
+  maskedChars?: number
+  blockedFields?: string
+  /** AiErrorCode 枚举名 */
+  errorMsg?: string
+  errorDetail?: string
+  draftValues?: string
+  rationale?: string
+  adoptedName?: string
+  adoptedTime?: string
+  createTime?: string
+}
+
+/** 调用记录的筛选条件，分页与状态计数共用同一份 */
+export interface AiLogQuery {
+  taskType?: string
+  status?: number
+  endCode?: string
+  modelId?: number
+  keyword?: string
+  startTime?: string
+  endTime?: string
+}
+
+/** 状态计数：只有数量，采纳率另有唯一口径入口 */
+export interface AiTaskStatusCount {
+  pending: number
+  generated: number
+  adopted: number
+  ignored: number
+  failed: number
+  total: number
+}
