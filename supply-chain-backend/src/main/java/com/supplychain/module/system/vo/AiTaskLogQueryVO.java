@@ -31,11 +31,11 @@ public class AiTaskLogQueryVO {
     @Schema(description = "业务单号或业务对象 ID")
     private String keyword;
 
-    @Schema(description = "开始时间（格式：yyyy-MM-dd HH:mm:ss）")
+    @Schema(description = "开始时间（格式：yyyy-MM-dd HH:mm:ss），空则由服务层按结束时间前 7 天取窗")
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime startTime;
 
-    @Schema(description = "结束时间（格式：yyyy-MM-dd HH:mm:ss）")
+    @Schema(description = "结束时间（格式：yyyy-MM-dd HH:mm:ss），空则取当前时刻；与开始时间的跨度上限 90 天")
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime endTime;
 

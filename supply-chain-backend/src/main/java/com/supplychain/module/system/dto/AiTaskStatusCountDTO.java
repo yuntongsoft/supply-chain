@@ -37,4 +37,7 @@ public class AiTaskStatusCountDTO {
 
     @Schema(description = "当前筛选条件下的总数")
     private Long total;
+
+    @Schema(description = "时间窗被服务层兜底或收敛时的说明；所选区间原样生效时为空")
+    private String windowNote;
 }

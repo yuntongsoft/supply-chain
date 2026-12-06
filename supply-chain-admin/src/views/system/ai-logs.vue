@@ -24,6 +24,9 @@
       </el-col>
     </el-row>
 
+    <!-- 空区间与超长区间都会被服务端收敛，卡片数字必须说清统计的是哪一段 -->
+    <div v-if="windowNote" class="window-note">{{ windowNote }}</div>
+
     <ContentCard>
       <FilterBar>
         <el-select v-model="filter.taskType" placeholder="环节" clearable filterable style="width: 170px" @change="handleSearch">
@@ -230,7 +233,7 @@ const EMPTY_COUNTS: AiTaskStatusCount = {
 /** status 空着的那张是「全部」，count 指向 AiTaskStatusCount 的对应字段 */
 const CARD_META: Array<{
   status?: number
-  count: keyof AiTaskStatusCount
+  count: Exclude<keyof AiTaskStatusCount, 'windowNote'>
   label: string
   color: string
   icon: Component
@@ -272,6 +275,8 @@ const filter = reactive({
   dateRange: [] as string[]
 })
 const counts = reactive<AiTaskStatusCount>({ ...EMPTY_COUNTS })
+/** 服务端收敛时间窗时给的说明，空表示用户选的区间原样生效 */
+const windowNote = ref('')
 
 const statCards = computed(() =>
   CARD_META.map((meta) => ({ ...meta, value: counts[meta.count] ?? 0 }))
@@ -347,8 +352,11 @@ const fetchData = async () => {
 
 const fetchStatusCount = async () => {
   try {
-    Object.assign(counts, EMPTY_COUNTS, await aiApi.getLogStatusCount(baseQuery()))
+    const { windowNote: note, ...buckets } = await aiApi.getLogStatusCount(baseQuery())
+    windowNote.value = note ?? ''
+    Object.assign(counts, EMPTY_COUNTS, buckets)
   } catch {
+    windowNote.value = ''
     Object.assign(counts, EMPTY_COUNTS)
   }
 }
@@ -451,6 +459,13 @@ $neutral-soft: #f1f3f6;
 .stat-row :deep(.stat-card.is-active) {
   border-color: #006be6;
   box-shadow: 0 0 0 3px rgba(0, 107, 230, 0.1);
+}
+
+/* 紧贴卡片行下沿，说明这组数字统计的是哪一段 */
+.window-note {
+  margin: -10px 0 14px;
+  font-size: 12px;
+  color: $faint;
 }
 
 .cell-main {

@@ -129,12 +129,17 @@ public class AiDraftPipeline {
     /**
      * 兜底补跑：提交后进程立刻重启、或投递时队列满，都会留下 status=0 的行。
      * 锁保证多实例只跑一次；每行都按上面的判定重走一遍，跳过时写清原因。
+     * <p>
+     * 这里只投递不执行：定时任务是单线程调度器，与过期询价、逾期检查同池，
+     * 一轮最多 50 行、每行 5~30 秒，留在调度线程里会把其他定时任务一起拖住。
+     * 队列满时行仍是 status=0，交给下一轮，不在这里改状态。
      */
     @Scheduled(cron = "0 5/10 * * * ?")
     public void retryStale() {
         distributedLock.tryExecuteWithLock("retryStaleAiDraft", () -> {
             for (AiTaskLog head : ledger.findStalePending(STALE_MINUTES)) {
-                execute(head.getId());
+                Long logId = head.getId();
+                dispatcher.submit(() -> execute(logId));
             }
         });
     }

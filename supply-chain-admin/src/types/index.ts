@@ -233,4 +233,6 @@ export interface AiTaskStatusCount {
   ignored: number
   failed: number
   total: number
+  /** 时间窗被服务端兜底或收敛时的说明，所选区间原样生效时为空 */
+  windowNote?: string
 }

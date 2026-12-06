@@ -22,12 +22,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.InputStream;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -201,6 +203,54 @@ class AiTaskLogQueryServiceImplTest {
         assertSame(query, captor.getValue(), "服务层重建了筛选对象，计数与列表的条件不再同源");
     }
 
+    /** 账本按保留期只增不删，空区间一旦放过就是三张单据表的 LEFT JOIN 加两个 LIKE 扫全表 */
+    @Test
+    void missingTimeRangeMustFallBackToTheDefaultWindow() {
+        AiTaskLogQueryVO query = new AiTaskLogQueryVO();
+
+        AiTaskStatusCountDTO counts = service.statusCount(query);
+
+        assertEquals(7, ChronoUnit.DAYS.between(query.getStartTime(), query.getEndTime()));
+        // 卡片数字统计的是哪一段，页面看不出来就会被读成「半年都没人用」
+        assertTrue(counts.getWindowNote() != null && !counts.getWindowNote().isBlank(),
+                "取窗被兜底过却没有回话给页面");
+    }
+
+    @Test
+    void invertedRangeMustFallBackInsteadOfMatchingNothing() {
+        AiTaskLogQueryVO query = new AiTaskLogQueryVO();
+        query.setStartTime(LocalDateTime.of(2026, 12, 6, 8, 0));
+        query.setEndTime(LocalDateTime.of(2026, 12, 6, 8, 0));
+
+        service.statusCount(query);
+
+        assertTrue(query.getStartTime().isBefore(query.getEndTime()), "起止相等时窗口内什么都查不到");
+    }
+
+    /** 用户自己选的区间不能被悄悄改写：页面显示的时间与查的时间必须是同一段 */
+    @Test
+    void explicitValidRangeMustPassThroughUntouched() {
+        AiTaskLogQueryVO query = fullQuery();
+
+        AiTaskStatusCountDTO counts = service.statusCount(query);
+
+        assertEquals(LocalDateTime.of(2026, 12, 1, 0, 0), query.getStartTime());
+        assertNull(counts.getWindowNote());
+    }
+
+    @Test
+    void pageAndCountMustApplyTheSameWindowCeiling() {
+        when(aiTaskLogMapper.selectLogPage(any(), any())).thenReturn(List.of());
+        AiTaskLogQueryVO forPage = overWideRange();
+        AiTaskLogQueryVO forCount = overWideRange();
+
+        service.page(new PageParam(), forPage);
+        service.statusCount(forCount);
+
+        assertEquals(LocalDateTime.of(2026, 9, 7, 12, 0), forPage.getStartTime(), "跨度上限没收敛");
+        assertEquals(forCount.getStartTime(), forPage.getStartTime(), "计数与列表各收敛了一次，不是同一段时间");
+    }
+
     private static AiTaskLogQueryVO fullQuery() {
         AiTaskLogQueryVO query = new AiTaskLogQueryVO();
         query.setTaskType("bid_evaluation");
@@ -210,6 +260,13 @@ class AiTaskLogQueryServiceImplTest {
         query.setKeyword("XJ20261206001");
         query.setStartTime(LocalDateTime.of(2026, 12, 1, 0, 0));
         query.setEndTime(LocalDateTime.of(2026, 12, 6, 23, 59, 59));
+        return query;
+    }
+
+    private static AiTaskLogQueryVO overWideRange() {
+        AiTaskLogQueryVO query = new AiTaskLogQueryVO();
+        query.setStartTime(LocalDateTime.of(2020, 1, 1, 0, 0));
+        query.setEndTime(LocalDateTime.of(2026, 12, 6, 12, 0));
         return query;
     }
 

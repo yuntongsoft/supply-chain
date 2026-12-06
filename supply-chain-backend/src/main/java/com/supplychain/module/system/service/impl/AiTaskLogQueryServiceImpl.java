@@ -13,6 +13,8 @@ import com.supplychain.module.system.vo.AiTaskLogQueryVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -26,10 +28,17 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
 
+    /** 空窗口的兜底跨度：本页是明细排查视图，不是跨年统计 */
+    private static final int DEFAULT_LOOKBACK_DAYS = 7;
+
+    /** 显式区间的跨度上限：账本按 ai.log-retention-days 保留，更长的区间交给指标口径 */
+    private static final int MAX_RANGE_DAYS = 90;
+
     private final AiTaskLogMapper aiTaskLogMapper;
 
     @Override
     public PageResult<AiTaskLogDTO> page(PageParam param, AiTaskLogQueryVO query) {
+        applyWindow(query);
         Page<AiTaskLogDTO> page = new Page<>(param.getPageNum(), param.getPageSize());
         List<AiTaskLogDTO> records = aiTaskLogMapper.selectLogPage(page, query);
         records.forEach(this::fillTaskLabel);
@@ -38,8 +47,10 @@ public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
 
     @Override
     public AiTaskStatusCountDTO statusCount(AiTaskLogQueryVO query) {
+        String windowNote = applyWindow(query);
         AiTaskStatusCountDTO counts = AiTaskStatusCountDTO.builder()
-                .pending(0).generated(0).adopted(0).ignored(0).failed(0).build();
+                .pending(0).generated(0).adopted(0).ignored(0).failed(0)
+                .windowNote(windowNote).build();
         long total = 0L;
         for (Map<String, Object> row : aiTaskLogMapper.countByStatus(query)) {
             int status = ((Number) row.get("status")).intValue();
@@ -57,6 +68,32 @@ public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
         }
         counts.setTotal(total);
         return counts;
+    }
+
+    /**
+     * 时间窗在本层收敛，分页与计数走同一条规则，不会出现一个查窗一个查全表。
+     * 无界区间会让三张单据表的 LEFT JOIN 加两个 LIKE 跟着保留期一起变慢，
+     * 「全部」这张计数卡也只会增不会减。收敛过就把原因带给出参，页面得说清看到的是哪一段。
+     *
+     * @return 兜底说明；用户所选区间原样生效时返回 null
+     */
+    private static String applyWindow(AiTaskLogQueryVO query) {
+        LocalDateTime end = query.getEndTime() == null ? LocalDateTime.now() : query.getEndTime();
+        query.setEndTime(end);
+        LocalDateTime start = query.getStartTime();
+        if (start == null) {
+            query.setStartTime(end.minusDays(DEFAULT_LOOKBACK_DAYS));
+            return "未选开始时间，已按结束时间前 " + DEFAULT_LOOKBACK_DAYS + " 天统计";
+        }
+        if (!start.isBefore(end)) {
+            query.setStartTime(end.minusDays(DEFAULT_LOOKBACK_DAYS));
+            return "开始时间不早于结束时间，已改按最近 " + DEFAULT_LOOKBACK_DAYS + " 天统计";
+        }
+        if (ChronoUnit.DAYS.between(start, end) > MAX_RANGE_DAYS) {
+            query.setStartTime(end.minusDays(MAX_RANGE_DAYS));
+            return "所选跨度超过 " + MAX_RANGE_DAYS + " 天，起点已收敛到结束时间前 " + MAX_RANGE_DAYS + " 天";
+        }
+        return null;
     }
 
     /**

@@ -235,8 +235,12 @@ class AiDraftPipelineTest {
         assertEquals(AiBizType.INQUIRY_ORDER, bidJob.seen.getBizType());
     }
 
+    /**
+     * 兜底扫描只投递、不在调用线程内外呼：定时任务是单线程调度器，
+     * 一轮最多 50 行、每行 5~30 秒，留在调度线程会把过期询价与逾期检查一起拖住
+     */
     @Test
-    void staleScanMustReplayEveryRowInsideTheLock() {
+    void staleScanMustHandEachRowToTheAiPoolInsteadOfCallingInline() {
         givenGate(true);
         when(distributedLock.tryExecuteWithLock(anyString(), any())).thenAnswer(inv -> {
             inv.getArgument(1, Runnable.class).run();
@@ -250,7 +254,31 @@ class AiDraftPipelineTest {
 
         pipeline.retryStale();
 
+        ArgumentCaptor<Runnable> queued = ArgumentCaptor.forClass(Runnable.class);
+        verify(dispatcher, times(2)).submit(queued.capture());
+        verifyNoInteractions(gateway);
+
+        queued.getAllValues().forEach(Runnable::run);
         verify(gateway, times(2)).call(rebuilt);
+    }
+
+    /** 队列满时 submit 只回 false，行仍是 status=0，交给下一轮扫描 */
+    @Test
+    void fullQueueMustLeaveTheRowForTheNextScan() {
+        when(distributedLock.tryExecuteWithLock(anyString(), any())).thenAnswer(inv -> {
+            inv.getArgument(1, Runnable.class).run();
+            return true;
+        });
+        when(ledger.findStalePending(anyInt()))
+                .thenReturn(List.of(pendingRow(AiTaskType.BID_EVALUATION.getCode())));
+        when(dispatcher.submit(any())).thenReturn(false);
+
+        pipeline.retryStale();
+
+        verify(dispatcher).submit(any());
+        // 没投进去就不该读行、不该改状态：行留在 status=0 才有下一轮
+        verify(ledger, never()).find(any());
+        verifyNoInteractions(gateway);
     }
 
     @Test
@@ -259,7 +287,7 @@ class AiDraftPipelineTest {
 
         pipeline.retryStale();
 
-        verifyNoInteractions(ledger, gateway);
+        verifyNoInteractions(ledger, gateway, dispatcher);
     }
 
     private void givenGate(boolean enabled) {
