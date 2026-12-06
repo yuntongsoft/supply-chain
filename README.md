@@ -39,7 +39,7 @@
 - **账实可核对**：库存变动只有单一写入口，库存行数量恒等于流水累计；作废与冲销写反向流水，不删除历史；
 - **私有化单体部署**：Spring Boot + MySQL + Redis，提供 Dockerfile 与 Docker Compose 参考；单组织多角色，不使用多租户。
 
-**范围和边界**：核心链路已跑通，提供在线演示环境与初始化脚本，仍在持续迭代；库存粒度是门店仓 + 商品，不含批次与库位。适合想自建采购协同与门店库存台账的团队，不适合需要批次追溯、库位管理或 SaaS 多租户的场景。
+**范围和边界**：核心链路已跑通，提供在线演示环境与初始化脚本，仍在持续迭代；库存粒度是门店仓 + 商品，不含批次与库位；AI 已落治理基座，业务环节的起草位按阶段接入，且只起草不自动写库。适合想自建采购协同与门店库存台账的团队，不适合需要批次追溯、库位管理或 SaaS 多租户的场景。
 
 ---
 
@@ -87,7 +87,7 @@
 - **数据报表** — 门店多维分析、采购品类分析、供应商绩效分析（中标率、履约表现），支持导出
 - **基础档案** — 商品与分类、供应商绑定、门店档案、门店与供应商账号管理
 - **供应商管理** — 入驻审核、绑定商品、报价与订单记录、中标率与履约评分
-- **系统管理** — 用户、角色、菜单、数据字典、系统参数、操作日志、消息配置与文件管理
+- **系统管理** — 用户、角色、菜单、数据字典、系统参数、操作日志、消息配置与文件管理；AI 能力管理维护总开关、按环节的模型开关与模型列表（新增、启停、设为默认、连通测试），AI 调用记录按环节、发起端、模型、状态与时间回查每一次起草与拦截
 
 ### 门店端（小程序）
 - **新建要货单** — 按商品分类选品，填写数量、期望到货时间和紧急程度
@@ -111,13 +111,17 @@
 
 ---
 
-## 🤖 AI 辅助（设计阶段）
+## 🤖 AI 辅助
 
-全链路「AI 起草 + 人工审查确认」的辅助能力正在规划中，覆盖评标建议、分店分配、补货建议、报价识别、异常处理草稿、审批风险摘要等场景。上游单据确认后异步产出下游草稿，人确认后再回写采纳结果，指标口径可核查。接入走 JDK 自带 `HttpClient` + Jackson 的 OpenAI 兼容薄客户端，不引 Spring AI 与向量库。
+治理基座已落地：调用网关、数据库开关、模型管理、数据脱敏、调用留痕与记录查询，以及上游单据确认后产出下游草稿的串联组件。业务环节的起草位（评标建议、分店分配、补货建议、报价识别、异常处理草稿、审批风险摘要、报表问答）按 [AI 接入分阶段执行计划](docs/ai-integration-plan.md) 的四个阶段推进，本节只写已经能跑的部分。
 
-**安全设计**：数据库开关默认关闭，还能按环节单独收掉；模型由管理端维护，密钥 AES-GCM 加密落库且只写不回显；上送数据先过脱敏层，个人信息永不进 prompt，价格/成本默认只送本地模型，云端模型需管理员显式提级；模型返回的内容同样要复扫一遍才落地，命中个人信息即整条丢弃；门店端只拿数量与固定文案，模型生成的自由文本理由仅管理端可见。
+**接入方式**：JDK 17 自带 `java.net.http.HttpClient` + Jackson 打 OpenAI 兼容的 `/chat/completions`，唯一入口是 `common/ai/AiGateway`，零新增依赖——不引 Spring AI、向量库、工作流引擎与 Agent 编排框架。
 
-**分阶段落地**：治理基座 → 采购决策段 → 门店运营段 → 协同分析段，共 39 个任务，详见 [AI 接入分阶段执行计划](docs/ai-integration-plan.md)。
+**开关与密钥**：开闸只有 `sys_config.ai_global_enabled` 一个键，`ai_llm_disabled_tasks` 只能按环节再收、不能反向放开。关闭时不发起任何外呼，三端的入口判定接口一律回未启用，管理端的 AI 入口与依据抽屉不再渲染，库里已存的结论只在出参屏蔽、字节不动。模型由管理端维护，密钥 AES-GCM 加密落库、只写不回显，口令来自环境变量 `AI_CREDENTIAL_KEY`：不配也能启动，本地与内网模型照常可用，保存带密钥的云端模型会被拒。
+
+**脱敏与留痕**：上送前过 `AiDataSanitizer`——个人信息永不进 prompt，价格与成本默认只送本地模型，云端模型要管理员显式上调该模型的敏感级别；出境字段以环节登记的白名单为唯一守点，名单外即剔除并留痕。模型回复复扫一遍，命中个人信息时整条结果丢弃、按失败降级。每次起草、拦截与采纳落一行 `ai_task_log`，外呼在独立线程池 `aiTaskExecutor` 异步执行，业务事务内只排记录，进程中断由定时任务补跑，历史记录按保留期清理。
+
+**边界**：AI 不直接写业务表、不绕过库存唯一写入口，人工确认后仍走原有提交接口；门店端与供应商端不下发模型生成的自由文本理由，只给数量与固定文案，也不开放模型配置入口。
 
 ---
 
@@ -174,21 +178,28 @@ flowchart TB
         gateway["认证与路由隔离<br/>Sa-Token<br/>/api/admin · /api/store · /api/supplier"]
         modules["业务模块<br/>dashboard · dict · file · inquiry · product · purchase<br/>report · sales · store · supplier · system · wms"]
         common["公共能力<br/>统一返回 · 全局异常 · 操作日志 · 参数校验"]
-        scheduler["分布式锁与定时任务<br/>Redisson · 过期询价 / 逾期检查 / 异常升级"]
+        ai["AI 调用底座<br/>AiGateway · AiDataSanitizer<br/>aiTaskExecutor 异步外呼"]
+        scheduler["分布式锁与定时任务<br/>Redisson · 过期询价 / 逾期检查 / 异常升级<br/>AI 串联兜底与记录清理"]
     end
 
     subgraph storage["数据与存储"]
-        mysql[("MySQL 8<br/>业务数据 · 库存台账")]
+        mysql[("MySQL 8<br/>业务数据 · 库存台账 · AI 模型与调用记录")]
         redis[("Redis<br/>登录会话 · 分布式锁")]
         file[("文件存储<br/>本地磁盘 / 对象存储")]
     end
+
+    llm["模型服务 · OpenAI 兼容<br/>本地 / 内网 / 云端（可选依赖）"]
 
     admin -->|HTTP| gateway
     store -->|HTTP| gateway
     supplier -->|HTTP| gateway
     gateway --> modules
     common -.-> modules
+    modules -.->|起草与回查| ai
+    ai -->|脱敏后调用| llm
+    ai --> mysql
     scheduler --> modules
+    scheduler -.-> ai
     modules --> mysql
     modules --> file
     gateway --> redis
@@ -198,6 +209,7 @@ flowchart TB
 - **接入层**：三类客户端分别走 `/api/admin`、`/api/store`、`/api/supplier`，Sa-Token 按登录类型隔离；门店与供应商 Token 不能调用管理端接口。
 - **业务层**：按业务域分包，统一采用 Controller（admin / store / supplier）→ Service → Mapper 分层，复杂 SQL 放在 `resources/mapper` 下的 XML。
 - **公共层**：统一返回、异常处理、权限注解、操作日志等横切能力；库存变动只允许经由 `InventoryMovementSupport` 写入口，保证库存数量与流水累计一致。
+- **AI 层**：`common/ai` 收全部出网调用、脱敏判定与记账，业务 Service 不直接持有 `HttpClient`、不读密钥；调用记录写在独立事务里，业务回滚带不走拦截记录，记账失败也不会带崩业务；模型服务是可选依赖，未开闸、无可用模型或未配口令时不发起任何外呼，业务链路照旧。
 - **中间件**：MySQL 承载业务数据与库存流水；Redis 承载 Sa-Token 登录态会话（重启不丢登录、多实例共享）与分布式锁（多实例互斥与定时任务防重）；文件按配置落本地磁盘或对象存储。
 
 表关系、关键字段与库存台账不变式见 [docs/database-design.md](docs/database-design.md)。
@@ -212,6 +224,7 @@ supply-chain/
 ├── supply-chain-backend/                # 后端服务（Spring Boot）
 │   ├── src/main/java/com/supplychain/
 │   │   ├── common/                      # 公共能力：注解、切面、配置、常量、枚举、异常、工具
+│   │   │   └── ai/                      # AI 底座：调用网关、脱敏、密钥加解密、环节注册表、任务台账与串联
 │   │   └── module/                      # 业务模块
 │   │       ├── dashboard/               # 数据看板
 │   │       ├── dict/                    # 数据字典
@@ -223,9 +236,9 @@ supply-chain/
 │   │       ├── sales/                   # 门店销售：销售单、销售退货与毛利分析
 │   │       ├── store/                   # 门店要货与收货
 │   │       ├── supplier/                # 供应商管理
-│   │       ├── system/                  # 用户、角色、菜单、通知、日志
+│   │       ├── system/                  # 用户、角色、菜单、通知、日志、AI 模型与调用记录
 │   │       └── wms/                     # 门店仓储：门店仓、出入库单、盘点单、调拨单、库存、库存流水与成本报表
-│   ├── src/main/resources/              # 配置文件
+│   ├── src/main/resources/              # 配置文件、Mapper XML 与 AI 提示词（ai/prompt/{task_type}.txt）
 │   ├── sql/                             # 数据库脚本（初始化 + 升级迁移）
 │   ├── Dockerfile                       # 后端镜像构建
 │   ├── docker-compose.yml               # 容器编排
@@ -241,7 +254,7 @@ supply-chain/
 │   │   ├── styles/                      # 全局样式
 │   │   ├── types/                       # TypeScript 类型
 │   │   ├── utils/                       # 工具函数
-│   │   └── views/                       # 页面视图（看板、要货、询价、采购、销售、供应商、仓储、系统管理等）
+│   │   └── views/                       # 页面视图（看板、要货、询价、采购、销售、供应商、仓储、系统管理与 AI 管理等）
 │   ├── package.json
 │   └── vite.config.ts
 ├── supply-chain-app/                    # 微信小程序（UniApp）
@@ -299,11 +312,11 @@ mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS gitee_supply_chain DEFAULT CH
 mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 ```
 
-> ⚠️ **请修改默认配置**：仓库不保存数据库账号密码，启动前通过环境变量 `SPRING_DATASOURCE_USERNAME`（默认 `root`）与 `SPRING_DATASOURCE_PASSWORD` 提供；`application-dev.yml` 中的文件签名密钥同样只是本地占位值。生产环境必须通过环境变量注入数据库与 Redis 连接信息，不要在配置文件中填写真实口令。
+> ⚠️ **请修改默认配置**：仓库不保存数据库账号密码，启动前通过环境变量 `SPRING_DATASOURCE_USERNAME`（默认 `root`）与 `SPRING_DATASOURCE_PASSWORD` 提供；`application-dev.yml` 中的文件签名密钥同样只是本地占位值。AI 模型密钥的 AES-GCM 口令走 `AI_CREDENTIAL_KEY`（至少 32 字节），不配也能启动、本地与内网模型不受影响，但保存带密钥的云端模型会被拒；换口令会让已录入的模型密钥全部解不开，只能重新录入。生产环境必须通过环境变量注入数据库与 Redis 连接信息，不要在配置文件中填写真实口令。
 
-> 初始化脚本尚未包含门店仓储（`wms_`）表与菜单，导入后需再依次执行 `supply-chain-backend/sql/2026-11-18-wms-inbound-inventory.sql`（一期：入库单与库存）、`supply-chain-backend/sql/2026-11-19-wms-outbound.sql`（二期：出库单）、`supply-chain-backend/sql/2026-11-21-wms-stocktake.sql`（三期：盘点单）、`supply-chain-backend/sql/2026-11-23-wms-transfer.sql`（四期：调拨单）、`supply-chain-backend/sql/2026-11-27-wms-stocktake-full.sql`（五期：全盘盘点）和 `supply-chain-backend/sql/2026-11-28-wms-cancel-reversal.sql`（六期：单据作废冲销）、`supply-chain-backend/sql/2026-11-29-wms-cost.sql`（七期：库存成本落账与成本报表）和 `supply-chain-backend/sql/2026-11-30-sales.sql`（八期：销售与退货，九期：毛利分析）。已有旧库升级时，按需执行 `supply-chain-backend/sql/2026-11-01-quote-purchase-fields.sql` 和 `supply-chain-backend/sql/2026-11-01-menu-restructure.sql`（以上脚本均幂等，可重复执行）。
+> 初始化脚本尚未包含门店仓储（`wms_`）、销售与 AI 的表与菜单，导入后需再依次执行 `supply-chain-backend/sql/2026-11-18-wms-inbound-inventory.sql`（一期：入库单与库存）、`supply-chain-backend/sql/2026-11-19-wms-outbound.sql`（二期：出库单）、`supply-chain-backend/sql/2026-11-21-wms-stocktake.sql`（三期：盘点单）、`supply-chain-backend/sql/2026-11-23-wms-transfer.sql`（四期：调拨单）、`supply-chain-backend/sql/2026-11-27-wms-stocktake-full.sql`（五期：全盘盘点）和 `supply-chain-backend/sql/2026-11-28-wms-cancel-reversal.sql`（六期：单据作废冲销）、`supply-chain-backend/sql/2026-11-29-wms-cost.sql`（七期：库存成本落账与成本报表）和 `supply-chain-backend/sql/2026-11-30-sales.sql`（八期：销售与退货，九期：毛利分析）、`supply-chain-backend/sql/2026-12-04-ai-foundation.sql`（AI 基座：模型表、调用记录表、开关参数与菜单）和 `supply-chain-backend/sql/2026-12-06-ai-task-log-menu.sql`（AI 调用记录菜单）。已有旧库升级时，按需执行 `supply-chain-backend/sql/2026-11-01-quote-purchase-fields.sql` 和 `supply-chain-backend/sql/2026-11-01-menu-restructure.sql`（以上脚本均幂等，可重复执行）。
 
-> 七期脚本须先于后端重启执行：库存流水新增 `unit_cost`、`cost_amount` 两列，未执行前新版本后端的库存变动与成本报表会因缺列报错。八期脚本同样须先于后端重启执行：新增销售四表并把库存流水 `change_type` 注释扩到 `15`/`16`，未执行前销售与退货接口会因缺表报错。
+> 七期脚本须先于后端重启执行：库存流水新增 `unit_cost`、`cost_amount` 两列，未执行前新版本后端的库存变动与成本报表会因缺列报错。八期脚本同样须先于后端重启执行：新增销售四表并把库存流水 `change_type` 注释扩到 `15`/`16`，未执行前销售与退货接口会因缺表报错。AI 两段脚本亦然：`ai_model`、`ai_task_log` 与 `ai_global_enabled` 参数行都由它们插入，未执行时开关判定按「参数行缺失」处理为未启用，不外呼也不影响其他功能，但菜单不会出现，管理端也就看不到 AI 的两个页面。
 
 **2. 启动 Redis**
 
@@ -348,7 +361,7 @@ pnpm dev
 
 ### 方式二：Docker Compose（可选）
 
-仓库根目录的 `docker-compose.yml` 是一键启动入口，用 `include` 引入 `supply-chain-backend/docker-compose.yml`，完整编排仍维护在子目录，需要 Docker Compose v2.20+。首次初始化会按顺序执行基线 `sql/supply_chain.sql`、门店仓储与销售迁移脚本、锁表清理脚本，不需要再手工导入 SQL。
+仓库根目录的 `docker-compose.yml` 是一键启动入口，用 `include` 引入 `supply-chain-backend/docker-compose.yml`，完整编排仍维护在子目录，需要 Docker Compose v2.20+。首次初始化会按顺序执行基线 `sql/supply_chain.sql`、门店仓储与销售迁移脚本、AI 基座与菜单脚本、锁表清理脚本，不需要再手工导入 SQL。
 
 使用前把示例文件复制成 `.env` 并填入实际值，包装文件会读取该文件做变量插值：
 
@@ -356,7 +369,7 @@ pnpm dev
 cp supply-chain-backend/.env.example supply-chain-backend/.env
 ```
 
-示例中的变量含义见 `supply-chain-backend/.env.example`，`.env` 已被 `.gitignore` 忽略。`SPRING_DATASOURCE_URL` 的主机名必须是 `mysql`；数据源账号对接的是 MySQL root 时，`SPRING_DATASOURCE_PASSWORD` 与 `MYSQL_ROOT_PASSWORD` 保持一致。`FILE_ACCESS_SECRET` 不足 32 字节后端会拒绝启动。Compose 版本过旧不支持 `include` 时，进入 `supply-chain-backend` 目录执行同样的 `cp` 与 `docker compose up` 即可。
+示例中的变量含义见 `supply-chain-backend/.env.example`，`.env` 已被 `.gitignore` 忽略。`SPRING_DATASOURCE_URL` 的主机名必须是 `mysql`；数据源账号对接的是 MySQL root 时，`SPRING_DATASOURCE_PASSWORD` 与 `MYSQL_ROOT_PASSWORD` 保持一致。`FILE_ACCESS_SECRET` 不足 32 字节后端会拒绝启动。`AI_CREDENTIAL_KEY` 留空时后端照常启动，只是保存带密钥的云端模型会被拒，本地与内网模型不受影响。Compose 版本过旧不支持 `include` 时，进入 `supply-chain-backend` 目录执行同样的 `cp` 与 `docker compose up` 即可。
 
 ```bash
 docker compose up -d --build
@@ -402,7 +415,7 @@ docker compose up -d --build
 门店仓储已推进到九期：一期打通“门店收货确认 → 自动生成入库单 → 计入门店仓库存 → 逐笔库存流水”，二期在其上新增出库单——报损、领用、退供、其他出库由门店发起或总部代登记，总部审核通过的同一事务里逐条扣减库存并写流水，任一商品数量不足整笔拦截、单据留在待审核；三期再新增盘点单——门店或总部代登记实盘数量发起抽盘，总部审核通过的同一事务里以审核时点的实时库存重算差异，正向写盘盈入库、负向写盘亏出库流水，零差异行不动库存，盘亏数量不足整笔回滚；四期新增调拨单——门店发起或总部代登记门店间调拨，审核通过的同一事务里调出仓扣减并写调拨出库流水（类型 `9`）、调入仓增加并写调拨入库流水（类型 `4`），同时在调入仓锁在途占用并成对生成已出库出库单与待收货入库单，调入店确认收货只解锁在途占用；五期开放全盘——按门店仓在库商品自动生成清点清单（在途占用按可用量计），门店可分批量保存、补齐后提交，漏盘商品按账面保留不改账，总部审核通过时同样以实时库存重算差异并写盘盈/盘亏流水；六期补齐单据作废冲销——入库单作废按合格入库数量写「入库作废回滚」（类型 `13`）反向冲销，出库单待审核阶段作废只改状态、已出库作废按明细写「出库作废回滚」（类型 `14`）把库存加回，库存已被出库或占用于在途时整笔拦截，调拨生成的成对凭证不提供单据级作废、差异仍按盘点处理，门店端只保留待审核撤回；七期补齐库存成本——入库按本次单价做移动加权平均更新均价，出库按出库前均价记账、均价不变，库存流水逐笔记录成本单价与成本金额，库存页与流水页直接展示成本，新增成本报表按门店与商品汇总期末库存金额、期间出入库成本与报损、盘盈亏金额，报损成本即损耗核算；历史流水不回算成本，升级后新发生的库存变动才带成本；八期新增销售——总部或门店手工补录、总部按外部单号批量导入销售单，折扣先扣行再按净额摊整单，提交即按出库前移动均价快照成本并扣减门店仓库存，任一商品数量不足整单失败，退货挂原销售明细按累计可退量校验并把实收与成本按原价冲减、回补库存，销售与退货作废只限业务时间为当日或次日并按类型 `14`/`13` 回滚库存，门店端接口不下发成本与毛利；九期新增毛利分析——按门店与商品汇总期间销售额、退款、成本快照与退货冲减，算出净销售额、净成本、毛利与毛利率，报表只汇总落账金额、不回算成本。库存粒度仍是门店仓 + 商品，不含批次与库位。后续继续推进：
 
 - **收款对账** — 待收款数据接入后，与销售单核对实收与差异
-- **AI 辅助起草** — 见上方 [🤖 AI 辅助](#-ai-辅助设计阶段) 章节，分阶段落地中
+- **AI 业务环节接入** — 治理基座已落地（见上方 [🤖 AI 辅助](#-ai-辅助)），待接入的是采购决策段的评标建议与分店分配、门店运营段的补货建议与报价识别、协同分析段的异常草稿与报表问答
 
 各期沿用一期固化的不变量：库存行数量等于该仓库该商品的库存流水之和；入库量 = 实收 − 破损；库存变动只有单一写入口；入库单靠来源唯一索引去重，出库单、盘点单与调拨单靠状态的原子更新防止重复改账；盘点单登记时的账面快照只用于展示，改账一律以审核时刻的实时库存为准；全盘漏盘行（实盘为空）只把账面快照刷新为实时可用量、差异归零，不生成流水。四期引入的 `wms_inventory.locked_qty` 只承载在途占用、不参与流水，可用量 = 数量 − 在途占用；出库扣减、调拨登记与盘点账面基准都按可用量校验，同一调拨单两侧凭证各只生成一次。
 

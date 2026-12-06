@@ -47,7 +47,7 @@
 
 ## 外部模型接入（设计阶段）
 
-AI 接入外部模型的能力尚在规划与实现中，启用后按下列策略执行，详见 [docs/ai-integration-plan.md](docs/ai-integration-plan.md)：
+AI 接入外部模型的治理基座已落地，按下列策略执行，业务环节的接入范围以 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 为准：
 
 - 数据库开关：`sys_config` 键 `ai_global_enabled` 为唯一总闸，关闭即完全停用，不发起任何外呼；`ai_llm_disabled_tasks` 按环节再收一道，只能把总闸放开的环节关掉，不能反向放开。开关读取方与生效范围由构建期断言校验，防止出现「页面上能关、链路里没人读」的假开关。
 - 模型地址与密钥由管理端维护，密钥 AES-GCM 加密落库，口令来自环境变量 `AI_CREDENTIAL_KEY`（≥32 字节，缺失即拒绝保存模型）；接口只返回掩码，密钥不回显、不写日志、不进错误提示。

@@ -11,7 +11,7 @@
 | `supply-chain-admin` | Vue 3 + TypeScript + Element Plus 管理后台，pnpm 管理 |
 | `supply-chain-app` | uni-app 小程序，包含门店端与供应商端 |
 | `docs/database-design.md` | 表关系、关键字段与库存台账不变式 |
-| `docs/ai-integration-plan.md` | AI 接入的分阶段计划（设计阶段，尚未落地代码） |
+| `docs/ai-integration-plan.md` | AI 接入的分阶段计划（治理基座已落地，业务环节按阶段接入） |
 | `docs/screenshots` | README 使用的截图 |
 
 后端业务代码在 `com.supplychain.module` 下按模块分包：`dashboard`、`dict`、`file`、`inquiry`、`product`、`purchase`、`report`、`sales`、`store`、`supplier`、`system`、`wms`；公共能力在 `com.supplychain.common`。
@@ -154,9 +154,9 @@ module/<模块>/
 - 状态映射与字典读取使用 `utils/status.js`、`utils/dict.js`，不要在页面里硬编码状态文案。
 - 门店端不得展示成本、进价与毛利。
 
-## AI 接入（设计阶段）
+## AI 接入
 
-AI 能力尚在规划与实现之前，先按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 的约束写代码，不要提前引入框架或改表：
+治理基座已落地：数据库开关、模型管理与密钥加解密、脱敏层、调用网关、`ai_task_log` 与调用记录页、采纳回写、上游串联。业务环节按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 分阶段接入，下列约束对已落地代码与新增环节同等有效：
 
 - 接入方式：JDK 17 `java.net.http.HttpClient` + 已装配的 Jackson，打 OpenAI 兼容的 `/chat/completions`；不引 Spring AI、向量库、工作流引擎、Agent 编排框架。
 - 唯一调用入口是 `common/ai/AiGateway`，业务 Service 不直接持有 `HttpClient`、不直接读密钥。

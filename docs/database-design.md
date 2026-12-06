@@ -673,4 +673,4 @@ erDiagram
 - 门店仓储按七次迁移推进：入库与库存、出库、盘点、全盘、调拨、作废冲销、成本；销售与毛利在 `2026-11-30-sales.sql`。
 - 每个迁移脚本可重复执行，头部带依赖自检；新增表或列时先执行迁移再启动新版本后端。
 - 菜单与种子数据按 `menu_code`、业务编码定位，不写死主键。
-- AI 接入与补货建议涉及的 `ai_model`、`ai_task_log`、`replenishment_policy`、`replenishment_suggestion` 尚在规划阶段，表结构与迁移脚本见 [docs/ai-integration-plan.md](ai-integration-plan.md)；落地前不写库、不建表。
+- AI 基座的 `ai_model`、`ai_task_log` 由 `2026-12-04-ai-foundation.sql` 建表并写入 `ai_global_enabled`、`ai_llm_disabled_tasks` 两个参数，「AI 调用记录」菜单在 `2026-12-06-ai-task-log-menu.sql`；`ai_task_log` 只由 `common/ai` 的记账方法写入，业务单据不被它改动。`replenishment_policy`、`replenishment_suggestion` 仍在规划，口径见 [docs/ai-integration-plan.md](ai-integration-plan.md)。

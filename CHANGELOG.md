@@ -8,7 +8,9 @@
 
 - 补充 `CONTRIBUTING.md`、`SECURITY.md` 与 `supply-chain-backend/.env.example`，说明协作流程、漏洞报告渠道与部署变量。
 - 新增 `docs/ai-integration-plan.md`，登记 AI 接入的分阶段计划（数据库总闸与环节级开关、模型管理与密钥加密、数据分级与出入站双向复扫、客户端实现契约、采纳回写与草稿串联、效果指标口径、构建期门禁），并在 AGENTS / CONTRIBUTING / SECURITY / README 登记对应约定。
-- Docker Compose 首次启动按顺序自动执行基线 SQL 与门店仓储、销售迁移脚本，不再需要手工导入。
+- AI 治理基座落地：`common/ai` 调用网关与数据脱敏层、模型管理与密钥 AES-GCM 加解密（口令走环境变量 `AI_CREDENTIAL_KEY`，只写不回显）、数据库开关 `ai_global_enabled` 与环节级 `ai_llm_disabled_tasks`、三端入口判定窄接口、独立线程池与上游串联流水线、`ai_task_log` 记账与保留期清理，管理端新增「AI 能力管理」与「AI 调用记录」两个页面。
+- 新增迁移脚本 `2026-12-04-ai-foundation.sql` 与 `2026-12-06-ai-task-log-menu.sql`（幂等、头部依赖自检、菜单按 `menu_code` 定位）。
+- Docker Compose 首次启动按顺序自动执行基线 SQL 与门店仓储、销售、AI 基座迁移脚本，不再需要手工导入。
 - 根目录 `docker-compose.yml` 作为一键启动入口，通过 `include` 引入后端子目录编排。
 - GitHub Actions：push 与 PR 运行后端单测、管理后台类型检查与构建，推送 `v*` 标签自动创建 Release 并附带构建产物。
 
