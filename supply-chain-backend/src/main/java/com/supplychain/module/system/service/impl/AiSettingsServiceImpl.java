@@ -186,6 +186,7 @@ public class AiSettingsServiceImpl implements AiSettingsService {
                 // 门店端与供应商端只要结论不要成因：成因句会提到模型的能力位与分级上限
                 .message(detail ? state.message() : state.code().getMessage())
                 .ready(state.ready())
+                .riskLevel(task.getRisk().name())
                 .build()));
         return list;
     }

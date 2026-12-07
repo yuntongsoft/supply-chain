@@ -118,6 +118,8 @@ export interface AiTaskState {
   ready: boolean
   reason: 'READY' | 'RULE_ONLY' | 'AI_DISABLED' | 'TASK_DISABLED' | 'NO_MODEL' | 'CREDENTIAL' | string
   message: string
+  /** 环节风险位：HIGH 的环节前端只做逐行差异确认，不给一键全部采纳 */
+  riskLevel?: 'LOW' | 'MEDIUM' | 'HIGH' | string
 }
 
 export interface AiEntrance {

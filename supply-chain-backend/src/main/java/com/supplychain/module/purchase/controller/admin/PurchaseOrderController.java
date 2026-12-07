@@ -6,10 +6,12 @@ import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.module.purchase.dto.AiPurchaseDraftDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
 import com.supplychain.module.purchase.service.PurchaseOrderService;
+import com.supplychain.module.purchase.support.AiPurchaseDraftSupport;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
@@ -40,6 +42,7 @@ public class PurchaseOrderController {
      * 采购单服务，负责下单、查询、履约进度与统计
      */
     private final PurchaseOrderService purchaseOrderService;
+    private final AiPurchaseDraftSupport aiPurchaseDraftSupport;
 
     @PostMapping("/create")
     @SaCheckPermission("purchaseOrder:create")
@@ -111,6 +114,15 @@ public class PurchaseOrderController {
         purchaseOrderService.preEditUpdate(vo);
         log.info("[采购单预编辑] 更新成功，订单ID: {}", vo.getOrderId());
         return Result.success();
+    }
+
+    /**
+     * 草稿由建单后的串联任务生成，这里只回查最近一条，不产生调用也不落 ai_task_log，所以可以是 GET。
+     */
+    @GetMapping("/{id}/ai-draft")
+    @Operation(summary = "回查最近一次采购单草稿建议")
+    public Result<AiPurchaseDraftDTO> aiDraft(@PathVariable Long id) {
+        return Result.success(aiPurchaseDraftSupport.latest(id));
     }
 
     @PostMapping("/create-from-direct-inquiry")

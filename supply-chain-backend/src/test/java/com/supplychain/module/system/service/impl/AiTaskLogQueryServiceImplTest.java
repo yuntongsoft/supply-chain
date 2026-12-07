@@ -2,11 +2,18 @@ package com.supplychain.module.system.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.supplychain.common.ai.AiBizType;
+import com.supplychain.common.ai.AiSwitchGuard;
+import com.supplychain.common.ai.AiTaskLedger;
+import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.module.system.dto.AiDraftDTO;
 import com.supplychain.module.system.dto.AiTaskLogDTO;
 import com.supplychain.module.system.dto.AiTaskStatusCountDTO;
+import com.supplychain.module.system.entity.AiTaskLog;
+import com.supplychain.module.system.entity.SysConfig;
 import com.supplychain.module.system.mapper.AiTaskLogMapper;
+import com.supplychain.module.system.mapper.SysConfigMapper;
 import com.supplychain.module.system.vo.AiTaskLogQueryVO;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.mapping.BoundSql;
@@ -30,10 +37,12 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -74,6 +83,9 @@ class AiTaskLogQueryServiceImplTest {
     @Mock
     private AiTaskLogMapper aiTaskLogMapper;
 
+    @Mock
+    private SysConfigMapper sysConfigMapper;
+
     private AiTaskLogQueryServiceImpl service;
 
     @BeforeAll
@@ -90,7 +102,64 @@ class AiTaskLogQueryServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new AiTaskLogQueryServiceImpl(aiTaskLogMapper);
+        service = new AiTaskLogQueryServiceImpl(aiTaskLogMapper, new AiTaskLedger(aiTaskLogMapper),
+                new AiSwitchGuard(sysConfigMapper));
+    }
+
+    /**
+     * 关闸时草稿必须在服务端就屏蔽：只靠前端隐藏入口的话，直连接口照样能拿到 AI 值，
+     * 「关闭后其余功能与上线前一致」就不成立了。
+     */
+    @Test
+    void draftLookupMustStaySilentWhenTheGlobalSwitchIsOff() {
+        when(sysConfigMapper.selectList(any())).thenReturn(List.of());
+
+        assertNull(service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L));
+        verifyNoInteractions(aiTaskLogMapper);
+    }
+
+    /** 环节级收紧与总闸同样管用：采购员把 bid_evaluation 关进 ai_llm_disabled_tasks 后不该再看到上次建议 */
+    @Test
+    void draftLookupMustStaySilentWhenTheTaskIsTightenedOff() {
+        when(sysConfigMapper.selectList(any())).thenReturn(List.of(
+                config(AiSwitchGuard.KEY_GLOBAL, AiSwitchGuard.VALUE_ON),
+                config("ai_llm_disabled_tasks", "bid_evaluation")));
+
+        assertNull(service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L));
+        verifyNoInteractions(aiTaskLogMapper);
+    }
+
+    @Test
+    void draftLookupMustReadBackTheLatestGeneratedRow() {
+        when(sysConfigMapper.selectList(any()))
+                .thenReturn(List.of(config(AiSwitchGuard.KEY_GLOBAL, AiSwitchGuard.VALUE_ON)));
+        when(aiTaskLogMapper.selectOne(any())).thenReturn(generated(31L));
+        when(aiTaskLogMapper.selectById(31L)).thenReturn(generated(31L));
+
+        AiDraftDTO draft = service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L);
+
+        assertNotNull(draft);
+        assertEquals(31L, draft.getLogId().longValue());
+        assertEquals("[\"bid_evaluation\", \"inquiry_order\", 12]", draft.getDraftValues());
+    }
+
+    private SysConfig config(String key, String value) {
+        SysConfig config = new SysConfig();
+        config.setConfigKey(key);
+        config.setConfigValue(value);
+        config.setStatus("0");
+        return config;
+    }
+
+    private AiTaskLog generated(Long id) {
+        AiTaskLog row = new AiTaskLog();
+        row.setId(id);
+        row.setTaskType(AiTaskType.BID_EVALUATION.getCode());
+        row.setBizType(AiBizType.INQUIRY_ORDER);
+        row.setBizId(12L);
+        row.setStatus(AiTaskLedger.STATUS_GENERATED);
+        row.setDraftValues("[\"bid_evaluation\", \"inquiry_order\", 12]");
+        return row;
     }
 
     @Test

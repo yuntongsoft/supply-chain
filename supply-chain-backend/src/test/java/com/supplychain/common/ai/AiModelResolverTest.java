@@ -82,6 +82,30 @@ class AiModelResolverTest {
         assertTrue(endpoint.supportsJsonMode());
     }
 
+    /**
+     * 展示名照抄模型标识是最常见录法，此时落 ai_task_log.model 的串不能重复一遍；
+     * 手动改过展示名的要保留标识，否则模型行改名后认不出当时调的是哪个模型
+     */
+    @Test
+    void displayNameMustNotDuplicateTheModelId() {
+        AiModel same = resolvableModel(1L, 1, "chat");
+        same.setModelName("deepseek-flash");
+        same.setModelId("deepseek-flash");
+        assertEquals("deepseek-flash", resolveSingle(same).displayName());
+
+        AiModel renamed = resolvableModel(2L, 1, "chat");
+        renamed.setModelName("本地主力");
+        renamed.setModelId("qwen2.5:14b");
+        assertEquals("本地主力 · qwen2.5:14b", resolveSingle(renamed).displayName());
+    }
+
+    private AiEndpoint resolveSingle(AiModel model) {
+        AiModelMapper mapper = mock(AiModelMapper.class);
+        when(mapper.selectList(any())).thenReturn(List.of(model));
+        return new AiModelResolver(mapper, mock(AiCredentialCipher.class), new AiProperties())
+                .resolve(AiTaskType.BID_EVALUATION, 1);
+    }
+
     /** resolve 末了要把基址解析成对话端点，地址为空是抛异常而不是返回 null，所以选模用例要给全 */
     private AiModel resolvableModel(long id, int sensitivityLevel, String capability) {
         AiModel model = model(sensitivityLevel, capability, 1);

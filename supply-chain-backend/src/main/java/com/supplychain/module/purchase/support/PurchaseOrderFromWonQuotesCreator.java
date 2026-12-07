@@ -328,6 +328,7 @@ public class PurchaseOrderFromWonQuotesCreator {
         purchaseOrderMapper.updateById(purchaseOrder);
 
         creationSupport.createFulfillmentRecord(purchaseOrder.getId());
+        creationSupport.chainPurchaseDraft(purchaseOrder);
 
         quote.setStatus(StatusEnum.QuoteStatus.WON.getValue());
         quoteMapper.updateById(BeanUtil.copyProperties(quote, Quote.class));

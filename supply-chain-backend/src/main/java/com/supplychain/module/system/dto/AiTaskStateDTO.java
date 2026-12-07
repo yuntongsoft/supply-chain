@@ -40,4 +40,12 @@ public class AiTaskStateDTO {
     /** 是否可出 AI 建议：与 enabled 分开，开启但没配模型时是 false */
     @Schema(description = "本环节是否可用")
     private Boolean ready;
+
+    /**
+     * AiTaskType.Risk 名：高风险环节（定标、采购价）前端要走强制差异确认，不给一键全部采纳。
+     * 随 entrances 下发而不是只放在挂 system:ai:view 的配置接口里——没配置权限的采购员同样要能判定，
+     * 否则前端只能硬编码一份风险等级当第二真相。
+     */
+    @Schema(description = "环节风险位：LOW/MEDIUM/HIGH")
+    private String riskLevel;
 }

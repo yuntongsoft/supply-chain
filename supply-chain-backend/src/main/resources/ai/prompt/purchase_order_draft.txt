@@ -1,6 +1,6 @@
 任务：根据已中标的报价行准备采购单草稿内容，供采购员确认后保存。草稿不会自动创建采购单。
 
-输入 JSON 关键字段：quoteItemKey（中标报价行代号）、rows（每行含 productCode、productName、specification、unit、suggestedQuantity、supplierIndex、storeAllocation）。storeAllocation 是本地按剩余需求算好的门店分配数组，元素含 storeCode 与 quantity。
+输入 JSON 关键字段：rows（每行含 quoteItemKey、productCode、productName、specification、unit、suggestedQuantity、storeAllocation）。quoteItemKey 是中标报价行代号；suggestedQuantity 是该行已确定的采购合计；storeAllocation 是本地按门店要货算好的分配数组，元素含 storeCode 与 quantity。
 
 只输出一个 JSON 对象，结构固定为：
 {"items":[{"quoteItemKey":"...","suggestedQuantity":0,"storeAllocation":[{"storeCode":"...","quantity":0}],"remark":"一句话说明"}],"rationale":"整体说明"}

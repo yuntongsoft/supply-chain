@@ -49,21 +49,23 @@ public enum AiTaskType {
             fields(),
             fields("inquiryKey", "itemKey")),
 
-    /** 评标建议：定标属高风险，前端必须走差异确认，不给一键全部采纳；供应商名出境前先匿名化成「供应商#N」 */
+    /** 评标建议：定标属高风险，前端必须走差异确认，不给一键全部采纳；供应商名出境前先匿名化成「供应商#N」；
+     *  必需字段只看 payload 顶层，评标按整单发起，itemKey 在 rows 里逐行携带，因此不落进 required */
     BID_EVALUATION("bid_evaluation", "评标建议", true, false, true, 2, Risk.HIGH,
             ends(AiEnd.ADMIN),
             fields("inquiryKey", "itemKey", "rows", "supplierIndex", "supplierName", "supplyQuantity",
-                    "leadDays", "deliveryDays", "warrantyDays", "priceIndex", "winRate", "performanceScore"),
+                    "leadDays", "deliveryMode", "warrantyDays", "priceIndex", "winRate", "performanceScore"),
             fields("winRate", "performanceScore"),
-            fields("inquiryKey", "itemKey", "rows")),
+            fields("inquiryKey", "rows")),
 
-    /** 采购单草稿预填：单价与毛利一律不进 payload，只引用既有行 */
+    /** 采购单草稿预填：单价与毛利一律不进 payload，只引用既有行；
+     *  必需字段只看 payload 顶层，草稿按整单发起，quoteItemKey 在 rows 里逐行携带，因此不落进 required */
     PURCHASE_ORDER_DRAFT("purchase_order_draft", "采购单草稿", true, false, true, 2, Risk.HIGH,
             ends(AiEnd.ADMIN),
             fields("quoteItemKey", "rows", "productCode", "productName", "specification", "unit",
                     "suggestedQuantity", "storeAllocation", "supplierIndex", "storeCode", "quantity"),
             fields("storeAllocation"),
-            fields("quoteItemKey", "rows")),
+            fields("rows")),
 
     /** 履约异常处理与回复草稿：收件人姓名与手机号不上送 */
     ABNORMAL_REPLY("abnormal_reply", "异常处理草稿", true, false, false, 1, Risk.LOW,

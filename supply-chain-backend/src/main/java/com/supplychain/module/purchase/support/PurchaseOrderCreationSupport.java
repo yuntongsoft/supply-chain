@@ -2,6 +2,10 @@ package com.supplychain.module.purchase.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.supplychain.common.ai.AiBizType;
+import com.supplychain.common.ai.AiDraftPipeline;
+import com.supplychain.common.ai.AiEnd;
+import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.LoginUserUtil;
@@ -14,6 +18,7 @@ import com.supplychain.module.inquiry.mapper.InquiryOrderMapper;
 import com.supplychain.module.inquiry.mapper.QuoteItemMapper;
 import com.supplychain.module.inquiry.mapper.QuoteMapper;
 import com.supplychain.module.inquiry.service.InquiryOrderService;
+import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
 import com.supplychain.module.purchase.mapper.PurchaseOrderFulfillmentMapper;
 import com.supplychain.module.purchase.vo.PurchasePriceUpdateItem;
@@ -57,6 +62,10 @@ public class PurchaseOrderCreationSupport {
      * 询价单服务，下单前同步采购价
      */
     private final InquiryOrderService inquiryOrderService;
+    /**
+     * 草稿串联投递入口，建单事务内只落 outbox 行
+     */
+    private final AiDraftPipeline aiDraftPipeline;
 
     /**
      * 校验询价单是否存在
@@ -80,6 +89,16 @@ public class PurchaseOrderCreationSupport {
         fulfillment.setOperatorName(Optional.ofNullable(LoginUserUtil.getUser())
                 .map(SysUser::getRealName).orElse("系统"));
         fulfillmentMapper.insert(fulfillment);
+    }
+
+    /**
+     * 建单链路上顺手投递采购单草稿的串联任务。
+     * 只在业务事务内落一行 ai_task_log(status=0)，外呼留到提交后，采购单确认接口的耗时不受 AI 影响；
+     * 开关没放开、本环节已有一条待执行行时都静默跳过，串联失败不能变成建单失败。
+     */
+    public void chainPurchaseDraft(PurchaseOrder order) {
+        aiDraftPipeline.enqueue(AiTaskType.PURCHASE_ORDER_DRAFT, AiEnd.ADMIN, AiBizType.PURCHASE_ORDER,
+                order.getId(), null, order.getSupplierId());
     }
 
     /**

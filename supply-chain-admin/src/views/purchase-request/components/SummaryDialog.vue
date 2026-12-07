@@ -69,6 +69,7 @@
 
     <!-- 发起询价：收集截止时间与供货要求，提交后刷新汇总列表 -->
     <el-dialog v-model="inquiryVisible" title="发起询价" width="500px" append-to-body destroy-on-close>
+      <AiShortlistPanel :product-ids="selectedIds" :pickable="false" @use-deadline="useShortlistDeadline" />
       <el-form :model="inquiryForm" label-width="100px">
         <el-form-item label="截止日期" required>
           <el-date-picker
@@ -102,6 +103,7 @@
  */
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import AiShortlistPanel from '@/views/inquiry/components/AiShortlistPanel.vue'
 import { inquiryApi, purchaseRequestApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDateTime } from '@/utils/date'
@@ -190,6 +192,11 @@ const openInquiryDialog = () => {
   inquiryForm.validDays = 1
   inquiryForm.supplyRequirement = ''
   inquiryVisible.value = true
+}
+
+/** 面板只改写表单里的截止日期，发起询价仍走原来的 autoCreate */
+const useShortlistDeadline = (deadline: string) => {
+  inquiryForm.deadline = deadline
 }
 
 const submitInquiry = async () => {

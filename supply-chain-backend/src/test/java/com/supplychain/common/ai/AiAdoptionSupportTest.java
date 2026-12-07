@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -23,7 +24,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * 采纳回写的边界：不带 aiTaskId 必须一分零改动，跨单据的 ID 只能忽略不能报错，
- * 撤回后的失效回退要把已采纳行退回，否则采纳率分子里永远留着一次已经撤销的定标。
+ * 撤回后的失效回退要把已采纳行退回，否则采纳率分子里永远留着一次已经撤销的定标；
+ * 「不再提示」走的是同一条校验，但要当场生效而不是等提交。
  *
  * @author supply-chain
  * @since 2026-12-04
@@ -168,6 +170,65 @@ class AiAdoptionSupportTest {
             support.adopt(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID, OPERATOR_ID);
             triggerAfterCommit();
         });
+    }
+
+    /**
+     * 「不再提示」不是业务动作的附属回写，它自己就是终点：必须当场生效，
+     * 套上 afterCommit 会让接口在没有事务时静默不执行，前端提示成功而草稿还在。
+     */
+    @Test
+    void ignoreTakesEffectImmediatelyWithoutWaitingForCommit() {
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.BID_EVALUATION.getCode(),
+                AiBizType.INQUIRY_ORDER, BIZ_ID));
+        when(ledger.ignore(TASK_ID, OPERATOR_ID)).thenReturn(1);
+
+        assertTrue(support.ignore(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID,
+                OPERATOR_ID));
+        verify(ledger).ignore(TASK_ID, OPERATOR_ID);
+        assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty(),
+                "忽略回写被推迟到提交后，接口返回时行还没改");
+    }
+
+    /**
+     * 采纳与忽略共用同一道归属校验：伪造别单或别环节的 aiTaskId 只能返回 false，
+     * 否则前端会把「已处置」提示给一条根本不属于自己的草稿。
+     */
+    @Test
+    void ignoreMustRejectForeignBizAndForeignTask() {
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.BID_EVALUATION.getCode(),
+                AiBizType.PURCHASE_ORDER, 99L));
+        assertFalse(support.ignore(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID,
+                OPERATOR_ID));
+
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.QUOTE_OCR.getCode(),
+                AiBizType.INQUIRY_ORDER, BIZ_ID));
+        assertFalse(support.ignore(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID,
+                OPERATOR_ID));
+
+        verify(ledger, never()).ignore(anyLong(), anyLong());
+    }
+
+    /**
+     * 条件更新 1→3 打空行时返回 false 而不是抛错：这条建议多半已经被采纳或被别人忽略，
+     * 前端要的是「这条已经不在了」，不是 500。
+     */
+    @Test
+    void ignoreOfAlreadyHandledDraftReportsNothingChanged() {
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.BID_EVALUATION.getCode(),
+                AiBizType.INQUIRY_ORDER, BIZ_ID));
+        when(ledger.ignore(TASK_ID, OPERATOR_ID)).thenReturn(0);
+
+        assertFalse(support.ignore(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID,
+                OPERATOR_ID));
+    }
+
+    @Test
+    void ignoreOfMissingRowIsFalseNotAnError() {
+        assertFalse(support.ignore(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID,
+                OPERATOR_ID));
+
+        verify(ledger).find(TASK_ID);
+        verify(ledger, never()).ignore(anyLong(), anyLong());
     }
 
     private AiTaskLog row(String taskType, String bizType, Long bizId) {

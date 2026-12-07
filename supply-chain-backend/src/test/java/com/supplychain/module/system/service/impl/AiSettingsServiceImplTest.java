@@ -105,6 +105,25 @@ class AiSettingsServiceImplTest {
         assertFalse(supplier.contains("bid_evaluation"));
     }
 
+    /**
+     * 风险位随 entrances 下发：定标的强制差异确认在前端做，只放在挂 system:ai:view 的配置接口里，
+     * 没有配置权限的采购员那一侧就只能把等级写死在页面里，成了第二份真相。
+     */
+    @Test
+    void entrancesMustCarryTheRegisteredRiskLevel() {
+        AiSettingsServiceImpl service = service(true, Set.of(), List.of());
+
+        for (AiEnd end : List.of(AiEnd.ADMIN, AiEnd.STORE, AiEnd.SUPPLIER)) {
+            for (AiTaskStateDTO state : service.entrances(end).getTasks()) {
+                assertEquals(AiTaskType.of(state.getCode()).getRisk().name(), state.getRiskLevel(),
+                        end.getCode() + " 的 " + state.getCode() + " 风险位与登记表不一致");
+            }
+        }
+
+        assertEquals("HIGH", find(service.entrances(AiEnd.ADMIN).getTasks(), "bid_evaluation").getRiskLevel(),
+                "定标改成非高风险时，前端的强制差异确认要跟着一起改，这条要一起失败");
+    }
+
     /** 成因句会提到模型的能力位与分级上限，两端只给结论 */
     @Test
     void nonAdminMessageMustStayGeneric() {

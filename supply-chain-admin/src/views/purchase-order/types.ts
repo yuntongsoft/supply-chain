@@ -52,3 +52,41 @@ export interface AbnormalStatistics {
   escalated?: number
   todayNew?: number
 }
+
+/** AI 采购单草稿建议：建单事务提交后由串联任务生成，行与门店按当前明细重列 */
+export interface AiPurchaseDraft {
+  orderId: number
+  orderNo?: string
+  riskLevel?: string
+  /** READY 或 NONE：回查只读已有草稿，不会带着调用失败原因回来 */
+  aiReason?: string
+  /** 预填生效时随保存带回，做采纳回写 */
+  aiTaskId?: number | null
+  model?: string
+  confidence?: number | null
+  rationale?: string | null
+  generatedTime?: string
+  rows?: AiPurchaseDraftRow[]
+}
+
+/** 一条中标报价行在本单里的建议 */
+export interface AiPurchaseDraftRow {
+  /** 与出境的 quoteItemKey 同源 */
+  rowKey: string
+  productCode?: string
+  productName?: string
+  unit?: string
+  currentQuantity?: number
+  /** 与本单一致或模型没给时为 null，面板不提示这一行 */
+  suggestedQuantity?: number | null
+  remark?: string | null
+  allocations?: AiPurchaseAllocation[]
+}
+
+/** 行内单个门店的数量建议 */
+export interface AiPurchaseAllocation {
+  storeId?: number
+  storeName?: string
+  currentQuantity?: number
+  suggestedQuantity?: number | null
+}

@@ -1,7 +1,7 @@
 <!--
   报价对比弹窗（壳）：报价对比主表 + 选品/改价/定标/确认下单。
   子组件：多维度比价报告 → CompareReportPanel；历史价格 → PriceHistoryDrawer；
-  已选商品汇总 → SelectedSummaryDialog；媒体预览 → MediaPreviewDialog。
+  已选商品汇总 → SelectedSummaryDialog；媒体预览 → MediaPreviewDialog；AI 评标建议 → AiEvaluationPanel。
   门店分配弹窗（集采配额 / 直接询价）逻辑仍在本文件，待后续拆分。
 -->
 <template>
@@ -75,6 +75,21 @@
           已采购 {{ formatQuantityWithUnit(getProductPurchasedQuantity(currentProductId), currentProduct?.unit) }}，剩余 {{ formatQuantityWithUnit(currentProduct?.totalQuantity - getProductPurchasedQuantity(currentProductId), currentProduct?.unit) }}
         </span>
           </div>
+
+          <!-- AI 评标建议：只呈现推荐位次，写入仍然落到下面的「选中下单」，不另开提交入口 -->
+          <AiEvaluationPanel
+              v-if="currentProduct"
+              :evaluation="aiEvaluation"
+              :product-id="currentProductId"
+              :generating="aiGenerating"
+              :awarded-quote-id="awardedQuoteId"
+              :unit="currentProductUnit"
+              :editable="!isReadOnly"
+              :has-quotes="anyQuoteSubmitted"
+              @generate="generateAiEvaluation"
+              @dismiss="dismissAiEvaluation"
+              @apply="applyAiSuggestion"
+          />
 
           <!-- 报价对比表格 -->
           <el-empty
@@ -229,7 +244,7 @@
                         v-permission="'inquiry:award'"
                         type="primary"
                         size="small"
-                        @click="directAllocationDialogRef?.open(quote.id, currentProductId!)"
+                        @click="directAllocationDialogRef?.open(quote.id, currentProductId!, aiTaskIdFor(quote.id))"
                     >
                       {{ getDirectAllocationSummary(quote.id, currentProductId!) ? '编辑分配' : '门店分配' }}
                     </el-button>
@@ -367,7 +382,7 @@
 
         <!-- Tab2：多维比价报告 -->
         <el-tab-pane label="多维度比价报告" name="report">
-          <CompareReportPanel :report="comparisonReport" :loading="reportLoading" />
+          <CompareReportPanel :report="comparisonReport" :loading="reportLoading" :ai-evaluation="aiEvaluation" />
         </el-tab-pane>
 
       </el-tabs>
@@ -453,9 +468,12 @@ import MediaPreviewDialog from './MediaPreviewDialog.vue'
 import ConfirmOrderDialog from './ConfirmOrderDialog.vue'
 import StoreAllocationDialog from './StoreAllocationDialog.vue'
 import DirectAllocationDialog from './DirectAllocationDialog.vue'
+import AiEvaluationPanel from './AiEvaluationPanel.vue'
 import { formatDateParam, getMaxSupplyQuantity as findMaxSupplyQuantity, getProductUnitText, mergeStoreAllocationsByStore } from './quoteCompareHelpers'
 import type {
   ComparisonReport,
+  AiBidEvaluation,
+  AiEvaluationItem,
   DemandItem,
   SummaryRow,
   Quote,
@@ -1325,7 +1343,7 @@ const selectQuote = async (quoteId: number) => {
             '提示',
             { confirmButtonText: '重新编辑', cancelButtonText: '取消', type: 'warning' }
         ).then(() => {
-          directAllocationDialogRef.value?.open(quoteId, currentProductId.value!)
+          directAllocationDialogRef.value?.open(quoteId, currentProductId.value!, aiTaskIdFor(quoteId))
         }).catch(() => {})
         return
       }
@@ -1342,7 +1360,7 @@ const selectQuote = async (quoteId: number) => {
 
       if (demandItems.length > 0) {
         // 有门店要货：打开门店分配弹窗
-        directAllocationDialogRef.value?.open(quoteId, currentProductId.value!)
+        directAllocationDialogRef.value?.open(quoteId, currentProductId.value!, aiTaskIdFor(quoteId))
       } else {
         // 无门店要货：提示用户，确认后直接选中（在确认弹窗中填写门店数量）
         try {
@@ -1365,7 +1383,8 @@ const selectQuote = async (quoteId: number) => {
             await inquiryApi.selectQuote({
               quoteId: quoteId,
               productId: currentProductId.value!,
-              purchaseQuantity: 0
+              purchaseQuantity: 0,
+              aiTaskId: aiTaskIdFor(quoteId)
             })
             item.status = '3'
           } catch {
@@ -1434,7 +1453,8 @@ const selectQuote = async (quoteId: number) => {
       await inquiryApi.selectQuote({
         quoteId: quoteId,
         productId: currentProductId.value!,
-        purchaseQuantity: purchaseQty
+        purchaseQuantity: purchaseQty,
+        aiTaskId: aiTaskIdFor(quoteId)
       })
       // 后端已置为中标，本地同步状态，否则按钮会停留在“取消选择”（只改前端）
       item.status = '3'
@@ -1734,6 +1754,128 @@ const handleCompareTabChange = async (tab: string) => {
 // 历史价格抽屉：子组件打开时自行取数，这里只维护开关
 const priceHistoryVisible = ref(false)
 
+// AI 评标建议：生成是 POST（一次 5~30 秒并落一条调用记录），打开弹窗只回查上次草稿不重复外呼
+const aiEvaluation = ref<AiBidEvaluation | null>(null)
+const aiGenerating = ref(false)
+
+const currentProductUnit = computed(() =>
+  currentProductId.value ? getProductUnit(currentProductId.value) : ''
+)
+
+/** 当前商品已中标的那一行，面板据此把「按建议定标」显示成「该供应商已中标」 */
+const awardedQuoteId = computed<number | null>(() => {
+  const quote = quoteList.value.find(q =>
+      q.items?.some(i => i.productId === currentProductId.value && i.status === '3'))
+  return quote?.id ?? null
+})
+
+/** 有单价才算报过价（与表格里 hasSupplierQuoted 同一口径）：一家都没报时没有可比对的东西，生成按钮直接禁用 */
+const anyQuoteSubmitted = computed(() =>
+  quoteList.value.some(quote => quote.items?.some(item => (item.unitPrice ?? 0) > 0))
+)
+
+/** 中标行正是 AI 推荐的那一行才带 aiTaskId 回写采纳，人工改选另外的供应商不算被采纳 */
+const aiTaskIdFor = (quoteId: number): number | undefined => {
+  const data = aiEvaluation.value
+  const productId = currentProductId.value
+  if (!data?.aiTaskId || !productId) return undefined
+  return data.items?.some(i => i.productId === productId && i.aiQuoteId === quoteId)
+      ? data.aiTaskId
+      : undefined
+}
+
+const fetchLatestAiEvaluation = async () => {
+  if (!props.inquiry) return
+  try {
+    aiEvaluation.value = (await inquiryApi.latestAiEvaluation(props.inquiry.id)) as AiBidEvaluation | null
+  } catch {
+    // 回查失败只是看不到上次建议，不影响比价与定标，不额外提示
+    aiEvaluation.value = null
+  }
+}
+
+const generateAiEvaluation = async () => {
+  if (!props.inquiry || aiGenerating.value) return
+  aiGenerating.value = true
+  try {
+    aiEvaluation.value = (await inquiryApi.generateAiEvaluation(props.inquiry.id)) as AiBidEvaluation
+  } catch {
+    // 错误提示由 request 拦截器统一弹出，规则得分列不受模型失败影响
+  } finally {
+    aiGenerating.value = false
+  }
+}
+
+const dismissAiEvaluation = async () => {
+  const aiTaskId = aiEvaluation.value?.aiTaskId
+  if (!props.inquiry || !aiTaskId) return
+  try {
+    await inquiryApi.dismissAiEvaluation(props.inquiry.id, aiTaskId)
+    aiEvaluation.value = null
+    ElMessage.info('已忽略本次建议，可重新生成')
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  }
+}
+
+/**
+ * 按建议定标：先摊开差异确认，再走既有的门店分配与定标接口。
+ * 定标按高风险环节处理，一次只回填当前商品，不提供整单批量采纳。
+ */
+const applyAiSuggestion = async (suggestion: AiEvaluationItem) => {
+  const quote = quoteList.value.find(q => q.id === suggestion.aiQuoteId)
+  const quoteItem = quote?.items?.find(i => i.productId === currentProductId.value)
+  if (!quote || !quoteItem?.id) {
+    ElMessage.warning('推荐的报价行已不在本次对比结果里，请重新查询报价')
+    return
+  }
+
+  const rows: StoreAllocation[] = (suggestion.allocations || [])
+      .filter(row => row.storeId && Number(row.quantity) > 0)
+      .map(row => ({
+        storeId: row.storeId,
+        storeName: row.storeName || '',
+        quantity: Number(row.quantity),
+        demandQuantity: row.demandQuantity
+      }))
+  // 门店数量是浮点相加，先按两位归一，否则合计会显示成 0.30000000000000004，写回快照也带着脏值
+  const allocatedTotal = parseFloat(rows.reduce((sum, row) => sum + row.quantity, 0).toFixed(2))
+  const allocationText = rows.length > 0
+      ? `${rows.length} 家门店，共 ${allocatedTotal}${currentProductUnit.value}`
+      : '本次未给出，需在门店分配里手工拆分'
+
+  try {
+    await ElMessageBox.confirm(
+        `定标供应商：${quote.supplierName || '该供应商'}\n` +
+        `门店分配：${allocationText}\n` +
+        '确认后按该供应商定标本商品，数量之后仍可调整',
+        '按 AI 建议定标',
+        { confirmButtonText: '确认定标', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+
+  if (rows.length > 0) {
+    try {
+      await inquiryApi.updateQuoteItemStoreAllocation({ quoteItemId: quoteItem.id, storeAllocations: rows })
+    } catch {
+      return
+    }
+    // 报价明细与已选快照是两份对象，只改一份会让后续配额与下单校验读到旧数据
+    const saved = JSON.parse(JSON.stringify(rows)) as StoreAllocation[]
+    quoteItem.storeAllocations = saved
+    selectedItems.value
+        .filter(selected => selected.quoteId === quote.id && selected.productId === quoteItem.productId)
+        .forEach(selected => {
+          selected.storeAllocations = JSON.parse(JSON.stringify(saved))
+          selected.purchaseQuantity = allocatedTotal
+        })
+  }
+
+  await selectQuote(quote.id)
+}
+
 /** 已选商品汇总弹窗的行数据（价格/数量按当前编辑值实时计算） */
 const summaryRows = computed<SummaryRow[]>(() =>
   selectedItems.value.map((item) => {
@@ -1865,6 +2007,9 @@ watch(() => props.visible, async (val) => {
     activeCompareTab.value = 'compare'
     comparisonReport.value = null
     directStoreQuantities.value = []
+    aiEvaluation.value = null
+    // 上次建议只回查不重生成：关掉弹窗再打开还能看到同一份草稿，且不再插日志行
+    fetchLatestAiEvaluation()
     fetchQuoteComparison().then(() => {
       // 数据加载完成后记录基线值，后续 saveActualSupplyQuantityOnClose 仅提交相对基线发生变化的项
       actualSupplyOriginalValues.value.clear()
@@ -1884,6 +2029,7 @@ watch(() => props.visible, async (val) => {
     showConfirmDialog.value = false
     showSelectedSummary.value = false
     directStoreQuantities.value = []
+    aiEvaluation.value = null
   }
 })
 

@@ -95,6 +95,71 @@ export interface ComparisonReport {
   productMatrix?: ComparisonMatrixRow[]
 }
 
+/** AI 评标：单个维度的 0~100 得分 */
+export interface AiDimensionScore {
+  code: string
+  label: string
+  score: number
+}
+
+/** AI 评标：一条待评报价行（本地七维得分为基准列） */
+export interface AiCandidateScore {
+  /** 与后端送模型的 supplierIndex 同一个值，模型的推荐位次也指它 */
+  supplierIndex: number
+  quoteId: number
+  quoteItemId: number
+  supplierId: number
+  supplierName: string
+  score?: number | null
+  rank?: number | null
+  dimensions?: AiDimensionScore[]
+  /** 缺数据的维度 code，权重已按其余维度归一 */
+  missing?: string[]
+  dataAbnormal?: boolean
+  reason?: string
+}
+
+/** AI 评标：推荐行的分店分配，quantity 即提交给门店分配接口的值 */
+export interface AiAllocationRow {
+  storeId: number
+  storeName?: string
+  demandQuantity?: number
+  quantity: number
+  allocatedByOthers?: number
+  note?: string
+}
+
+/** AI 评标：一条询价明细的建议 */
+export interface AiEvaluationItem {
+  inquiryItemId: number
+  /** 对比弹窗按商品分页签，靠它对到当前签 */
+  productId?: number
+  productCode?: string
+  productName?: string
+  demandQuantity?: number
+  candidates: AiCandidateScore[]
+  aiSupplierIndex?: number | null
+  aiQuoteId?: number | null
+  aiQuoteItemId?: number | null
+  allocations?: AiAllocationRow[]
+  allocationNote?: string
+}
+
+/** AI 评标建议出参：aiReason 非 READY 时没有推荐位，但本地得分行照常返回 */
+export interface AiBidEvaluation {
+  inquiryId: number
+  inquiryNo?: string
+  riskLevel?: string
+  aiReason?: string
+  aiMessage?: string
+  aiTaskId?: number | null
+  model?: string
+  confidence?: number | null
+  rationale?: string | null
+  generatedTime?: string
+  items?: AiEvaluationItem[]
+}
+
 /** 历史价格：单条成交记录 */
 export interface PurchaseHistoryRow {
   orderNo: string
@@ -245,6 +310,38 @@ export interface SupplierRow {
   contactName?: string
   contactPhone?: string
   status?: string
+}
+
+/** 询价名单建议：单个候选供应商的勾选依据 */
+export interface SupplierShortlistRow {
+  supplierId: number
+  supplierName: string
+  /** supplier.status='0'；禁用供应商不进推荐位但仍列出 */
+  enabled?: boolean
+  primaryProducts?: number
+  coveredProducts?: number
+  maxSupplyCycleDays?: number
+  winRate?: number
+  performanceScore?: number
+  /** 同类目历史响应 P90（分钟），样本不足 3 条时为 null */
+  responseP90Minutes?: number | null
+  responseSamples?: number
+  recommended?: boolean
+  reasons?: string[]
+}
+
+/** 询价供应商名单与报价截止日建议：纯规则实时计算，不调模型也不落 ai_task_log */
+export interface SupplierShortlist {
+  productCount?: number
+  productsWithoutBinding?: number
+  suppliers?: SupplierShortlistRow[]
+  /** 后端已按 'yyyy-MM-dd HH:mm:ss' 序列化，可直接填进截止日期选择器 */
+  deadline?: string
+  /** P90=按历史响应时长，DEFAULT=样本不足退回默认有效期 */
+  deadlineBasis?: string
+  deadlineSupplierName?: string
+  deadlineSamples?: number
+  deadlineNote?: string
 }
 
 /** 直接询价：商品选择行 */

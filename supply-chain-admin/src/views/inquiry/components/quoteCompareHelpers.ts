@@ -1,8 +1,33 @@
 /**
- * 报价对比弹窗的共享查询函数。
- * 壳（QuoteCompareDialog）与门店分配弹窗共用同一套实现，入参为数据源，避免各自复制。
+ * 询价环节的共享查询函数。
+ * 对比弹窗的壳（QuoteCompareDialog）、门店分配弹窗与两个建单弹窗共用同一套实现，入参为数据源，避免各自复制。
  */
 import type { ProductInfo, Quote, QuoteItem, StoreAllocation } from '../types'
+
+/** 评标环节的 task_type，与后端 AiTaskType.BID_EVALUATION 的 code 一致；建议面板与比价报告共用 */
+export const AI_BID_EVALUATION_TASK = 'bid_evaluation'
+
+/**
+ * 按名单勾选供应商表：名单里的家可能压根不在当前列表（绑定还在但供应商已禁用，或被关键词过滤掉），
+ * 这类勾不上也不假装勾上，只把家数还给调用方去提示。
+ */
+export function tickShortlistSuppliers<T extends { id: number }>(
+  table: { toggleRowSelection: (row: T, selected: boolean) => void } | null | undefined,
+  rows: T[],
+  picked: T[],
+  supplierIds: number[]
+): number {
+  let missing = 0
+  supplierIds.forEach((id) => {
+    const row = rows.find((item) => item.id === id)
+    if (!row) {
+      missing += 1
+    } else if (!picked.some((item) => item.id === id)) {
+      table?.toggleRowSelection(row, true)
+    }
+  })
+  return missing
+}
 
 /** 实际供货量（优先）→ 最大供货量 → 0 */
 export function getMaxSupplyQuantity(quoteList: Quote[], quoteId: number, productId: number): number {

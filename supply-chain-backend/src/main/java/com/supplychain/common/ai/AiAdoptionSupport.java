@@ -59,6 +59,25 @@ public class AiAdoptionSupport {
         });
     }
 
+    /**
+     * 人工忽略这条建议（「不再提示本次建议」）：与采纳同样先核对任务归属，
+     * 伪造别单的 aiTaskId 不能把别人的草稿置成已忽略。
+     * 同步执行而不套 afterCommit——这个接口本身不在业务事务里，页面要点到即生效才知道有没有写成。
+     *
+     * @return 是否真的改动了那一行（已采纳或已忽略的行返回 false）
+     */
+    public boolean ignore(AiTaskType task, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
+        AiTaskLog row = ledger.find(aiTaskId);
+        if (row == null || !Objects.equals(task.getCode(), row.getTaskType())
+                || !Objects.equals(bizType, row.getBizType())
+                || !Objects.equals(bizId, row.getBizId())) {
+            log.warn("[AI忽略] 处置被拒绝，任务与本次业务对象不一致: id={}, expect={}#{}",
+                    aiTaskId, bizType, bizId);
+            return false;
+        }
+        return ledger.ignore(aiTaskId, operatorId) > 0;
+    }
+
     private void doAdopt(AiTaskType task, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
         AiTaskLog row = ledger.find(aiTaskId);
         // 伪造他人或别单的 ID 时不回写、不报错、不影响提交：这一行不属于本次提交对象

@@ -142,13 +142,16 @@ public class AiModelResolver {
     }
 
     /**
-     * 落 ai_task_log.model 的展示串：模型行可能被停用或改名，把实际调用的模型标识一起留下才认得出当时是谁
+     * 落 ai_task_log.model 的展示串：模型行可能被停用或改名，把实际调用的模型标识一起留下才认得出当时是谁；
+     * 展示名默认照抄模型标识，两者相同时再拼一次只会得到「deepseek-flash · deepseek-flash」
      */
     private String displayName(AiModel model) {
-        if (model.getModelId() == null || model.getModelId().isBlank()) {
-            return model.getModelName();
+        String name = model.getModelName();
+        String id = model.getModelId();
+        if (id == null || id.isBlank() || id.trim().equalsIgnoreCase(name.trim())) {
+            return name;
         }
-        return model.getModelName() + " · " + model.getModelId();
+        return name + " · " + id;
     }
 
     private Set<String> split(String capability) {

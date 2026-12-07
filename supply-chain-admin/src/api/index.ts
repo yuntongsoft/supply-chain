@@ -163,6 +163,10 @@ export const inquiryApi = {
   directCreate(data: { productIds: number[]; productQuantities: Record<number, number>; supplierIds: number[]; deadline: string; validDays?: number; supplyRequirement?: string }) {
     return request.post('/inquiry/direct-create', data)
   },
+  // 询价名单与报价截止日建议：绑定关系与历史响应的规则结论，不写 ai_task_log，所以是 GET
+  supplierShortlist(productIds: number[]) {
+    return request.get('/inquiry/supplier-shortlist', { params: { productIds: productIds.join(',') } })
+  },
   getDemandItems(quoteItemId: number, startDate?: string, endDate?: string) {
     const params: { quoteItemId: number; startDate?: string; endDate?: string } = { quoteItemId }
     if (startDate) params.startDate = startDate
@@ -200,7 +204,17 @@ export const inquiryApi = {
   startEvaluation(id: number) {
     return request.post(`/inquiry/${id}/evaluate`)
   },
-  selectQuote(data: { quoteId: number; productId: number; purchaseQuantity: number }) {
+  // AI 评标建议：生成要等 5~30 秒并落一条 ai_task_log，所以是 POST；回查只读同一份草稿，不产生调用
+  generateAiEvaluation(id: number) {
+    return request.post(`/inquiry/${id}/ai-evaluation`)
+  },
+  latestAiEvaluation(id: number) {
+    return request.get(`/inquiry/${id}/ai-evaluation`)
+  },
+  dismissAiEvaluation(id: number, aiTaskId: number) {
+    return request.post(`/inquiry/${id}/ai-evaluation/dismiss`, { aiTaskId })
+  },
+  selectQuote(data: { quoteId: number; productId: number; purchaseQuantity: number; aiTaskId?: number }) {
     return request.post('/inquiry/quote/select', data)
   },
   cancelQuoteSelection(data: { quoteId: number; productId: number }) {
@@ -272,9 +286,13 @@ export const purchaseOrderApi = {
   getStatistics() {
     return request.get('/purchase-order/statistics')
   },
-  // 预编辑更新采购单
-  preEditUpdate(data: { orderId: number; expectedDate?: string; remark?: string; items?: Array<{ id: number; unitPrice: number }> }) {
+  // 预编辑更新采购单；aiTaskId 只在草稿确实预填了本单时带回，用于采纳回写
+  preEditUpdate(data: { orderId: number; expectedDate?: string; remark?: string; aiTaskId?: number; items?: Array<{ id: number; unitPrice: number }> }) {
     return request.post('/purchase-order/pre-edit-update', data)
+  },
+  // 回查建单后串联生成的草稿建议：只读同一份草稿，不产生模型调用
+  getAiDraft(id: number) {
+    return request.get(`/purchase-order/${id}/ai-draft`)
   },
 }
 

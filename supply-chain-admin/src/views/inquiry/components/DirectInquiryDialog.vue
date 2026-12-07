@@ -101,6 +101,11 @@
 
     <!-- Step 2: 选择供应商 -->
     <div v-if="currentStep === 2" class="step-content">
+      <AiShortlistPanel
+        :product-ids="selectedProductIds"
+        @apply="applyShortlist"
+        @use-deadline="useShortlistDeadline"
+      />
       <div class="step-tip">选择要询价的供应商（可多选，仅显示已选商品关联的供应商）</div>
       <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 16px;">
         <el-input
@@ -208,8 +213,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, nextTick } from 'vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
+import AiShortlistPanel from './AiShortlistPanel.vue'
+import { tickShortlistSuppliers } from './quoteCompareHelpers'
 import { ElMessage, FormInstance, FormRules } from 'element-plus'
 import { productApi, supplierApi, inquiryApi } from '@/api'
 import { useDict } from '@/utils/dict'
@@ -390,6 +397,20 @@ const handleProductSelect = (selection: ProductRow[]) => {
 
 const handleSupplierSelect = (selection: SupplierRow[]) => {
   selectedSuppliers.value = selection
+}
+
+const selectedProductIds = computed(() => selectedProducts.value.map(p => p.id))
+
+const applyShortlist = (supplierIds: number[]) => {
+  const missing = tickShortlistSuppliers(supplierTableRef.value, supplierList.value, selectedSuppliers.value, supplierIds)
+  if (missing > 0) {
+    ElMessage.warning(`建议名单里有 ${missing} 家不在当前列表，需手工勾选`)
+  }
+}
+
+const useShortlistDeadline = (deadline: string) => {
+  config.deadline = deadline
+  ElMessage.success(`截止日期已改为 ${deadline.slice(0, 16)}`)
 }
 
 const handleNext = async () => {

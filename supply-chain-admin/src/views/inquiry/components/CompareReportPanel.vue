@@ -102,6 +102,7 @@
           <div class="cell-badge">
             <el-tag v-if="cell.isLowestPrice" type="success" size="small" effect="dark">最低</el-tag>
             <el-tag v-if="cell.priceAbnormal" type="danger" size="small" effect="plain">异常</el-tag>
+            <el-tag v-if="isAiPick(matrix.productId, cell.supplierId)" type="primary" size="small" effect="plain">AI 推荐</el-tag>
           </div>
         </div>
       </div>
@@ -114,13 +115,41 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { StarFilled } from '@element-plus/icons-vue'
-import type { ComparisonReport } from '../types'
+import { useAiEntrances } from '@/utils/useAiEntrances'
+import { AI_BID_EVALUATION_TASK } from './quoteCompareHelpers'
+import type { AiBidEvaluation, ComparisonReport } from '../types'
 
-const props = defineProps<{
-  /** 比价报告数据，null 表示尚未加载 */
-  report: ComparisonReport | null
-  loading: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** 比价报告数据，null 表示尚未加载 */
+    report: ComparisonReport | null
+    loading: boolean
+    /** 最近一次 AI 评标建议，只用来在矩阵上打标，不参与排序与取值 */
+    aiEvaluation?: AiBidEvaluation | null
+  }>(),
+  { aiEvaluation: null }
+)
+
+const { visible } = useAiEntrances()
+
+const aiPickByProduct = computed<Map<number, number>>(() => {
+  const picks = new Map<number, number>()
+  const evaluation = props.aiEvaluation
+  if (evaluation?.aiReason !== 'READY' || !visible(AI_BID_EVALUATION_TASK)) {
+    return picks
+  }
+  evaluation.items?.forEach((item) => {
+    const hit = item.candidates?.find((c) => c.supplierIndex === item.aiSupplierIndex)
+    if (item.productId != null && hit?.supplierId != null) {
+      picks.set(item.productId, hit.supplierId)
+    }
+  })
+  return picks
+})
+
+function isAiPick(productId: number, supplierId: number): boolean {
+  return aiPickByProduct.value.get(productId) === supplierId
+}
 
 const matrixSearchKey = ref('')
 const matrixPage = ref(1)

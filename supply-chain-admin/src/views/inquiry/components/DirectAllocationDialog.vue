@@ -133,6 +133,8 @@ const visible = ref(false)
 const directAllocationQuoteId = ref<number | null>(null)
 const directAllocationProductId = ref<number | null>(null)
 const directAllocationItemId = ref<number | null>(null)
+/** 打开时对应的 AI 建议，保存并选中时带回做采纳回写；人工改选别的供应商则为空 */
+const directAllocationAiTaskId = ref<number | null>(null)
 
 /** 要货日期范围（默认今天），仅影响弹窗内要货汇总查询 */
 const today = formatDateParam(new Date())
@@ -252,13 +254,14 @@ const syncTableSelection = async () => {
 }
 
 /** 打开弹窗：先落盘未保存的改动，再查询该商品的要货汇总 */
-const open = async (quoteId: number, productId: number) => {
+const open = async (quoteId: number, productId: number, aiTaskId?: number) => {
   if (!await props.savePendingChanges()) {
     return
   }
 
   directAllocationQuoteId.value = quoteId
   directAllocationProductId.value = productId
+  directAllocationAiTaskId.value = aiTaskId ?? null
 
   const quote = props.quoteList.find(q => q.id === quoteId)
   const item = quote?.items?.find(i => i.productId === productId)
@@ -374,7 +377,8 @@ const saveDirectAllocation = async () => {
       await inquiryApi.selectQuote({
         quoteId: quoteId,
         productId: productId,
-        purchaseQuantity: purchaseQty
+        purchaseQuantity: purchaseQty,
+        aiTaskId: directAllocationAiTaskId.value ?? undefined
       })
     } catch {
       // 失败提示由请求拦截器统一弹出，保留弹窗让用户重试

@@ -6,13 +6,19 @@ import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.util.IdListParser;
+import com.supplychain.module.inquiry.dto.AiBidEvaluationDTO;
 import com.supplychain.module.inquiry.dto.InquiryOrderDetailDTO;
 import com.supplychain.module.inquiry.dto.InquiryStatisticsDTO;
 import com.supplychain.module.inquiry.dto.ProductPriceHistoryDTO;
 import com.supplychain.module.inquiry.dto.QuoteComparisonReportDTO;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
+import com.supplychain.module.inquiry.dto.SupplierShortlistDTO;
 import com.supplychain.module.inquiry.entity.Quote;
 import com.supplychain.module.inquiry.service.InquiryOrderService;
+import com.supplychain.module.inquiry.support.AiBidEvaluationSupport;
+import com.supplychain.module.inquiry.support.SupplierShortlistSupport;
+import com.supplychain.module.inquiry.vo.AiEvaluationDismissVO;
 import com.supplychain.module.inquiry.vo.DirectInquiryCreateVO;
 import com.supplychain.module.inquiry.vo.InquiryAutoCreateVO;
 import com.supplychain.module.inquiry.vo.InquiryManualCreateVO;
@@ -53,6 +59,8 @@ import java.util.Map;
 public class InquiryController {
 
     private final InquiryOrderService inquiryOrderService;
+    private final AiBidEvaluationSupport aiBidEvaluationSupport;
+    private final SupplierShortlistSupport supplierShortlistSupport;
 
     @PostMapping("/auto-create")
     @SaCheckPermission("inquiry:create")
@@ -237,6 +245,47 @@ public class InquiryController {
                                                               @RequestParam(defaultValue = "1") int page,
                                                               @RequestParam(defaultValue = "10") int size) {
         return Result.success(inquiryOrderService.getProductPriceHistory(productId, page, size));
+    }
+
+    /**
+     * 建单选供应商时的名单与截止日建议：读绑定关系与历史报价行现算，不写任何表也不外呼模型，
+     * 所以是 GET，也不受 ai_global_enabled 约束——关掉 AI 不能顺手关掉建单参考。
+     */
+    @GetMapping("/supplier-shortlist")
+    @Operation(summary = "询价供应商名单与报价截止日建议")
+    public Result<SupplierShortlistDTO> supplierShortlist(@RequestParam String productIds) {
+        return Result.success(supplierShortlistSupport.build(IdListParser.parse(productIds)));
+    }
+
+    /**
+     * 生成评标建议一律 POST：一次调用要等 5~30 秒并落 ai_task_log，GET 会被预取和代理重试，
+     * 且写日志的 GET 会绕开 AdminEndpointPermissionScanTest 的权限门禁。
+     * 开关关闭、本环节关了 LLM、无可用模型都返回 200 + 规则得分，前端按 aiReason 区分「没开」与「挂了」。
+     */
+    @PostMapping("/{id}/ai-evaluation")
+    @SaCheckPermission("inquiry:award")
+    @OperationLog(module = "询价管理", operationType = "查询", description = "生成 AI 评标建议: 询价单 #{#id}")
+    @Operation(summary = "生成 AI 评标建议")
+    public Result<AiBidEvaluationDTO> generateAiEvaluation(@PathVariable Long id) {
+        return Result.success(aiBidEvaluationSupport.generate(id));
+    }
+
+    @GetMapping("/{id}/ai-evaluation")
+    @Operation(summary = "回查最近一次 AI 评标建议（只读，不产生调用）")
+    public Result<AiBidEvaluationDTO> latestAiEvaluation(@PathVariable Long id) {
+        return Result.success(aiBidEvaluationSupport.latest(id));
+    }
+
+    @PostMapping("/{id}/ai-evaluation/dismiss")
+    @SaCheckPermission("inquiry:award")
+    @OperationLog(module = "询价管理", operationType = "修改", description = "忽略 AI 评标建议: #{#vo.aiTaskId}")
+    @Operation(summary = "不再提示本次 AI 评标建议")
+    public Result<Void> dismissAiEvaluation(@PathVariable Long id,
+                                           @Valid @RequestBody AiEvaluationDismissVO vo) {
+        if (!aiBidEvaluationSupport.dismiss(id, vo.getAiTaskId())) {
+            throw new BusinessException("AI_TASK_NOT_DISMISSABLE", "该建议已被处置，或不属于本询价单");
+        }
+        return Result.success();
     }
 
     private LocalDateTime parseDeadline(String deadline) {

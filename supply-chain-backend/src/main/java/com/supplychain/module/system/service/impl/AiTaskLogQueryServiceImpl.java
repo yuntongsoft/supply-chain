@@ -1,12 +1,15 @@
 package com.supplychain.module.system.service.impl;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.ai.AiSwitchGuard;
 import com.supplychain.common.ai.AiTaskLedger;
 import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
+import com.supplychain.module.system.dto.AiDraftDTO;
 import com.supplychain.module.system.dto.AiTaskLogDTO;
 import com.supplychain.module.system.dto.AiTaskStatusCountDTO;
+import com.supplychain.module.system.entity.AiTaskLog;
 import com.supplychain.module.system.mapper.AiTaskLogMapper;
 import com.supplychain.module.system.service.AiTaskLogQueryService;
 import com.supplychain.module.system.vo.AiTaskLogQueryVO;
@@ -35,6 +38,10 @@ public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
     private static final int MAX_RANGE_DAYS = 90;
 
     private final AiTaskLogMapper aiTaskLogMapper;
+    /** 回查草稿走记账器的读方法：表未迁移或行被清理时它自己吞异常返回空，业务页按「没有草稿」处理 */
+    private final AiTaskLedger aiTaskLedger;
+    /** 草稿回查与外呼共用同一个闸：关闸后已存的 AI 值只在出参里屏蔽，不动库里的字节 */
+    private final AiSwitchGuard aiSwitchGuard;
 
     @Override
     public PageResult<AiTaskLogDTO> page(PageParam param, AiTaskLogQueryVO query) {
@@ -103,5 +110,29 @@ public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
     private void fillTaskLabel(AiTaskLogDTO dto) {
         AiTaskType type = AiTaskType.of(dto.getTaskType());
         dto.setTaskLabel(type == null ? dto.getTaskType() : type.getLabel());
+    }
+
+    @Override
+    public AiDraftDTO latestDraft(AiTaskType task, String bizType, Long bizId) {
+        if (task == null || bizId == null) {
+            return null;
+        }
+        // 关闸时草稿只在出参里屏蔽，库里的字节不动：读草稿的入口收在这里，
+        // 各环节就不用各写一遍「AI 是否开着」的判定，也不会出现某一环漏判
+        if (!aiSwitchGuard.gate(task).enabled()) {
+            return null;
+        }
+        AiTaskLog row = aiTaskLedger.find(aiTaskLedger.findGenerated(task.getCode(), bizType, bizId));
+        if (row == null) {
+            return null;
+        }
+        return AiDraftDTO.builder()
+                .logId(row.getId())
+                .draftValues(row.getDraftValues())
+                .rationale(row.getRationale())
+                .confidence(row.getConfidence())
+                .model(row.getModel())
+                .generatedTime(row.getCreateTime())
+                .build();
     }
 }

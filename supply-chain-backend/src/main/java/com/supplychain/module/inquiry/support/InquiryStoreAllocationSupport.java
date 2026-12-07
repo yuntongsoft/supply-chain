@@ -163,12 +163,13 @@ public class InquiryStoreAllocationSupport {
 
     /**
      * 查询某商品其他供应商已分配的数量（按门店汇总）
-     * 
+     * 评标建议要按门店给出「已被其他供应商分配 X」的缺口说明，与自动分配共用同一个扣减口径
+     *
      * @param inquiryItemId 询价单明细ID
      * @param excludeQuoteItemId 排除的报价明细ID（当前供应商）
      * @return Map<门店ID, 已分配数量>
      */
-    private Map<Long, BigDecimal> getAlreadyAllocatedQuantity(Long inquiryItemId, Long excludeQuoteItemId) {
+    public Map<Long, BigDecimal> getAlreadyAllocatedQuantity(Long inquiryItemId, Long excludeQuoteItemId) {
         Map<Long, BigDecimal> allocatedByStore = new LinkedHashMap<>();
         
         // 查询同一询价单明细下的所有报价明细（即同一商品的所有供应商报价）

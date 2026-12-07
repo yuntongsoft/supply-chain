@@ -67,7 +67,12 @@
       </div>
     </div>
 
-    <div v-if="currentStep === 2" class="step-content">
+    <div v-if="currentStep === 2 && config.mode === '1'" class="step-content">
+      <AiShortlistPanel
+        :product-ids="selectedProductIds"
+        @apply="applyShortlist"
+        @use-deadline="useShortlistDeadline"
+      />
       <div class="step-tip">选择要询价的供应商（可多选）</div>
       <el-table ref="supplierTableRef" :data="supplierList" border stripe @selection-change="handleSupplierSelect" highlight-current-row v-loading="supplierLoading" row-key="id">
         <el-table-column type="selection" width="50" align="center" :reserve-selection="true" />
@@ -84,6 +89,11 @@
 
     <!-- 自动询价的确认页面 -->
     <div v-if="currentStep === 2 && config.mode === '0'" class="step-content">
+      <AiShortlistPanel
+        :product-ids="selectedProductIds"
+        :pickable="false"
+        @use-deadline="useShortlistDeadline"
+      />
       <div class="confirm-summary">
         <h4 style="margin-bottom: 16px;">询价单信息确认</h4>
         <el-row :gutter="20">
@@ -144,8 +154,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, nextTick } from 'vue'
+import { ref, reactive, computed, watch, nextTick } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
+import AiShortlistPanel from './AiShortlistPanel.vue'
+import { tickShortlistSuppliers } from './quoteCompareHelpers'
 import { ElMessage, FormInstance, FormRules } from 'element-plus'
 import { purchaseRequestApi, supplierApi, inquiryApi } from '@/api'
 import { useDict } from '@/utils/dict'
@@ -307,6 +319,20 @@ const handleDemandSelect = (selection: DemandProductRow[]) => {
 
 const handleSupplierSelect = (selection: SupplierRow[]) => {
   selectedSuppliers.value = selection
+}
+
+const selectedProductIds = computed(() => selectedDemands.value.map(item => item.productId))
+
+const applyShortlist = (supplierIds: number[]) => {
+  const missing = tickShortlistSuppliers(supplierTableRef.value, supplierList.value, selectedSuppliers.value, supplierIds)
+  if (missing > 0) {
+    ElMessage.warning(`建议名单里有 ${missing} 家不在当前列表，需手工勾选`)
+  }
+}
+
+const useShortlistDeadline = (deadline: string) => {
+  config.deadline = deadline
+  ElMessage.success(`截止日期已改为 ${deadline.slice(0, 16)}`)
 }
 
 const fetchSuppliersByProducts = async () => {

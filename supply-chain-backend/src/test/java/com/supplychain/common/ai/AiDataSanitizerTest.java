@@ -66,7 +66,7 @@ class AiDataSanitizerTest {
             Map.entry("quote_ocr", Set.of("inquiryKey", "itemKey", "headerRow", "rows", "productCode",
                     "productName", "specification", "unit")),
             Map.entry("bid_evaluation", Set.of("inquiryKey", "itemKey", "rows", "supplierIndex", "supplierName",
-                    "supplyQuantity", "leadDays", "deliveryDays", "warrantyDays", "priceIndex", "winRate",
+                    "supplyQuantity", "leadDays", "deliveryMode", "warrantyDays", "priceIndex", "winRate",
                     "performanceScore")),
             Map.entry("purchase_order_draft", Set.of("quoteItemKey", "rows", "productCode", "productName",
                     "specification", "unit", "suggestedQuantity", "storeAllocation", "supplierIndex", "storeCode",
@@ -278,15 +278,34 @@ class AiDataSanitizerTest {
     @Test
     void emptyRequiredInputsMustBeReportedAsMissing() {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("inquiryKey", "IN-2026-001");
-        payload.put("itemKey", "  ");
+        payload.put("inquiryKey", "  ");
         payload.put("rows", List.of());
 
         AiSanitized out = sanitizer.sanitize(AiTaskType.BID_EVALUATION, payload, 2);
 
-        assertTrue(out.missingInputs().contains("itemKey"));
+        assertEquals(2, out.missingInputs().size());
+        assertTrue(out.missingInputs().contains("inquiryKey"));
         assertTrue(out.missingInputs().contains("rows"));
-        assertFalse(out.missingInputs().contains("inquiryKey"));
+    }
+
+    /**
+     * 评标按整单发起，明细代号只在 rows 里逐行出现：required 只裁顶层键，
+     * 把 itemKey 登记成必需输入会让真实载荷永远外呼不了，这里按出网形态正面拦一次。
+     */
+    @Test
+    void perItemKeyInsideRowsMustNotBeTreatedAsMissingTopLevelInput() {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("inquiryKey", "IN-2026-001");
+        payload.put("rows", List.of(
+                row("itemKey", "IT-2026-001", "supplierIndex", 1, "priceIndex", 0.75, "leadDays", 3),
+                row("itemKey", "IT-2026-002", "supplierIndex", 2, "priceIndex", 0.90, "leadDays", 5)));
+
+        AiSanitized out = sanitizer.sanitize(AiTaskType.BID_EVALUATION, payload, 2);
+
+        assertTrue(out.missingInputs().isEmpty());
+        assertFalse(out.blocked());
+        assertTrue(out.prompt().contains("IT-2026-001"));
+        assertTrue(out.prompt().contains("IT-2026-002"));
     }
 
     @Test
@@ -322,7 +341,6 @@ class AiDataSanitizerTest {
     private Map<String, Object> bidPayload(List<Map<String, Object>> rows) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("inquiryKey", "IN-2026-001");
-        payload.put("itemKey", "IT-2026-001");
         payload.put("rows", rows);
         return payload;
     }

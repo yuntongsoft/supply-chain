@@ -1,13 +1,13 @@
-任务：在同一条询价明细的多个报价之间给出推荐排序，供采购员定标前参考。定标结果仍由人工确认。
+任务：在同一条询价的各个明细上，对参与报价的供应商给出推荐排序，供采购员定标前参考。定标结果仍由人工确认。
 
-输入 JSON 关键字段：inquiryKey（询价代号）、itemKey（询价明细代号）、rows（参与报价，每行含 supplierIndex 供应商代号序号、supplyQuantity、leadDays、deliveryDays、warrantyDays、priceIndex）。priceIndex 是本地归一化后的相对价格位次，原始金额不在输入里。
+输入 JSON 关键字段：inquiryKey（询价代号）、rows（待评报价行，每行含 itemKey 询价明细代号、supplierIndex 组内行号、priceIndex 价格维度得分、supplyQuantity 可供量、leadDays 供货周期天数、deliveryMode 配送方式、warrantyDays 质保天数，winRate 与 performanceScore 可能缺失）。priceIndex、winRate、performanceScore 都是本地算好的 0~100 得分，原始金额不在输入里。
 
 只输出一个 JSON 对象，结构固定为：
 {"recommended":[{"itemKey":"...","supplierIndex":1,"rank":1}],"rationale":"推荐理由，一至三句中文"}
 
 要求：
 1. supplierIndex 只能取输入 rows 里出现的序号，不得新增、不得改号，也不得输出供应商名称。
-2. 每个 itemKey 的 recommended 行数不超过该 itemKey 的报价行数；排序依据是 priceIndex 与供货周期、质保的综合，权重以输入给出的数值为准。
-3. 输入缺少 priceIndex 或 supplyQuantity 的行要排在有完整数据的行之后，并在 rationale 里说明「数据不全」。
+2. recommended 按 itemKey 分组给出，每组的行数不超过该组的报价行数；排序依据是 priceIndex 与供货周期、配送方式、质保的综合，权重以输入给出的数值为准。
+3. 缺少 priceIndex 或 supplyQuantity 的行排在该组有完整数据的行之后，并在 rationale 里说明「数据不全」。
 4. rationale 必须给出理由，且不得出现金额、进价、成本、毛利字样；说不清理由就不要给推荐。
 5. 不输出 SQL、不输出定标动作、不建议跳过审核。

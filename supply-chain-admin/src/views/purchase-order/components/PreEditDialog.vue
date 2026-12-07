@@ -17,6 +17,8 @@
         </el-descriptions>
       </div>
 
+      <AiPurchaseDraftPanel :draft="aiDraft" />
+
       <el-form :model="editForm" label-width="100px" style="margin-top: 20px">
         <el-form-item label="预计到货日">
           <el-date-picker v-model="editForm.expectedDate" type="date" placeholder="选择日期" style="width:100%" />
@@ -56,15 +58,17 @@
 <script setup lang="ts">
 /**
  * 采购单预编辑弹窗：配货前调整预计到货日、备注与商品单价。
- * 数据来源：purchaseOrderApi.getDetail / preEditUpdate。
+ * 数据来源：purchaseOrderApi.getDetail / getAiDraft / preEditUpdate。
  */
 import { ref, reactive, watch } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
+import AiPurchaseDraftPanel from './AiPurchaseDraftPanel.vue'
 import { ElMessage } from 'element-plus'
 import { purchaseOrderApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDate } from '@/utils/date'
 import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
+import type { AiPurchaseDraft } from '../types'
 
 const { getDictLabel } = useDict()
 
@@ -99,6 +103,8 @@ const emit = defineEmits<{ 'update:visible': [value: boolean]; 'success': [] }>(
 
 const submitLoading = ref(false)
 const detailLoading = ref(false)
+const aiDraft = ref<AiPurchaseDraft | null>(null)
+const adoptedTaskId = ref<number | undefined>(undefined)
 const editForm = reactive({
   expectedDate: null as Date | null,
   remark: '',
@@ -110,16 +116,30 @@ const getStatusTag = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATUS
 
 let loadToken = 0
 
-/** 拉取采购单详情并回填可编辑字段 */
+/**
+ * 详情与草稿建议一起拉：备注是否预填要等两边的值都到手才能判，
+ * 分开发请求会让先回来的那次判错，把 aiTaskId 带到一个没被 AI 填过的表单上。
+ */
 const fetchDetail = async (id: number) => {
   const token = ++loadToken
   detailLoading.value = true
   try {
-    const res = (await purchaseOrderApi.getDetail(id)) as OrderDetail | null
+    const [res, draft] = await Promise.all([
+      purchaseOrderApi.getDetail(id).catch(() => null) as Promise<OrderDetail | null>,
+      purchaseOrderApi.getAiDraft(id).catch(() => null) as Promise<AiPurchaseDraft | null>
+    ])
     if (token !== loadToken) return
     editForm.items = res?.items || []
     editForm.remark = res?.remark || ''
     editForm.expectedDate = res?.deliveryTime ? new Date(res.deliveryTime) : null
+    aiDraft.value = draft
+    // 只填空备注：采购员写过的话不能被模型盖掉；预填成立才登记 aiTaskId
+    const suggested = draft?.aiReason === 'READY' ? (draft.rationale || '').trim() : ''
+    if (draft?.aiTaskId && suggested && !editForm.remark.trim()) {
+      // rationale 是 text 列，remark 只有 500：超长先截，否则保存被数据库挡回来
+      editForm.remark = suggested.slice(0, 500)
+      adoptedTaskId.value = draft.aiTaskId
+    }
   } catch {
     // 错误提示由 request 拦截器统一弹出，页面不再重复 toast
   } finally {
@@ -134,6 +154,8 @@ const resetEditForm = () => {
   editForm.expectedDate = null
   editForm.remark = ''
   editForm.items = []
+  aiDraft.value = null
+  adoptedTaskId.value = undefined
 }
 
 /** 提交预编辑：更新预计到货日、备注与商品单价 */
@@ -152,6 +174,7 @@ const handleSave = async () => {
       orderId: props.order.id,
       expectedDate: editForm.expectedDate ? `${formatDate(editForm.expectedDate)}T00:00:00` : undefined,
       remark: editForm.remark || '',
+      aiTaskId: adoptedTaskId.value,
       items: editForm.items.map((item) => ({
         id: item.id!,
         unitPrice: item.unitPrice ?? 0
