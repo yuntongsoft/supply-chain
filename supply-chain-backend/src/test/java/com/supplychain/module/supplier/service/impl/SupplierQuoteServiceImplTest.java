@@ -15,6 +15,8 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -40,6 +42,10 @@ class SupplierQuoteServiceImplTest {
     private static final long AI_TASK_ID = 91L;
     private static final long OPERATOR_ID = 8L;
 
+    /** 报价识别的两种草稿行：图片与 PDF 记 quote_ocr，表格经模型认表头记 quote_sheet_mapping */
+    private static final Set<AiTaskType> RECOGNITION_TASKS =
+            Set.of(AiTaskType.QUOTE_OCR, AiTaskType.QUOTE_SHEET_MAPPING);
+
     @Mock
     private DistributedLock distributedLock;
     @Mock
@@ -58,7 +64,7 @@ class SupplierQuoteServiceImplTest {
 
         withLogin(() -> service.submit(vo, SUPPLIER_ID));
 
-        verify(aiAdoptionSupport).adopt(AiTaskType.QUOTE_OCR, AiBizType.INQUIRY_ORDER,
+        verify(aiAdoptionSupport).adopt(RECOGNITION_TASKS, AiBizType.INQUIRY_ORDER,
                 INQUIRY_ID, AI_TASK_ID, OPERATOR_ID);
     }
 
@@ -87,7 +93,7 @@ class SupplierQuoteServiceImplTest {
     void withdrawMustRevertOnlyThisSuppliersDraft() {
         service.withdraw(INQUIRY_ID, SUPPLIER_ID);
 
-        verify(aiAdoptionSupport).invalidate(AiTaskType.QUOTE_OCR, AiBizType.INQUIRY_ORDER,
+        verify(aiAdoptionSupport).invalidate(RECOGNITION_TASKS, AiBizType.INQUIRY_ORDER,
                 INQUIRY_ID, SUPPLIER_ID, "供应商已撤回报价");
     }
 

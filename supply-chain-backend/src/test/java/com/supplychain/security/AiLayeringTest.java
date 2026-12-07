@@ -32,11 +32,11 @@ class AiLayeringTest {
     private static final int COMMON_AI_FILES = 25;
     private static final int WHOLE_SOURCE_TREE_FILES = 300;
 
-    /** 业务模块可以引用的 common/ai 类型：网关入口 + 契约值对象 + 回写与串联的两个入口 */
+    /** 业务模块可以引用的 common/ai 类型：网关入口 + 契约值对象 + 回写与串联的两个入口 + 图片预处理 */
     private static final Set<String> ALLOWED_AI_TYPES = Set.of(
             "AiGateway", "AiTaskType", "AiEnd", "AiCallRequest", "AiCallResult",
             "AiSanitized", "AiErrorCode", "AiTaskDispatcher", "AiTrigger",
-            "AiAdoptionSupport", "AiDraftPipeline", "AiDraftJob", "AiBizType");
+            "AiAdoptionSupport", "AiDraftPipeline", "AiDraftJob", "AiBizType", "AiImageSupport", "AiPdfSupport");
 
     @Test
     void commonAiMustNotReachIntoBusinessModules() {

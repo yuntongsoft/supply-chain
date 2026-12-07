@@ -11,6 +11,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -153,6 +155,49 @@ class AiAdoptionSupportTest {
 
         verify(ledger).invalidateByBiz(AiBizType.INQUIRY_ORDER, BIZ_ID, AiTaskType.QUOTE_OCR.getCode(), 7L,
                 "供应商已撤回报价");
+    }
+
+    /**
+     * 撤回报价要退的是这一家供应商的两种识别草稿：图片/PDF 那行与表头映射那行。
+     * 只退一个码的话另一条会停在已采纳，成为采纳率分子里的既成事实。
+     */
+    @Test
+    void collectionInvalidateRevertsEachTaskSeparately() {
+        support.invalidate(Set.of(AiTaskType.QUOTE_OCR, AiTaskType.QUOTE_SHEET_MAPPING),
+                AiBizType.INQUIRY_ORDER, BIZ_ID, 7L, "供应商已撤回报价");
+        triggerAfterCommit();
+
+        verify(ledger).invalidateByBiz(AiBizType.INQUIRY_ORDER, BIZ_ID, AiTaskType.QUOTE_OCR.getCode(), 7L,
+                "供应商已撤回报价");
+        verify(ledger).invalidateByBiz(AiBizType.INQUIRY_ORDER, BIZ_ID, AiTaskType.QUOTE_SHEET_MAPPING.getCode(),
+                7L, "供应商已撤回报价");
+    }
+
+    /** 提交侧带回来的 ID 属于集合内任一环节都算本次提交用的那份草稿 */
+    @Test
+    void collectionAdoptAcceptsAnyTaskInTheSet() {
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.QUOTE_SHEET_MAPPING.getCode(),
+                AiBizType.INQUIRY_ORDER, BIZ_ID));
+        when(ledger.adopt(TASK_ID, OPERATOR_ID)).thenReturn(1);
+
+        support.adopt(Set.of(AiTaskType.QUOTE_OCR, AiTaskType.QUOTE_SHEET_MAPPING),
+                AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID, OPERATOR_ID);
+        triggerAfterCommit();
+
+        verify(ledger).adopt(TASK_ID, OPERATOR_ID);
+    }
+
+    /** 放行两个码不等于放开校验：集合外的环节仍然不能被这次提交写成已采纳 */
+    @Test
+    void collectionAdoptRejectsTaskOutsideTheSet() {
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.BID_EVALUATION.getCode(),
+                AiBizType.INQUIRY_ORDER, BIZ_ID));
+
+        support.adopt(Set.of(AiTaskType.QUOTE_OCR, AiTaskType.QUOTE_SHEET_MAPPING),
+                AiBizType.INQUIRY_ORDER, BIZ_ID, TASK_ID, OPERATOR_ID);
+        triggerAfterCommit();
+
+        verify(ledger, never()).adopt(anyLong(), anyLong());
     }
 
     /**

@@ -20,8 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class AiPromptCatalog {
 
-    /** 提示词整体版本，改动任一提示词时递增 */
-    public static final String VERSION = "v1";
+    /** 提示词整体版本，改动任一提示词时递增；v3 给报价识别补了 PDF 页图，并新增报价表头映射 */
+    public static final String VERSION = "v3";
 
     private static final String LOCATION = "ai/prompt/";
     private static final String FALLBACK_FILE = "_default";

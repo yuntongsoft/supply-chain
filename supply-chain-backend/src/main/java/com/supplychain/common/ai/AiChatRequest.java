@@ -1,6 +1,8 @@
 package com.supplychain.common.ai;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 一次对话请求的归一描述，Jackson 序列化后即 OpenAI 兼容的 /chat/completions 载荷
@@ -27,6 +29,16 @@ public record AiChatRequest(List<AiChatMessage> messages,
 
         public static AiChatMessage text(String role, String content) {
             return new AiChatMessage(role, content);
+        }
+
+        /** 视觉通道的一条用户消息：OpenAI 兼容协议要求 content 落成 text + image_url 的数组 */
+        public static AiChatMessage images(String role, String text, List<String> imageDataUrls) {
+            List<Map<String, Object>> parts = new ArrayList<>(imageDataUrls.size() + 1);
+            parts.add(Map.of("type", "text", "text", text));
+            for (String dataUrl : imageDataUrls) {
+                parts.add(Map.of("type", "image_url", "image_url", Map.of("url", dataUrl)));
+            }
+            return new AiChatMessage(role, parts);
         }
     }
 }

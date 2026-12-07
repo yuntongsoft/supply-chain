@@ -58,6 +58,29 @@
         </view>
       </view>
 
+      <!-- 报价识别：表格由服务端本地读格，不依赖模型，所以入口不受开关与模型就绪影响；
+           图片与 PDF 才按 utils/supplier-ai-entrance 的判定收放 -->
+      <view v-if="productList.length && (aiVisionReady || sheetPickable)" class="info-card">
+        <view class="info-header">
+          <view class="inquiry-info">
+            <text class="inquiry-title">识别报价单</text>
+          </view>
+        </view>
+        <button class="btn-recognize" :loading="recognizing" :disabled="recognizing || submitting"
+                @tap="startRecognize">{{ recognizing ? '识别中...' : '上传报价单识别' }}</button>
+        <text class="recognize-hint">{{ recognizeHint }}</text>
+        <view v-if="recognitionMessage" class="recognize-notice">
+          <text>{{ recognitionMessage }}</text>
+        </view>
+        <view v-if="unmatchedRows.length" class="unmatched-list">
+          <text class="unmatched-title">未填入的商品（{{ unmatchedRows.length }}）</text>
+          <view v-for="(row, rowIndex) in unmatchedRows" :key="rowIndex" class="unmatched-item">
+            <text class="unmatched-name">{{ row.sourceName || '未命名行' }}</text>
+            <text class="unmatched-reason">{{ row.reason }}</text>
+          </view>
+        </view>
+      </view>
+
       <!-- 商品列表 -->
       <view v-for="(product, index) in productList" :key="product.id"
             class="product-card">
@@ -72,13 +95,19 @@
           <!-- 价格和数量 -->
           <view class="form-row-inline" :class="{ 'single-col': isDirectInquiry }">
             <view class="form-group">
-              <text class="form-label">报价单价 (元/{{ getDictLabelStr('product_unit', product.unit) }})</text>
+              <view class="form-label-row">
+                <text class="form-label">报价单价 (元/{{ getDictLabelStr('product_unit', product.unit) }})</text>
+                <text v-if="product._aiPrice" class="ai-tag">识别填入</text>
+              </view>
               <!-- 不用 v-model，输入时清洗并做字段级报错（负号/超 8 位整数/超 2 位小数） -->
               <input class="form-input price-input"
                      :value="product.unitPrice"
                      placeholder="请输入单价"
                      type="digit"
                      @input="onPriceInput(product, $event)" />
+              <text v-if="product._aiPrice && product._aiBasePrice" class="ai-diff">
+                原填 {{ product._aiBasePrice }}，已改为 {{ product.unitPrice }}
+              </text>
               <text v-if="product._priceError" class="field-error">{{ product._priceError }}</text>
             </view>
             <!-- 直接询价模式无需求量，不显示 -->
@@ -92,13 +121,19 @@
 
           <!-- 最大供货量 -->
           <view class="form-group">
-            <text class="form-label">最大供货量 ({{ getDictLabelStr('product_unit', product.unit)}})</text>
+            <view class="form-label-row">
+              <text class="form-label">最大供货量 ({{ getDictLabelStr('product_unit', product.unit)}})</text>
+              <text v-if="product._aiQty" class="ai-tag">识别填入</text>
+            </view>
             <!-- 输入清洗 + 字段级报错 -->
             <input class="form-input"
                    :value="product.maxSupplyQuantity"
                    :placeholder="isDirectInquiry ? '请输入最大供货量' : '请输入最大供货量，不填则默认为需求量'"
                    type="digit"
                    @input="onMaxQtyInput(product, $event)" />
+            <text v-if="product._aiQty && product._aiBaseQty" class="ai-diff">
+              原填 {{ product._aiBaseQty }}，已改为 {{ product.maxSupplyQuantity }}
+            </text>
             <text v-if="product._qtyError" class="field-error">{{ product._qtyError }}</text>
           </view>
 
@@ -112,7 +147,10 @@
 
           <!-- 质保方案 -->
           <view class="form-group">
-            <text class="form-label">质保方案</text>
+            <view class="form-label-row">
+              <text class="form-label">质保方案</text>
+              <text v-if="product._aiWarranty" class="ai-tag">识别填入</text>
+            </view>
             <picker mode="selector"
                     :range="warrantyOptions"
                     range-key="label"
@@ -122,6 +160,17 @@
                 <view class="picker-arrow" />
               </view>
             </picker>
+            <text v-if="product._aiWarranty && product._aiBaseWarranty" class="ai-diff">
+              原选 {{ product._aiBaseWarranty }}，已改为 {{ product.warrantyLabel }}
+            </text>
+          </view>
+
+          <!-- 识别结果的行级说明：越界值与认不出的质保都要点名，不能静默留空当成没填 -->
+          <view v-if="product._aiNote" class="ai-note">
+            <text>识别提示：{{ product._aiNote }}</text>
+          </view>
+          <view v-if="product._aiRemark" class="ai-remark">
+            <text>报价单这一行的备注：{{ product._aiRemark }}</text>
           </view>
 
           <!-- 商品素材上传 -->
@@ -179,8 +228,9 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { getSupplierInquiryDetail, submitQuote, uploadQuoteMaterial, getFilePreviewUrl } from '../../../utils/supplier-api'
+import { getSupplierInquiryDetail, submitQuote, uploadQuoteMaterial, getFilePreviewUrl, recognizeQuoteAttachment } from '../../../utils/supplier-api'
 import { getDictLabel, getDictItems, getUnitLabel, loadAllDict } from '../../../utils/dict'
+import { isAiTaskReady, loadSupplierAiEntrances } from '../../../utils/supplier-ai-entrance'
 
 const inquiryId = ref('')
 const remark = ref('')
@@ -189,6 +239,23 @@ const supplyCycleLabel = ref('')
 const deliveryMode = ref('')
 const deliveryModeLabel = ref('')
 const submitting = ref(false)
+
+// 报价识别：图片与 PDF 要不要给只在 utils/supplier-ai-entrance 一处判定，页面不读开关也不读模型配置；
+// 表格通道由服务端本地读格，没有视觉模型也照用，所以不能拿同一个位把整卡关掉
+const recognizing = ref(false)
+const recognition = ref(null)
+const recognitionMessage = ref('')
+const aiVisionReady = computed(() => isAiTaskReady('quote_ocr'))
+// 取表格/PDF 文件只在微信小程序与 H5 有对应 API；其他端连图片都要看模型位，
+// 两个通道都没有时识别卡就不出现，不能留一个点了没反应的按钮
+let sheetPickable = true
+// #ifndef MP-WEIXIN || H5
+sheetPickable = false
+// #endif
+const recognizeHint = computed(() => aiVisionReady.value
+  ? '支持拍摄报价单图片，或选择 xls、xlsx、csv 表格与 PDF 报价单；识别结果会覆盖已填的单价、供货量与质保并标出「识别填入」，提交前请逐项核对'
+  : '支持 xls、xlsx、csv 报价单表格，由服务器本地读出并预填；识别结果会覆盖已填的单价、供货量与质保并标出「识别填入」，提交前请逐项核对')
+const unmatchedRows = computed(() => (recognition.value && recognition.value.unmatched) || [])
 
 // 供货周期与配送方式的可选项以字典为准：不同业态的周期档位与配送方式并不相同，
 // 在这里写死会让新增业态的报价项落进字典里不存在的码值，详情页就翻译不出来。
@@ -308,12 +375,23 @@ function round2(value) {
   return Math.round(num * 100) / 100
 }
 
+/** 回填值是字符串形态，12.50 与 12.5 是同一个数：按字符串判改动会让供应商去核对一处没变的价 */
+function sameAmount(current, next) {
+  const a = parseFloat(current)
+  const b = parseFloat(next)
+  if (isFinite(a) && isFinite(b)) return a === b
+  return String(current) === String(next)
+}
+
 function onPriceInput(product, e) {
   const raw = e && e.detail ? String(e.detail.value || '') : ''
   const negative = raw.trim().startsWith('-')
   // 部分 H5 容器会把输入值经 float32 中转（1.2 → 1.2000000476837158），先还原再清洗
   const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw))
   product.unitPrice = value
+  // 手工改过就撤掉徽标：识别结论已经不是当前值，继续显示「识别填入」会误导核对
+  product._aiPrice = false
+  product._aiBasePrice = ''
   // 负号不能只看红字，必须留下硬失败标记，否则 validateForm 会把截断后的正数当合法值提交
   product._priceNegative = negative
   if (negative) {
@@ -332,6 +410,8 @@ function onMaxQtyInput(product, e) {
   const negative = raw.trim().startsWith('-')
   const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw))
   product.maxSupplyQuantity = value
+  product._aiQty = false
+  product._aiBaseQty = ''
   product._qtyNegative = negative
   if (negative) {
     product._qtyError = '最大供货量不能为负数，请重新输入'
@@ -386,6 +466,16 @@ async function loadData() {
             // 负号输入留下硬失败标记，validateForm 必须拦下
             _priceNegative: false,
             _qtyNegative: false,
+            // 识别结果的行级说明与附件里的备注原文
+            _aiNote: '',
+            _aiRemark: '',
+            // 字段级「识别填入」徽标，与改动前的原值（供应商已手填过时用来回显差异）
+            _aiPrice: false,
+            _aiQty: false,
+            _aiWarranty: false,
+            _aiBasePrice: '',
+            _aiBaseQty: '',
+            _aiBaseWarranty: '',
             warranty: '',
             warrantyLabel: '',
             images: [],
@@ -422,8 +512,244 @@ function onDeliveryChange(e) {
 
 function onWarrantyChange(e, index) {
   const selected = warrantyOptions.value[e.detail.value]
-  productList.value[index].warranty = selected.value
-  productList.value[index].warrantyLabel = selected.label
+  const product = productList.value[index]
+  product.warranty = selected.value
+  product.warrantyLabel = selected.label
+  product._aiWarranty = false
+  product._aiBaseWarranty = ''
+}
+
+/** 一次进页面只告知一次，重复识别不再弹窗 */
+let aiNoticeShown = false
+
+function startRecognize() {
+  if (recognizing.value) {
+    return
+  }
+  if (aiNoticeShown) {
+    chooseRecognitionFile()
+    return
+  }
+  // 口径与供应商隐私页一致：表格整份都在本地读，只有列名那一行会在对不齐时出境，单价与数量从不送模型
+  const tableNote = '表格由服务器本地读格，单价与数量不外发，只在列名对不上时把首行的列名送给模型识别一次'
+  uni.showModal({
+    title: '识别报价单',
+    content: (aiVisionReady.value ? '报价单图片与 PDF 会提交给系统配置的模型识别；' : '') + tableNote
+      + '。识别结果只作为预填，提交前仍需你逐项核对。是否继续？',
+    confirmText: '继续',
+    confirmColor: '#3b5bdb',
+    success: (res) => {
+      if (res.confirm) {
+        aiNoticeShown = true
+        chooseRecognitionFile()
+      }
+    }
+  })
+}
+
+function chooseRecognitionFile() {
+  const channels = []
+  if (aiVisionReady.value) {
+    channels.push({ label: '拍摄或选择图片', pick: pickImage })
+  }
+  if (sheetPickable) {
+    channels.push({
+      label: aiVisionReady.value ? '选择报价单表格或 PDF' : '选择报价单表格',
+      pick: pickSheet
+    })
+  }
+  if (channels.length === 1) {
+    channels[0].pick()
+    return
+  }
+  uni.showActionSheet({
+    itemList: channels.map((channel) => channel.label),
+    success: (res) => channels[res.tapIndex].pick()
+  })
+}
+
+function pickImage() {
+  // #ifdef H5
+  uni.chooseImage({
+    count: 1,
+    // 压缩会把表格里的数字糊掉，原图交给后端缩放重编码
+    sizeType: ['original'],
+    sourceType: ['album', 'camera'],
+    success: (res) => runRecognize((res.tempFilePaths || [])[0]),
+    fail: (err) => toastPickFail(err, '选择图片失败')
+  })
+  return
+  // #endif
+  // #ifndef H5
+  uni.chooseMedia({
+    count: 1,
+    mediaType: ['image'],
+    sourceType: ['album', 'camera'],
+    success: (res) => {
+      const file = (res.tempFiles || [])[0]
+      runRecognize(file && file.tempFilePath)
+    },
+    fail: (err) => toastPickFail(err, '选择图片失败')
+  })
+  // #endif
+}
+
+/**
+ * 表格与 PDF 通道：小程序只能从微信会话里取文件，H5 用文件选择框。
+ * MP 不传 extension 过滤——微信在部分安卓版本上会让过滤器失效甚至选不到文件，
+ * 格式最终由后端判定，选错了会得到一句写明支持范围的提示。
+ */
+function pickSheet() {
+  // #ifdef MP-WEIXIN
+  wx.chooseMessageFile({
+    count: 1,
+    type: 'file',
+    success: (res) => {
+      const file = (res.tempFiles || [])[0]
+      runRecognize(file && file.path, extOf(file && file.name))
+    },
+    fail: (err) => toastPickFail(err, '选择文件失败')
+  })
+  // #endif
+  // #ifdef H5
+  uni.chooseFile({
+    count: 1,
+    type: 'all',
+    // 没有具备视觉能力的模型时 PDF 一定识别不了，在选择框这一层就挡掉，别等上传完再报错
+    extension: aiVisionReady.value ? ['.xls', '.xlsx', '.csv', '.pdf'] : ['.xls', '.xlsx', '.csv'],
+    success: (res) => {
+      const file = (res.tempFiles || [])[0]
+      runRecognize((file && file.path) || (res.tempFilePaths || [])[0], extOf(file && file.name))
+    },
+    fail: (err) => toastPickFail(err, '选择文件失败')
+  })
+  // #endif
+}
+
+function extOf(name) {
+  const text = String(name || '')
+  const dot = text.lastIndexOf('.')
+  return dot > 0 ? text.slice(dot + 1).toLowerCase() : ''
+}
+
+function toastPickFail(err, fallback) {
+  const msg = (err && err.errMsg) || ''
+  if (msg.indexOf('cancel') >= 0) {
+    return
+  }
+  console.error('选择报价附件失败', err)
+  uni.showToast({ title: fallback, icon: 'none' })
+}
+
+async function runRecognize(filePath, fileExt) {
+  if (!filePath) {
+    return
+  }
+  recognizing.value = true
+  recognitionMessage.value = ''
+  uni.showLoading({ title: '识别中，请稍候', mask: true })
+  try {
+    const data = await recognizeQuoteAttachment(inquiryId.value, filePath, fileExt)
+    recognition.value = data || null
+    applyRecognition(data || {})
+  } catch (e) {
+    console.error('报价识别失败', e)
+    const reason = (e && (e.msg || e.message)) || '识别失败，请稍后重试'
+    // 上一次识别填进去的值仍在表单里，对应的 aiTaskId 也就还得跟着提交，
+    // 所以这里不清 recognition，只说明这次没成、上次的结果还算数
+    recognitionMessage.value = recognition.value ? reason + '；上一次识别填入的值仍然保留' : reason
+  } finally {
+    uni.hideLoading()
+    recognizing.value = false
+  }
+}
+
+/**
+ * 只回填后端确认过的值：越界单价、认不出的质保在服务端已置空并在 note 里点名，
+ * 这里不拿 0 或字典外的码冒充供应商报过的数，也不静默跳过
+ */
+function applyRecognition(data) {
+  productList.value.forEach((product) => {
+    product._aiNote = ''
+    product._aiRemark = ''
+    product._aiPrice = false
+    product._aiQty = false
+    product._aiWarranty = false
+    product._aiBasePrice = ''
+    product._aiBaseQty = ''
+    product._aiBaseWarranty = ''
+  })
+  const suggestions = data.items || []
+  if (!suggestions.length) {
+    recognitionMessage.value = data.aiMessage || '没能从附件里读出可填入的报价，请手工填写'
+    return
+  }
+  let filled = 0
+  let manual = 0
+  suggestions.forEach((item) => {
+    const product = productList.value.find(p => String(p.inquiryItemId) === String(item.inquiryItemId))
+    // 后端只回本次可报的明细，对不上就不写，避免把价格填到别的商品上
+    if (!product) {
+      return
+    }
+    const notes = []
+    let wrote = false
+    if (item.unitPrice != null) {
+      const next = String(item.unitPrice)
+      // 原值与报价值相同就不算改动：差异行只在真的覆盖掉了供应商填过的数时出现
+      product._aiBasePrice = product.unitPrice && !sameAmount(product.unitPrice, next) ? product.unitPrice : ''
+      product.unitPrice = next
+      product._aiPrice = true
+      product._priceError = ''
+      product._priceNegative = false
+      wrote = true
+    }
+    if (item.maxSupplyQuantity != null) {
+      const next = String(item.maxSupplyQuantity)
+      product._aiBaseQty = product.maxSupplyQuantity && !sameAmount(product.maxSupplyQuantity, next) ? product.maxSupplyQuantity : ''
+      product.maxSupplyQuantity = next
+      product._aiQty = true
+      product._qtyError = ''
+      product._qtyNegative = false
+      wrote = true
+    }
+    if (item.warranty) {
+      const option = warrantyOptions.value.find(o => o.value === item.warranty)
+      if (option) {
+        product._aiBaseWarranty = product.warrantyLabel && product.warrantyLabel !== option.label ? product.warrantyLabel : ''
+        product.warranty = option.value
+        product.warrantyLabel = option.label
+        product._aiWarranty = true
+        wrote = true
+      } else {
+        notes.push('质保「' + item.warranty + '」不在本页选项里，请手工选择')
+      }
+    }
+    if (item.note) {
+      notes.push(item.note)
+    }
+    if (item.remark) {
+      product._aiRemark = String(item.remark)
+    }
+    product._aiNote = notes.join('；')
+    if (wrote) {
+      filled++
+    }
+    if (notes.length) {
+      manual++
+    }
+  })
+  const parts = [filled ? '已填入 ' + filled + ' 件商品' : '附件里的行没有可读成单价或供货量的数值']
+  if (manual) {
+    parts.push(manual + ' 件需手工补充')
+  }
+  if (unmatchedRows.value.length) {
+    parts.push(unmatchedRows.value.length + ' 行没有对应商品')
+  }
+  parts.push('提交前请逐项核对')
+  // 服务端的补充说明（如 PDF 只读了前几页）在有回填行时同样要出现，不能被本地拼的统计顶掉
+  const summary = parts.join('，')
+  recognitionMessage.value = data.aiMessage ? data.aiMessage + '；' + summary : summary
 }
 
 /**
@@ -731,6 +1057,8 @@ async function submitQuoteData() {
             supplyCycle: supplyCycle.value,
             deliveryMode: deliveryMode.value,
             afterSaleDesc: remark.value,
+            // 采纳回写按这条草稿 ID 条件更新，表格通道与识别失败时为 null，后端直接跳过
+            aiTaskId: (recognition.value && recognition.value.aiTaskId) || null,
             items: productList.value.map(item => ({
               inquiryItemId: item.inquiryItemId,
               productId: item.productId,
@@ -793,6 +1121,8 @@ onLoad((options) => {
     return
   }
   loadData()
+  // 判定只在进页面时取一次，不缓存到本地：管理员关闸或换掉模型后，图片/PDF 选项当场跟着变
+  loadSupplierAiEntrances()
 })
 </script>
 
@@ -968,6 +1298,14 @@ onLoad((options) => {
   font-size: 24rpx;
   color: #4b5563;
   font-weight: 500;
+}
+
+/* 徽标跟在标签同一行：另起一行会让每个字段都多出一段空白；行内两列时挤不下就折到下一行 */
+.form-label-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4rpx 12rpx;
 }
 
 .form-input {
@@ -1194,5 +1532,110 @@ onLoad((options) => {
 
 .btn-submit:active {
   opacity: 0.88;
+}
+
+/* 报价识别入口：与提交按钮同色但降一档强度，避免和提交抢主次 */
+.btn-recognize {
+  height: 84rpx;
+  line-height: 84rpx;
+  border-radius: 16rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: #eef3ff;
+  color: #3b5bdb;
+}
+
+.btn-recognize[disabled] {
+  background: #f3f4f6;
+  color: #98a2b3;
+}
+
+.recognize-hint {
+  display: block;
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #8a94a6;
+  line-height: 1.5;
+}
+
+.recognize-notice {
+  margin-top: 16rpx;
+  padding: 18rpx 22rpx;
+  background: #f8f9fb;
+  border-radius: 16rpx;
+  font-size: 24rpx;
+  color: #374151;
+  line-height: 1.6;
+}
+
+.unmatched-list {
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #f2f4f7;
+}
+
+.unmatched-title {
+  display: block;
+  font-size: 24rpx;
+  color: #6b7280;
+  font-weight: 600;
+  margin-bottom: 8rpx;
+}
+
+.unmatched-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 6rpx 0;
+}
+
+.unmatched-name {
+  flex: 1;
+  font-size: 24rpx;
+  color: #111827;
+  word-break: break-all;
+}
+
+.unmatched-reason {
+  max-width: 45%;
+  text-align: right;
+  font-size: 22rpx;
+  color: #8a94a6;
+}
+
+/* 识别结果的行级说明：需要手工补的用琥珀色，与字段报错的红色区分开 */
+.ai-note {
+  padding: 16rpx 20rpx;
+  background: #fff7e6;
+  border-radius: 16rpx;
+  font-size: 22rpx;
+  color: #b45309;
+  line-height: 1.6;
+}
+
+.ai-remark {
+  font-size: 22rpx;
+  color: #6b7280;
+  line-height: 1.6;
+}
+
+/* 「识别填入」只说明这个值是识别写进来的，不代表它已被核对 */
+.ai-tag {
+  padding: 2rpx 12rpx;
+  background: #eef2ff;
+  border-radius: 8rpx;
+  font-size: 20rpx;
+  color: #3b5bdb;
+}
+
+/* 覆盖差异：改动前的值留在字段下方，核对时不必回想自己原来填了什么 */
+.ai-diff {
+  font-size: 22rpx;
+  color: #6b7280;
+  line-height: 1.4;
 }
 </style>

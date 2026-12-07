@@ -28,6 +28,7 @@
         <hutool.version>5.8.44</hutool.version>
         <knife4j.version>4.5.0</knife4j.version>
         <poi.version>5.2.5</poi.version>
+        <pdfbox.version>3.0.1</pdfbox.version>
         <redisson.version>3.50.0</redisson.version>
         <!-- 文件存储 -->
         <x-file-storage.version>2.0.0</x-file-storage.version>
@@ -100,6 +101,13 @@
                 <groupId>org.apache.poi</groupId>
                 <artifactId>poi-ooxml</artifactId>
                 <version>${poi.version}</version>
+            </dependency>
+
+            <!-- 报价单 PDF 转图（AI-1-7）：只用于渲染页图交给视觉模型，不做文本抽取 -->
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
             </dependency>
 
             <!--文件存储-->

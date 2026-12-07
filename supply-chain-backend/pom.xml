@@ -88,6 +88,12 @@
             <artifactId>poi-ooxml</artifactId>
         </dependency>
 
+        <!-- 报价单 PDF 转图后交给视觉模型，见 common/ai/AiPdfSupport -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+        </dependency>
+
         <!-- 文件存储 -->
         <dependency>
             <groupId>org.dromara.x-file-storage</groupId>

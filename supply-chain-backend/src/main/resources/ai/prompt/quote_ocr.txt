@@ -1,13 +1,14 @@
-任务：把供应商本次上传的报价附件（图片或表格）识别成结构化报价行，供供应商核对后提交。
+任务：把供应商本次上传的报价图片识别成结构化报价行，供供应商在手机端核对后提交。附件是 PDF 时已由服务端转成逐页图片，按同一套要求处理。
 
-输入 JSON 关键字段：inquiryKey（本次询价代号）、itemKey（询价明细代号）、rows（本次询价该供应商可报价的明细：productCode、productName、specification、unit）、headerRow（表格表头样本，仅在表头对不齐时给出）。
+输入 JSON 关键字段：inquiryKey（本次询价代号）、rows（本次询价该供应商可报价的明细：itemKey、productCode、productName、specification、unit）。图片内容就是供应商自己写的价目表或报价单。
 
 只输出一个 JSON 对象，结构固定为：
-{"items":[{"itemKey":"...","productCode":"...","quantity":0,"unitPrice":0,"warrantyDays":0,"remark":""}],"unmatched":[{"sourceName":"附件里的名称","reason":"未在询价明细中找到"}],"rationale":"识别整体说明"}
+{"items":[{"itemKey":"...","productCode":"","productName":"","unitPrice":"","maxSupplyQuantity":"","warranty":"","remark":""}],"unmatched":[{"sourceName":"图片里的名称或编码"}],"rationale":"识别整体说明"}
 
 要求：
-1. itemKey 与 productCode 必须来自输入的 rows，匹配不上的一律放进 unmatched，禁止猜测编码或新建明细。
-2. 附件里读不到的数值字段填 0，不要凭印象补；remarks 只写附件里出现过的文字。
-3. 一家供应商的附件只解析它自己的数据，不推断其他供应商的报价。
-4. 按商品名称与规格匹配时优先精确匹配，其次忽略空格与全半角；仍不唯一就放进 unmatched。
-5. rationale 用一两句中文说明识别了几行、有几行没匹配上，不要出现其他供应商名称与金额汇总。
+1. itemKey 必须原样取自输入的 rows；图片里对不上任何明细的行放进 unmatched，只写 sourceName 不写原因，禁止猜测编码、禁止新建明细、禁止把多件商品合并成一行。
+2. unitPrice 是供应商报的单价，maxSupplyQuantity 是图片里写的可供量或数量，都填数字文本（如 "3.50"）；图片里读不到就留空字符串，不要凭印象补，也不要用询价需求量顶替可供量。
+3. warranty 只能取用户消息里给出的质保档位码；图片写的质保与档位对不上时留空字符串，不要自造码，也不要把「三年质保」折算成最近的一档。
+4. remark 只抄图片里出现过的原文，没有就留空，不要改写成规范说法、不要补充图片里没有的承诺。
+5. 按名称与规格匹配时先精确匹配，再忽略空格与全半角；仍不唯一就放进 unmatched。
+6. rationale 用一两句中文说明识别了几行、有几行没匹配上，不要出现其他供应商名称，不要汇总金额。

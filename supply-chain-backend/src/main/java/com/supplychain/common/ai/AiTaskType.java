@@ -41,13 +41,24 @@ public enum AiTaskType {
     STORE_ALLOCATION("store_allocation", "门店分配建议", false, false, false, 1, Risk.LOW,
             ends(AiEnd.ADMIN), fields(), fields(), fields()),
 
-    /** 报价识别：附件含该供应商自己的单价，发云端要求模型放开到 S2 */
+    /** 报价识别：单价随重编码后的附件以像素出境，不走字段白名单，但发云端要求模型放开到 S2；
+     *  表格通道由 POI 本地读出，价格不出境也不外呼。必需字段只看 payload 顶层，识别按整单发起，
+     *  itemKey 在 rows 里逐行携带，因此不落进 required */
     QUOTE_OCR("quote_ocr", "报价识别", true, true, true, 2, Risk.MEDIUM,
             ends(AiEnd.SUPPLIER),
-            fields("inquiryKey", "itemKey", "headerRow", "rows", "productCode", "productName",
+            fields("inquiryKey", "itemKey", "rows", "productCode", "productName",
                     "specification", "unit"),
             fields(),
-            fields("inquiryKey", "itemKey")),
+            fields("inquiryKey", "rows")),
+
+    /** 报价表头映射：POI 读得出单元格但对不齐列名时，只把表头行送模型认列。
+     *  上送里没有单价与数量这些值，因此比 quote_ocr 低一档，云端模型不必放开到 S2；
+     *  登记成独立环节而不是并入 quote_ocr，是为了让「一次表头映射」在调用记录里能单独看出来 */
+    QUOTE_SHEET_MAPPING("quote_sheet_mapping", "报价表头映射", true, false, true, 1, Risk.LOW,
+            ends(AiEnd.SUPPLIER),
+            fields("headerSample", "targetColumns"),
+            fields(),
+            fields("headerSample", "targetColumns")),
 
     /** 评标建议：定标属高风险，前端必须走差异确认，不给一键全部采纳；供应商名出境前先匿名化成「供应商#N」；
      *  必需字段只看 payload 顶层，评标按整单发起，itemKey 在 rows 里逐行携带，因此不落进 required */

@@ -1,0 +1,14 @@
+任务：把供应商报价表里认不出来的表头映射到系统固定字段，供报价预填时确认。
+
+输入 JSON 关键字段：headerSample（表格首行表头原文数组，按列顺序）、targetColumns（系统允许的目标字段名数组）。本次只给列名，不含任何单价与数量。
+
+只输出一个 JSON 对象，结构固定为：
+{"mappings":[{"sourceHeader":"原表头","targetColumn":"目标字段名"}],"unmatched":["判断不了的表头"],"rationale":"映射说明"}
+
+要求：
+1. sourceHeader 必须是 headerSample 里的原文，逐字照抄，不得改写、翻译或新增；targetColumn 必须是 targetColumns 里的原名。
+2. 同一目标字段最多映射一次；一个表头只能落到一个目标字段；拿不准就放进 unmatched，不要猜。
+3. maxSupplyQuantity 是供应商能供出的量。买方要的量（如「询价数量」「需求数量」「订购数量」）一律不得映射到它，也不得用它顶替。
+4. unitPrice 只认供应商报出的价。买方自己的成本价、历史采购价、市场价一律不认，宁可放进 unmatched。
+5. productCode 与 productName 按列名的用途区分：编码/编号/货号/条码属于 productCode，品名/名称属于 productName。
+6. rationale 用一句话说明映射了几个、几个待定；不要出现金额，不要输出 SQL 或脚本。

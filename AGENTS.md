@@ -156,9 +156,9 @@ module/<模块>/
 
 ## AI 接入
 
-治理基座已落地：数据库开关、模型管理与密钥加解密、脱敏层、调用网关、`ai_task_log` 与调用记录页、采纳回写、上游串联。业务环节按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 分阶段接入，下列约束对已落地代码与新增环节同等有效：
+治理基座已落地：数据库开关、模型管理与密钥加解密、脱敏层、调用网关、`ai_task_log` 与调用记录页、采纳回写、上游串联。业务环节按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 分阶段接入，采购决策段（评标建议与分店分配、报价识别、采购单草稿串联、供应商名单建议）已全部接入，门店运营段与协同分析段待开发。下列约束对已落地代码与新增环节同等有效：
 
-- 接入方式：JDK 17 `java.net.http.HttpClient` + 已装配的 Jackson，打 OpenAI 兼容的 `/chat/completions`；不引 Spring AI、向量库、工作流引擎、Agent 编排框架。
+- 接入方式：JDK 17 `java.net.http.HttpClient` + 已装配的 Jackson，打 OpenAI 兼容的 `/chat/completions`；不引 Spring AI、向量库、工作流引擎、Agent 编排框架。AI 链路唯一的第三方新增依赖是 PDFBox 3.0.1，只用于把报价 PDF 按页渲染成位图交给视觉模型，不做文本抽取。
 - 唯一调用入口是 `common/ai/AiGateway`，业务 Service 不直接持有 `HttpClient`、不直接读密钥。
 - 唯一开闸是 `sys_config` 键 `ai_global_enabled`，关闭时不发起任何外呼；另有一个只能收紧不能放开的环节级键（见下），不存在第二个「打开 AI」的入口。
 - 模型连接信息由管理端「AI 模型管理」维护，密钥 AES-GCM 加密落库、只写不回显；口令来自环境变量 `AI_CREDENTIAL_KEY`。
@@ -169,6 +169,7 @@ module/<模块>/
 - 会写 `ai_task_log` 的接口用 POST：`AdminEndpointPermissionScanTest` 只扫 POST/PUT/DELETE/PATCH，GET 会绕过门禁，且一次 5~30 秒的 GET 会被浏览器预取与代理重试。
 - AI 只起草不自动提交；不直接写库；不绕过 `InventoryMovementSupport`。
 - 门店端与供应商端不下发模型生成的自由文本理由，出参类不定义该字段，只出结构化数量与固定模板文案。
+- 报价表格通道（Excel/CSV）的单价与数量一律由服务端本地读出，模型只允许回答「哪一列对应哪个字段」，且认回的列名必须在首行逐字命中；AI 关闸或没有可用模型时表格照常解析，不能因为模型不可用就报不了价。
 - 门店端与供应商端不开放模型配置入口；门店端不出现成本、进价、毛利。
 - 开关管的是「是否外呼」，不是「业务功能是否存在」：禁止把「请先开启 AI」做成提交、审核或定标的前置条件，也禁止做成阻断性弹窗；关闸时已存的 AI 值只在服务端出参屏蔽并给 `aiDisabled` 标识，库里字节不动，不返回空列表、不改写纯规则行的说明。
 - 环节级收紧另用一个键 `ai_llm_disabled_tasks`（逗号分隔 `task_type`），只能在总闸之上收紧不能反向放开；纯规则环节出现在这个串里时保存直接报错。

@@ -3,6 +3,7 @@ package com.supplychain.common.ai;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -41,6 +42,12 @@ public class AiCallRequest {
 
     /** 业务层拼装的任务描述，与系统提示词一起进 messages */
     private String userPrompt;
+
+    /**
+     * 视觉通道的附件，已按 ai-integration-plan §6.4 第 5 步重编码的 data URL。
+     * 价格以像素形态出境，不进 payload，因此不受字段白名单约束，但受本环节的分级上限与选模过滤约束。
+     */
+    private List<String> imageDataUrls;
 
     /** 强类型草稿类里真实存在的键，模型多返回的字段在此丢弃 */
     private Set<String> outputFields;

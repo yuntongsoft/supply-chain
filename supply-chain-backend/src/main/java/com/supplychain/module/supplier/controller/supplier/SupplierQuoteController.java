@@ -8,9 +8,11 @@ import com.supplychain.module.file.dto.UploadFileDto;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.entity.Quote;
 import com.supplychain.module.purchase.service.PurchaseOrderAbnormalService;
+import com.supplychain.module.supplier.dto.SupplierQuoteRecognitionDTO;
 import com.supplychain.module.supplier.entity.SupplierAccount;
 import com.supplychain.module.file.service.FileUploadInfoService;
 import com.supplychain.module.supplier.service.SupplierQuoteService;
+import com.supplychain.module.supplier.support.AiQuoteRecognitionSupport;
 import com.supplychain.module.supplier.vo.SupplierQuoteSubmitVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -49,6 +51,9 @@ public class SupplierQuoteController {
 
     /** 采购单异常服务，用于校验异常证据的访问归属 */
     private final PurchaseOrderAbnormalService abnormalService;
+
+    /** 报价识别：表格本地解析、图片走视觉模型，唯一外呼入口仍是 AiGateway */
+    private final AiQuoteRecognitionSupport aiQuoteRecognitionSupport;
 
     /**
      * 查看我的报价
@@ -101,6 +106,23 @@ public class SupplierQuoteController {
     @Operation(summary = "上传报价素材")
     public Result<UploadFileDto> uploadMaterial(@RequestPart("file") MultipartFile file) throws IOException {
         return Result.success(uploadService.upload(file));
+    }
+
+    /**
+     * 识别报价附件：表格本地解析、图片走视觉模型，结果只用于预填，
+     * 供应商核对后仍走 submit 提交，本接口不写报价表；会落 ai_task_log 所以必须是 POST。
+     *
+     * @param inquiryId 询价单 ID
+     * @param file      报价附件（xls/xlsx/csv 或手机拍摄的图片）
+     * @param fileExt   容器改写过临时文件名时前端补带的扩展名，只用来选解析通道
+     * @return 预填行与没对上的行
+     */
+    @PostMapping("/recognize")
+    @Operation(summary = "识别报价附件（表格本地解析，图片走视觉模型）")
+    public Result<SupplierQuoteRecognitionDTO> recognize(@RequestParam("inquiryId") Long inquiryId,
+                                                        @RequestPart("file") MultipartFile file,
+                                                        @RequestParam(value = "fileExt", required = false) String fileExt) {
+        return Result.success(aiQuoteRecognitionSupport.recognize(inquiryId, getCurrentSupplierId(), file, fileExt));
     }
 
 

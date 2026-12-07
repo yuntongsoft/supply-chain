@@ -5,7 +5,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 采纳回写与失效回退的唯一入口。业务 Service 在提交/撤回动作之后调这里，
@@ -26,20 +29,33 @@ public class AiAdoptionSupport {
     /**
      * 人工按草稿提交成功后标记已采纳。
      *
+     * @param task     环节，null 表示这次没有草稿要标
      * @param aiTaskId 前端带回来的草稿行 ID，为空表示这次不是从草稿提交的
      */
     public void adopt(AiTaskType task, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
-        if (aiTaskId == null) {
+        adopt(task == null ? Set.<AiTaskType>of() : Set.of(task), bizType, bizId, aiTaskId, operatorId);
+    }
+
+    /**
+     * 同一件事可能留下两种草稿行时按集合放行：报价识别的视觉与 PDF 通道记 `quote_ocr`，
+     * 表格靠模型认表头时记 `quote_sheet_mapping`，两者都是「这次提交用的那份草稿」。
+     * 只认其中一个码的话，另一个会在日志里长期报「任务不一致」，看不出是真伪造还是登记漏了。
+     * 这里的空集合是「没有可回写的环节」而直接跳过，与 {@link #invalidate(Collection, String, Long, Long, String)}
+     * 的「空即全部」相反：退采纳能按单据整体退，标已采纳必须落到一个具体码上。
+     */
+    public void adopt(Collection<AiTaskType> tasks, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
+        if (aiTaskId == null || tasks == null || tasks.isEmpty()) {
             return;
         }
-        dispatcher.runAfterCommit(() -> doAdopt(task, bizType, bizId, aiTaskId, operatorId));
+        Set<String> allowed = tasks.stream().map(AiTaskType::getCode).collect(Collectors.toUnmodifiableSet());
+        dispatcher.runAfterCommit(() -> doAdopt(allowed, bizType, bizId, aiTaskId, operatorId));
     }
 
     /**
      * 整张单据关闭：这张单上所有环节的已采纳行退回待采纳，否则采纳率分子里会留着已经被撤销的定标
      */
     public void invalidate(String bizType, Long bizId, String reason) {
-        invalidate(null, bizType, bizId, null, reason);
+        invalidate(Set.<AiTaskType>of(), bizType, bizId, null, reason);
     }
 
     /**
@@ -50,9 +66,25 @@ public class AiAdoptionSupport {
      * @param supplierId 只退这一家供应商的草稿，null 表示不按供应商过滤
      */
     public void invalidate(AiTaskType task, String bizType, Long bizId, Long supplierId, String reason) {
+        invalidate(task == null ? Set.<AiTaskType>of() : Set.of(task), bizType, bizId, supplierId, reason);
+    }
+
+    /**
+     * 按环节集合退回，与 {@link #adopt(Collection, String, Long, Long, Long)} 成对：
+     * 采纳时认两个码，撤回时就退两个码，否则映射那条会停在已采纳，成为采纳率分子里的既成事实。
+     *
+     * @param tasks 环节集合，null 或空表示该单据上所有环节
+     */
+    public void invalidate(Collection<AiTaskType> tasks, String bizType, Long bizId, Long supplierId, String reason) {
         dispatcher.runAfterCommit(() -> {
-            int reverted = ledger.invalidateByBiz(bizType, bizId,
-                    task == null ? null : task.getCode(), supplierId, reason);
+            int reverted = 0;
+            if (tasks == null || tasks.isEmpty()) {
+                reverted += ledger.invalidateByBiz(bizType, bizId, null, supplierId, reason);
+            } else {
+                for (AiTaskType task : tasks) {
+                    reverted += ledger.invalidateByBiz(bizType, bizId, task.getCode(), supplierId, reason);
+                }
+            }
             if (reverted > 0) {
                 log.info("[AI采纳] {}#{} 的已采纳行退回 {} 条：{}", bizType, bizId, reverted, reason);
             }
@@ -78,10 +110,10 @@ public class AiAdoptionSupport {
         return ledger.ignore(aiTaskId, operatorId) > 0;
     }
 
-    private void doAdopt(AiTaskType task, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
+    private void doAdopt(Set<String> allowedTasks, String bizType, Long bizId, Long aiTaskId, Long operatorId) {
         AiTaskLog row = ledger.find(aiTaskId);
         // 伪造他人或别单的 ID 时不回写、不报错、不影响提交：这一行不属于本次提交对象
-        if (row == null || !Objects.equals(task.getCode(), row.getTaskType())
+        if (row == null || !allowedTasks.contains(row.getTaskType())
                 || !Objects.equals(bizType, row.getBizType())
                 || !Objects.equals(bizId, row.getBizId())) {
             log.warn("[AI采纳] 回写被忽略，任务与本次提交对象不一致: id={}, expect={}#{}",

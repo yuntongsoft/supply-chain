@@ -126,7 +126,7 @@ public class AiGateway {
         }
 
         AiChatRequest chat = new AiChatRequest(
-                messages(task, sanitized.prompt(), request.getUserPrompt()),
+                messages(task, sanitized.prompt(), request),
                 task.isRequireJson(), endpoint.temperature(), endpoint.maxTokens(), endpoint.timeoutMs());
         Attempted attempted = properties.isMock()
                 ? new Attempted(mockResponse(task, request), 0, 1)
@@ -288,16 +288,19 @@ public class AiGateway {
         }
     }
 
-    private List<AiChatRequest.AiChatMessage> messages(AiTaskType task, String payloadJson, String userPrompt) {
+    private List<AiChatRequest.AiChatMessage> messages(AiTaskType task, String payloadJson, AiCallRequest request) {
         List<AiChatRequest.AiChatMessage> messages = new ArrayList<>(2);
         String system = promptCatalog.systemPrompt(task);
         if (!system.isBlank()) {
             messages.add(AiChatRequest.AiChatMessage.text("system", system));
         }
-        String user = isBlank(userPrompt)
+        String user = isBlank(request.getUserPrompt())
                 ? "【本次输入数据】\n" + payloadJson
-                : userPrompt + "\n\n【本次输入数据】\n" + payloadJson;
-        messages.add(AiChatRequest.AiChatMessage.text("user", user));
+                : request.getUserPrompt() + "\n\n【本次输入数据】\n" + payloadJson;
+        List<String> images = request.getImageDataUrls();
+        messages.add(images == null || images.isEmpty()
+                ? AiChatRequest.AiChatMessage.text("user", user)
+                : AiChatRequest.AiChatMessage.images("user", user, images));
         return messages;
     }
 

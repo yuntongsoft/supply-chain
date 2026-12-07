@@ -60,6 +60,13 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
     /** 与 quote_item.subtotal / quote.total_amount 的 decimal(12,2) 精度对齐 */
     private static final BigDecimal MAX_SUBTOTAL = new BigDecimal("9999999999.99");
 
+    /**
+     * 报价识别留下的两种草稿行：图片与 PDF 通道记 quote_ocr，表格靠模型认表头时记 quote_sheet_mapping。
+     * 采纳与撤回都按这一组码走，否则表格那条会一直停在待采纳，看起来像回写坏了。
+     */
+    private static final Set<AiTaskType> QUOTE_RECOGNITION_TASKS =
+            Set.of(AiTaskType.QUOTE_OCR, AiTaskType.QUOTE_SHEET_MAPPING);
+
     /** 报价单 Mapper，含按询价单与供应商联表查询报价及明细的自定义 SQL */
     private final QuoteMapper quoteMapper;
     /** 报价明细 Mapper，负责明细的写入与清理 */
@@ -126,7 +133,7 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
         distributedLock.executeWithLock(lockKey, "报价提交中，请勿重复操作", () ->
                 transactionTemplate.executeWithoutResult(status -> doSubmit(vo, supplierId)));
         // 锁内事务已提交才回写：提交失败时上面已经抛出，不会把一条没落库的报价标成已采纳
-        aiAdoptionSupport.adopt(AiTaskType.QUOTE_OCR, AiBizType.INQUIRY_ORDER, inquiryId,
+        aiAdoptionSupport.adopt(QUOTE_RECOGNITION_TASKS, AiBizType.INQUIRY_ORDER, inquiryId,
                 vo.getAiTaskId(), LoginUserUtil.getOperatorId());
     }
 
@@ -303,7 +310,7 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
                 transactionTemplate.executeWithoutResult(status -> doWithdraw(inquiryId, supplierId)));
         // 撤回后这家供应商的识别草稿不再对应既成事实，只退回它自己那一行；
         // 按状态机撤回方必然不是中标方，总部的评标采纳结果不受影响
-        aiAdoptionSupport.invalidate(AiTaskType.QUOTE_OCR, AiBizType.INQUIRY_ORDER, inquiryId, supplierId,
+        aiAdoptionSupport.invalidate(QUOTE_RECOGNITION_TASKS, AiBizType.INQUIRY_ORDER, inquiryId, supplierId,
                 "供应商已撤回报价");
     }
 

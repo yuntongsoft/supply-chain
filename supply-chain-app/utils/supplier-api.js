@@ -147,6 +147,54 @@ export function getFilePreviewUrl(id) {
   })
 }
 
+// 供应商端 AI 入口清单：只判本端登录态，是页面显隐的唯一出处
+export function getSupplierAiEntrances() {
+  return request({
+    url: '/api/supplier/ai/entrances',
+    method: 'GET'
+  })
+}
+
+/**
+ * 识别报价附件：表格由后端本地解析，图片与 PDF 由后端转成页图走视觉模型
+ *
+ * inquiryId 与 fileExt 放 query：后端用 @RequestParam 读，multipart 里的表单字段不参与绑定；
+ * fileExt 是因为 H5 传的是 blob 地址、小程序会把临时文件改成散列名，两边都可能丢掉扩展名。
+ * 视觉通道要同步等模型（一次 5~30 秒），超时比素材上传放宽。
+ */
+export function recognizeQuoteAttachment(inquiryId, filePath, fileExt) {
+  const query = '?inquiryId=' + encodeURIComponent(inquiryId)
+    + (fileExt ? '&fileExt=' + encodeURIComponent(fileExt) : '')
+  return new Promise((resolve, reject) => {
+    uni.uploadFile({
+      url: getBaseUrl() + '/api/supplier/quote/recognize' + query,
+      filePath: filePath,
+      name: 'file',
+      timeout: 60000,
+      header: {
+        'Authorization': 'Bearer ' + uni.getStorageSync('token')
+      },
+      success: (res) => {
+        let data
+        try {
+          data = JSON.parse(res.data)
+        } catch (e) {
+          reject({ code: 'PARSE', msg: '识别响应异常，请重试' })
+          return
+        }
+        if (data && data.code === 200) {
+          resolve(data.data)
+        } else {
+          reject({ code: data && data.code, msg: (data && data.msg) || '识别失败' })
+        }
+      },
+      fail: (err) => {
+        reject({ code: 'NETWORK', msg: '识别请求失败，请检查网络后重试', raw: err })
+      }
+    })
+  })
+}
+
 export function getSupplierQuoteList(params) {
   return request({
     url: '/api/supplier/quote/list',
