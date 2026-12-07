@@ -59,8 +59,6 @@
 
 ### 供应商 & 门店入口（移动端）
 
-🔗 访问地址：[https://app.yuntongsoft.cn](https://app.yuntongsoft.cn) ｜ 扫码直达 ↓
-
 ![APP应用](docs/screenshots/app-qrcode.png)
 
 | 角色 | 账号 | 密码 |
