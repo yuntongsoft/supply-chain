@@ -13,12 +13,14 @@ import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.service.SysNotificationService;
+import com.supplychain.module.wms.dto.WmsProductLastOutboundDTO;
 import com.supplychain.module.wms.dto.WmsStocktakeItemDTO;
 import com.supplychain.module.wms.dto.WmsStocktakeOrderDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsStocktakeItem;
 import com.supplychain.module.wms.entity.WmsStocktakeOrder;
 import com.supplychain.module.wms.entity.WmsWarehouse;
+import com.supplychain.module.wms.mapper.WmsInventoryLogMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeItemMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeOrderMapper;
 import com.supplychain.module.wms.service.WmsStocktakeService;
@@ -43,8 +45,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -64,6 +68,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
 
     private final WmsStocktakeOrderMapper stocktakeOrderMapper;
     private final WmsStocktakeItemMapper stocktakeItemMapper;
+    private final WmsInventoryLogMapper inventoryLogMapper;
     private final StoreMapper storeMapper;
     private final StoreWarehouseSupport storeWarehouseSupport;
     private final WmsStocktakeSupport stocktakeSupport;
@@ -91,7 +96,8 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         Map<Long, String> storeNames = storeNameSupport.loadStoreNames(result.getRecords().stream()
                 .map(WmsStocktakeOrder::getStoreId).distinct().collect(Collectors.toList()));
         List<WmsStocktakeOrderDTO> records = result.getRecords().stream()
-                .map(order -> toDTO(order, storeNames, Collections.emptyList(), Collections.emptyMap()))
+                .map(order -> toDTO(order, storeNames, Collections.emptyList(), Collections.emptyMap(),
+                        Collections.emptyMap()))
                 .collect(Collectors.toList());
         return PageResult.of(records, result.getTotal(), param.getPageNum(), param.getPageSize());
     }
@@ -112,7 +118,8 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         Map<Long, String> storeNames = storeNameSupport.loadStoreNames(Collections.singletonList(order.getStoreId()));
         Map<Long, BigDecimal> lockedQtyMap = stocktakeSupport.lockedQtyMap(order.getWarehouseId(),
                 items.stream().map(WmsStocktakeItem::getProductId).collect(Collectors.toList()));
-        return toDTO(order, storeNames, items, lockedQtyMap);
+        Map<Long, LocalDateTime> lastOutboundMap = lastOutboundMap(order.getWarehouseId(), items);
+        return toDTO(order, storeNames, items, lockedQtyMap, lastOutboundMap);
     }
 
     @Override
@@ -602,7 +609,8 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
     }
 
     private WmsStocktakeOrderDTO toDTO(WmsStocktakeOrder order, Map<Long, String> storeNames,
-                                       List<WmsStocktakeItem> items, Map<Long, BigDecimal> lockedQtyMap) {
+                                       List<WmsStocktakeItem> items, Map<Long, BigDecimal> lockedQtyMap,
+                                       Map<Long, LocalDateTime> lastOutboundMap) {
         WmsStocktakeOrderDTO dto = new WmsStocktakeOrderDTO();
         dto.setId(order.getId());
         dto.setStocktakeNo(order.getStocktakeNo());
@@ -626,11 +634,13 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         dto.setAuditTime(order.getAuditTime());
         dto.setAuditRemark(order.getAuditRemark());
         dto.setRemark(order.getRemark());
-        dto.setItems(items.stream().map(item -> toItemDTO(item, lockedQtyMap)).collect(Collectors.toList()));
+        dto.setItems(items.stream().map(item -> toItemDTO(item, lockedQtyMap, lastOutboundMap))
+                .collect(Collectors.toList()));
         return dto;
     }
 
-    private WmsStocktakeItemDTO toItemDTO(WmsStocktakeItem source, Map<Long, BigDecimal> lockedQtyMap) {
+    private WmsStocktakeItemDTO toItemDTO(WmsStocktakeItem source, Map<Long, BigDecimal> lockedQtyMap,
+                                          Map<Long, LocalDateTime> lastOutboundMap) {
         WmsStocktakeItemDTO dto = new WmsStocktakeItemDTO();
         dto.setId(source.getId());
         dto.setProductId(source.getProductId());
@@ -641,11 +651,32 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         dto.setBookQty(source.getBookQty());
         dto.setActualQty(source.getActualQty());
         dto.setLockedQty(lockedQtyMap.get(source.getProductId()));
+        dto.setLastOutboundTime(lastOutboundMap.get(source.getProductId()));
         dto.setDiffQty(source.getDiffQty());
         dto.setUnitPrice(source.getUnitPrice());
         dto.setDiffAmount(source.getDiffAmount());
         dto.setRemark(source.getRemark());
         return dto;
+    }
+
+    /** 一次分组查询取回各商品最近出库时间，详情页据此提示长期无出库的滞销行 */
+    private Map<Long, LocalDateTime> lastOutboundMap(Long warehouseId, List<WmsStocktakeItem> items) {
+        if (warehouseId == null || items == null || items.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> productIds = items.stream()
+                .map(WmsStocktakeItem::getProductId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, LocalDateTime> result = new HashMap<>();
+        for (WmsProductLastOutboundDTO row : inventoryLogMapper.selectLastOutboundByProducts(warehouseId, productIds)) {
+            result.put(row.getProductId(), row.getLastOutboundTime());
+        }
+        return result;
     }
 
     private boolean hasText(String value) {

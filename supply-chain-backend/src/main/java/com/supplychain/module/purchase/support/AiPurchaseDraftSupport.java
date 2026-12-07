@@ -54,7 +54,7 @@ public class AiPurchaseDraftSupport implements AiDraftJob {
 
     private static final String READY = "READY";
 
-    /** 回查路径本轮没有外呼，与「调用失败」是两件事，不能共用一个码 */
+    /** 回查路径本轮没有调用模型，与「调用失败」是两件事，不能共用一个码 */
     private static final String NONE = "NONE";
 
     /** 与预编辑接口的状态门禁同一组：发货后数量已经进了履约，建议没有落点 */
@@ -113,7 +113,7 @@ public class AiPurchaseDraftSupport implements AiDraftJob {
         }
         List<Line> lines = lines(orderId);
         AiDraftDTO draft = aiTaskLogQueryService.latestDraft(
-                AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, orderId);
+                AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, orderId, AiEnd.ADMIN);
         if (draft == null) {
             return base(order, lines, Collections.emptyMap(), NONE).build();
         }

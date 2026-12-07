@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -261,7 +262,28 @@ class AiTaskLedgerTest {
         when(aiTaskLogMapper.selectOne(any())).thenThrow(new RuntimeException("Communications link failure"));
 
         assertNull(ledger.findPending(AiTaskType.PURCHASE_ORDER_DRAFT.getCode(), "purchase_order", 4L));
-        assertNull(ledger.findGenerated(AiTaskType.QUOTE_OCR.getCode(), "inquiry_quote", 3L));
+        assertNull(ledger.findGenerated(AiTaskType.QUOTE_OCR.getCode(), "inquiry_quote", 3L, "admin"));
+    }
+
+    /**
+     * 同一张工单两端各自起草回复时，读回的必须是本端那一行：不带发起端就会让供应商端顶掉采购员的行，
+     * 采购员重开弹窗拿到的是对方口吻的正文。传 null 才表示不限端。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void generatedLookupCarriesTheEndThatAsked() {
+        when(aiTaskLogMapper.selectOne(any())).thenReturn(null);
+
+        ledger.findGenerated(AiTaskType.ABNORMAL_REPLY.getCode(), "purchase_abnormal", 50L,
+                AiEnd.SUPPLIER.getCode());
+        ledger.findGenerated(AiTaskType.BID_EVALUATION.getCode(), "inquiry_order", 12L, null);
+
+        ArgumentCaptor<LambdaQueryWrapper<AiTaskLog>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(aiTaskLogMapper, times(2)).selectOne(captor.capture());
+        List<LambdaQueryWrapper<AiTaskLog>> wrappers = captor.getAllValues();
+        assertTrue(wrappers.get(0).getSqlSegment().contains("end_code"));
+        assertTrue(wrappers.get(0).getParamNameValuePairs().containsValue(AiEnd.SUPPLIER.getCode()));
+        assertFalse(wrappers.get(1).getSqlSegment().contains("end_code"));
     }
 
     @Test

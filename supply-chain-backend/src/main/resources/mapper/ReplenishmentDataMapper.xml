@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.purchase.mapper.ReplenishmentDataMapper">
+
+    <!-- 销售与退货按业务时间分窗，退货即使对应窗口外的销售也按 return_time 冲减本窗口 -->
+    <select id="selectDailyNetQty" resultType="com.supplychain.module.purchase.dto.ReplenishmentDailyRowDTO">
+        SELECT t.store_id AS storeId,
+               t.product_id AS productId,
+               t.sale_day AS day,
+               SUM(t.qty) AS qty
+        FROM (
+            SELECT o.store_id,
+                   i.product_id,
+                   DATE(o.sale_time) AS sale_day,
+                   SUM(i.qty) AS qty
+            FROM sale_order o
+            JOIN sale_order_item i ON i.order_id = o.id AND i.deleted = 0
+            WHERE o.deleted = 0
+              AND o.status = '0'
+              AND o.sale_time &gt;= #{startTime}
+              AND o.sale_time &lt; #{endExclusive}
+            GROUP BY o.store_id, i.product_id, DATE(o.sale_time)
+            UNION ALL
+            SELECT r.store_id,
+                   ri.product_id,
+                   DATE(r.return_time) AS sale_day,
+                   -SUM(ri.qty) AS qty
+            FROM sale_return_order r
+            JOIN sale_return_item ri ON ri.return_order_id = r.id AND ri.deleted = 0
+            WHERE r.deleted = 0
+              AND r.status = '0'
+              AND r.return_time &gt;= #{startTime}
+              AND r.return_time &lt; #{endExclusive}
+            GROUP BY r.store_id, ri.product_id, DATE(r.return_time)
+        ) t
+        GROUP BY t.store_id, t.product_id, t.sale_day
+    </select>
+
+    <select id="selectAvailableQty" resultType="com.supplychain.module.purchase.dto.ReplenishmentQtyRowDTO">
+        SELECT store_id AS storeId,
+               product_id AS productId,
+               SUM(IFNULL(quantity, 0) - IFNULL(locked_qty, 0)) AS qty
+        FROM wms_inventory
+        WHERE deleted = 0
+        GROUP BY store_id, product_id
+    </select>
+
+    <!-- 已完结（status='5'）的采购明细不再算在途；退款终态停在履约异常，仍按未完结处理 -->
+    <select id="selectOpenOrderReceipts" resultType="com.supplychain.module.purchase.dto.ReplenishmentPendingRowDTO">
+        SELECT poi.store_id AS storeId,
+               poi.product_id AS productId,
+               poi.id AS orderItemId,
+               poi.quantity AS orderedQty,
+               ri.actual_quantity AS actualQty
+        FROM purchase_order_item poi
+        JOIN purchase_order po ON po.id = poi.order_id AND po.deleted = 0 AND po.status &lt;&gt; '5'
+        LEFT JOIN receiving_item ri ON ri.order_item_id = poi.id AND ri.deleted = 0
+        WHERE poi.deleted = 0
+    </select>
+
+    <select id="selectReceivedRows" resultType="com.supplychain.module.purchase.dto.ReplenishmentReceivedRowDTO">
+        SELECT rr.store_id AS storeId,
+               ri.product_id AS productId,
+               IFNULL(ri.actual_quantity, 0) AS actualQty,
+               IFNULL(ri.damaged_quantity, 0) AS damagedQty
+        FROM receiving_item ri
+        JOIN receiving_record rr ON rr.id = ri.receiving_id AND rr.deleted = 0
+        WHERE ri.deleted = 0
+          AND IFNULL(rr.abnormal_placeholder, 0) = 0
+          AND rr.receiving_time &gt;= #{startTime}
+    </select>
+
+    <select id="selectFirstSaleDates" resultType="com.supplychain.module.purchase.dto.ReplenishmentFirstSaleRowDTO">
+        SELECT o.store_id AS storeId,
+               i.product_id AS productId,
+               MIN(DATE(o.sale_time)) AS firstDate
+        FROM sale_order o
+        JOIN sale_order_item i ON i.order_id = o.id AND i.deleted = 0
+        WHERE o.deleted = 0
+          AND o.status = '0'
+        GROUP BY o.store_id, i.product_id
+    </select>
+
+    <!-- 同单同店取最早发货时间；占位异常、空收货时间、非正与超过 30 天的间隔都在这里剔除 -->
+    <select id="selectLeadTimeSamples" resultType="com.supplychain.module.purchase.dto.ReplenishmentLeadRowDTO">
+        SELECT rr.store_id AS storeId,
+               ri.product_id AS productId,
+               DATEDIFF(rr.receiving_time, MIN(pof.delivery_time)) AS days
+        FROM receiving_record rr
+        JOIN purchase_order_fulfillment pof
+          ON pof.order_id = rr.order_id AND pof.store_id = rr.store_id AND pof.deleted = 0
+        JOIN receiving_item ri ON ri.receiving_id = rr.id AND ri.deleted = 0
+        WHERE rr.deleted = 0
+          AND IFNULL(rr.abnormal_placeholder, 0) = 0
+          AND rr.receiving_time IS NOT NULL
+          AND pof.delivery_time IS NOT NULL
+        GROUP BY rr.id, rr.store_id, ri.product_id
+        HAVING days &gt; 0 AND days &lt;= 30
+    </select>
+</mapper>

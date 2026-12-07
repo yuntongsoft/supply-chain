@@ -4,9 +4,12 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.module.system.dto.AiAdoptionMetricDTO;
 import com.supplychain.module.system.dto.AiTaskLogDTO;
 import com.supplychain.module.system.dto.AiTaskStatusCountDTO;
+import com.supplychain.module.system.service.AiAdoptionMetricService;
 import com.supplychain.module.system.service.AiTaskLogQueryService;
+import com.supplychain.module.system.vo.AiAdoptionMetricQueryVO;
 import com.supplychain.module.system.vo.AiTaskLogQueryVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,6 +35,7 @@ import org.springframework.web.bind.annotation.*;
 public class AiLogController {
 
     private final AiTaskLogQueryService aiTaskLogQueryService;
+    private final AiAdoptionMetricService aiAdoptionMetricService;
 
     @GetMapping("/list")
     @Operation(summary = "AI 调用记录列表")
@@ -43,5 +47,11 @@ public class AiLogController {
     @Operation(summary = "AI 调用记录状态计数")
     public Result<AiTaskStatusCountDTO> statusCount(@Valid AiTaskLogQueryVO query) {
         return Result.success(aiTaskLogQueryService.statusCount(query));
+    }
+
+    @GetMapping("/adoption-metrics")
+    @Operation(summary = "AI 采纳效果与安全审计统计")
+    public Result<AiAdoptionMetricDTO> adoptionMetrics(@Valid AiAdoptionMetricQueryVO query) {
+        return Result.success(aiAdoptionMetricService.metrics(query));
     }
 }

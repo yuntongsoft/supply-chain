@@ -92,6 +92,29 @@ public class AiAdoptionSupport {
     }
 
     /**
+     * 只退一条批量日志：批量草稿一行日志代表一批建议，批里仍有别的行被采纳时整批退回会把
+     * 「至少一行被采纳」抹成未采纳，所以只在最后一条采纳被撤回时由调用方调这里。
+     */
+    public void invalidateBatch(AiTaskType task, String bizType, Long bizId, Long aiTaskId, String reason) {
+        if (aiTaskId == null) {
+            return;
+        }
+        dispatcher.runAfterCommit(() -> {
+            AiTaskLog row = ledger.find(aiTaskId);
+            if (row == null || !Objects.equals(task.getCode(), row.getTaskType())
+                    || !Objects.equals(bizType, row.getBizType())
+                    || !Objects.equals(bizId, row.getBizId())) {
+                log.warn("[AI失效] 批量日志回退被拒绝，任务与本次业务对象不一致: id={}, expect={}#{}",
+                        aiTaskId, bizType, bizId);
+                return;
+            }
+            if (ledger.revertAdopted(aiTaskId, reason) > 0) {
+                log.info("[AI失效] 批量日志 {} 退回待采纳：{}", aiTaskId, reason);
+            }
+        });
+    }
+
+    /**
      * 人工忽略这条建议（「不再提示本次建议」）：与采纳同样先核对任务归属，
      * 伪造别单的 aiTaskId 不能把别人的草稿置成已忽略。
      * 同步执行而不套 afterCommit——这个接口本身不在业务事务里，页面要点到即生效才知道有没有写成。

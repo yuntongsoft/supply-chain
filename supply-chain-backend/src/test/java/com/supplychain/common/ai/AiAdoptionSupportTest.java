@@ -158,6 +158,36 @@ class AiAdoptionSupportTest {
     }
 
     /**
+     * 批量草稿按行撤回：只退指向该批日志的那一行，且仍要等提交；
+     * 传进来的日志不属于本门店时静默跳过，不让一条脏 ID 改动别的门店的批量行。
+     */
+    @Test
+    void batchInvalidateRevertsOnlyThatLogAfterCommit() {
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.REPLENISHMENT.getCode(),
+                AiBizType.STORE_REPLENISHMENT, BIZ_ID));
+        when(ledger.revertAdopted(TASK_ID, "要货单已撤回")).thenReturn(1);
+
+        support.invalidateBatch(AiTaskType.REPLENISHMENT, AiBizType.STORE_REPLENISHMENT, BIZ_ID, TASK_ID,
+                "要货单已撤回");
+        verify(ledger, never()).revertAdopted(anyLong(), anyString());
+
+        triggerAfterCommit();
+        verify(ledger).revertAdopted(TASK_ID, "要货单已撤回");
+    }
+
+    @Test
+    void batchInvalidateOfForeignStoreMustBeIgnored() {
+        when(ledger.find(TASK_ID)).thenReturn(row(AiTaskType.REPLENISHMENT.getCode(),
+                AiBizType.STORE_REPLENISHMENT, 99L));
+
+        support.invalidateBatch(AiTaskType.REPLENISHMENT, AiBizType.STORE_REPLENISHMENT, BIZ_ID, TASK_ID,
+                "要货单已撤回");
+        triggerAfterCommit();
+
+        verify(ledger, never()).revertAdopted(anyLong(), anyString());
+    }
+
+    /**
      * 撤回报价要退的是这一家供应商的两种识别草稿：图片/PDF 那行与表头映射那行。
      * 只退一个码的话另一条会停在已采纳，成为采纳率分子里的既成事实。
      */

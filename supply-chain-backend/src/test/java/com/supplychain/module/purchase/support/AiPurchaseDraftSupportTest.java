@@ -135,7 +135,8 @@ class AiPurchaseDraftSupportTest {
                 item(12L, QUOTE_ITEM_ID, STORE_EAST, "20"));
         when(storeMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(store(STORE_CENTRAL, "S01"), store(STORE_EAST, "S02")));
-        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID))
+        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID,
+                AiEnd.ADMIN))
                 .thenReturn(draft("{\"items\":[{\"quoteItemKey\":\"601\",\"suggestedQuantity\":30,"
                         + "\"storeAllocation\":[{\"storeCode\":\"S01\",\"quantity\":10},"
                         + "{\"storeCode\":\"S02\",\"quantity\":16}],\"remark\":\"东门店少吃掉 4\"}],"
@@ -161,7 +162,8 @@ class AiPurchaseDraftSupportTest {
     void readBackDropsSuggestionsThatReferenceUnknownLines() {
         givenOrder(StatusEnum.PurchaseOrderStatus.PICKING.getValue());
         givenLines(item(11L, QUOTE_ITEM_ID, STORE_CENTRAL, "10"));
-        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID))
+        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID,
+                AiEnd.ADMIN))
                 .thenReturn(draft("{\"items\":[{\"quoteItemKey\":\"999\",\"suggestedQuantity\":99}]}"));
 
         AiPurchaseDraftDTO.RowSuggestion row = support.latest(ORDER_ID).getRows().get(0);
@@ -177,7 +179,8 @@ class AiPurchaseDraftSupportTest {
     void readBackStillDeliversRowTextWhenAllocationWasBlocked() {
         givenOrder(StatusEnum.PurchaseOrderStatus.PICKING.getValue());
         givenLines(item(11L, QUOTE_ITEM_ID, STORE_CENTRAL, "10"));
-        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID))
+        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID,
+                AiEnd.ADMIN))
                 .thenReturn(draft("{\"items\":[{\"quoteItemKey\":\"601\",\"suggestedQuantity\":8,"
                         + "\"remark\":\"建议先按 8 配送\"}]}"));
 
@@ -191,7 +194,8 @@ class AiPurchaseDraftSupportTest {
     void readBackTreatsUnreadableDraftColumnAsNoSuggestion() {
         givenOrder(StatusEnum.PurchaseOrderStatus.PICKING.getValue());
         givenLines(item(11L, QUOTE_ITEM_ID, STORE_CENTRAL, "10"));
-        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID))
+        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID,
+                AiEnd.ADMIN))
                 .thenReturn(draft("{这不是 JSON"));
 
         AiPurchaseDraftDTO dto = support.latest(ORDER_ID);
@@ -207,7 +211,8 @@ class AiPurchaseDraftSupportTest {
         givenOrder(StatusEnum.PurchaseOrderStatus.PICKING.getValue());
         givenLines(item(11L, QUOTE_ITEM_ID, STORE_CENTRAL, "10"));
         when(storeMapper.selectBatchIds(anyCollection())).thenReturn(List.of(store(STORE_CENTRAL, "S01")));
-        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID))
+        when(aiTaskLogQueryService.latestDraft(AiTaskType.PURCHASE_ORDER_DRAFT, AiBizType.PURCHASE_ORDER, ORDER_ID,
+                AiEnd.ADMIN))
                 .thenReturn(null);
 
         AiPurchaseDraftDTO dto = support.latest(ORDER_ID);

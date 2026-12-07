@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * AI 分层红线（ai-integration-plan §10）：common/ai 不认识业务模块，业务模块只认登记过的入口类型，
+ * AI 分层红线：common/ai 不认识业务模块，业务模块只认登记过的入口类型，
  * 且只有 module.system 能看到选模与记账细节。这条只能靠构建期扫源码来守——
  * 一旦某个业务 Service 直接持了 HttpClient 或自己去读密文，密钥外泄与超时拖垮事务就都没了拦点。
  *
@@ -32,11 +32,12 @@ class AiLayeringTest {
     private static final int COMMON_AI_FILES = 25;
     private static final int WHOLE_SOURCE_TREE_FILES = 300;
 
-    /** 业务模块可以引用的 common/ai 类型：网关入口 + 契约值对象 + 回写与串联的两个入口 + 图片预处理 */
+    /** 业务模块可以引用的 common/ai 类型：网关入口 + 契约值对象 + 回写与串联的两个入口 + 图片预处理 + 采纳效果探针 */
     private static final Set<String> ALLOWED_AI_TYPES = Set.of(
             "AiGateway", "AiTaskType", "AiEnd", "AiCallRequest", "AiCallResult",
             "AiSanitized", "AiErrorCode", "AiTaskDispatcher", "AiTrigger",
-            "AiAdoptionSupport", "AiDraftPipeline", "AiDraftJob", "AiBizType", "AiImageSupport", "AiPdfSupport");
+            "AiAdoptionSupport", "AiDraftPipeline", "AiDraftJob", "AiBizType", "AiImageSupport", "AiPdfSupport",
+            "AdoptionEvidenceProbe", "AdoptionEvidence");
 
     @Test
     void commonAiMustNotReachIntoBusinessModules() {
@@ -67,7 +68,7 @@ class AiLayeringTest {
             }
         }
         assertTrue(violations.isEmpty(),
-                "外呼只能收在 common/ai，业务侧不得自建 HTTP 客户端:\n" + String.join("\n", violations));
+                "模型调用只能收在 common/ai，业务侧不得自建 HTTP 客户端:\n" + String.join("\n", violations));
         // 反过来也要成立：出口确实落在 common/ai 里，否则上面那条只是在扫一堆没有 HttpClient 的文件
         assertTrue(all.stream().filter(f -> relativize(f).startsWith("com/supplychain/common/ai/"))
                         .anyMatch(f -> read(f).contains("java.net.http.HttpClient")),
@@ -103,6 +104,28 @@ class AiLayeringTest {
         assertEquals(1, count(files, "JdkAiClient.java"), "HTTP 传输实现必须唯一");
         assertTrue(files.stream().noneMatch(f -> relativize(f).startsWith("com/supplychain/module/ai/")),
                 "不得另起 module/ai 包绕开 common/ai");
+    }
+
+    /**
+     * 采纳效果指标只认探针：把询价/采购/销售的 Mapper 直接注进指标 Service，
+     * 报表层就和三个业务模块焊死，而指标 SQL 恰是最没人回头验的一类代码。
+     * 拦的是「module.system 之外的任何业务包」而不是只带 Mapper 后缀的名字——entity 同样是表映射，
+     * 按类名筛会让「引业务 entity 再在内存里算」这条路合规地绕过去。
+     */
+    @Test
+    void adoptionMetricsReachBusinessFactsOnlyThroughProbes() {
+        Path service = sourceRoot()
+                .resolve("com/supplychain/module/system/service/impl/AiAdoptionMetricServiceImpl.java");
+        assertTrue(Files.exists(service), "指标实现类改名或搬走时这条门禁会空过");
+        List<String> imports = imports(service);
+        assertTrue(imports.contains("com.supplychain.common.ai.AdoptionEvidenceProbe"),
+                "既成事实要靠探针回查，探针被摘掉时这条要一起失败");
+        List<String> violations = imports.stream()
+                .filter(i -> i.startsWith("com.supplychain.module."))
+                .filter(i -> !i.startsWith(ALLOWED_BUSINESS_PACKAGE))
+                .toList();
+        assertTrue(violations.isEmpty(),
+                "采纳效果统计不得直接引用业务 Mapper 与业务表对象:\n" + String.join("\n", violations));
     }
 
     private long count(List<Path> files, String fileName) {

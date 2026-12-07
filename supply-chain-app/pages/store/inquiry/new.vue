@@ -31,6 +31,15 @@
 				placeholder-class="input-placeholder" :maxlength="500" auto-height />
 		</view>
 
+		<!-- 补货建议：规则建议每日生成，与 AI 开关无关 -->
+		<view v-if="pendingSuggestions.length > 0" class="suggest-bar">
+			<view class="suggest-copy">
+				<text class="suggest-title">补货建议 {{ pendingSuggestions.length }} 条</text>
+				<text class="suggest-sub">按近期销量与库存测算，填充后仍可修改</text>
+			</view>
+			<view class="suggest-btn" @tap="applySuggestions">按建议填充</view>
+		</view>
+
 		<!-- 分类筛选 -->
 		<scroll-view class="category-scroll" scroll-x enhanced show-scrollbar="false">
 			<view v-for="cat in categories" :key="cat.id" class="category-tag"
@@ -50,6 +59,12 @@
 				<view class="goods-info">
 					<text class="goods-name">{{ goods.productName }}</text>
 					<text class="goods-spec">规格: {{ goods.specification || '-' }}</text>
+					<view class="goods-suggest" v-if="suggestionIds[goods.id]">
+						<text class="goods-suggest-flag">已按建议填充</text>
+					</view>
+					<view class="goods-suggest pending" v-else-if="suggestionText(goods.id)">
+						<text>{{ suggestionText(goods.id) }}</text>
+					</view>
 					<view class="goods-price-row" v-if="goods.supplyPrice !== null && goods.supplyPrice !== undefined">
 						<text class="goods-price">¥{{ formatSupplyPrice(goods.supplyPrice) }}</text>
 						<text class="goods-price-unit">/{{ getUnitLabel(goods.unit) || '件' }}</text>
@@ -98,11 +113,13 @@
 	import {
 		getProductList,
 		getProductCategories,
-		createPurchaseRequest
+		createPurchaseRequest,
+		getReplenishmentSuggestions
 	} from '../../../utils/store-api'
 	import {
 		getDictItems,
-		getUnitLabel
+		getUnitLabel,
+		formatQty
 	} from '../../../utils/dict'
 
 	const loading = ref(false)
@@ -144,6 +161,9 @@
 	const cart = ref({})
 	// 单件商品数量上限，避免误输 99999 直接进入要货单
 	const MAX_ITEM_QTY = 9999
+	// 最近一次测算的补货建议；接口也会带回已忽略/已采纳的行，页面只对待处理行给数量与填充
+	const suggestions = ref([])
+	const suggestionIds = ref({})
 
 	// 计算属性
 	const filteredGoods = computed(() => {
@@ -159,12 +179,75 @@
 		return Object.values(cart.value).reduce((sum, qty) => sum + qty, 0)
 	})
 
-	// 单位标签统一用 utils/dict 的 getUnitLabel，字典缺项时用内置中文兜底
+	const pendingSuggestions = computed(() =>
+		suggestions.value.filter(item => item.status === 1 && Number(item.suggestedQty) > 0))
+
+	function suggestionOf(productId) {
+		return suggestions.value.find(item => item.productId === productId)
+	}
+
+	/**
+	 * 待处理行的句子在这里拼：服务端给的 unit 是字典码，直接接在数量后面会读成「建议补货 201」，
+	 * 单位一律过 getUnitLabel，与商品行下面的单位用同一套映射
+	 */
+	function suggestionText(productId) {
+		const item = suggestionOf(productId)
+		if (!item || item.status !== 1 || item.suggestedQty == null) return ''
+		return `建议补货 ${formatQty(item.suggestedQty)}${getUnitLabel(item.unit, '件')}`
+	}
 
 	// 供货价金额展示：统一两位小数，避免 5.2 / 5.20 两种形态混排
 	function formatSupplyPrice(price) {
 		const num = Number(price)
 		return isNaN(num) ? '0.00' : num.toFixed(2)
+	}
+
+	async function fetchSuggestions() {
+		try {
+			const res = await getReplenishmentSuggestions()
+			if (res.code === 200) {
+				suggestions.value = res.data || []
+			}
+		} catch (e) {
+			console.error('获取补货建议失败', e)
+		}
+	}
+
+	// 只填当前已加载的商品：列表按分类分页拉取，没加载的建议行填进购物车后门店在页面上看不到，
+	// 提交时却带着 suggestionId 一起进要货单，等于凭空多出一条没核对过的数量。
+	function applySuggestions() {
+		const loaded = new Set(allGoods.value.map(goods => goods.id))
+		const pending = pendingSuggestions.value
+		let filled = 0
+		pending.forEach(item => {
+			if (!loaded.has(item.productId)) return
+			// 建议数量可能带小数，购物车按整数件下单，向上取整后回填
+			const qty = Math.min(MAX_ITEM_QTY, Math.max(1, Math.ceil(Number(item.suggestedQty) || 0)))
+			cart.value[item.productId] = qty
+			suggestionIds.value[item.productId] = item.id
+			filled++
+		})
+		if (filled === 0) {
+			uni.showToast({
+				title: '当前列表没有可填充的建议',
+				icon: 'none'
+			})
+			return
+		}
+		const skipped = pending.length - filled
+		uni.showToast({
+			title: skipped > 0 ? `已填入 ${filled} 种，另有 ${skipped} 条不在列表` :
+				`已填入 ${filled} 种商品，可继续调整`,
+			icon: 'none'
+		})
+	}
+
+	// 商品被移出清单后不再携带建议 ID，否则提交时会采纳一条没买的数量
+	function dropSuggestion(goodsId) {
+		if (!suggestionIds.value[goodsId]) return
+		const next = { ...suggestionIds.value }
+		delete next[goodsId]
+		suggestionIds.value = next
 	}
 
 	async function fetchCategories() {
@@ -304,6 +387,7 @@
 			cart.value[goods.id]--
 			if (cart.value[goods.id] === 0) {
 				delete cart.value[goods.id]
+				dropSuggestion(goods.id)
 			}
 		}
 	}
@@ -318,6 +402,7 @@
 		let val = parseInt(raw, 10)
 		if (isNaN(val) || val <= 0) {
 			delete cart.value[goods.id]
+			dropSuggestion(goods.id)
 			uni.showToast({
 				title: '数量需大于 0，已从清单移除',
 				icon: 'none'
@@ -344,6 +429,7 @@
 			success: (res) => {
 				if (res.confirm) {
 					cart.value = {}
+					suggestionIds.value = {}
 					uni.showToast({
 						title: '已清空',
 						icon: 'success'
@@ -383,10 +469,12 @@
 						expectedArrivalTime: formData.value.expectedArrivalTime + ' 23:59:59',
 						urgentLevel: urgentLevels[urgentIndex.value].value,
 						remark: formData.value.remark,
-						items: items.map(([goodsId, quantity]) => ({
-							productId: parseInt(goodsId),
-							quantity: quantity
-						}))
+						items: items.map(([goodsId, quantity]) => {
+							const suggestionId = suggestionIds.value[goodsId]
+							return suggestionId
+								? { productId: parseInt(goodsId), quantity, suggestionId }
+								: { productId: parseInt(goodsId), quantity }
+						})
 					}
 
 					try {
@@ -433,6 +521,7 @@
 
 	onMounted(() => {
 		fetchCategories()
+		fetchSuggestions()
 		fetchGoods(true)
 	})
 </script>
@@ -502,6 +591,45 @@
 		color: #1f2937;
 		line-height: 1.6;
 		box-sizing: border-box;
+	}
+
+	/* 补货建议横幅 */
+	.suggest-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin: 20rpx 24rpx 0;
+		padding: 22rpx 24rpx;
+		background: #eef3ff;
+		border-radius: 20rpx;
+	}
+
+	.suggest-copy {
+		display: flex;
+		flex-direction: column;
+		gap: 6rpx;
+	}
+
+	.suggest-title {
+		font-size: 26rpx;
+		font-weight: 600;
+		color: #1f2a44;
+	}
+
+	.suggest-sub {
+		font-size: 22rpx;
+		color: #6b7890;
+	}
+
+	.suggest-btn {
+		flex-shrink: 0;
+		padding: 12rpx 26rpx;
+		border-radius: 999rpx;
+		background: linear-gradient(135deg, #4f6ef7, #3b5bdb);
+		color: #ffffff;
+		font-size: 24rpx;
+		font-weight: 600;
+		box-shadow: 0 4rpx 10rpx rgba(59, 91, 219, 0.22);
 	}
 
 	/* 分类筛选（胶囊 pill） */
@@ -599,6 +727,24 @@
 		font-size: 23rpx;
 		color: #8a94a6;
 		margin-top: 8rpx;
+	}
+
+	.goods-suggest {
+		margin-top: 6rpx;
+	}
+
+	.goods-suggest-flag {
+		display: inline-flex;
+		padding: 2rpx 12rpx;
+		border-radius: 8rpx;
+		background: #eef3ff;
+		color: #3b5bdb;
+		font-size: 20rpx;
+	}
+
+	.goods-suggest.pending text {
+		font-size: 21rpx;
+		color: #3b5bdb;
 	}
 
 	/* 供货价：取自总部供货价格本，门店选品时就能看到拿货价与起订量 */

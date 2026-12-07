@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * AI 调用记录的状态分布，与列表共用同一段筛选（不含 status）。
- * 只有计数：采纳率与失败率的分母要剔掉未外呼与未处置的行，归 plan §7 的唯一口径入口。
+ * 只有计数：采纳率与失败率的分母要剔掉未调用模型与未处置的行，归 plan §7 的唯一口径入口。
  *
  * @author supply-chain
  * @since 2026-12-06

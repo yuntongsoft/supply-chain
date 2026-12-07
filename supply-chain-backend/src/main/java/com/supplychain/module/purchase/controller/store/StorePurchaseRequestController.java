@@ -5,10 +5,14 @@ import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.product.dto.ProductCategorySimpleDTO;
 import com.supplychain.module.product.dto.ProductSimpleDTO;
 import com.supplychain.module.purchase.dto.PurchaseRequestDetailDTO;
+import com.supplychain.module.purchase.dto.ReplenishmentSuggestionStoreDTO;
+import com.supplychain.module.purchase.service.ReplenishmentSuggestionService;
 import com.supplychain.module.store.entity.Store;
+import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.product.service.ProductCategoryService;
 import com.supplychain.module.product.service.ProductService;
 import com.supplychain.module.store.service.StorePurchaseRequestService;
@@ -48,6 +52,10 @@ public class StorePurchaseRequestController {
      * 商品分类服务，提供门店端分类下拉数据
      */
     private final ProductCategoryService productCategoryService;
+    /**
+     * 补货建议服务，提供门店端「按建议填充」
+     */
+    private final ReplenishmentSuggestionService replenishmentSuggestionService;
 
     @PostMapping("/create")
     @Operation(summary = "新建要货单")
@@ -72,6 +80,12 @@ public class StorePurchaseRequestController {
     @Operation(summary = "获取商品分类列表")
     public Result<List<ProductCategorySimpleDTO>> categoryList() {
         return Result.success(productCategoryService.getCategoryList());
+    }
+
+    @GetMapping("/suggestion-list")
+    @Operation(summary = "补货建议列表（按建议填充）")
+    public Result<List<ReplenishmentSuggestionStoreDTO>> suggestionList() {
+        return Result.success(replenishmentSuggestionService.listForStore(currentStoreId()));
     }
 
     @GetMapping("/product-list")
@@ -103,5 +117,13 @@ public class StorePurchaseRequestController {
     public Result<Void> withdraw(@PathVariable Long id) {
         storePurchaseRequestService.withdraw(id);
         return Result.success();
+    }
+
+    private Long currentStoreId() {
+        StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
+        if (account == null) {
+            throw new BusinessException("NOT_LOGGED_IN", "未登录或登录已过期");
+        }
+        return account.getStoreId();
     }
 }

@@ -2,9 +2,9 @@
   <div class="report">
     <PageHeader title="数据报表" description="多维度供应链业务分析报表，支持导出与可视化展示" />
 
-    <!-- 时间切换 -->
+    <!-- 时间切换：周报按自然周取数，区间由周报面板自己选，不跟着这里的相对区间走 -->
     <FilterBar>
-      <el-radio-group v-model="timeRange" @change="handleTimeRangeChange">
+      <el-radio-group v-if="activeTab !== 'weekly'" v-model="timeRange" @change="handleTimeRangeChange">
         <el-radio-button value="week">本周</el-radio-button>
         <el-radio-button value="month">本月</el-radio-button>
         <el-radio-button value="quarter">本季度</el-radio-button>
@@ -12,7 +12,7 @@
         <el-radio-button value="custom">自定义</el-radio-button>
       </el-radio-group>
       <el-date-picker
-        v-if="timeRange === 'custom'"
+        v-if="activeTab !== 'weekly' && timeRange === 'custom'"
         v-model="dateRange"
         type="daterange"
         range-separator="至"
@@ -22,12 +22,17 @@
         style="width: 260px"
       />
       <template #extra>
-        <el-button v-permission="'report:export'" type="primary" plain :loading="exportLoading" @click="handleExport">导出当前报表</el-button>
+        <el-button v-if="activeTab !== 'weekly'" v-permission="'report:export'" type="primary" plain :loading="exportLoading" @click="handleExport">导出当前报表</el-button>
       </template>
     </FilterBar>
 
     <!-- 标签页 -->
     <ContentCard>
+      <ReportAskPanel
+        v-if="activeTab !== 'weekly'"
+        :start-date="currentDateRange.startDate"
+        :end-date="currentDateRange.endDate"
+      />
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <!-- 门店报表 -->
         <el-tab-pane label="门店多维分析" name="store">
@@ -133,6 +138,11 @@
             </el-table>
           </div>
         </el-tab-pane>
+
+        <!-- 运营周报 -->
+        <el-tab-pane label="运营周报" name="weekly">
+          <WeeklyReportPanel />
+        </el-tab-pane>
       </el-tabs>
     </ContentCard>
   </div>
@@ -148,6 +158,8 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import StatCard from '@/components/StatCard.vue'
+import ReportAskPanel from '@/components/ReportAskPanel.vue'
+import WeeklyReportPanel from './components/WeeklyReportPanel.vue'
 import { 
   Shop, 
   ShoppingCart, 
@@ -249,7 +261,7 @@ const firstTooltipParam = (params: echarts.TooltipComponentFormatterCallbackPara
 
 const currentDateRange = computed(() => {
   const now = new Date()
-  if (timeRange.value === 'custom' && dateRange.value.length === 2) {
+  if (timeRange.value === 'custom' && dateRange.value?.length === 2) {
     return {
       startDate: formatDate(dateRange.value[0]),
       endDate: formatDate(dateRange.value[1])
@@ -548,7 +560,7 @@ const handleTabChange = (val: string) => {
 }
 
 const handleExport = async () => {
-  if (timeRange.value === 'custom' && dateRange.value.length !== 2) {
+  if (timeRange.value === 'custom' && dateRange.value?.length !== 2) {
     ElMessage.warning('请选择日期范围')
     return
   }

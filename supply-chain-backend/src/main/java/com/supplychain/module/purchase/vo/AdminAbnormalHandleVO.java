@@ -28,4 +28,8 @@ public class AdminAbnormalHandleVO {
 
     @Schema(description = "管理员备注")
     private String adminRemark;
+
+    /** 按 AI 草稿填写备注后提交时带回，纯人工处理不传 */
+    @Schema(description = "AI 草稿任务ID，用于回写采纳")
+    private Long aiTaskId;
 }

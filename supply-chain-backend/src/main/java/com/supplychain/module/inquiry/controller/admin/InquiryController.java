@@ -248,7 +248,7 @@ public class InquiryController {
     }
 
     /**
-     * 建单选供应商时的名单与截止日建议：读绑定关系与历史报价行现算，不写任何表也不外呼模型，
+     * 建单选供应商时的名单与截止日建议：读绑定关系与历史报价行现算，不写任何表也不调用模型，
      * 所以是 GET，也不受 ai_global_enabled 约束——关掉 AI 不能顺手关掉建单参考。
      */
     @GetMapping("/supplier-shortlist")

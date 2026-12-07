@@ -44,13 +44,16 @@ public class AiCallRequest {
     private String userPrompt;
 
     /**
-     * 视觉通道的附件，已按 ai-integration-plan §6.4 第 5 步重编码的 data URL。
+     * 视觉通道的附件，已由 AiImageSupport 或 AiPdfSupport 卡上限、缩放并重编码成 data URL。
      * 价格以像素形态出境，不进 payload，因此不受字段白名单约束，但受本环节的分级上限与选模过滤约束。
      */
     private List<String> imageDataUrls;
 
     /** 强类型草稿类里真实存在的键，模型多返回的字段在此丢弃 */
     private Set<String> outputFields;
+
+    /** 该环节专属的「声称动作已完成」短语，通用词表不收领域词，见 {@link AiTextGuard} */
+    private List<String> textPhrases;
 
     /** 串联场景已写入的 status=0 行 ID，执行完更新它而不是新插一行 */
     private Long pendingLogId;

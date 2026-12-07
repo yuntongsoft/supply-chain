@@ -7,11 +7,13 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.AiPurchaseDraftDTO;
+import com.supplychain.module.purchase.dto.ApprovalRiskDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
 import com.supplychain.module.purchase.service.PurchaseOrderService;
 import com.supplychain.module.purchase.support.AiPurchaseDraftSupport;
+import com.supplychain.module.purchase.support.ApprovalRiskSupport;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
@@ -43,6 +45,7 @@ public class PurchaseOrderController {
      */
     private final PurchaseOrderService purchaseOrderService;
     private final AiPurchaseDraftSupport aiPurchaseDraftSupport;
+    private final ApprovalRiskSupport approvalRiskSupport;
 
     @PostMapping("/create")
     @SaCheckPermission("purchaseOrder:create")
@@ -123,6 +126,22 @@ public class PurchaseOrderController {
     @Operation(summary = "回查最近一次采购单草稿建议")
     public Result<AiPurchaseDraftDTO> aiDraft(@PathVariable Long id) {
         return Result.success(aiPurchaseDraftSupport.latest(id));
+    }
+
+    /**
+     * 详情里的风险提示：超历史、重复下单、库存覆盖不足由服务端规则算出，打开详情就核对一次；
+     * aiSummary=true 才追加一句模型摘要。这里不改采购单，只落 ai_task_log，所以用 POST
+     */
+    @PostMapping("/{id}/risk-summary")
+    @OperationLog(module = "采购管理", operationType = "风险摘要", description = "生成采购单风险摘要，采购单ID: #{#id}")
+    public Result<ApprovalRiskDTO> riskSummary(@PathVariable Long id,
+                                              @RequestParam(defaultValue = "false") boolean aiSummary) {
+        // 规则信号是详情的一部分，读权限就够；追加摘要会消耗模型额度并落一条调用记录，
+        // 按改单档收口，与「直接询价带采购价相当于定标改价要另验询价权限」同一套条件校验
+        if (aiSummary) {
+            StpUtil.checkPermission("purchaseOrder:edit");
+        }
+        return Result.success(approvalRiskSupport.orderRisk(id, aiSummary));
     }
 
     @PostMapping("/create-from-direct-inquiry")

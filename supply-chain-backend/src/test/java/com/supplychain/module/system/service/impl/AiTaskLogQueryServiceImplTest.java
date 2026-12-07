@@ -2,6 +2,7 @@ package com.supplychain.module.system.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.supplychain.common.ai.AiBizType;
+import com.supplychain.common.ai.AiEnd;
 import com.supplychain.common.ai.AiSwitchGuard;
 import com.supplychain.common.ai.AiTaskLedger;
 import com.supplychain.common.ai.AiTaskType;
@@ -114,7 +115,7 @@ class AiTaskLogQueryServiceImplTest {
     void draftLookupMustStaySilentWhenTheGlobalSwitchIsOff() {
         when(sysConfigMapper.selectList(any())).thenReturn(List.of());
 
-        assertNull(service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L));
+        assertNull(service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L, AiEnd.ADMIN));
         verifyNoInteractions(aiTaskLogMapper);
     }
 
@@ -125,7 +126,7 @@ class AiTaskLogQueryServiceImplTest {
                 config(AiSwitchGuard.KEY_GLOBAL, AiSwitchGuard.VALUE_ON),
                 config("ai_llm_disabled_tasks", "bid_evaluation")));
 
-        assertNull(service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L));
+        assertNull(service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L, AiEnd.ADMIN));
         verifyNoInteractions(aiTaskLogMapper);
     }
 
@@ -136,7 +137,8 @@ class AiTaskLogQueryServiceImplTest {
         when(aiTaskLogMapper.selectOne(any())).thenReturn(generated(31L));
         when(aiTaskLogMapper.selectById(31L)).thenReturn(generated(31L));
 
-        AiDraftDTO draft = service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L);
+        AiDraftDTO draft = service.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, 12L,
+                AiEnd.ADMIN);
 
         assertNotNull(draft);
         assertEquals(31L, draft.getLogId().longValue());

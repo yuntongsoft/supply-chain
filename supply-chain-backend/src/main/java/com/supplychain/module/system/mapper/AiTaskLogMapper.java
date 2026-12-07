@@ -38,4 +38,33 @@ public interface AiTaskLogMapper extends BaseMapper<AiTaskLog> {
      * 审计页状态分布，与分页共用同一段筛选（不含 status）
      */
     List<Map<String, Object>> countByStatus(@Param("q") AiTaskLogQueryVO query);
+
+    /**
+     * 采纳效果视图：环节 × 状态 的行数，一次取回整个时间窗，不 join 业务表。
+     * 页面上的「生成/采纳/忽略」直接由这组数算出，批量环节另有行级口径覆盖。
+     */
+    List<Map<String, Object>> countTaskStatus(@Param("start") LocalDateTime start,
+                                              @Param("end") LocalDateTime end);
+
+    /**
+     * 失败与拦截原因分布：带原因的行的，以及状态为失败却没落原因的行
+     */
+    List<Map<String, Object>> countReasonByTask(@Param("start") LocalDateTime start,
+                                                @Param("end") LocalDateTime end);
+
+    /**
+     * 串联产生的行（手动点击以外）的执行情况：状态分布与最早一条待执行的产生时间，
+     * 调度只投递不调用模型，卡住的行只能靠这里看见
+     */
+    List<Map<String, Object>> countChainedStatus(@Param("start") LocalDateTime start,
+                                                 @Param("end") LocalDateTime end);
+
+    /**
+     * 已采纳行样本，交给各环节探针回查既成事实。
+     * 只取比对要用的列并限量：一环节几行草稿时全表读回来说不上快，draft_values 还可能很长。
+     */
+    List<AiTaskLog> selectAdoptedSample(@Param("taskType") String taskType,
+                                        @Param("start") LocalDateTime start,
+                                        @Param("end") LocalDateTime end,
+                                        @Param("limit") int limit);
 }

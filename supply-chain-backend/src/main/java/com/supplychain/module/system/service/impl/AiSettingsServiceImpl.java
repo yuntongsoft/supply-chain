@@ -46,7 +46,7 @@ public class AiSettingsServiceImpl implements AiSettingsService {
     /** 参数行缺失时补建用的元数据，与基座迁移脚本的第 3 节保持一致 */
     private static final String CONFIG_GROUP = "system";
     private static final String GLOBAL_NAME = "AI 起草总开关";
-    private static final String GLOBAL_REMARK = "唯一开闸：1-开启 0-关闭。关闭后不发起任何外呼，已生成的草稿保留不删";
+    private static final String GLOBAL_REMARK = "唯一开闸：1-开启 0-关闭。关闭后不发起任何模型调用，已生成的草稿保留不删";
     private static final String TASKS_NAME = "AI 环节级关闭清单";
     private static final String TASKS_REMARK = "逗号分隔 task_type，只能在总闸之上收紧；纯规则环节写进来会被保存拒绝";
 
@@ -127,7 +127,7 @@ public class AiSettingsServiceImpl implements AiSettingsService {
     }
 
     /**
-     * 参数行被禁用时判定按「未启用」走，只写值会让页面显示已开启、服务端仍不外呼，
+     * 参数行被禁用时判定按「未启用」走，只写值会让页面显示已开启、服务端仍不调用模型，
      * 所以写值同时把该行恢复启用；行缺失则按迁移脚本的口径补建。
      */
     private void writeKey(String configKey, String configValue, String configName, String remark) {

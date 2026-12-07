@@ -1,5 +1,5 @@
 import request from './request'
-import type { AiEntrance, AiLogQuery, AiModel, AiSettings, AiTaskLog, AiTaskStatusCount } from '@/types'
+import type { AiAdoptionMetrics, AiEntrance, AiLogQuery, AiModel, AiSettings, AiTaskLog, AiTaskStatusCount, ReplenishmentPolicy, ReplenishmentQuery, ReplenishmentSuggestion } from '@/types'
 
 // ==================== 通用类型 ====================
 export interface PageParam {
@@ -140,6 +140,10 @@ export const purchaseRequestApi = {
   },
   getReviewLog(params?: { requestId?: number }) {
     return request.get('/purchase-request/review-log', { params })
+  },
+  // 审批风险核对：aiSummary=false 只回规则信号，true 才调用模型并落 ai_task_log，所以整体用 POST
+  riskSummary(id: number, aiSummary: boolean) {
+    return request.post(`/purchase-request/${id}/risk-summary`, null, { params: { aiSummary } })
   },
   // 导入思迅要货明细Excel
   importAggregate(file: File) {
@@ -294,6 +298,10 @@ export const purchaseOrderApi = {
   getAiDraft(id: number) {
     return request.get(`/purchase-order/${id}/ai-draft`)
   },
+  // 审批风险核对：与要货单同一口径，aiSummary=true 才调用模型
+  riskSummary(id: number, aiSummary: boolean) {
+    return request.post(`/purchase-order/${id}/risk-summary`, null, { params: { aiSummary } })
+  },
 }
 
 // ==================== 异常管理 PurchaseOrderAbnormal ====================
@@ -303,12 +311,20 @@ export const abnormalApi = {
     return request.post(`/purchase-order-abnormal/mark/${orderId}`, data)
   },
   // 供应商响应异常
-  supplierRespond(abnormalId: number, data: { response: string }) {
+  supplierRespond(abnormalId: number, data: { response: string; aiTaskId?: number | null }) {
     return request.post(`/purchase-order-abnormal/supplier/respond/${abnormalId}`, data)
   },
   // 管理员处理异常
-  adminHandle(abnormalId: number, data: { handleMethod: string; refundAmount?: number; compensationAmount?: number; adminRemark?: string }) {
+  adminHandle(abnormalId: number, data: { handleMethod: string; refundAmount?: number; compensationAmount?: number; adminRemark?: string; aiTaskId?: number | null }) {
     return request.post(`/purchase-order-abnormal/handle/${abnormalId}`, data)
+  },
+  // 生成异常处理草稿：一次模型调用记一行调用日志，所以是 POST
+  generateAiDraft(abnormalId: number) {
+    return request.post(`/purchase-order-abnormal/${abnormalId}/ai-draft`)
+  },
+  // 回查最近一条未处置的草稿：只读，重开弹窗时不必再等一次模型
+  getAiDraft(abnormalId: number) {
+    return request.get(`/purchase-order-abnormal/${abnormalId}/ai-draft`)
   },
   // 管理员关闭异常工单
   close(abnormalId: number, reason?: string) {
@@ -530,6 +546,18 @@ export const reportApi = {
   },
   exportReport(params: { reportType: string; startDate?: string; endDate?: string; keyword?: string }) {
     return request.get('/report/export', { params, responseType: 'blob' })
+  },
+  /** 一次问答会写一行 ai_task_log，按约定用 POST */
+  ask(data: { question: string; startDate?: string; endDate?: string }) {
+    return request.post('/report/ai-ask', data)
+  },
+  // 周报只读取数：不写 ai_task_log，所以是 GET
+  getWeekly(params: { weekStart?: string }) {
+    return request.get('/report/weekly', { params })
+  },
+  /** 一次摘要会写一行 ai_task_log，按约定用 POST；weekStart 走查询参数与取数接口保持同一形态 */
+  weeklySummary(weekStart?: string) {
+    return request.post('/report/weekly/ai-summary', null, { params: { weekStart } })
   },
   // 采购价格趋势分析
   getPriceTrend(params: { productId?: number; supplierId?: number; startDate?: string; endDate?: string }) {
@@ -888,6 +916,48 @@ export const systemApi = {
 }
 
 // ==================== 销售 Sales ====================
+export interface SaleImportMappingItem {
+  sourceHeader: string
+  targetColumn: string
+}
+
+export interface SaleImportRowOverride {
+  rowNum: number
+  productId: number
+}
+
+export interface SaleImportMapping {
+  mappings: SaleImportMappingItem[]
+  overrides: SaleImportRowOverride[]
+}
+
+export interface SaleImportPreviewRow {
+  rowNum: number
+  status: 'INVALID' | 'PRODUCT_UNMATCHED'
+  message: string
+  externalNo?: string
+  storeCode?: string
+  productCode?: string
+  productName?: string
+  specification?: string
+  qtyText?: string
+}
+
+export interface SaleImportPreview {
+  readyToImport: boolean
+  totalRows: number
+  okRows: number
+  invalidRows: number
+  unmatchedRows: number
+  mappings: SaleImportMappingItem[]
+  unmappedHeaders: string[]
+  missingColumns: string[]
+  problemRows: SaleImportPreviewRow[]
+  aiStatus?: string
+  aiMessage?: string
+  message?: string
+}
+
 export const saleApi = {
   getOrderList(params?: PageParam & {
     storeId?: number
@@ -914,9 +984,19 @@ export const saleApi = {
   cancelOrder(id: number) {
     return request.post(`/sales/order/${id}/cancel`)
   },
-  importOrders(file: File) {
+  previewImportOrders(file: File) {
     const formData = new FormData()
     formData.append('file', file)
+    return request.post('/sales/order/import/preview', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+  importOrders(file: File, mapping?: SaleImportMapping) {
+    const formData = new FormData()
+    formData.append('file', file)
+    if (mapping) {
+      formData.append('mapping', new Blob([JSON.stringify(mapping)], { type: 'application/json' }))
+    }
     return request.post('/sales/order/import', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
@@ -986,7 +1066,7 @@ export const aiApi = {
   setDefaultModel(id: number) {
     return request.put<void>(`/ai/model/${id}/default`)
   },
-  /** 连通测试是关闸后唯一仍然外呼的动作：探针不含业务数据，否则配置页会被自己锁死 */
+  /** 连通测试是关闸后唯一仍然调用模型的动作：探针不含业务数据，否则配置页会被自己锁死 */
   testModel(id: number) {
     return request.post<AiModel>(`/ai/model/${id}/test`)
   },
@@ -995,5 +1075,40 @@ export const aiApi = {
   },
   getLogStatusCount(params: AiLogQuery) {
     return request.get<AiTaskStatusCount>('/ai/log/status-count', { params })
+  },
+  /** 采纳效果与安全审计：只认时间窗，环节与模型那些筛选属于调用记录列表 */
+  getAdoptionMetrics(params: { startTime?: string; endTime?: string }) {
+    return request.get<AiAdoptionMetrics>('/ai/log/adoption-metrics', { params })
+  },
+}
+
+// ==================== 补货建议 Replenishment ====================
+export const replenishmentApi = {
+  getList(params: ReplenishmentQuery & PageParam) {
+    return request.get<PageResult<ReplenishmentSuggestion>>('/replenishment/list', { params })
+  },
+  generate() {
+    return request.post<{
+      asOfDate: string
+      suggestionCount: number
+      pendingCount: number
+      coolingSkipped: number
+      settledRows: number
+      aiTaskCount: number
+      aiDisabled: boolean
+    }>('/replenishment/generate')
+  },
+  /** 忽略单行并进入冷却；不做批量忽略，避免忽略率在一次点击里跳变 */
+  ignore(id: number) {
+    return request.post<void>(`/replenishment/${id}/ignore`)
+  },
+  getPolicies() {
+    return request.get<ReplenishmentPolicy[]>('/replenishment/policies')
+  },
+  savePolicy(data: ReplenishmentPolicy) {
+    return request.post<number>('/replenishment/policy', data)
+  },
+  exportSuggestions(params: ReplenishmentQuery) {
+    return request.get('/replenishment/export', { params, responseType: 'blob' })
   },
 }

@@ -39,6 +39,16 @@ export function createPurchaseRequest(data) {
 }
 
 /**
+ * 本门店最近一次测算的补货建议，供新建要货单时「按建议填充」
+ */
+export function getReplenishmentSuggestions() {
+  return request({
+    url: '/api/store/purchase-request/suggestion-list',
+    method: 'GET'
+  })
+}
+
+/**
  * 撤回待审核要货单
  */
 export function withdrawPurchaseRequest(id) {

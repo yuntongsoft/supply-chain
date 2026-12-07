@@ -262,7 +262,7 @@ class AiSettingsServiceImplTest {
     }
 
     /**
-     * 参数行被禁用时判定按未启用走，只写值会让页面显示已开启而服务端不外呼，所以写值同时恢复该行
+     * 参数行被禁用时判定按未启用走，只写值会让页面显示已开启而服务端不调用模型，所以写值同时恢复该行
      */
     @Test
     void saveMustReEnableDisabledRow() {

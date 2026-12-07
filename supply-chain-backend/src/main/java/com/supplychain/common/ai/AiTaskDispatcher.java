@@ -28,7 +28,7 @@ public class AiTaskDispatcher {
 
     /**
      * 有事务时挂到 afterCommit，没有事务时立即投递：
-     * 审核事务内同步外呼的话，AI 超时会把整笔审核一起回滚（ai-integration-plan §6.1）。
+     * 审核事务内同步调用模型的话，AI 超时会把整笔审核一起回滚。
      */
     public void dispatchAfterCommit(Runnable job) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {

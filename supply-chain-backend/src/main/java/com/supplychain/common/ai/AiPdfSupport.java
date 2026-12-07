@@ -57,7 +57,7 @@ public final class AiPdfSupport {
     }
 
     /**
-     * @throws BusinessException 文件不是 PDF、需要密码、解不开或页图压不进预算——调用侧据此拒收，不发起外呼
+     * @throws BusinessException 文件不是 PDF、需要密码、解不开或页图压不进预算——调用侧据此拒收，不发起模型调用
      */
     public static Pages jpegPages(byte[] source) {
         if (source == null || source.length == 0) {

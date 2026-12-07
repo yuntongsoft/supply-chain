@@ -3,6 +3,8 @@ package com.supplychain.module.sales.service;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.sales.dto.SaleOrderDTO;
+import com.supplychain.module.sales.vo.SaleImportMappingVO;
+import com.supplychain.module.sales.vo.SaleImportPreviewVO;
 import com.supplychain.module.sales.vo.SaleImportResultVO;
 import com.supplychain.module.sales.vo.SaleOrderQueryVO;
 import com.supplychain.module.sales.vo.SaleOrderSaveVO;
@@ -53,11 +55,22 @@ public interface SaleOrderService {
     void cancel(Long id, Long storeId);
 
     /**
-     * 从 Excel 导入销售单，同一外部单号合并为一张单
-     * 整批事务：行级校验失败或库存不足都会整批回滚；外部单号已存在的单跳过
+     * 预检销售导入文件：认表头、逐行校验并列出未匹配商品，不写业务表。
+     * 认列时可能在本地别名表之外补问一次模型，这是整条链路唯一的调用点
      *
      * @param file Excel 文件
+     * @return 表头映射、问题行与能否导入的结论
+     */
+    SaleImportPreviewVO previewImport(MultipartFile file);
+
+    /**
+     * 从 Excel 导入销售单，同一外部单号合并为一张单
+     * 整批事务：行级校验失败或库存不足都会整批回滚；外部单号已存在的单跳过。
+     * 提交不再调用模型，按前端确认过的映射重放文件
+     *
+     * @param file    Excel 文件
+     * @param mapping 预览阶段确认过的表头映射与手工修正，可为空
      * @return 导入结果
      */
-    SaleImportResultVO importSales(MultipartFile file);
+    SaleImportResultVO importSales(MultipartFile file, SaleImportMappingVO mapping);
 }

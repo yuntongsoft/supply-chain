@@ -75,4 +75,56 @@
         GROUP BY l.status
     </select>
 
+    <!--
+      指标视图整段不 join 业务表：按环节的分布只要账本自己就够，
+      挂三张单据表的 LEFT JOIN 会让一次翻页变成一次报表扫描。
+    -->
+    <select id="countTaskStatus" resultType="java.util.LinkedHashMap">
+        SELECT l.task_type AS taskType, l.status AS status, COUNT(*) AS total
+        FROM ai_task_log l
+        WHERE l.deleted = 0
+          AND l.create_time &gt;= #{start}
+          AND l.create_time &lt;= #{end}
+        GROUP BY l.task_type, l.status
+    </select>
+
+    <!-- error_msg 存的是原因码；状态 4-失败或跳过的行有整批没落码的（开关关闭时直接跳过），按空码归一档。
+         分组带上状态：TEXT_UNVERIFIED 这类码在「已生成但依据被换成固定句子」的行上也会出现，
+         两块视图要的口径不同，读的人得能把「没跑成」和「跑成了但说明没过复核」分开数 -->
+    <select id="countReasonByTask" resultType="java.util.LinkedHashMap">
+        SELECT l.task_type AS taskType, l.error_msg AS errorCode, l.status AS status, COUNT(*) AS total
+        FROM ai_task_log l
+        WHERE l.deleted = 0
+          AND l.create_time &gt;= #{start}
+          AND l.create_time &lt;= #{end}
+          AND (l.error_msg IS NOT NULL OR l.status = 4)
+        GROUP BY l.task_type, l.error_msg, l.status
+        ORDER BY total DESC
+    </select>
+
+    <!-- trigger_type 2-上游串联：定时批量与手动点击的行不在这儿，它们的成败看上面的环节分布 -->
+    <select id="countChainedStatus" resultType="java.util.LinkedHashMap">
+        SELECT l.status AS status, COUNT(*) AS total, MIN(l.create_time) AS earliest
+        FROM ai_task_log l
+        WHERE l.deleted = 0
+          AND l.trigger_type = 2
+          AND l.create_time &gt;= #{start}
+          AND l.create_time &lt;= #{end}
+        GROUP BY l.status
+    </select>
+
+    <!-- 状态 2-已采纳；按采纳时间倒序，截断时留下的是离现在最近的结论 -->
+    <select id="selectAdoptedSample" resultType="com.supplychain.module.system.entity.AiTaskLog">
+        SELECT id, task_type, biz_type, biz_id, store_id, supplier_id, end_code,
+               trigger_type, status, confidence, draft_values, adopted_time, create_time
+        FROM ai_task_log
+        WHERE deleted = 0
+          AND status = 2
+          AND task_type = #{taskType}
+          AND create_time &gt;= #{start}
+          AND create_time &lt;= #{end}
+        ORDER BY COALESCE(adopted_time, create_time) DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
 </mapper>

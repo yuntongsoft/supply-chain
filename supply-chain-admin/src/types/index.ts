@@ -238,3 +238,259 @@ export interface AiTaskStatusCount {
   /** 时间窗被服务端兜底或收敛时的说明，所选区间原样生效时为空 */
   windowNote?: string
 }
+
+/**
+ * 采纳效果的一个环节。比对结论固定三句：已按建议执行 / 与建议不同 / 无可比对的实际单据，
+ * 服务端已把环节名与差量说明翻成中文，页面不再渲染 taskType 这类标识。
+ */
+export interface AiAdoptionTask {
+  /** 只用于回跳调用记录列表时带上筛选，不显示 */
+  taskType?: string
+  taskLabel: string
+  generated?: number
+  adopted?: number
+  ignored?: number
+  pending?: number
+  /** 批量环节的失败按批次计，与整行的条数口径不同，服务端给 null 时本列留空 */
+  failed?: number | null
+  insufficient?: number | null
+  countNote?: string
+  comparable?: boolean
+  notApplicableReason?: string
+  asAdvised?: number
+  differed?: number
+  noActualRecord?: number
+  adoptionRate?: number | null
+  modifyRate?: number | null
+  diffNote?: string
+  sampleNote?: string
+}
+
+/** 失败与拦截原因的一行：环节 × 原因 × 条数 */
+export interface AiAdoptionReason {
+  taskType?: string
+  taskLabel?: string
+  errorCode?: string
+  reasonLabel: string
+  count?: number
+}
+
+/** 采纳效果与安全审计整页出参 */
+export interface AiAdoptionMetrics {
+  startTime?: string
+  endTime?: string
+  windowNote?: string
+  totalRows?: number
+  tasks?: AiAdoptionTask[]
+  reasons?: AiAdoptionReason[]
+  reasonNote?: string
+  security?: {
+    outboundBlocked?: number
+    inboundBlocked?: number
+    rationaleUnverified?: number
+  }
+  chained?: {
+    pending?: number
+    generated?: number
+    adopted?: number
+    ignored?: number
+    failed?: number
+    oldestPendingTime?: string
+    note?: string
+  }
+  retentionDays?: number
+  retentionNote?: string
+}
+
+/** 管理端补货建议行；reason 是模型依据，仅管理端下发，门店端出参不含该字段 */
+export interface ReplenishmentSuggestion {
+  id: number
+  asOfDate: string
+  storeId: number
+  storeName?: string
+  productId: number
+  productCode?: string
+  productName?: string
+  specification?: string
+  unit?: string
+  avgDailyQty?: number
+  dailyStddev?: number
+  leadDays?: number
+  availableQty?: number
+  pendingRecvQty?: number
+  receivedQty?: number
+  damagedQty?: number
+  safetyQty?: number
+  suggestedQty?: number
+  /** 0-数据不足 1-待处理 2-已采纳 3-已忽略 */
+  status: number
+  /** 数据不足时缺的是哪一项，其他状态为空 */
+  statusHint?: string
+  ignoreTime?: string
+  ignoredUntil?: string
+  reason?: string
+  requestId?: number
+  requestNo?: string
+  requestStatus?: string
+}
+
+/** 补货建议筛选条件 */
+export interface ReplenishmentQuery {
+  storeId?: number
+  status?: number
+  startDate?: string
+  endDate?: string
+  keyword?: string
+}
+
+/** 补货策略：范围命中哪一行就整行生效 */
+export interface ReplenishmentPolicy {
+  id?: number
+  /** 0-全局 1-门店 2-分类 3-商品 */
+  scopeType: number
+  scopeId?: number
+  /** 范围对象名称，全局为「全部商品」 */
+  scopeName?: string
+  lookbackDays: number
+  reviewDays: number
+  serviceLevel: number
+  minOrderQty?: number | null
+  ignoreCooldownDays: number
+  enabled: number
+  remark?: string
+  createTime?: string
+  updateTime?: string
+}
+
+/** 一条审批风险信号：判定与文案都在服务端算好，前端只按 state 上色 */
+export interface ApprovalRiskSignal {
+  /** OVER_HISTORY / DUPLICATE / STOCK_COVERAGE / URGENCY */
+  code: string
+  label?: string
+  hit: boolean
+  /** HIT-需要看一眼 INFO-已核对且正常 NA-样本不足，给不出结论 */
+  state?: 'HIT' | 'INFO' | 'NA' | string
+  detail?: string
+  quantity?: number | null
+  baseline?: number | null
+}
+
+/** 审核时该重点看哪几行，按倍数降序、覆盖天数升序排 */
+export interface ApprovalRiskItem {
+  productCode?: string
+  productName?: string
+  quantity?: number | null
+  historyQty?: number | null
+  multiple?: number | null
+  coverageDays?: number | null
+  note?: string
+}
+
+/**
+ * 审批风险摘要出参：signals 与各项数值来自本地规则，AI 关闭时照常给；
+ * 只有 aiSummary 来自模型，出参里没有「建议通过/驳回」这一项
+ */
+export interface ApprovalRisk {
+  docType?: string
+  docId?: number
+  docNo?: string
+  riskLevel?: string
+  itemCount?: number
+  totalQty?: number | null
+  historyDays?: number
+  historyAvgQty?: number | null
+  /** 参与历史均值的单据数，小于 2 就不构成可比基准 */
+  historyDocs?: number | null
+  duplicateCount?: number
+  duplicateDocs?: string[]
+  stockCoverageDays?: number | null
+  coverageFloorDays?: number | null
+  urgentLevel?: string
+  urgentLabel?: string
+  signals?: ApprovalRiskSignal[]
+  focusItems?: ApprovalRiskItem[]
+  aiSummary?: string
+  /** READY-拿到摘要，NONE-本次只核对规则未调用模型，其余是错误码 */
+  aiReason?: string
+  aiMessage?: string
+  aiTaskId?: number | null
+  model?: string
+  generatedTime?: string
+}
+
+/** 问答给出的一个数：文本已按单位格式化，前端不再换算也不补小数位 */
+export interface ReportQaValue {
+  code?: string
+  name?: string
+  text?: string
+}
+
+/** 明细一行，label 是行粒度名称（门店 / 一级品类 / 供应商） */
+export interface ReportQaRow {
+  label?: string
+  cells?: ReportQaValue[]
+}
+
+/**
+ * 报表语义层问答出参：数字全部来自现有三个统计接口，answer 由服务端按这些数字拼；
+ * 模型只决定「问哪张表、取哪几个指标、区间与行数」，aiReason=OUT_OF_SCOPE 时一次库都没查
+ */
+export interface ReportQa {
+  question?: string
+  /** store / purchase / supplier */
+  dataset?: string
+  datasetLabel?: string
+  dimension?: string
+  startDate?: string
+  endDate?: string
+  keyword?: string
+  summary?: ReportQaValue[]
+  rows?: ReportQaRow[]
+  sortMetricLabel?: string
+  sortOrderLabel?: string
+  answer?: string
+  /** 口径被收敛时给的解释，逐条摊开而不是并进答案句子 */
+  notes?: string[]
+  /** READY-已取到数，OUT_OF_SCOPE-问的口径不在三张报表里，其余是错误码名 */
+  aiReason?: string
+  aiMessage?: string
+  aiTaskId?: number | null
+  model?: string
+  rationale?: string
+  generatedTime?: string
+}
+
+/** 周报一行指标：value/previous 是服务端算好的原值，band 才是送出给模型的那段表述 */
+export interface WeeklyMetric {
+  key?: string
+  label?: string
+  value?: number | null
+  previous?: number | null
+  deltaPercent?: number | null
+  direction?: 'UP' | 'DOWN' | 'FLAT' | null
+  unit?: string
+  band?: string
+  basis?: string
+}
+
+/**
+ * 运营周报：九个指标全部来自现有报表接口，环比与结论句在服务端按同一批数拼；
+ * summary 只有页面展示，不进导出文件，aiReason 非 READY 时 summary 为空而数字照常给
+ */
+export interface WeeklyReport {
+  weekStart?: string
+  weekEnd?: string
+  prevStart?: string
+  prevEnd?: string
+  /** false 表示这一周还没过完，统计只到今天 */
+  weekClosed?: boolean
+  metrics?: WeeklyMetric[]
+  overview?: string
+  notes?: string[]
+  summary?: string
+  aiReason?: string
+  aiMessage?: string
+  aiTaskId?: number | null
+  model?: string
+  generatedTime?: string
+}

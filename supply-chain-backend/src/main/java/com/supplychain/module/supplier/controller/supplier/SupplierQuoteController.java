@@ -52,7 +52,7 @@ public class SupplierQuoteController {
     /** 采购单异常服务，用于校验异常证据的访问归属 */
     private final PurchaseOrderAbnormalService abnormalService;
 
-    /** 报价识别：表格本地解析、图片走视觉模型，唯一外呼入口仍是 AiGateway */
+    /** 报价识别：表格本地解析、图片走视觉模型，唯一的模型调用入口仍是 AiGateway */
     private final AiQuoteRecognitionSupport aiQuoteRecognitionSupport;
 
     /**

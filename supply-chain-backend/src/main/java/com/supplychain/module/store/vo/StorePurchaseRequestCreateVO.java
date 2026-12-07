@@ -40,6 +40,9 @@ public class StorePurchaseRequestCreateVO {
         @Schema(description = "数量", required = true)
         private BigDecimal quantity;
 
+        @Schema(description = "补货建议行 ID，从建议填充时带回")
+        private Long suggestionId;
+
         @Schema(description = "备注")
         private String remark;
     }

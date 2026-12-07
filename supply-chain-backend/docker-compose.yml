@@ -19,9 +19,11 @@ services:
       - ./sql/2026-11-28-wms-cancel-reversal.sql:/docker-entrypoint-initdb.d/07-wms-cancel-reversal.sql:ro
       - ./sql/2026-11-29-wms-cost.sql:/docker-entrypoint-initdb.d/08-wms-cost.sql:ro
       - ./sql/2026-11-30-sales.sql:/docker-entrypoint-initdb.d/09-sales.sql:ro
-      - ./sql/2026-11-30-drop-distributed-lock.sql:/docker-entrypoint-initdb.d/10-drop-distributed-lock.sql:ro
-      - ./sql/2026-12-04-ai-foundation.sql:/docker-entrypoint-initdb.d/11-ai-foundation.sql:ro
-      - ./sql/2026-12-06-ai-task-log-menu.sql:/docker-entrypoint-initdb.d/12-ai-task-log-menu.sql:ro
+      - ./sql/2026-11-30-purchase-order-abnormal-hold.sql:/docker-entrypoint-initdb.d/10-purchase-order-abnormal-hold.sql:ro
+      - ./sql/2026-11-30-drop-distributed-lock.sql:/docker-entrypoint-initdb.d/11-drop-distributed-lock.sql:ro
+      - ./sql/2026-12-04-ai-foundation.sql:/docker-entrypoint-initdb.d/12-ai-foundation.sql:ro
+      - ./sql/2026-12-06-ai-task-log-menu.sql:/docker-entrypoint-initdb.d/13-ai-task-log-menu.sql:ro
+      - ./sql/2026-12-07-replenishment.sql:/docker-entrypoint-initdb.d/14-replenishment.sql:ro
       - mysql-data:/var/lib/mysql
     command:
       --default-authentication-plugin=mysql_native_password

@@ -28,7 +28,7 @@ public class AiProperties {
     /** 网络与上游类错误的重试次数上限，0 表示不重试 */
     private int retry = 1;
 
-    /** 本地开发用：返回固定响应，不产生任何外呼 */
+    /** 本地开发用：返回固定响应，不产生任何模型调用 */
     private boolean mock = false;
 
     /** ai_task_log 保留天数 */

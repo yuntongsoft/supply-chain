@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 上送数据的唯一脱敏点，顺序与 ai-integration-plan §6.4 一致：
+ * 上送数据的唯一脱敏点，步骤顺序固定：
  * 白名单 → 主体匿名化 → 正则打码 → 分级拦截 → 出网前复扫 → 版本位。
  * 正则只认手机号、证件号这类形态，认不出「payload 里多带了一个成本字段」，
  * 所以白名单与分级拦截才是 S2 出境的守点，不做「降一档照样送」。
@@ -63,7 +63,7 @@ public class AiDataSanitizer {
         }
 
         String prompt = toJson(kept);
-        // 打码只逐值处理过，键名与序列化后新拼出的形态在这里兜住，命中即中止外呼
+        // 打码只逐值处理过，键名与序列化后新拼出的形态在这里兜住，命中即中止模型调用
         AiMask.Result rescan = AiMask.maskAll(prompt);
         if (!rescan.hitTypes().isEmpty()) {
             for (String type : rescan.hitTypes()) {

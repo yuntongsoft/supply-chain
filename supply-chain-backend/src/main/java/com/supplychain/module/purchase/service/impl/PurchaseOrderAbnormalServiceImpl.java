@@ -5,6 +5,9 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.supplychain.common.ai.AiAdoptionSupport;
+import com.supplychain.common.ai.AiBizType;
+import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
@@ -12,6 +15,7 @@ import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalStatisticsDTO;
+import com.supplychain.module.purchase.dto.SupplierAbnormalDraftDTO;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderAbnormal;
 import com.supplychain.module.purchase.mapper.PurchaseOrderAbnormalMapper;
@@ -21,6 +25,7 @@ import com.supplychain.module.purchase.support.AbnormalHandleSupport;
 import com.supplychain.module.purchase.support.AbnormalQuerySupport;
 import com.supplychain.module.purchase.support.AbnormalSchedulerSupport;
 import com.supplychain.module.purchase.support.AbnormalSubmitSupport;
+import com.supplychain.module.purchase.support.AiAbnormalDraftSupport;
 import com.supplychain.module.purchase.vo.AdminAbnormalHandleVO;
 import com.supplychain.module.purchase.vo.StoreAbnormalSubmitVO;
 import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
@@ -76,6 +81,14 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
      * 异常定时任务支撑，逾期检测与异常升级
      */
     private final AbnormalSchedulerSupport abnormalSchedulerSupport;
+    /**
+     * 异常处理草稿支撑，管理端归类建议与供应商端回复起草
+     */
+    private final AiAbnormalDraftSupport aiAbnormalDraftSupport;
+    /**
+     * AI 采纳回写，按草稿提交/响应时带回 aiTaskId 才落
+     */
+    private final AiAdoptionSupport aiAdoptionSupport;
 
     /**
      * 门店提报异常：校验采购单状态与重复异常，写入异常记录和异常收货记录，
@@ -148,9 +161,21 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
         abnormal.setSupplierResponse(vo.getResponse());
         abnormal.setSupplierResponseTime(LocalDateTime.now());
         abnormalMapper.updateById(abnormal);
+        // 按草稿提交才带 aiTaskId，不带时这一步不动任何行；回写在事务提交后，失败不影响响应
+        aiAdoptionSupport.adopt(AiTaskType.ABNORMAL_REPLY, AiBizType.PURCHASE_ABNORMAL, abnormalId,
+                vo.getAiTaskId(), LoginUserUtil.getOperatorId());
 
         sysNotificationService.notifyAbnormalResponded(abnormal.getStoreId(), order.getOrderNo());
         log.info("[供应商响应异常] 完成");
+    }
+
+    /**
+     * 供应商端起草异常回复：同步等模型且不开事务，AI 关闸或调用失败只体现在出参的 aiReason 上，
+     * 回复框照常手工填写
+     */
+    @Override
+    public SupplierAbnormalDraftDTO supplierAiDraft(Long abnormalId) {
+        return aiAbnormalDraftSupport.supplierDraft(abnormalId);
     }
 
     /**
@@ -164,6 +189,9 @@ public class PurchaseOrderAbnormalServiceImpl implements PurchaseOrderAbnormalSe
     @Transactional(rollbackFor = Exception.class)
     public void adminHandleAbnormal(Long abnormalId, AdminAbnormalHandleVO vo) {
         abnormalHandleSupport.adminHandleAbnormal(abnormalId, vo);
+        // 处理方式按草稿建议填写时才带 aiTaskId；不带时这一步不动任何行，工单上那条草稿留在待采纳
+        aiAdoptionSupport.adopt(AiTaskType.ABNORMAL_REPLY, AiBizType.PURCHASE_ABNORMAL, abnormalId,
+                vo.getAiTaskId(), LoginUserUtil.getOperatorId());
     }
 
     /**

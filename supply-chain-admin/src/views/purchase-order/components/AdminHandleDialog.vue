@@ -5,6 +5,16 @@
     title="管理员处理异常"
     width="700px"
   >
+    <AiAbnormalDraftPanel
+      mode="handle"
+      :draft="draft"
+      :generating="generating"
+      :ready="ready"
+      @generate="onGenerate"
+      @apply-method="applyMethod"
+      @apply-advice="appendAdvice"
+    />
+
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
       <el-form-item label="处理方式" prop="handleMethod">
         <el-select v-model="form.handleMethod" placeholder="请选择处理方式" style="width: 100%">
@@ -82,13 +92,16 @@
 <script setup lang="ts">
 /**
  * 管理员处理履约异常弹窗：选择处理方式、填写退款/赔偿金额与备注后提交。
+ * AI 草稿只填不发：aiTaskId 随本次提交带回，不带时按人工填写处理。
  * 数据来源：abnormalApi.adminHandle。
  */
 import { ref, reactive, watch } from 'vue'
 import BaseDialog from '@/components/BaseDialog.vue'
+import AiAbnormalDraftPanel from './AiAbnormalDraftPanel.vue'
 import { ElMessage } from 'element-plus'
 import { abnormalApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import { useAiAbnormalDraft } from '@/utils/useAiAbnormalDraft'
 
 const { getDictLabel,getDictItems } = useDict()
 const props = defineProps<{
@@ -103,6 +116,7 @@ const emit = defineEmits<{
 
 const formRef = ref()
 const submitLoading = ref(false)
+const { draft, generating, ready, adoptedTaskId, load, generate, markApplied, reset } = useAiAbnormalDraft()
 
 const form = reactive({
   handleMethod: undefined as string | undefined,
@@ -123,6 +137,21 @@ const rules = {
   ]
 }
 
+const onGenerate = () => generate(props.abnormalId)
+
+const applyMethod = (value: string) => {
+  form.handleMethod = value
+  markApplied()
+  formRef.value?.clearValidate('handleMethod')
+}
+
+/** 建议里含金额与理由，备注可能已经写了一半，接在后面比覆盖安全 */
+const appendAdvice = (advice: string) => {
+  const current = form.adminRemark.trim()
+  form.adminRemark = current ? `${current}\n${advice}` : advice
+  markApplied()
+}
+
 // 提交处理
 const handleSubmit = async () => {
   if (!formRef.value) return
@@ -136,7 +165,8 @@ const handleSubmit = async () => {
         handleMethod: form.handleMethod!,
         refundAmount: form.refundAmount,
         compensationAmount: form.compensationAmount,
-        adminRemark: form.adminRemark
+        adminRemark: form.adminRemark,
+        aiTaskId: adoptedTaskId.value
       })
 
       ElMessage.success('处理成功')
@@ -157,12 +187,15 @@ const resetForm = () => {
   form.refundAmount = undefined
   form.compensationAmount = undefined
   form.adminRemark = ''
+  reset()
   formRef.value?.clearValidate()
 }
 
 watch(() => props.visible, (newVal) => {
   if (!newVal) {
     resetForm()
+  } else {
+    load(props.abnormalId)
   }
 })
 </script>

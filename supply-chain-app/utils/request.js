@@ -105,8 +105,8 @@ const request = (options) => {
       url: getBaseUrl() + url,
       method: options.method || 'GET',
       data,
-      // 超时兜底：uni.request 默认不超时，弱网下提交按钮会永久转圈
-      timeout: 15000,
+      // 超时兜底：uni.request 默认不超时，弱网下提交按钮会永久转圈；AI 起草这类接口自己带上限
+      timeout: options.timeout || 15000,
       header: {
         'Content-Type': 'application/json',
         'Authorization': token ? `Bearer ${token}` : ''

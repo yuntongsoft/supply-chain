@@ -1754,7 +1754,7 @@ const handleCompareTabChange = async (tab: string) => {
 // 历史价格抽屉：子组件打开时自行取数，这里只维护开关
 const priceHistoryVisible = ref(false)
 
-// AI 评标建议：生成是 POST（一次 5~30 秒并落一条调用记录），打开弹窗只回查上次草稿不重复外呼
+// AI 评标建议：生成是 POST（一次 5~30 秒并落一条调用记录），打开弹窗只回查上次草稿，不再重复调用模型
 const aiEvaluation = ref<AiBidEvaluation | null>(null)
 const aiGenerating = ref(false)
 

@@ -22,12 +22,12 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 附件最小化（ai-integration-plan §6.4 第 5 步）：先卡字节与像素上限，再解码、缩放、重编码成 JPEG，
+ * 附件最小化：先卡字节与像素上限，再解码、缩放、重编码成 JPEG，
  * EXIF 与 GPS 随重编码一起丢弃——客户端「已清理」不算数，上传参数由调用方控制，
  * 微信侧的临时文件本身就可能带定位信息。
  *
  * <p>像素上限管的是解码时的内存放大：几百 KB 的图解开可以是几十亿像素，一张就能把请求线程连队列一起拖死，
- * 而这条链路没有任何监控会告诉我们。超限一律拒收并让供应商重拍，不发起外呼。
+ * 而这条链路没有任何监控会告诉我们。超限一律拒收并让供应商重拍，不发起模型调用。
  *
  * @author supply-chain
  * @since 2026-12-07
@@ -74,7 +74,7 @@ public final class AiImageSupport {
     /**
      * 把附件重编码成可直接内联的 data URL。
      *
-     * @throws BusinessException 超字节、超像素、格式解不开或压不进上限——调用侧据此拒收，不发起外呼
+     * @throws BusinessException 超字节、超像素、格式解不开或压不进上限——调用侧据此拒收，不发起模型调用
      */
     public static String jpegDataUrl(byte[] source) {
         if (source == null || source.length == 0) {

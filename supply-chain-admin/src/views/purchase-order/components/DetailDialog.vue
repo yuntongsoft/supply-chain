@@ -28,6 +28,8 @@
         </el-descriptions-item>
       </el-descriptions>
 
+      <ApprovalRiskPanel doc-type="purchase_order" :doc-id="order?.id" />
+
       <el-divider content-position="left">商品明细</el-divider>
       <el-table :data="orderDetail.items" border stripe highlight-current-row size="small" v-loading="loading">
         <el-table-column type="index" label="序号" width="60" align="center" />
@@ -134,6 +136,7 @@
 import { ref, watch, computed } from 'vue'
 import { Shop, OfficeBuilding, Van } from '@element-plus/icons-vue'
 import BaseDialog from '@/components/BaseDialog.vue'
+import ApprovalRiskPanel from '@/components/ApprovalRiskPanel.vue'
 import { purchaseOrderApi } from '@/api'
 import { ElMessage } from 'element-plus'
 import { useDict } from '@/utils/dict'

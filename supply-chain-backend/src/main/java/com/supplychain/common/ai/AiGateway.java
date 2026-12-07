@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,7 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * AI 起草的唯一业务入口：判开关 → 选模型 → 脱敏 → 外呼 → 校验响应 → 落 ai_task_log → 失败降级。
+ * AI 起草的唯一业务入口：判开关 → 选模型 → 脱敏 → 调用模型 → 校验响应 → 落 ai_task_log → 失败降级。
  * 任何模型侧失败都只返回「不可用」，不抛给业务，更不让业务事务陪着回滚；
  * 关闸与无模型两条路径不新建日志行，串联行则按原行置为跳过并写清原因。
  *
@@ -38,10 +39,16 @@ public class AiGateway {
     private static final String CONFIDENCE_KEY = "confidence";
     private static final String SCAN_PREFIX = "SCAN:";
     private static final String FINISH_LENGTH = "length";
-    private static final String MOCK_TEXT = "本地模拟响应（ai.mock=true），未发起外呼";
+    private static final String MOCK_TEXT = "本地模拟响应（ai.mock=true），未发起模型调用";
 
     /** 排障日志里的载荷首段长度，超过就只给摘要不给全文 */
     private static final int LOG_HEAD_CHARS = 400;
+
+    /** 依据位的展示位宽：抽屉里一段话读不完就该整条丢弃，而不是截半句交付 */
+    private static final int RATIONALE_MAX_CHARS = 600;
+
+    /** 正文位（回复草稿、风险摘要）比依据位宽，但同样不接受无限长文本 */
+    private static final int BODY_MAX_CHARS = 1200;
 
     /**
      * 连通测试的固定超时：管理员放宽 timeout_ms 是留给本地大模型首字的，不能顺带把「测试连通」按钮挂住十几分钟。
@@ -120,7 +127,7 @@ public class AiGateway {
             return abandon(request, row, AiErrorCode.SENSITIVE_BLOCKED, "出网前复扫命中：" + scanHits(blocked), endpoint.apiKey());
         }
         if (!sanitized.missingInputs().isEmpty()) {
-            // 拿不到必需输入时不外呼，也不回落成「按最宽范围放行」
+            // 拿不到必需输入时不调用模型，也不回落成「按最宽范围放行」
             return abandon(request, row, AiErrorCode.MISSING_INPUT,
                     "缺少必需输入：" + String.join("、", sanitized.missingInputs()), endpoint.apiKey());
         }
@@ -190,6 +197,22 @@ public class AiGateway {
             return abandon(request, row, AiErrorCode.NO_RATIONALE, AiErrorCode.NO_RATIONALE.getMessage(), apiKey);
         }
         String deliveredRationale = dataSanitizer.restore(rationale, sanitized.aliases());
+        // 三条交付判据只在网关这一处收口：环节 Support 各抄一份迟早会写成五份口径不一致的过滤器
+        AiTextGuard.Verdict verdict = AiTextGuard.deliver(
+                task.isRequireJson() ? deliveredRationale : text,
+                task.isRequireJson() ? RATIONALE_MAX_CHARS : BODY_MAX_CHARS,
+                factValues(request.getPayload()),
+                request.getTextPhrases());
+        if (!verdict.passed()) {
+            if (!task.isRequireJson()) {
+                // 正文本身没通过复核，这一路就没有可交付的东西了，按失败降级而不是把原样文本递出去
+                return abandon(request, row, AiErrorCode.TEXT_UNVERIFIED, verdict.blockedReason(), apiKey);
+            }
+            // 结构化值照常交付，说明位换成固定句子；库里也不留未通过的原文，回查路径会把它当依据递出去
+            deliveredRationale = AiTextGuard.BLOCKED_TEXT;
+            row.setErrorMsg(AiErrorCode.TEXT_UNVERIFIED.name());
+            row.setErrorDetail(verdict.blockedReason());
+        }
 
         row.setStatus(AiTaskLedger.STATUS_GENERATED);
         row.setDraftValues(values == null ? null : toJson(values));
@@ -197,7 +220,7 @@ public class AiGateway {
         row.setConfidence(confidence);
         Long aiTaskId = persist(request, row);
         if (attempted.attempts() > 1) {
-            log.info("[AI外呼] 重试后成功: task={}, attempts={}, durationMs={}", task.getCode(), attempted.attempts(), attempted.totalMs());
+            log.info("[AI调用] 重试后成功: task={}, attempts={}, durationMs={}", task.getCode(), attempted.attempts(), attempted.totalMs());
         }
         return AiCallResult.builder()
                 .success(true)
@@ -270,7 +293,7 @@ public class AiGateway {
             if (response.success() || response.errorCode() == null || !response.errorCode().isRetryable()) {
                 break;
             }
-            log.warn("[AI外呼] 第 {} 次未成功，准备重试: model={}, code={}", attempts, endpoint.displayName(), response.errorCode());
+            log.warn("[AI调用] 第 {} 次未成功，准备重试: model={}, code={}", attempts, endpoint.displayName(), response.errorCode());
         }
         return new Attempted(last, totalMs, attempts);
     }
@@ -393,6 +416,31 @@ public class AiGateway {
             return value.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : value;
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    /**
+     * 把本次上送的事实摊平成可比对的字符串：明细行里的数量与比率都在 rows 里，
+     * 只摊顶层会让「按建议量 200」这类正常引用被判成凭空数字
+     */
+    private List<String> factValues(Map<String, Object> payload) {
+        List<String> values = new ArrayList<>();
+        collectFacts(payload, values, 0);
+        return values;
+    }
+
+    private void collectFacts(Object node, List<String> target, int depth) {
+        // 报表问答的目录要走到 payload→datasets→节点→summary→行→值 共五层，
+        // 收得太浅会让目录里的数字进不了可比对集合，依据引用它就被判成凭空数字
+        if (node == null || depth > 6) {
+            return;
+        }
+        if (node instanceof Map<?, ?> map) {
+            map.values().forEach(value -> collectFacts(value, target, depth + 1));
+        } else if (node instanceof Collection<?> list) {
+            list.forEach(value -> collectFacts(value, target, depth + 1));
+        } else {
+            target.add(String.valueOf(node));
         }
     }
 

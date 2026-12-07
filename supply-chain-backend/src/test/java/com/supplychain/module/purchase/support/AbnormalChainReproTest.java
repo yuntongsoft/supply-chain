@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
+import com.supplychain.common.ai.AiAdoptionSupport;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.inquiry.mapper.QuoteMapper;
@@ -73,6 +74,8 @@ class AbnormalChainReproTest {
     private ReceivingItemMapper receivingItemMapper;
     @Mock
     private SupplierManagementService supplierManagementService;
+    @Mock
+    private AiAdoptionSupport aiAdoptionSupport;
     @Mock
     private SysNotificationService sysNotificationService;
     @Mock
@@ -208,7 +211,8 @@ class AbnormalChainReproTest {
             stpUtil.when(StpUtil::getTokenSession).thenReturn(session);
 
             PurchaseOrderAbnormalServiceImpl service = new PurchaseOrderAbnormalServiceImpl(
-                    abnormalMapper, purchaseOrderMapper, sysNotificationService, null, null, null, null);
+                    abnormalMapper, purchaseOrderMapper, sysNotificationService, null, null, null, null, null,
+                    aiAdoptionSupport);
             SupplierAbnormalResponseVO vo = new SupplierAbnormalResponseVO();
             vo.setResponse("已安排补发");
 
@@ -241,7 +245,8 @@ class AbnormalChainReproTest {
             stpUtil.when(StpUtil::getTokenSession).thenReturn(session);
 
             PurchaseOrderAbnormalServiceImpl service = new PurchaseOrderAbnormalServiceImpl(
-                    abnormalMapper, purchaseOrderMapper, sysNotificationService, null, null, null, null);
+                    abnormalMapper, purchaseOrderMapper, sysNotificationService, null, null, null, null, null,
+                    aiAdoptionSupport);
             SupplierAbnormalResponseVO vo = new SupplierAbnormalResponseVO();
             vo.setResponse("管理员代响应");
 

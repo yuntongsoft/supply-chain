@@ -13,10 +13,14 @@ import java.util.Map;
 
 /**
  * 草稿串联（上游单据确认 → 下游草稿）：业务事务内只落一行 status=0 的 outbox，
- * 外呼放到 afterCommit 的 aiTaskExecutor 里，进程中断由 {@link #retryStale()} 兜底补跑。
+ * 调用放到 afterCommit 的 aiTaskExecutor 里，进程中断由 {@link #retryStale()} 兜底补跑。
  * <p>
  * 关闸时不插新行、执行前重读闸，是为了让「关闭开关后系统行为与今天完全一致」可被验证；
- * 未登记的环节一律不投递，禁止为未知环节发起一次外呼。
+ * 未登记的环节一律不投递，禁止为未知环节发起一次模型调用。
+ * <p>
+ * 除了串联，这里还代管批量生成器（如补货建议）需要的 outbox 原语：{@link #enabled}、{@link #createOutbox}、
+ * {@link #skipOutbox}。业务模块一律经本类读闸与落 ai_task_log，不直接持 {@link AiSwitchGuard} 或 {@link AiTaskLedger}，
+ * 否则「唯一写入点」和「唯一开闸判定」两处红线都要另找拦点。
  *
  * @author supply-chain
  * @since 2026-12-04
@@ -81,6 +85,39 @@ public class AiDraftPipeline {
             dispatcher.dispatchAfterCommit(() -> execute(logId));
         }
         return logId;
+    }
+
+    /**
+     * 环节当前是否可调用模型，与 {@link #enqueue} 内的判定同源：批量生成器用它决定要不要建 outbox 行，
+     * 不能自己持 AiSwitchGuard，否则关闸语义会在「业务读到闸」和「网关重读闸」两处各写一遍。
+     */
+    public boolean enabled(AiTaskType task) {
+        return task != null && switchGuard.gate(task).enabled();
+    }
+
+    /**
+     * 批量生成器的 outbox 行：跟随调用方事务插一行 status=0，返回行 ID 供业务回写自身表的 ai_task_id。
+     * 与 {@link #enqueue} 的串联行不同，这里不自动投递——一批建议按门店切分后各有请求体，
+     * 由业务在事务提交后自行把每批投进 aiTaskExecutor；写库失败返回 null，调用侧据此跳过而不影响业务。
+     */
+    public Long createOutbox(AiTaskType task, AiEnd end, String bizType, Long bizId, Long storeId, Integer triggerType) {
+        AiTaskLog row = new AiTaskLog();
+        row.setTaskType(task.getCode());
+        row.setBizType(bizType);
+        row.setBizId(bizId);
+        row.setStoreId(storeId);
+        row.setEndCode(end == null ? AiEnd.ADMIN.getCode() : end.getCode());
+        row.setNeedLevel(task.getDataLevel());
+        row.setTriggerType(triggerType == null ? 0 : triggerType);
+        row.setStatus(AiTaskLedger.STATUS_PENDING);
+        return ledger.insertPending(row);
+    }
+
+    /**
+     * outbox 行没投出去（队列满）时置为跳过并留可复现的原因，不静默留在 status=0 冒充待执行。
+     */
+    public void skipOutbox(Long logId, AiErrorCode code, String detail) {
+        ledger.skip(logId, code, detail);
     }
 
     /**

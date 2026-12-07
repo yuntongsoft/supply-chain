@@ -80,6 +80,20 @@ public class WmsProductSupport {
     }
 
     /**
+     * 按商品名称批量取商品资料，供销售导入按名称匹配（文件可能只给名称不给编码）
+     *
+     * @param productNames 商品名称集合
+     * @return 商品列表
+     */
+    public List<Product> loadProductsByNames(Collection<String> productNames) {
+        if (productNames == null || productNames.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return productMapper.selectList(new LambdaQueryWrapper<Product>()
+                .in(Product::getProductName, productNames));
+    }
+
+    /**
      * 估值单价：优先取该仓库该商品最近一次合格入库单价
      *
      * @return 单价，无入库记录时返回 null，由调用方决定是否兜底

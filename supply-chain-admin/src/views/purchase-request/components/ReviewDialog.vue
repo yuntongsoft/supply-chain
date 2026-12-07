@@ -23,6 +23,8 @@
       <el-descriptions-item label="备注" :span="2">{{ detail?.remark || '-' }}</el-descriptions-item>
     </el-descriptions>
 
+    <ApprovalRiskPanel doc-type="purchase_request" :doc-id="requestId" />
+
     <RequestItemsTable :items="detail?.items" class="items-block" />
 
     <el-radio-group v-model="reviewResult" class="result-block">
@@ -53,6 +55,7 @@ import { purchaseRequestApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDateTimeMinute } from '@/utils/date'
 import { URGENCY_TAGS, type StatusTagType } from '@/utils/status'
+import ApprovalRiskPanel from '@/components/ApprovalRiskPanel.vue'
 import RequestItemsTable from './RequestItemsTable.vue'
 import type { PurchaseRequest } from '../types'
 

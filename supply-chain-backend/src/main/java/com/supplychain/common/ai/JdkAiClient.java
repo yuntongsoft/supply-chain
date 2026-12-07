@@ -76,7 +76,7 @@ public class JdkAiClient implements AiClient {
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
         } catch (Exception e) {
-            // URI 非法属于配置错误，不外呼也不重试
+            // URI 非法属于配置错误，不调用模型也不重试
             return AiChatResponse.fail(AiErrorCode.CONN_ERROR, 0, "模型地址非法", elapsed(startedAt));
         }
 

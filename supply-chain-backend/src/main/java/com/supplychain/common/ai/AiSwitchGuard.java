@@ -46,7 +46,7 @@ public class AiSwitchGuard {
     private final SysConfigMapper sysConfigMapper;
 
     /**
-     * @param enabled 是否允许外呼
+     * @param enabled 是否允许调用模型
      * @param reason  关闭原因，排障时要能分清「删过参数行」和「关过参数值」
      */
     public record State(boolean enabled, Reason reason) {

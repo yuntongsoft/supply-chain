@@ -86,7 +86,7 @@ public class AiTaskLog extends BaseEntity {
     @TableField("reply_chars")
     private Integer replyChars;
 
-    /** 未外呼的行记 0，不能把本地判断耗时算成调用延迟 */
+    /** 未调用模型的行记 0，不能把本地判断耗时算成调用延迟 */
     @TableField("duration_ms")
     private Long durationMs;
 

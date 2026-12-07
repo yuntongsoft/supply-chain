@@ -26,7 +26,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
- * 投递时序：事务内绝不能外呼（AI 超时会回滚整笔审核），队列满也不能把已提交的业务带崩。
+ * 投递时序：事务内绝不能调用模型（AI 超时会回滚整笔审核），队列满也不能把已提交的业务带崩。
  *
  * @author supply-chain
  * @since 2026-12-04

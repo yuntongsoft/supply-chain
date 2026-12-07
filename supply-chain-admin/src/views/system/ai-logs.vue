@@ -5,12 +5,16 @@
       description="每次起草、拦截与采纳都留一行审计；本页只读，不改任何业务数据"
     >
       <template #extra>
-        <el-button :icon="Refresh" :loading="loading" @click="fetchAll">刷新</el-button>
+        <el-button
+          :icon="Refresh"
+          :loading="activeTab === 'adoption' ? adoptionLoading : loading"
+          @click="refresh"
+        >刷新</el-button>
       </template>
     </PageHeader>
 
-    <!-- 计数卡就是状态筛选器：点一次按该状态筛列表，再点取消 -->
-    <el-row :gutter="16" class="stat-row">
+    <!-- 计数卡就是状态筛选器：点一次按该状态筛列表，再点取消；采纳效果页没有列表可筛 -->
+    <el-row v-if="activeTab === 'logs'" :gutter="16" class="stat-row">
       <el-col v-for="card in statCards" :key="card.label" :span="4">
         <StatCard
           :label="card.label"
@@ -25,112 +29,121 @@
     </el-row>
 
     <!-- 空区间与超长区间都会被服务端收敛，卡片数字必须说清统计的是哪一段 -->
-    <div v-if="windowNote" class="window-note">{{ windowNote }}</div>
+    <div v-if="activeTab === 'logs' && windowNote" class="window-note">{{ windowNote }}</div>
 
     <ContentCard>
-      <FilterBar>
-        <el-select v-model="filter.taskType" placeholder="环节" clearable filterable style="width: 170px" @change="handleSearch">
-          <el-option v-for="task in taskOptions" :key="task.code" :label="task.label" :value="task.code" />
-        </el-select>
-        <el-select v-model="filter.endCode" placeholder="发起端" clearable style="width: 120px" @change="handleSearch">
-          <el-option v-for="item in endOptions" :key="item.itemValue" :label="item.itemLabel" :value="item.itemValue" />
-        </el-select>
-        <el-select v-model="filter.modelId" placeholder="模型" clearable filterable style="width: 170px" @change="handleSearch">
-          <el-option v-for="item in modelOptions" :key="item.id" :label="item.modelName" :value="item.id" />
-        </el-select>
-        <el-input
-          v-model="filter.keyword"
-          placeholder="业务单号或对象 ID"
-          clearable
-          style="width: 190px"
-          @keyup.enter="handleSearch"
-          @clear="handleSearch"
-        />
-        <el-date-picker
-          v-model="filter.dateRange"
-          type="datetimerange"
-          range-separator="至"
-          start-placeholder="开始时间"
-          end-placeholder="结束时间"
-          style="max-width: 320px"
-          format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DD HH:mm:ss"
-        />
-        <template #extra>
-          <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>
-          <el-button @click="resetFilter">重置</el-button>
-        </template>
-      </FilterBar>
+      <el-tabs v-model="activeTab">
+        <el-tab-pane label="调用记录" name="logs">
+          <FilterBar>
+            <el-select v-model="filter.taskType" placeholder="环节" clearable filterable style="width: 170px" @change="handleSearch">
+              <el-option v-for="task in taskOptions" :key="task.code" :label="task.label" :value="task.code" />
+            </el-select>
+            <el-select v-model="filter.endCode" placeholder="发起端" clearable style="width: 120px" @change="handleSearch">
+              <el-option v-for="item in endOptions" :key="item.itemValue" :label="item.itemLabel" :value="item.itemValue" />
+            </el-select>
+            <el-select v-model="filter.modelId" placeholder="模型" clearable filterable style="width: 170px" @change="handleSearch">
+              <el-option v-for="item in modelOptions" :key="item.id" :label="item.modelName" :value="item.id" />
+            </el-select>
+            <el-input
+              v-model="filter.keyword"
+              placeholder="业务单号或对象 ID"
+              clearable
+              style="width: 190px"
+              @keyup.enter="handleSearch"
+              @clear="handleSearch"
+            />
+            <el-date-picker
+              v-model="filter.dateRange"
+              type="datetimerange"
+              range-separator="至"
+              start-placeholder="开始时间"
+              end-placeholder="结束时间"
+              style="max-width: 320px"
+              format="YYYY-MM-DD HH:mm"
+              value-format="YYYY-MM-DD HH:mm:ss"
+            />
+            <template #extra>
+              <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>
+              <el-button @click="resetFilter">重置</el-button>
+            </template>
+          </FilterBar>
 
-      <el-table :data="tableData" border stripe v-loading="loading" highlight-current-row>
-        <template #empty>
-          <el-empty :image-size="80" :description="emptyHint" />
-        </template>
-        <el-table-column type="index" label="序号" width="56" align="center" />
-        <el-table-column label="调用时间" width="150" align="center">
-          <template #default="{ row }">{{ formatDateTimeMinute(row.createTime) || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="环节" min-width="150">
-          <template #default="{ row }">
-            <div class="cell-main">{{ row.taskLabel }}</div>
-            <code class="cell-sub">{{ row.taskType }}</code>
-          </template>
-        </el-table-column>
-        <el-table-column label="业务对象" min-width="160">
-          <template #default="{ row }">
-            <el-link v-if="row.bizNo" type="primary" :underline="false" @click="goDocument(row)">
-              {{ row.bizNo }}
-            </el-link>
-            <el-tooltip v-else :content="row.bizId ? '单据行已不在，只能按 ID 追查' : '本环节不针对具体单据'">
-              <code class="cell-sub">{{ row.bizId ? `#${row.bizId}` : '-' }}</code>
-            </el-tooltip>
-          </template>
-        </el-table-column>
-        <el-table-column label="门店 / 供应商" min-width="150">
-          <template #default="{ row }">
-            <div class="cell-main">{{ row.storeName || '-' }}</div>
-            <div v-if="row.supplierName" class="cell-sub">{{ row.supplierName }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="发起端" width="100" align="center">
-          <template #default="{ row }">
-            <el-tag :type="getStatusTagType(AI_END_TAGS, row.endCode)" size="small" effect="plain">
-              {{ dictLabel('ai_end_code', row.endCode) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="model" label="模型" min-width="130" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.model || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="120" align="center">
-          <template #default="{ row }">
-            <el-tag :type="getStatusTagType(AI_TASK_STATUS_TAGS, row.status)" size="small" effect="plain">
-              {{ dictLabel('ai_task_status', row.status) }}
-            </el-tag>
-            <code v-if="row.errorMsg" class="cell-sub cell-sub--bad">{{ row.errorMsg }}</code>
-          </template>
-        </el-table-column>
-        <el-table-column label="耗时" width="96" align="center">
-          <template #default="{ row }">{{ formatDuration(row.durationMs) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="72" fixed="right" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="showDetail(row)">详情</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          <el-table :data="tableData" border stripe v-loading="loading" highlight-current-row>
+            <template #empty>
+              <el-empty :image-size="80" :description="emptyHint" />
+            </template>
+            <el-table-column type="index" label="序号" width="56" align="center" />
+            <el-table-column label="调用时间" width="150" align="center">
+              <template #default="{ row }">{{ formatDateTimeMinute(row.createTime) || '-' }}</template>
+            </el-table-column>
+            <el-table-column label="环节" min-width="150">
+              <template #default="{ row }">
+                <div class="cell-main">{{ row.taskLabel }}</div>
+                <code class="cell-sub">{{ row.taskType }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="业务对象" min-width="160">
+              <template #default="{ row }">
+                <el-link v-if="row.bizNo" type="primary" :underline="false" @click="goDocument(row)">
+                  {{ row.bizNo }}
+                </el-link>
+                <el-tooltip v-else :content="row.bizId ? '单据行已不在，只能按 ID 追查' : '本环节不针对具体单据'">
+                  <code class="cell-sub">{{ row.bizId ? `#${row.bizId}` : '-' }}</code>
+                </el-tooltip>
+              </template>
+            </el-table-column>
+            <el-table-column label="门店 / 供应商" min-width="150">
+              <template #default="{ row }">
+                <div class="cell-main">{{ row.storeName || '-' }}</div>
+                <div v-if="row.supplierName" class="cell-sub">{{ row.supplierName }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="发起端" width="100" align="center">
+              <template #default="{ row }">
+                <el-tag :type="getStatusTagType(AI_END_TAGS, row.endCode)" size="small" effect="plain">
+                  {{ dictLabel('ai_end_code', row.endCode) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="model" label="模型" min-width="130" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.model || '-' }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="120" align="center">
+              <template #default="{ row }">
+                <el-tag :type="getStatusTagType(AI_TASK_STATUS_TAGS, row.status)" size="small" effect="plain">
+                  {{ dictLabel('ai_task_status', row.status) }}
+                </el-tag>
+                <code v-if="row.errorMsg" class="cell-sub cell-sub--bad">{{ row.errorMsg }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="耗时" width="96" align="center">
+              <template #default="{ row }">{{ formatDuration(row.durationMs) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="72" fixed="right" align="center">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="showDetail(row)">详情</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
 
-      <div class="pagination-bar">
-        <el-pagination
-          v-model:current-page="pageParam.pageNum"
-          v-model:page-size="pageParam.pageSize"
-          :total="total"
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          @size-change="handleSizeChange"
-          @current-change="handlePageChange"
-        />
-      </div>
+          <div class="pagination-bar">
+            <el-pagination
+              v-model:current-page="pageParam.pageNum"
+              v-model:page-size="pageParam.pageSize"
+              :total="total"
+              :page-sizes="[10, 20, 50, 100]"
+              layout="total, sizes, prev, pager, next"
+              @size-change="handleSizeChange"
+              @current-change="handlePageChange"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- 采纳效果是按环节汇总的只读统计，第一次切过来才取数 -->
+        <el-tab-pane label="采纳效果" name="adoption" lazy>
+          <AiAdoptionPanel ref="adoptionRef" @inspect="inspectTask" />
+        </el-tab-pane>
+      </el-tabs>
     </ContentCard>
 
     <el-dialog v-model="detailVisible" title="调用记录详情" width="800px" destroy-on-close>
@@ -219,6 +232,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import StatCard from '@/components/StatCard.vue'
+import AiAdoptionPanel from './components/AiAdoptionPanel.vue'
 import type { AiLogQuery, AiModel, AiSettings, AiTaskLog, AiTaskStatusCount } from '@/types'
 import { formatDateTime, formatDateTimeMinute } from '@/utils/date'
 import { fetchAllPages } from '@/utils/fetchAll'
@@ -277,6 +291,9 @@ const filter = reactive({
 const counts = reactive<AiTaskStatusCount>({ ...EMPTY_COUNTS })
 /** 服务端收敛时间窗时给的说明，空表示用户选的区间原样生效 */
 const windowNote = ref('')
+const activeTab = ref<'logs' | 'adoption'>('logs')
+const adoptionRef = ref<InstanceType<typeof AiAdoptionPanel>>()
+const adoptionLoading = ref(false)
 
 const statCards = computed(() =>
   CARD_META.map((meta) => ({ ...meta, value: counts[meta.count] ?? 0 }))
@@ -290,7 +307,7 @@ const endOptions = computed(() => {
 
 const hasFilter = computed(() =>
   !!(filter.taskType || filter.endCode || filter.modelId || filter.keyword || filter.status !== undefined)
-  || filter.dateRange.length === 2
+  || filter.dateRange?.length === 2
 )
 
 const emptyHint = computed(() =>
@@ -312,9 +329,9 @@ const draftText = computed(() => {
 const dictLabel = (category: string, value?: string | number | null) =>
   getDictLabel(category, value === null || value === undefined ? '' : String(value))
 
-/** 未外呼的行耗时为 0，不能读成「1 毫秒」 */
+/** 未调用模型的行耗时为 0，不能读成「1 毫秒」 */
 const formatDuration = (ms?: number) => {
-  if (!ms) return '未外呼'
+  if (!ms) return '未调用模型'
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`
 }
 
@@ -325,7 +342,7 @@ const baseQuery = (): AiLogQuery => {
   if (filter.endCode) query.endCode = filter.endCode
   if (filter.modelId) query.modelId = filter.modelId
   if (filter.keyword) query.keyword = filter.keyword
-  if (filter.dateRange.length === 2) {
+  if (filter.dateRange?.length === 2) {
     query.startTime = filter.dateRange[0]
     query.endTime = filter.dateRange[1]
   }
@@ -411,6 +428,27 @@ const resetFilter = () => {
   })
   pageParam.pageNum = 1
   fetchAll()
+}
+
+/** 刷新只针对当前标签：采纳效果是全表汇总，和列表一起刷没有意义 */
+const refresh = async () => {
+  if (activeTab.value !== 'adoption') {
+    fetchAll()
+    return
+  }
+  adoptionLoading.value = true
+  try {
+    await adoptionRef.value?.reload()
+  } finally {
+    adoptionLoading.value = false
+  }
+}
+
+/** 环节名是入口不是页面：点一下回列表看这一环节的原始行，筛选与计数一起带上 */
+const inspectTask = (taskType: string) => {
+  filter.taskType = taskType
+  activeTab.value = 'logs'
+  handleSearch()
 }
 
 const showDetail = (row: AiTaskLog) => {

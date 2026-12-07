@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /**
  * 盘点明细行
@@ -41,6 +42,9 @@ public class WmsStocktakeItemDTO {
 
     @Schema(description = "该商品在门店仓的在途占用数量，仅详情接口回填")
     private BigDecimal lockedQty;
+
+    @Schema(description = "该商品在门店仓最近一次出库时间，仅详情接口回填；为空表示没有出库记录")
+    private LocalDateTime lastOutboundTime;
 
     @Schema(description = "差异数量 = 实盘 - 账面，正为盘盈、负为盘亏")
     private BigDecimal diffQty;

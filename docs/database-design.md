@@ -673,4 +673,4 @@ erDiagram
 - 门店仓储按七次迁移推进：入库与库存、出库、盘点、全盘、调拨、作废冲销、成本；销售与毛利在 `2026-11-30-sales.sql`。
 - 每个迁移脚本可重复执行，头部带依赖自检；新增表或列时先执行迁移再启动新版本后端。
 - 菜单与种子数据按 `menu_code`、业务编码定位，不写死主键。
-- AI 基座的 `ai_model`、`ai_task_log` 由 `2026-12-04-ai-foundation.sql` 建表并写入 `ai_global_enabled`、`ai_llm_disabled_tasks` 两个参数，「AI 调用记录」菜单在 `2026-12-06-ai-task-log-menu.sql`；`ai_task_log` 只由 `common/ai` 的记账方法写入，业务单据不被它改动。`replenishment_policy`、`replenishment_suggestion` 仍在规划，口径见 [docs/ai-integration-plan.md](ai-integration-plan.md)。
+- AI 基座的 `ai_model`、`ai_task_log` 由 `2026-12-04-ai-foundation.sql` 建表并写入 `ai_global_enabled`、`ai_llm_disabled_tasks` 两个参数，「AI 调用记录」菜单在 `2026-12-06-ai-task-log-menu.sql`；`ai_task_log` 只由 `common/ai` 的记账方法写入，业务单据不被它改动。`replenishment_policy`、`replenishment_suggestion` 由 `2026-12-07-replenishment.sql` 建表：建议行按（基准日, 门店, 商品）唯一，`status` 0-数据不足 1-待处理 2-已采纳 3-已忽略，`request_id` 指向采纳后生成的要货单，`ai_task_id` 指向本批共用的 `ai_task_log` 行；这两张表只由补货测算与采纳/忽略动作写入，不参与库存变动，库存仍一律走 `InventoryMovementSupport`。

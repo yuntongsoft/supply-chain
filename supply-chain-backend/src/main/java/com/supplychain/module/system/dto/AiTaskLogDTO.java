@@ -77,7 +77,7 @@ public class AiTaskLogDTO {
     @Schema(description = "置信度")
     private BigDecimal confidence;
 
-    /** 未外呼的行是 0，不能把本地判断耗时读成调用延迟 */
+    /** 未调用模型的行是 0，不能把本地判断耗时读成调用延迟 */
     @Schema(description = "耗时毫秒")
     private Long durationMs;
 

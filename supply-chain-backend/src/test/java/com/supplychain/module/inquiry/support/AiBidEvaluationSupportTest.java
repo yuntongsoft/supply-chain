@@ -123,7 +123,7 @@ class AiBidEvaluationSupportTest {
     }
 
     /**
-     * 开关管的是「是否外呼」，不是「比价列是否存在」：同一份报价在关闸与开闸下必须给出一样的分数
+     * 开关管的是「是否调用模型」，不是「比价列是否存在」：同一份报价在关闸与开闸下必须给出一样的分数
      */
     @Test
     void ruleBaselineIsIdenticalWithAndWithoutTheModel() {
@@ -291,7 +291,8 @@ class AiBidEvaluationSupportTest {
     void reopeningTheDialogReadsTheDraftWithoutAnotherCall() {
         givenTwoBids();
         givenAllocation(DEAR_QUOTE_ITEM_ID, "100", null);
-        when(aiTaskLogQueryService.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, INQUIRY_ID))
+        when(aiTaskLogQueryService.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, INQUIRY_ID,
+                AiEnd.ADMIN))
                 .thenReturn(AiDraftDTO.builder()
                         .logId(DRAFT_ID)
                         .draftValues("{\"recommended\":["
@@ -334,7 +335,8 @@ class AiBidEvaluationSupportTest {
     @Test
     void malformedDraftDegradesToNoRecommendation() {
         givenTwoBids();
-        when(aiTaskLogQueryService.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, INQUIRY_ID))
+        when(aiTaskLogQueryService.latestDraft(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, INQUIRY_ID,
+                AiEnd.ADMIN))
                 .thenReturn(AiDraftDTO.builder().logId(DRAFT_ID)
                         .draftValues("{\"recommended\":\"不是数组\"}").build());
 
@@ -357,7 +359,7 @@ class AiBidEvaluationSupportTest {
 
     /**
      * 建询价时会替每家受邀供应商插一行待报价占位明细（单价为空），此时没有可比口径：
-     * 占位行不能算报价，否则一次注定没有内容的外呼既要人等 5~30 秒，又在调用记录里留下一条看不出原因的失败
+     * 占位行不能算报价，否则一次注定没有内容的模型调用既要人等 5~30 秒，又在调用记录里留下一条看不出原因的失败
      */
     @Test
     void pendingPlaceholderLinesNeitherCallTheModelNorProduceRows() {

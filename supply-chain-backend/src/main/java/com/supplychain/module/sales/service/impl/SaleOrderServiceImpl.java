@@ -21,7 +21,10 @@ import com.supplychain.module.sales.mapper.SaleReturnItemMapper;
 import com.supplychain.module.sales.mapper.SaleReturnOrderMapper;
 import com.supplychain.module.sales.service.SaleOrderService;
 import com.supplychain.module.sales.support.SaleConstants;
+import com.supplychain.module.sales.support.SalesImportSupport;
 import com.supplychain.module.sales.support.SalesSupport;
+import com.supplychain.module.sales.vo.SaleImportMappingVO;
+import com.supplychain.module.sales.vo.SaleImportPreviewVO;
 import com.supplychain.module.sales.vo.SaleImportResultVO;
 import com.supplychain.module.sales.vo.SaleOrderQueryVO;
 import com.supplychain.module.sales.vo.SaleOrderSaveVO;
@@ -57,6 +60,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -82,6 +86,13 @@ public class SaleOrderServiceImpl implements SaleOrderService {
 
     private static final int MAX_IMPORT_ROWS = 5000;
 
+    /** 预检最多回传这么多条问题行，避免超宽文件把响应撑大；行数与完整错误仍按全量统计 */
+    private static final int MAX_PREVIEW_ROWS = 500;
+
+    /** 预检问题行分类：字段错误需改文件，商品未匹配可在预览里手工指定 */
+    private static final String ROW_INVALID = "INVALID";
+    private static final String ROW_UNMATCHED = "PRODUCT_UNMATCHED";
+
     private static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
 
     private static final List<DateTimeFormatter> SALE_TIME_FORMATTERS = List.of(
@@ -99,6 +110,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
     private final WmsProductSupport productSupport;
     private final WmsStoreNameSupport storeNameSupport;
     private final SalesSupport salesSupport;
+    private final SalesImportSupport salesImportSupport;
 
     @Override
     public PageResult<SaleOrderDTO> pageSales(PageParam param, SaleOrderQueryVO query) {
@@ -200,8 +212,50 @@ public class SaleOrderServiceImpl implements SaleOrderService {
     }
 
     @Override
+    public SaleImportPreviewVO previewImport(MultipartFile file) {
+        SaleImportPreviewVO preview = new SaleImportPreviewVO();
+        String fileError = validateFile(file);
+        if (fileError != null) {
+            preview.setMessage(fileError);
+            return preview;
+        }
+        try (Workbook workbook = createWorkbook(file)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                preview.setMessage("Excel文件无有效工作表");
+                return preview;
+            }
+            List<String> header = readHeader(sheet.getRow(0));
+            // 预检是唯一会调用模型的地方：认列结论随预览回显给人工确认，提交时只重放不再调用模型
+            SalesImportSupport.Resolution resolution = salesImportSupport.resolve(header, true);
+            preview.setMappings(resolution.mappings());
+            preview.setAiStatus(resolution.aiStatus());
+            preview.setAiMessage(resolution.aiMessage());
+            preview.setUnmappedHeaders(salesImportSupport.unmappedHeaders(header, resolution.layout()));
+            List<String> missing = salesImportSupport.missingRequiredLabels(resolution.layout());
+            if (!missing.isEmpty()) {
+                preview.setMissingColumns(missing);
+                preview.setMessage("缺少必需列：" + String.join("、", missing) + "，请调整表头后重新预检");
+                return preview;
+            }
+            if (sheet.getLastRowNum() > MAX_IMPORT_ROWS) {
+                preview.setMessage("导入行数不能超过" + MAX_IMPORT_ROWS + "行");
+                return preview;
+            }
+            ScanOutcome outcome = scan(sheet, resolution.layout(),
+                    buildProductIndex(sheet, resolution.layout(), Collections.emptyMap()), Collections.emptyMap());
+            fillPreview(preview, outcome);
+            return preview;
+        } catch (Exception e) {
+            log.error("[销售导入预检] Excel文件解析失败", e);
+            preview.setMessage("Excel文件解析失败，请检查文件格式后重试");
+            return preview;
+        }
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
-    public SaleImportResultVO importSales(MultipartFile file) {
+    public SaleImportResultVO importSales(MultipartFile file, SaleImportMappingVO mapping) {
         SaleImportResultVO result = new SaleImportResultVO();
         List<SaleImportResultVO.ImportError> errors = new ArrayList<>();
         result.setErrors(errors);
@@ -212,10 +266,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
             return result;
         }
 
-        Map<String, Store> storeMap = storeMapper.selectList(new LambdaQueryWrapper<Store>()).stream()
-                .collect(Collectors.toMap(Store::getStoreCode, store -> store, (first, second) -> first));
-        Map<String, ImportGroup> groups = new LinkedHashMap<>();
-        int totalRows = 0;
+        ScanOutcome outcome;
         try (Workbook workbook = createWorkbook(file)) {
             Sheet sheet = workbook.getSheetAt(0);
             if (sheet == null) {
@@ -229,125 +280,21 @@ public class SaleOrderServiceImpl implements SaleOrderService {
                 result.setSuccess(false);
                 return result;
             }
-            Set<String> productCodes = new HashSet<>();
-            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
-                Row row = sheet.getRow(i);
-                if (row == null || isBlankRow(row)) {
-                    continue;
-                }
-                String code = cellText(row.getCell(3));
-                if (!code.isEmpty()) {
-                    productCodes.add(code);
-                }
+            List<String> header = readHeader(sheet.getRow(0));
+            // 提交不再调用模型：前端确认过的映射原样重放，没带映射时退回本地别名认列
+            Map<String, Integer> layout = mapping != null && mapping.getMappings() != null
+                    && !mapping.getMappings().isEmpty()
+                    ? salesImportSupport.applyProvided(header, mapping.getMappings())
+                    : salesImportSupport.resolve(header, false).layout();
+            List<String> missing = salesImportSupport.missingRequiredLabels(layout);
+            if (!missing.isEmpty()) {
+                errors.add(new SaleImportResultVO.ImportError(0, "", "", "",
+                        "缺少必需列：" + String.join("、", missing)));
+                result.setSuccess(false);
+                return result;
             }
-            Map<String, Product> productMap = productSupport.loadProductsByCodes(productCodes);
-
-            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
-                Row row = sheet.getRow(i);
-                if (row == null || isBlankRow(row)) {
-                    continue;
-                }
-                totalRows++;
-                int rowNum = i;
-                String externalNo = cellText(row.getCell(0));
-                String storeCode = cellText(row.getCell(1));
-                String productCode = cellText(row.getCell(3));
-                if (externalNo.isEmpty()) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode, "外部单号不能为空"));
-                    continue;
-                }
-                Store store = storeMap.get(storeCode);
-                if (store == null) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode,
-                            String.format("门店编码 [%s] 在系统中不存在", storeCode)));
-                    continue;
-                }
-                if (productCode.isEmpty()) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode, "商品编码不能为空"));
-                    continue;
-                }
-                Product product = productMap.get(productCode);
-                if (product == null) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode,
-                            String.format("商品编码 [%s] 在系统中不存在", productCode)));
-                    continue;
-                }
-
-                String key = store.getId() + "|" + externalNo;
-                ImportGroup group = groups.get(key);
-                LocalDateTime saleTime = parseSaleTime(row.getCell(2));
-                if (saleTime == null && group != null) {
-                    // 同一外部单号的时间只需首行填写，后续行沿用
-                    saleTime = group.saleTime;
-                }
-                if (saleTime == null) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode,
-                            "销售时间不能为空，格式 yyyy-MM-dd HH:mm:ss"));
-                    continue;
-                }
-                if (group != null && !saleTime.equals(group.saleTime)) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode,
-                            "同一外部单号的销售时间必须一致"));
-                    continue;
-                }
-                BigDecimal qty = parseDecimal(cellText(row.getCell(4)));
-                if (qty == null || qty.signum() <= 0) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode,
-                            "数量必须为大于 0 的数字"));
-                    continue;
-                }
-                BigDecimal price = parseDecimal(cellText(row.getCell(5)));
-                if (price == null) {
-                    price = product.getReferencePrice();
-                }
-                if (price == null) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode,
-                            "成交单价为空且商品没有参考价"));
-                    continue;
-                }
-                if (price.signum() < 0) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode, "成交单价不能为负数"));
-                    continue;
-                }
-                BigDecimal lineDiscount = parseDecimal(cellText(row.getCell(6)));
-                if (lineDiscount != null && lineDiscount.signum() < 0) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode, "行折扣不能为负数"));
-                    continue;
-                }
-                BigDecimal docDiscount = parseDecimal(cellText(row.getCell(7)));
-                if (docDiscount != null && docDiscount.signum() < 0) {
-                    errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode, "整单折扣不能为负数"));
-                    continue;
-                }
-
-                if (group == null) {
-                    group = new ImportGroup();
-                    group.externalNo = externalNo;
-                    group.storeId = store.getId();
-                    group.storeCode = storeCode;
-                    group.saleTime = saleTime;
-                    group.remark = cellText(row.getCell(8));
-                    group.docDiscount = docDiscount;
-                    groups.put(key, group);
-                } else {
-                    if (docDiscount != null && group.docDiscount != null
-                            && docDiscount.compareTo(group.docDiscount) != 0) {
-                        errors.add(new SaleImportResultVO.ImportError(rowNum, externalNo, storeCode, productCode,
-                                "同一外部单号的整单折扣必须一致"));
-                        continue;
-                    }
-                    if (group.docDiscount == null) {
-                        group.docDiscount = docDiscount;
-                    }
-                }
-                SaleOrderSaveVO.Item item = new SaleOrderSaveVO.Item();
-                item.setProductId(product.getId());
-                item.setQty(qty);
-                item.setSalePrice(price);
-                item.setDiscountAmount(lineDiscount);
-                item.setRemark(cellText(row.getCell(8)));
-                group.items.add(item);
-            }
+            Map<Integer, Long> overrides = overridesOf(mapping);
+            outcome = scan(sheet, layout, buildProductIndex(sheet, layout, overrides), overrides);
         } catch (Exception e) {
             log.error("[销售导入] Excel文件解析失败", e);
             errors.add(new SaleImportResultVO.ImportError(0, "", "", "", "Excel文件解析失败，请检查文件格式后重试"));
@@ -355,21 +302,205 @@ public class SaleOrderServiceImpl implements SaleOrderService {
             return result;
         }
 
-        result.setTotalRows(totalRows);
-        if (totalRows == 0) {
+        result.setTotalRows(outcome.totalRows);
+        if (outcome.totalRows == 0) {
             errors.add(new SaleImportResultVO.ImportError(0, "", "", "", "Excel中无有效数据行"));
             result.setSuccess(false);
             return result;
         }
-        if (!errors.isEmpty()) {
+        if (!outcome.problems.isEmpty()) {
+            for (SaleImportPreviewVO.PreviewRow problem : outcome.problems) {
+                errors.add(new SaleImportResultVO.ImportError(problem.getRowNum(), problem.getExternalNo(),
+                        problem.getStoreCode(), problem.getProductCode(), problem.getMessage()));
+            }
             result.setSuccess(false);
             return result;
         }
+        return persistGroups(outcome.groups, result);
+    }
 
-        Map<String, Long> existingKeys = loadExistingExternalNos(groups.values());
+    /**
+     * 预检与提交共用逐行判定：硬错误（单号、门店、时间、数量、金额）先行，商品未匹配单列成可修正项。
+     * 两阶段走同一套逻辑，预览看到的问题行就是提交会拦下的行，不会出现「预览通过、提交丢行」
+     */
+    private ScanOutcome scan(Sheet sheet, Map<String, Integer> layout, ProductIndex index,
+                             Map<Integer, Long> overrides) {
+        ScanOutcome outcome = new ScanOutcome();
+        Map<String, Store> storeMap = storeMapper.selectList(new LambdaQueryWrapper<Store>()).stream()
+                .collect(Collectors.toMap(Store::getStoreCode, store -> store, (first, second) -> first));
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (row == null || blankMappedRow(row, layout)) {
+                continue;
+            }
+            outcome.totalRows++;
+            // 行号按 Excel 显示的行次给：POI 下标从 0 起且首行是表头，直接用下标会让人对不上是哪一行
+            int rowNum = i + 1;
+            String externalNo = at(row, layout, SalesImportSupport.EXTERNAL_NO);
+            String storeCode = at(row, layout, SalesImportSupport.STORE_CODE);
+            String codeCell = at(row, layout, SalesImportSupport.PRODUCT_CODE);
+            String nameCell = at(row, layout, SalesImportSupport.PRODUCT_NAME);
+            String specCell = at(row, layout, SalesImportSupport.SPECIFICATION);
+            String qtyText = at(row, layout, SalesImportSupport.QTY);
+
+            if (externalNo.isEmpty()) {
+                outcome.problem(rowNum, ROW_INVALID, "外部单号不能为空", externalNo, storeCode,
+                        codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            Store store = storeMap.get(storeCode);
+            if (store == null) {
+                outcome.problem(rowNum, ROW_INVALID, String.format("门店编码 [%s] 在系统中不存在", storeCode),
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+
+            String key = store.getId() + "|" + externalNo;
+            ImportGroup group = outcome.groupByKey.get(key);
+            LocalDateTime saleTime = parseSaleTime(cellAt(row, layout, SalesImportSupport.SALE_TIME));
+            if (saleTime == null && group != null) {
+                // 同一外部单号的时间只需首行填写，后续行沿用
+                saleTime = group.saleTime;
+            }
+            if (saleTime == null) {
+                outcome.problem(rowNum, ROW_INVALID, "销售时间不能为空，格式 yyyy-MM-dd HH:mm:ss",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            if (group != null && !saleTime.equals(group.saleTime)) {
+                outcome.problem(rowNum, ROW_INVALID, "同一外部单号的销售时间必须一致",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            BigDecimal qty = parseDecimal(qtyText);
+            if (qty == null || qty.signum() <= 0) {
+                outcome.problem(rowNum, ROW_INVALID, "数量必须为大于 0 的数字",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            BigDecimal price = parseDecimal(at(row, layout, SalesImportSupport.SALE_PRICE));
+            if (price != null && price.signum() < 0) {
+                outcome.problem(rowNum, ROW_INVALID, "成交单价不能为负数",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            BigDecimal lineDiscount = parseDecimal(at(row, layout, SalesImportSupport.LINE_DISCOUNT));
+            if (lineDiscount != null && lineDiscount.signum() < 0) {
+                outcome.problem(rowNum, ROW_INVALID, "行折扣不能为负数",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            BigDecimal docDiscount = parseDecimal(at(row, layout, SalesImportSupport.DOC_DISCOUNT));
+            if (docDiscount != null && docDiscount.signum() < 0) {
+                outcome.problem(rowNum, ROW_INVALID, "整单折扣不能为负数",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+
+            Product product = null;
+            String unmatched = null;
+            Long overrideId = overrides.get(rowNum);
+            if (overrideId != null) {
+                product = index.byId(overrideId);
+                if (product == null) {
+                    outcome.problem(rowNum, ROW_INVALID, "指定的商品不存在或已删除",
+                            externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                    continue;
+                }
+            } else if (codeCell.isEmpty() && nameCell.isEmpty()) {
+                outcome.problem(rowNum, ROW_INVALID, "商品编码或商品名称不能为空",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            } else {
+                ProductIndex.Match match = index.match(codeCell, nameCell, specCell);
+                product = match.product();
+                unmatched = match.message();
+            }
+            if (product == null) {
+                outcome.problem(rowNum, ROW_UNMATCHED, unmatched,
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            if (price == null) {
+                price = product.getReferencePrice();
+            }
+            if (price == null) {
+                outcome.problem(rowNum, ROW_INVALID, "成交单价为空且商品没有参考价",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+
+            if (group == null) {
+                group = new ImportGroup();
+                group.externalNo = externalNo;
+                group.storeId = store.getId();
+                group.saleTime = saleTime;
+                group.remark = at(row, layout, SalesImportSupport.REMARK);
+                group.docDiscount = docDiscount;
+                outcome.groupByKey.put(key, group);
+                outcome.groups.add(group);
+            } else if (docDiscount != null && group.docDiscount != null
+                    && docDiscount.compareTo(group.docDiscount) != 0) {
+                outcome.problem(rowNum, ROW_INVALID, "同一外部单号的整单折扣必须一致",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            } else if (group.docDiscount == null) {
+                group.docDiscount = docDiscount;
+            }
+            // 落库时同一单重复商品会被 buildItems 拦下，那时已经没有行号了，所以在这里按行报出来
+            if (!group.productIds.add(product.getId())) {
+                outcome.problem(rowNum, ROW_INVALID, "同一外部单号内该商品重复，请合并销售数量",
+                        externalNo, storeCode, codeCell, nameCell, specCell, qtyText);
+                continue;
+            }
+            SaleOrderSaveVO.Item item = new SaleOrderSaveVO.Item();
+            item.setProductId(product.getId());
+            item.setQty(qty);
+            item.setSalePrice(price);
+            item.setDiscountAmount(lineDiscount);
+            item.setRemark(at(row, layout, SalesImportSupport.REMARK));
+            group.items.add(item);
+            outcome.okRows++;
+        }
+        return outcome;
+    }
+
+    /**
+     * 一次扫描就能确定要哪些商品：编码列、名称列与手工指定的商品ID一起批量取回。
+     * 编码写错时不回退按名称猜，避免把 A 商品的销售记到同名的 B 商品上
+     */
+    private ProductIndex buildProductIndex(Sheet sheet, Map<String, Integer> layout, Map<Integer, Long> overrides) {
+        Set<String> codes = new HashSet<>();
+        Set<String> names = new HashSet<>();
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (row == null || blankMappedRow(row, layout)) {
+                continue;
+            }
+            String code = at(row, layout, SalesImportSupport.PRODUCT_CODE);
+            String name = at(row, layout, SalesImportSupport.PRODUCT_NAME);
+            if (!code.isEmpty()) {
+                codes.add(code);
+            }
+            if (!name.isEmpty()) {
+                names.add(name);
+            }
+        }
+        ProductIndex index = new ProductIndex();
+        productSupport.loadProductsByCodes(codes).values().forEach(index::add);
+        productSupport.loadProductsByNames(names).forEach(index::add);
+        if (!overrides.isEmpty()) {
+            productSupport.loadProducts(new ArrayList<>(new LinkedHashSet<>(overrides.values())))
+                    .values().forEach(index::add);
+        }
+        return index;
+    }
+
+    private SaleImportResultVO persistGroups(List<ImportGroup> groups, SaleImportResultVO result) {
+        Map<String, Long> existingKeys = loadExistingExternalNos(groups);
         List<SaleOrder> created = new ArrayList<>();
         int importedRows = 0;
-        for (ImportGroup group : groups.values()) {
+        for (ImportGroup group : groups) {
             String key = group.storeId + "|" + group.externalNo;
             if (existingKeys.containsKey(key)) {
                 result.setSkippedOrders(result.getSkippedOrders() + 1);
@@ -391,6 +522,74 @@ public class SaleOrderServiceImpl implements SaleOrderService {
         log.info("[销售导入] groups: {}, created: {}, skipped: {}, rows: {}",
                 groups.size(), created.size(), result.getSkippedOrders(), importedRows);
         return result;
+    }
+
+    private void fillPreview(SaleImportPreviewVO preview, ScanOutcome outcome) {
+        preview.setTotalRows(outcome.totalRows);
+        preview.setOkRows(outcome.okRows);
+        preview.setInvalidRows(outcome.invalidRows);
+        preview.setUnmatchedRows(outcome.unmatchedRows);
+        preview.setProblemRows(outcome.problems.size() <= MAX_PREVIEW_ROWS
+                ? outcome.problems
+                : new ArrayList<>(outcome.problems.subList(0, MAX_PREVIEW_ROWS)));
+        if (outcome.totalRows == 0) {
+            preview.setReadyToImport(false);
+            preview.setMessage("Excel中无有效数据行");
+            return;
+        }
+        if (!outcome.problems.isEmpty()) {
+            preview.setReadyToImport(false);
+            preview.setMessage(String.format("共 %d 行，其中 %d 行字段有误、%d 行商品未匹配，处理后才能导入",
+                    outcome.totalRows, outcome.invalidRows, outcome.unmatchedRows));
+            return;
+        }
+        preview.setReadyToImport(true);
+        preview.setMessage(String.format("共 %d 行，表头与商品均已匹配，可导入", outcome.totalRows));
+    }
+
+    private Map<Integer, Long> overridesOf(SaleImportMappingVO mapping) {
+        Map<Integer, Long> overrides = new HashMap<>();
+        if (mapping == null || mapping.getOverrides() == null) {
+            return overrides;
+        }
+        for (SaleImportMappingVO.RowOverride override : mapping.getOverrides()) {
+            if (override != null && override.getRowNum() != null && override.getProductId() != null) {
+                overrides.put(override.getRowNum(), override.getProductId());
+            }
+        }
+        return overrides;
+    }
+
+    private List<String> readHeader(Row headerRow) {
+        List<String> header = new ArrayList<>();
+        if (headerRow == null) {
+            return header;
+        }
+        int lastCell = Math.max(headerRow.getLastCellNum(), 0);
+        for (int i = 0; i < lastCell; i++) {
+            header.add(cellText(headerRow.getCell(i)));
+        }
+        return header;
+    }
+
+    private String at(Row row, Map<String, Integer> layout, String target) {
+        Integer index = layout.get(target);
+        return index == null ? "" : cellText(row.getCell(index));
+    }
+
+    private Cell cellAt(Row row, Map<String, Integer> layout, String target) {
+        Integer index = layout.get(target);
+        return index == null ? null : row.getCell(index);
+    }
+
+    /** 只看映射到的列：这一整行为空才算空行，未映射列里的残留不影响数据行判定 */
+    private boolean blankMappedRow(Row row, Map<String, Integer> layout) {
+        for (Integer index : new LinkedHashSet<>(layout.values())) {
+            if (!cellText(row.getCell(index)).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -648,15 +847,6 @@ public class SaleOrderServiceImpl implements SaleOrderService {
         return new HSSFWorkbook(file.getInputStream());
     }
 
-    private boolean isBlankRow(Row row) {
-        for (int i = 0; i <= 8; i++) {
-            if (!cellText(row.getCell(i)).isEmpty()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private String cellText(Cell cell) {
         if (cell == null) {
             return "";
@@ -783,10 +973,97 @@ public class SaleOrderServiceImpl implements SaleOrderService {
     private static class ImportGroup {
         private String externalNo;
         private Long storeId;
-        private String storeCode;
         private LocalDateTime saleTime;
         private BigDecimal docDiscount;
         private String remark;
         private final List<SaleOrderSaveVO.Item> items = new ArrayList<>();
+        private final Set<Long> productIds = new LinkedHashSet<>();
+    }
+
+    /** 一次扫描的结果：可落库的单据分组与问题行，预览与提交共用 */
+    private static class ScanOutcome {
+        private final List<ImportGroup> groups = new ArrayList<>();
+        private final Map<String, ImportGroup> groupByKey = new LinkedHashMap<>();
+        private final List<SaleImportPreviewVO.PreviewRow> problems = new ArrayList<>();
+        private int totalRows;
+        private int okRows;
+        private int invalidRows;
+        private int unmatchedRows;
+
+        private void problem(int rowNum, String status, String message, String externalNo, String storeCode,
+                             String productCode, String productName, String specification, String qtyText) {
+            SaleImportPreviewVO.PreviewRow row = new SaleImportPreviewVO.PreviewRow();
+            row.setRowNum(rowNum);
+            row.setStatus(status);
+            row.setMessage(message);
+            row.setExternalNo(externalNo);
+            row.setStoreCode(storeCode);
+            row.setProductCode(productCode);
+            row.setProductName(productName);
+            row.setSpecification(specification);
+            row.setQtyText(qtyText);
+            problems.add(row);
+            if (ROW_UNMATCHED.equals(status)) {
+                unmatchedRows++;
+            } else {
+                invalidRows++;
+            }
+        }
+    }
+
+    /** 商品匹配索引：编码只按编码认，名称按归一后的全名，同名多个时用规格消歧 */
+    private static class ProductIndex {
+
+        private final Map<String, Product> byCode = new LinkedHashMap<>();
+        private final Map<Long, Product> byId = new LinkedHashMap<>();
+        private final Map<String, List<Product>> byName = new LinkedHashMap<>();
+        private final Map<String, List<Product>> byNameSpec = new LinkedHashMap<>();
+
+        private void add(Product product) {
+            if (product == null) {
+                return;
+            }
+            byId.putIfAbsent(product.getId(), product);
+            String code = product.getProductCode();
+            if (code != null && !code.isEmpty()) {
+                byCode.putIfAbsent(code, product);
+            }
+            String name = SalesImportSupport.normalize(product.getProductName());
+            if (!name.isEmpty()) {
+                byName.computeIfAbsent(name, key -> new ArrayList<>()).add(product);
+                byNameSpec.computeIfAbsent(name + "|" + SalesImportSupport.normalize(product.getSpecification()),
+                        key -> new ArrayList<>()).add(product);
+            }
+        }
+
+        private Product byId(Long productId) {
+            return byId.get(productId);
+        }
+
+        private Match match(String code, String name, String spec) {
+            if (!code.isEmpty()) {
+                Product product = byCode.get(code);
+                if (product != null) {
+                    return new Match(product, null);
+                }
+                return new Match(null, String.format("商品编码 [%s] 未匹配到商品，请在预览中指定", code));
+            }
+            String nameKey = SalesImportSupport.normalize(name);
+            List<Product> candidates = byName.get(nameKey);
+            if (candidates == null || candidates.isEmpty()) {
+                return new Match(null, String.format("商品名称 [%s] 未匹配到商品，请在预览中指定", name));
+            }
+            if (candidates.size() == 1) {
+                return new Match(candidates.get(0), null);
+            }
+            List<Product> bySpec = byNameSpec.get(nameKey + "|" + SalesImportSupport.normalize(spec));
+            if (bySpec != null && bySpec.size() == 1) {
+                return new Match(bySpec.get(0), null);
+            }
+            return new Match(null, String.format("商品名称 [%s] 匹配到多个商品，请在预览中指定", name));
+        }
+
+        private record Match(Product product, String message) {
+        }
     }
 }

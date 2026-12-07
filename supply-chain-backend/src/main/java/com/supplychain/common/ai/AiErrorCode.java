@@ -11,7 +11,7 @@ import lombok.Getter;
 @Getter
 public enum AiErrorCode {
 
-    /** 总闸关闭或本环节关了 LLM：不外呼、不新建行，串联已挂的 pending 行按本码标为跳过 */
+    /** 总闸关闭或本环节关了 LLM：不调用模型、不新建行，串联已挂的 pending 行按本码标为跳过 */
     AI_DISABLED("AI 未开启或该环节已关闭模型调用", false),
 
     /** 没有满足能力与分级要求的启用模型 */
@@ -28,6 +28,9 @@ public enum AiErrorCode {
 
     /** 模型只给了数字没给依据：人无法核对的建议不交付，避免拉低采纳率 */
     NO_RATIONALE("模型未给出依据，本次建议不交付", false),
+
+    /** 依据文本没通过交付判据（超位宽 / 声称动作已完成 / 数字无法指认）：结构化值照常交付，说明位换成固定句子 */
+    TEXT_UNVERIFIED("模型依据未通过复核，本次只交付结构化结果", false),
 
     TIMEOUT("模型响应超时", true),
     CONN_ERROR("无法连接模型服务", true),
@@ -49,7 +52,7 @@ public enum AiErrorCode {
 
     private final String message;
 
-    /** 只有网络与上游类错误允许重试，见 ai-integration-plan §6.1 */
+    /** 只有网络与上游类错误允许重试：口径错、被拦截与坏 JSON 重跑也是同样结果 */
     private final boolean retryable;
 
     AiErrorCode(String message, boolean retryable) {

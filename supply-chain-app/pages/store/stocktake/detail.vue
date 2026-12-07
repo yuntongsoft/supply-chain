@@ -72,6 +72,10 @@
             <text>盘点明细</text>
             <text class="section-count">共 {{ (detail.items || []).length }} 种</text>
           </view>
+          <view v-if="hintTotal > 0" class="hint-bar">
+            <text class="hint-bar-text">{{ hintTotal }} 条核对提示，仅供核对</text>
+            <text class="hint-bar-toggle" @tap="hintsVisible = !hintsVisible">{{ hintsVisible ? '隐藏' : '显示' }}</text>
+          </view>
           <view v-for="(item, index) in detail.items" :key="item.id || index" class="goods-item">
             <view class="goods-info">
               <text class="goods-name">{{ item.productName }}</text>
@@ -96,6 +100,14 @@
                 差异 {{ signedQty(item.diffQty) }}{{ getUnitLabel(item.unit) }}
               </text>
             </view>
+            <template v-if="hintsVisible">
+              <text
+                  v-for="hint in itemHints(item)"
+                  :key="hint.key"
+                  class="goods-hint"
+                  :class="'hint-' + hint.tone"
+              >{{ hint.text }}</text>
+            </template>
             <text v-if="item.remark" class="goods-remark">{{ item.remark }}</text>
           </view>
           <view v-if="(detail.items || []).length === 0" class="empty-tip">暂无明细</view>
@@ -160,6 +172,49 @@ function diffPillClass(value) {
   if (num > 0) return 'qty-pill-profit'
   return num < 0 ? 'qty-pill-loss' : ''
 }
+
+/** 核对提示可整块隐藏，只做提醒，不影响审核与改账 */
+const hintsVisible = ref(true)
+const ZERO_OUTBOUND_DAYS = 30
+const LARGE_DIFF_RATIO = 0.3
+
+/** 最近出库时间距今天数；时间缺失或无法解析返回 null */
+function daysSinceOutbound(timeStr) {
+  if (!timeStr) return null
+  const date = new Date(String(timeStr).replace(/-/g, '/').replace('T', ' '))
+  if (isNaN(date.getTime())) return null
+  return Math.floor((Date.now() - date.getTime()) / 86400000)
+}
+
+/** 在途占用行上已有徽标，这里只留需要判断的提示 */
+function itemHints(item) {
+  const hints = []
+  const book = Number(item.bookQty || 0)
+  const recorded = item.actualQty !== null && item.actualQty !== undefined
+  const diff = Number(item.diffQty || 0)
+  if (recorded) {
+    if (book > 0 && Math.abs(diff) / book >= LARGE_DIFF_RATIO) {
+      hints.push({ key: 'large-diff', tone: 'danger', text: '差异超过账面 30%，请复核实盘数量' })
+    } else if (book === 0 && diff > 0) {
+      hints.push({ key: 'no-book', tone: 'warn', text: '账面为 0 的盘盈，请确认是漏记入库还是确有存货' })
+    }
+  }
+  if (book > 0) {
+    const days = daysSinceOutbound(item.lastOutboundTime)
+    if (days === null || days >= ZERO_OUTBOUND_DAYS) {
+      hints.push({
+        key: 'no-outbound',
+        tone: 'muted',
+        text: days === null ? '未查到出库记录，请按实物核对' : `已 ${days} 天无出库`
+      })
+    }
+  }
+  return hints
+}
+
+const hintTotal = computed(() =>
+  (detail.value.items || []).reduce((total, item) => total + itemHints(item).length, 0)
+)
 
 async function fetchDetail(id) {
   loading.value = true
@@ -442,6 +497,38 @@ onShow(() => {
   color: #d64545;
   font-weight: 600;
 }
+
+.hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14rpx;
+  padding: 12rpx 16rpx;
+  background: #f8f9fb;
+  border-radius: 12rpx;
+}
+
+.hint-bar-text {
+  font-size: 21rpx;
+  color: #8a94a6;
+}
+
+.hint-bar-toggle {
+  font-size: 21rpx;
+  color: #3b5bdb;
+  font-weight: 600;
+}
+
+.goods-hint {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  line-height: 1.4;
+}
+
+.hint-warn { color: #b45309; }
+.hint-danger { color: #d64545; }
+.hint-muted { color: #9aa3b2; }
 
 .empty-tip {
   padding: 24rpx 0;

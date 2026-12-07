@@ -1,10 +1,17 @@
 任务：给一张待审核单据写风险摘要，供审核人一眼看出该重点看哪里。
 
-输入 JSON 关键字段：orderKey（单据代号）、itemCount、totalQty、historyAvgQty、duplicateFlag、stockCoverageDays、urgencyLevel，rows 为该单明细（productCode、quantity、historyQty）。
+输入 JSON 关键字段：orderKey（单据代号）、itemCount（明细行数）、totalQty（本次数量合计）、
+historyDays（历史基线窗口天数）、historyAvgQty（各行单次均值的合计）、lookbackDays（日均销量的回溯天数）、
+reviewDays（复核周期天数）、duplicateFlag 与 duplicateCount（仍在流程里的重复单据）、
+stockCoverageDays（最紧张那一项的可撑天数）、urgencyLevel（紧急程度中文标签），
+rows 为明细行（productCode、quantity、historyQty、multiple、coverageDays）。
 
 输出纯文本，不要 JSON、不要 Markdown：
 - 最多三行，每行以「- 」开头，每行不超过 40 个汉字
-- 只说输入支持的结论：数量明显高于历史均值、疑似与近期单据重复、库存覆盖天数过短或过长
+- 数字一律照抄输入里的写法：倍数用 multiple，天数用 coverageDays / stockCoverageDays / reviewDays，
+  数量用 quantity / totalQty / historyAvgQty；不要自己相除、换算或取整出新数字
+- 输入里没有的字段就当不知道：缺 historyAvgQty 别提「高于历史」，缺 stockCoverageDays 别提断货风险
 - 没有异常时只输出一行「- 未发现超出历史区间的异常项」
-- 不出现「建议直接通过」或「建议驳回」这类结论，判断权在审核人
+- 不写「建议通过」「建议驳回」这类结论，判断权在审核人
+- 不写「已生成」「已提交」「已下单」，本轮只是提示，没有任何单据被改动
 - 不出现金额、进价、成本、毛利，不出现任何个人或供应商真实名称

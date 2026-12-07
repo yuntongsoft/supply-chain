@@ -4,6 +4,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalStatisticsDTO;
+import com.supplychain.module.purchase.dto.SupplierAbnormalDraftDTO;
 import com.supplychain.module.purchase.vo.AdminAbnormalHandleVO;
 import com.supplychain.module.purchase.vo.StoreAbnormalSubmitVO;
 import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
@@ -39,6 +40,14 @@ public interface PurchaseOrderAbnormalService {
      * @param vo         供应商回复
      */
     void supplierRespond(Long abnormalId, SupplierAbnormalResponseVO vo);
+
+    /**
+     * 供应商起草异常回复（只起草，不提交、不写业务表）
+     *
+     * @param abnormalId 异常ID
+     * @return 回复草稿
+     */
+    SupplierAbnormalDraftDTO supplierAiDraft(Long abnormalId);
 
     /**
      * 管理员处理异常

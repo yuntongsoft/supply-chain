@@ -131,7 +131,7 @@ public class AiQuoteRecognitionSupport {
 
     /**
      * 现点现识别：同步等模型（一次 5~30 秒），本方法不开事务、不写业务表。
-     * 表格通道只在列名对不齐时外呼，模型侧失败只体现在 aiReason 上。
+     * 表格通道只在列名对不齐时才调用模型，模型侧失败只体现在 aiReason 上。
      *
      * @param declaredExt 容器改写过临时文件名时前端补带的扩展名，只用来选解析通道
      */

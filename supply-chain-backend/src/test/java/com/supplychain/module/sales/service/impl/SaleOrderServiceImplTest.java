@@ -15,7 +15,11 @@ import com.supplychain.module.sales.mapper.SaleOrderMapper;
 import com.supplychain.module.sales.mapper.SaleReturnItemMapper;
 import com.supplychain.module.sales.mapper.SaleReturnOrderMapper;
 import com.supplychain.module.sales.support.SaleConstants;
+import com.supplychain.module.sales.support.SalesImportSupport;
 import com.supplychain.module.sales.support.SalesSupport;
+import com.supplychain.module.sales.vo.SaleImportMappingVO;
+import com.supplychain.module.sales.vo.SaleImportPreviewVO;
+import com.supplychain.module.sales.vo.SaleImportResultVO;
 import com.supplychain.module.sales.vo.SaleOrderSaveVO;
 import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.mapper.StoreMapper;
@@ -25,6 +29,9 @@ import com.supplychain.module.wms.support.StoreWarehouseSupport;
 import com.supplychain.module.wms.support.WmsProductSupport;
 import com.supplychain.module.wms.support.WmsStoreNameSupport;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,18 +39,26 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -85,6 +100,8 @@ class SaleOrderServiceImplTest {
     private WmsStoreNameSupport storeNameSupport;
     @Mock
     private SalesSupport salesSupport;
+    @Mock
+    private SalesImportSupport salesImportSupport;
 
     /**
      * 脱离 MyBatis-Plus 容器时 lambda 列缓存不会装填，
@@ -172,6 +189,104 @@ class SaleOrderServiceImplTest {
     }
 
     @Test
+    void previewImportListsUnmatchedProductRowsInsteadOfDroppingThem() throws IOException {
+        SaleOrderServiceImpl service = newService();
+        Map<String, Integer> layout = importLayout();
+        when(salesImportSupport.resolve(anyList(), eq(true)))
+                .thenReturn(new SalesImportSupport.Resolution(layout, List.of(), "LOCAL", null));
+        when(storeMapper.selectList(any())).thenReturn(List.of(store(STORE_ID, "S001")));
+        when(productSupport.loadProductsByCodes(anyCollection()))
+                .thenReturn(Map.of("P1", product(21L, "P1", "牛奶")));
+        when(productSupport.loadProductsByNames(anyCollection())).thenReturn(List.of());
+
+        SaleImportPreviewVO preview = service.previewImport(saleFile(
+                new String[]{"外部单号", "门店编码", "销售时间", "商品编码", "数量", "成交单价"},
+                new String[]{"SO-1", "S001", "2026-12-07 10:00:00", "P1", "2", "10"},
+                new String[]{"SO-1", "S001", "", "P404", "1", "10"}));
+
+        assertEquals(2, preview.getTotalRows());
+        assertEquals(1, preview.getOkRows());
+        assertEquals(0, preview.getInvalidRows());
+        assertEquals(1, preview.getUnmatchedRows());
+        assertFalse(preview.isReadyToImport());
+        assertEquals(1, preview.getProblemRows().size());
+        assertEquals("PRODUCT_UNMATCHED", preview.getProblemRows().get(0).getStatus());
+        // 数据行的第一条在 Excel 里是第 2 行，这条没匹配上的是第 3 行
+        assertEquals(3, preview.getProblemRows().get(0).getRowNum());
+    }
+
+    /** 同一张单里重复的商品要在预览按行拦下：留到落库才抛异常，行号已经没了，人不知道该合并哪一行 */
+    @Test
+    void duplicateProductInsideOneExternalNoIsReportedAsARowProblem() throws IOException {
+        SaleOrderServiceImpl service = newService();
+        Map<String, Integer> layout = importLayout();
+        when(salesImportSupport.resolve(anyList(), eq(true)))
+                .thenReturn(new SalesImportSupport.Resolution(layout, List.of(), "LOCAL", null));
+        when(storeMapper.selectList(any())).thenReturn(List.of(store(STORE_ID, "S001")));
+        when(productSupport.loadProductsByCodes(anyCollection()))
+                .thenReturn(Map.of("P1", product(21L, "P1", "牛奶")));
+        when(productSupport.loadProductsByNames(anyCollection())).thenReturn(List.of());
+
+        SaleImportPreviewVO preview = service.previewImport(saleFile(
+                new String[]{"外部单号", "门店编码", "销售时间", "商品编码", "数量", "成交单价"},
+                new String[]{"SO-1", "S001", "2026-12-07 10:00:00", "P1", "2", "10"},
+                new String[]{"SO-1", "S001", "", "P1", "1", "10"}));
+
+        assertEquals(1, preview.getInvalidRows());
+        assertFalse(preview.isReadyToImport());
+        assertEquals(1, preview.getProblemRows().size());
+        assertEquals(3, preview.getProblemRows().get(0).getRowNum());
+        assertTrue(preview.getProblemRows().get(0).getMessage().contains("合并销售数量"),
+                preview.getProblemRows().get(0).getMessage());
+    }
+
+    /** 预览里没匹配上的商品，人工指定后提交要能整单落库，而不是把这一行悄悄丢掉 */
+    @Test
+    void importWithManualProductOverrideImportsEveryRow() throws IOException {
+        SaleOrderServiceImpl service = newService();
+        Map<String, Integer> layout = importLayout();
+        when(salesImportSupport.resolve(anyList(), eq(false)))
+                .thenReturn(new SalesImportSupport.Resolution(layout, List.of(), "LOCAL", null));
+        when(storeMapper.selectList(any())).thenReturn(List.of(store(STORE_ID, "S001")));
+        when(productSupport.loadProductsByCodes(anyCollection()))
+                .thenReturn(Map.of("P1", product(21L, "P1", "牛奶")));
+        when(productSupport.loadProductsByNames(anyCollection())).thenReturn(List.of());
+        when(productSupport.loadProducts(anyList()))
+                .thenReturn(Map.of(22L, product(22L, "P404", "可乐")));
+        when(storeMapper.selectById(STORE_ID)).thenReturn(store(STORE_ID, "S001"));
+        when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
+        when(productSupport.requireProducts(anyList(), anyString()))
+                .thenReturn(Map.of(21L, product(21L, "P1", "牛奶"), 22L, product(22L, "P404", "可乐")));
+        when(salesSupport.moveSaleOut(any(), any(), any(), any())).thenReturn(moveResult("3.0000", "-6.00"));
+        when(saleOrderMapper.insert(any(SaleOrder.class))).thenAnswer(invocation -> {
+            ((SaleOrder) invocation.getArgument(0)).setId(ORDER_ID);
+            return 1;
+        });
+        when(saleOrderItemMapper.insert(any(SaleOrderItem.class))).thenReturn(1);
+        when(saleOrderMapper.update(isNull(), any())).thenReturn(1);
+
+        SaleImportMappingVO mapping = new SaleImportMappingVO();
+        SaleImportMappingVO.RowOverride override = new SaleImportMappingVO.RowOverride();
+        override.setRowNum(3);
+        override.setProductId(22L);
+        mapping.setOverrides(List.of(override));
+
+        SaleImportResultVO result;
+        try (MockedStatic<LoginUserUtil> login = operatorSession()) {
+            result = service.importSales(saleFile(
+                    new String[]{"外部单号", "门店编码", "销售时间", "商品编码", "数量", "成交单价"},
+                    new String[]{"SO-1", "S001", "2026-12-07 10:00:00", "P1", "2", "10"},
+                    new String[]{"SO-1", "S001", "", "P404", "1", "10"}), mapping);
+        }
+
+        assertTrue(result.isSuccess());
+        assertEquals(0, result.getErrors().size());
+        assertEquals(1, result.getImportedOrders());
+        assertEquals(2, result.getImportedRows());
+        verify(saleOrderItemMapper, times(2)).insert(any(SaleOrderItem.class));
+    }
+
+    @Test
     void cancelShouldReverseStockWithType14() {
         SaleOrderServiceImpl service = newService();
         SaleOrder order = saleOrder(LocalDateTime.now());
@@ -225,7 +340,7 @@ class SaleOrderServiceImplTest {
     private SaleOrderServiceImpl newService() {
         return new SaleOrderServiceImpl(saleOrderMapper, saleOrderItemMapper, saleReturnOrderMapper,
                 saleReturnItemMapper, storeMapper, storeWarehouseSupport, productSupport,
-                storeNameSupport, salesSupport);
+                storeNameSupport, salesSupport, salesImportSupport);
     }
 
     private MockedStatic<LoginUserUtil> operatorSession() {
@@ -272,6 +387,44 @@ class SaleOrderServiceImplTest {
         product.setProductName(name);
         product.setUnit("1");
         return product;
+    }
+
+    private Store store(Long id, String code) {
+        Store store = new Store();
+        store.setId(id);
+        store.setStoreCode(code);
+        return store;
+    }
+
+    private static Map<String, Integer> importLayout() {
+        Map<String, Integer> layout = new LinkedHashMap<>();
+        layout.put(SalesImportSupport.EXTERNAL_NO, 0);
+        layout.put(SalesImportSupport.STORE_CODE, 1);
+        layout.put(SalesImportSupport.SALE_TIME, 2);
+        layout.put(SalesImportSupport.PRODUCT_CODE, 3);
+        layout.put(SalesImportSupport.QTY, 4);
+        layout.put(SalesImportSupport.SALE_PRICE, 5);
+        return layout;
+    }
+
+    private MockMultipartFile saleFile(String[] header, String[]... dataRows) throws IOException {
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("销售");
+            Row headerRow = sheet.createRow(0);
+            for (int column = 0; column < header.length; column++) {
+                headerRow.createCell(column).setCellValue(header[column]);
+            }
+            for (int rowIndex = 0; rowIndex < dataRows.length; rowIndex++) {
+                Row row = sheet.createRow(rowIndex + 1);
+                for (int column = 0; column < dataRows[rowIndex].length; column++) {
+                    row.createCell(column).setCellValue(dataRows[rowIndex][column]);
+                }
+            }
+            workbook.write(out);
+            return new MockMultipartFile("file", "sales.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", out.toByteArray());
+        }
     }
 
     private WmsWarehouse warehouse() {

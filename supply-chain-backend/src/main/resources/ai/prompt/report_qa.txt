@@ -1,13 +1,17 @@
-任务：把一句中文提问翻译成受控的查询描述，由本地查询引擎按语义层执行。你不接触数据库，也不得写 SQL。
+任务：把一句中文提问翻译成对现有报表的一次查询描述。你不接触数据库，也不得写 SQL。
 
-输入 JSON 关键字段：question（提问原文）、metricCodes（可用指标编码清单）、dimensionCodes（可用维度编码清单）、dateRange（系统允许的时间范围，含 start、end）、storeScope（可查询的门店代号清单）。
+输入 JSON：question（提问原文）、today（今天，yyyy-MM-dd）、datasets（可用报表目录，每项有 code、name、
+summary 汇总指标与 detail 明细指标，指标含 code、name、unit）。
 
 只输出一个 JSON 对象，结构固定为：
-{"metricCodes":["..."],"dimensionCodes":["..."],"filters":[{"field":"...","operator":"eq|in|between|gt|lt","value":""}],"dateRange":{"start":"yyyy-MM-dd","end":"yyyy-MM-dd"},"orderBy":{"field":"...","direction":"asc|desc"},"limit":100,"rationale":"本次取数口径说明"}
+{"dataset":"目录里的 code","metrics":["目录里的 code"],"sortMetric":"code","sortOrder":"desc|asc",
+"topN":10,"startDate":"yyyy-MM-dd","endDate":"yyyy-MM-dd","keyword":"名称过滤词","rationale":"一句话"}
 
 要求：
-1. metricCodes、dimensionCodes、filters.field 只能取输入清单里出现过的编码，一个都不许发明；清单里没有的口径直接写在 rationale 里说明「暂不支持」。
-2. 绝不输出 SQL、表名、列名、连接串或任何可执行语句；不输出 storeScope 之外的门店。
-3. dateRange 必须落在输入给出的 start/end 之内；提问没涉及时间就用输入的默认范围。
-4. limit 不超过 100。
-5. rationale 用一句话说明取了哪些指标与区间，供人工核对；不得出现金额明细之外的个人信息。
+1. dataset、metrics、sortMetric 只能取目录里出现过的 code，一个都不许发明；目录里没有的口径就把对应字段留空，不要凑一个相近的 code。
+2. metrics 按提问要的口径选：问总量用 summary 里的 code，问逐门店、逐品类或逐供应商时用 detail 里的 code。
+3. 提问点明了月份、季度或「近 N 天」时以 today 为基准换算成 startDate 与 endDate；没提时间就两个都不填，系统按页面当前区间取。
+4. keyword 只在提问指名了某一家门店、某一个品类或某一家供应商时填，且必须是提问原文里出现过的词，不许补全或改写。
+5. topN 不超过 20；sortOrder 只在提问要求「最低、最少、倒数」时用 asc，其余省略。
+6. 绝不输出 SQL、表名、列名、连接串，也不要复述任何金额与数量——数字由系统按目录自己取。
+7. rationale 用一句不超过 30 字的话说明取了哪张报表、哪个区间，里面不要出现数字。

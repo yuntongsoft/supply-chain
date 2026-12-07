@@ -226,6 +226,11 @@ onLoad((options) => {
     return
   }
   orderId.value = options.orderId
+  // 收货页会把现场录的少收/破损拼成草稿带过来，门店仍可修改后再提交
+  // 跳转参数是 encodeURIComponent 过的，解码后再截断，否则文本框里是一串 %E5%95 且可能截在半截转义上
+  if (options.draft) {
+    form.description = decodeURIComponent(String(options.draft)).slice(0, 500)
+  }
   loadOrderInfo()
 })
 </script>

@@ -150,15 +150,17 @@ public class AiTaskLedger {
     /**
      * 找同一业务对象上未采纳的生成行，重新生成时替换它而不是再插一条
      *
+     * @param endCode 发起端码，null 表示不限；两端各起草同一业务对象时必须带上，否则各端会互相顶掉对方的行
      * @return 行 ID，没有则 null
      */
-    public Long findGenerated(String taskType, String bizType, Long bizId) {
+    public Long findGenerated(String taskType, String bizType, Long bizId, String endCode) {
         try {
             AiTaskLog row = aiTaskLogMapper.selectOne(new LambdaQueryWrapper<AiTaskLog>()
                     .select(AiTaskLog::getId)
                     .eq(AiTaskLog::getTaskType, taskType)
                     .eq(bizType != null, AiTaskLog::getBizType, bizType)
                     .eq(bizId != null, AiTaskLog::getBizId, bizId)
+                    .eq(endCode != null, AiTaskLog::getEndCode, endCode)
                     .eq(AiTaskLog::getStatus, STATUS_GENERATED)
                     .orderByDesc(AiTaskLog::getId)
                     .last("LIMIT 1"));
@@ -214,6 +216,15 @@ public class AiTaskLedger {
             log.warn("[AI记账] 失效回退失败: biz={}#{}, err={}", bizType, bizId, e.toString());
             return 0;
         }
+    }
+
+    /**
+     * 只退回一条批量任务行：补货建议一天一批，批里还有别的行被采纳时整批不能退回，
+     * 由调用方判断「该批已无采纳行」后再调这里。
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public int revertAdopted(Long id, String reason) {
+        return transit(id, STATUS_ADOPTED, STATUS_GENERATED, null, reason, true);
     }
 
     /**

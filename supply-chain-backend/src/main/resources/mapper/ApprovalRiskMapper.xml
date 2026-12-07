@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.purchase.mapper.ApprovalRiskMapper">
+
+    <select id="selectRequestHistory" resultType="com.supplychain.module.purchase.dto.ApprovalQtyRowDTO">
+        SELECT pr.store_id AS storeId,
+               pri.product_id AS productId,
+               COUNT(DISTINCT pr.id) AS docCount,
+               SUM(IFNULL(pri.quantity, 0)) AS qty
+        FROM purchase_request pr
+        JOIN purchase_request_item pri ON pri.request_id = pr.id AND pri.deleted = 0
+        WHERE pr.deleted = 0
+          AND pr.status = '1'
+          AND pr.create_time &gt;= #{startTime}
+          AND pr.store_id IN
+          <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+          AND pri.product_id IN
+          <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+          <if test="excludeDocId != null">AND pr.id &lt;&gt; #{excludeDocId}</if>
+        GROUP BY pr.store_id, pri.product_id
+    </select>
+
+    <select id="selectOrderHistory" resultType="com.supplychain.module.purchase.dto.ApprovalQtyRowDTO">
+        SELECT poi.store_id AS storeId,
+               poi.product_id AS productId,
+               COUNT(DISTINCT po.id) AS docCount,
+               SUM(IFNULL(poi.quantity, 0)) AS qty
+        FROM purchase_order po
+        JOIN purchase_order_item poi ON poi.order_id = po.id AND poi.deleted = 0
+        WHERE po.deleted = 0
+          AND po.status = '5'
+          AND po.create_time &gt;= #{startTime}
+          AND poi.store_id IN
+          <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+          AND poi.product_id IN
+          <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+          <if test="excludeDocId != null">AND po.id &lt;&gt; #{excludeDocId}</if>
+        GROUP BY poi.store_id, poi.product_id
+    </select>
+
+    <!-- 退货即使对应窗口外的销售也按 return_time 冲减本窗口，与补货建议同一口径 -->
+    <select id="selectNetSales" resultType="com.supplychain.module.purchase.dto.ApprovalQtyRowDTO">
+        SELECT x.storeId AS storeId,
+               x.productId AS productId,
+               SUM(x.qty) AS qty
+        FROM (
+            SELECT o.store_id AS storeId,
+                   i.product_id AS productId,
+                   SUM(i.qty) AS qty
+            FROM sale_order o
+            JOIN sale_order_item i ON i.order_id = o.id AND i.deleted = 0
+            WHERE o.deleted = 0
+              AND o.status = '0'
+              AND o.sale_time &gt;= #{startTime}
+              AND o.store_id IN
+              <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+              AND i.product_id IN
+              <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+            GROUP BY o.store_id, i.product_id
+            UNION ALL
+            SELECT r.store_id AS storeId,
+                   ri.product_id AS productId,
+                   -SUM(ri.qty) AS qty
+            FROM sale_return_order r
+            JOIN sale_return_item ri ON ri.return_order_id = r.id AND ri.deleted = 0
+            WHERE r.deleted = 0
+              AND r.status = '0'
+              AND r.return_time &gt;= #{startTime}
+              AND r.store_id IN
+              <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+              AND ri.product_id IN
+              <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+            GROUP BY r.store_id, ri.product_id
+        ) x
+        GROUP BY x.storeId, x.productId
+    </select>
+
+    <select id="selectDuplicateRequests" resultType="com.supplychain.module.purchase.dto.ApprovalDocRowDTO">
+        SELECT pr.store_id AS storeId,
+               pri.product_id AS productId,
+               pr.id AS docId,
+               pr.request_no AS docNo,
+               pri.quantity AS quantity
+        FROM purchase_request pr
+        JOIN purchase_request_item pri ON pri.request_id = pr.id AND pri.deleted = 0
+        WHERE pr.deleted = 0
+          AND pr.create_time &gt;= #{startTime}
+          AND (pr.status = '0' OR (pr.status = '1' AND pr.aggregated = '0'))
+          AND pr.store_id IN
+          <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+          AND pri.product_id IN
+          <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+          <if test="excludeDocId != null">AND pr.id &lt;&gt; #{excludeDocId}</if>
+        ORDER BY pr.create_time DESC, pr.id DESC
+    </select>
+
+    <select id="selectOpenOrderItems" resultType="com.supplychain.module.purchase.dto.ApprovalDocRowDTO">
+        SELECT poi.store_id AS storeId,
+               poi.product_id AS productId,
+               po.id AS docId,
+               po.order_no AS docNo,
+               poi.quantity AS quantity
+        FROM purchase_order po
+        JOIN purchase_order_item poi ON poi.order_id = po.id AND poi.deleted = 0
+        WHERE po.deleted = 0
+          AND po.status &lt;&gt; '5'
+          AND poi.store_id IN
+          <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+          AND poi.product_id IN
+          <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+          <if test="excludeDocId != null">AND po.id &lt;&gt; #{excludeDocId}</if>
+        ORDER BY po.create_time DESC, po.id DESC
+    </select>
+
+    <!-- 在途按采购明细逐行「下单量 − 累计实收」再汇总：一条明细可能分次收货，只取最近一次会少算 -->
+    <select id="selectStockAndInbound" resultType="com.supplychain.module.purchase.dto.ApprovalStockRowDTO">
+        SELECT k.storeId AS storeId,
+               k.productId AS productId,
+               SUM(k.availableQty) AS availableQty,
+               SUM(k.inboundQty) AS inboundQty
+        FROM (
+            SELECT inv.store_id AS storeId,
+                   inv.product_id AS productId,
+                   SUM(IFNULL(inv.quantity, 0) - IFNULL(inv.locked_qty, 0)) AS availableQty,
+                   0 AS inboundQty
+            FROM wms_inventory inv
+            WHERE inv.deleted = 0
+              AND inv.store_id IN
+              <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+              AND inv.product_id IN
+              <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+            GROUP BY inv.store_id, inv.product_id
+            UNION ALL
+            SELECT t.storeId AS storeId,
+                   t.productId AS productId,
+                   0 AS availableQty,
+                   t.pending AS inboundQty
+            FROM (
+                SELECT poi.store_id AS storeId,
+                       poi.product_id AS productId,
+                       poi.id AS orderItemId,
+                       GREATEST(IFNULL(poi.quantity, 0) - SUM(IFNULL(ri.actual_quantity, 0)), 0) AS pending
+                FROM purchase_order_item poi
+                JOIN purchase_order po ON po.id = poi.order_id AND po.deleted = 0 AND po.status &lt;&gt; '5'
+                LEFT JOIN receiving_item ri ON ri.order_item_id = poi.id AND ri.deleted = 0
+                WHERE poi.deleted = 0
+                  AND poi.store_id IN
+                  <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
+                  AND poi.product_id IN
+                  <foreach collection="productIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+                  <if test="excludeDocId != null">AND poi.order_id &lt;&gt; #{excludeDocId}</if>
+                GROUP BY poi.id, poi.store_id, poi.product_id, poi.quantity
+            ) t
+        ) k
+        GROUP BY k.storeId, k.productId
+    </select>
+</mapper>

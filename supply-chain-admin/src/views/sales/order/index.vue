@@ -56,9 +56,9 @@
             :show-file-list="false"
             :http-request="handleImport"
           >
-            <el-button :loading="importing">Excel 导入</el-button>
+            <el-button :loading="importing || previewing">Excel 导入</el-button>
           </el-upload>
-          <span class="toolbar-tip">导入列序：外部单号 / 门店编码 / 销售时间 / 商品编码 / 数量 / 成交单价 / 行折扣 / 整单折扣 / 备注；整批事务，任一行校验失败或库存不足则整批不入库</span>
+          <span class="toolbar-tip">支持任意表头：先预检确认表头映射与商品匹配，再整批导入；顾客、会员等列不参与上送模型；任一行校验失败或库存不足则整批不入库</span>
         </div>
       </div>
 
@@ -205,6 +205,85 @@
       </template>
     </el-dialog>
 
+    <!-- 导入预检 -->
+    <el-dialog v-model="previewVisible" title="导入预检" width="900px" destroy-on-close>
+      <el-alert
+        v-if="preview"
+        :type="preview.missingColumns.length ? 'error' : preview.readyToImport ? 'success' : 'warning'"
+        :title="preview.message || '已完成预检'"
+        :description="preview.aiMessage || ''"
+        :closable="false"
+        show-icon
+        class="preview-alert"
+      />
+      <template v-if="preview">
+        <el-descriptions :column="5" border class="preview-summary">
+          <el-descriptions-item label="数据行">{{ preview.totalRows }}</el-descriptions-item>
+          <el-descriptions-item label="可导入">{{ preview.okRows }}</el-descriptions-item>
+          <el-descriptions-item label="字段错误">{{ preview.invalidRows }}</el-descriptions-item>
+          <el-descriptions-item label="商品未匹配">{{ preview.unmatchedRows }}</el-descriptions-item>
+          <el-descriptions-item label="识别来源">{{ previewSourceLabel }}</el-descriptions-item>
+        </el-descriptions>
+
+        <template v-if="preview.mappings.length">
+          <div class="preview-section-title">表头映射</div>
+          <div class="mapping-list">
+            <el-tag v-for="m in preview.mappings" :key="m.targetColumn" class="mapping-tag" effect="plain">
+              {{ m.sourceHeader }} → {{ targetLabel(m.targetColumn) }}
+            </el-tag>
+          </div>
+          <div v-if="preview.unmappedHeaders.length" class="preview-unmapped">
+            未识别表头（不会导入）：{{ preview.unmappedHeaders.join('、') }}
+          </div>
+        </template>
+
+        <template v-if="preview.problemRows.length">
+          <div class="preview-section-title">待处理行</div>
+          <el-table :data="preview.problemRows" border size="small" max-height="300">
+            <el-table-column prop="rowNum" label="行号" width="64" align="center" />
+            <el-table-column label="类型" width="108" align="center">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'PRODUCT_UNMATCHED' ? 'warning' : 'danger'" size="small">
+                  {{ row.status === 'PRODUCT_UNMATCHED' ? '商品未匹配' : '字段错误' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="externalNo" label="外部单号" min-width="110" show-overflow-tooltip />
+            <el-table-column label="商品" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">
+                {{ [row.productCode, row.productName].filter(Boolean).join(' / ') || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="qtyText" label="数量" width="70" align="center" />
+            <el-table-column prop="message" label="说明" min-width="190" show-overflow-tooltip />
+            <el-table-column label="指定商品" width="220" align="center">
+              <template #default="{ row }">
+                <RemoteSelect
+                  v-if="row.status === 'PRODUCT_UNMATCHED'"
+                  v-model="overrides[row.rowNum]"
+                  :fetch-data="fetchProductOptions"
+                  label-key="productLabel"
+                  value-key="id"
+                  placeholder="搜索商品名称或编码"
+                />
+                <span v-else class="preview-muted">需修改文件</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div v-if="preview.invalidRows + preview.unmatchedRows > preview.problemRows.length" class="preview-more">
+            仅展示前 {{ preview.problemRows.length }} 行，共
+            {{ preview.invalidRows + preview.unmatchedRows }} 行问题；超过展示上限时无法在本页逐行指定商品，请修改文件后重新预检
+          </div>
+        </template>
+      </template>
+      <template #footer>
+        <el-button @click="previewVisible = false">取消</el-button>
+        <el-button type="primary" :loading="importing" :disabled="!canConfirmImport" @click="confirmImport">
+          确认导入
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- 导入结果 -->
     <el-dialog v-model="importVisible" title="导入结果" width="760px" destroy-on-close>
       <el-descriptions :column="4" border class="import-summary">
@@ -214,7 +293,10 @@
         <el-descriptions-item label="重复跳过">{{ importResult.skippedOrders }}</el-descriptions-item>
       </el-descriptions>
       <el-table v-if="importResult.errors.length" :data="importResult.errors" border size="small" max-height="320">
-        <el-table-column prop="rowNum" label="行号" width="70" align="center" />
+        <el-table-column label="行号" width="70" align="center">
+          <!-- 整文件级错误的行号是 0，显示成 0 会像真有一行 -->
+          <template #default="{ row }">{{ row.rowNum || '-' }}</template>
+        </el-table-column>
         <el-table-column prop="externalNo" label="外部单号" min-width="130" show-overflow-tooltip />
         <el-table-column prop="productCode" label="商品编码" min-width="110" show-overflow-tooltip />
         <el-table-column prop="message" label="失败原因" min-width="240" show-overflow-tooltip />
@@ -301,11 +383,18 @@
 /**
  * 销售单页：总部代登记补录与 Excel 导入，跨门店查看销售明细与成本快照。
  * 登记即出库、无审核；作废只改状态并按明细回滚库存，仅限当日与次日。
- * 数据来源：saleApi.getOrderList / getOrderDetail / createOrder / importOrders / cancelOrder。
+ * 导入分两步：先预检认表头、匹配商品并列问题行，确认后再按映射整批落库。
+ * 数据来源：saleApi.getOrderList / getOrderDetail / createOrder / previewImportOrders / importOrders / cancelOrder。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type UploadRequestOptions } from 'element-plus'
-import { productApi, saleApi, storeApi } from '@/api'
+import {
+  productApi,
+  saleApi,
+  storeApi,
+  type SaleImportMapping,
+  type SaleImportPreview
+} from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
@@ -396,6 +485,55 @@ const tableData = ref<SaleOrder[]>([])
 const storeList = ref<Array<{ id: number; storeName: string }>>([])
 const current = reactive<SaleOrder>({})
 const importResult = reactive<ImportResult>({ totalRows: 0, importedOrders: 0, importedRows: 0, skippedOrders: 0, errors: [] })
+
+const previewVisible = ref(false)
+const previewing = ref(false)
+const previewFile = ref<File | null>(null)
+const preview = ref<SaleImportPreview | null>(null)
+const overrides = ref<Record<number, number | undefined>>({})
+
+/** 固定列标识 → 中文名，与后端 SalesImportSupport 的 LABELS 对齐 */
+const TARGET_LABELS: Record<string, string> = {
+  externalNo: '外部单号',
+  storeCode: '门店编码',
+  saleTime: '销售时间',
+  productCode: '商品编码',
+  productName: '商品名称',
+  specification: '规格',
+  qty: '数量',
+  salePrice: '成交单价',
+  docDiscount: '整单折扣',
+  lineDiscount: '行折扣',
+  remark: '备注'
+}
+const targetLabel = (code: string) => TARGET_LABELS[code] || code
+
+const previewSourceLabel = computed(() => {
+  const status = preview.value?.aiStatus
+  if (status === 'AI') return 'AI 辅助补全'
+  if (status === 'AI_DISABLED' || status === 'NO_MODEL') return '本地识别（AI 未启用）'
+  return '本地识别'
+})
+
+/** 字段错误必须先改文件；商品未匹配要逐行指定商品后才可导入 */
+const canConfirmImport = computed(() => {
+  const result = preview.value
+  if (!result || !result.totalRows || result.missingColumns.length || result.invalidRows > 0) {
+    return false
+  }
+  if (result.unmatchedRows > 0) {
+    const unmatched = result.problemRows.filter((row) => row.status === 'PRODUCT_UNMATCHED')
+    if (unmatched.length < result.unmatchedRows) {
+      return false
+    }
+    return unmatched.every((row) => overrides.value[row.rowNum])
+  }
+  return result.readyToImport
+})
+
+const resetOverrides = () => {
+  overrides.value = {}
+}
 
 const pageParam = reactive({ pageNum: 1, pageSize: 10 })
 const filter = reactive<{
@@ -541,10 +679,33 @@ const handleCreate = async () => {
 }
 
 const handleImport = async (options: UploadRequestOptions) => {
+  const file = options.file as File
+  previewing.value = true
+  try {
+    const res = await saleApi.previewImportOrders(file) as SaleImportPreview
+    previewFile.value = file
+    preview.value = res
+    resetOverrides()
+    previewVisible.value = true
+    options.onSuccess(res)
+  } catch {
+    // 预检失败由拦截器提示，文件列表不展示，无需额外状态回滚
+  } finally {
+    previewing.value = false
+  }
+}
+
+const confirmImport = async () => {
+  if (!previewFile.value || !preview.value) return
+  const mapping: SaleImportMapping = {
+    mappings: preview.value.mappings,
+    overrides: Object.entries(overrides.value)
+      .filter(([, productId]) => productId)
+      .map(([rowNum, productId]) => ({ rowNum: Number(rowNum), productId: Number(productId) }))
+  }
   importing.value = true
   try {
-    const res = await saleApi.importOrders(options.file as File) as ImportResult
-    options.onSuccess(res)
+    const res = await saleApi.importOrders(previewFile.value, mapping) as ImportResult
     Object.assign(importResult, {
       totalRows: res.totalRows || 0,
       importedOrders: res.importedOrders || 0,
@@ -552,6 +713,7 @@ const handleImport = async (options: UploadRequestOptions) => {
       skippedOrders: res.skippedOrders || 0,
       errors: res.errors || []
     })
+    previewVisible.value = false
     importVisible.value = true
     if (res.totalRows && !res.errors.length) {
       ElMessage.success(`导入完成：新增 ${importResult.importedOrders} 单，跳过重复 ${importResult.skippedOrders} 单`)
@@ -681,6 +843,48 @@ onMounted(() => {
 
 .import-summary {
   margin-bottom: 12px;
+}
+
+.preview-alert {
+  margin-bottom: 12px;
+}
+
+.preview-summary {
+  margin-bottom: 12px;
+}
+
+.preview-section-title {
+  margin: 12px 0 8px;
+  font-weight: 600;
+  font-size: 13px;
+  color: #303a4d;
+}
+
+.mapping-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mapping-tag {
+  font-weight: 400;
+}
+
+.preview-unmapped {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #8a94a6;
+}
+
+.preview-muted {
+  font-size: 12px;
+  color: #8a94a6;
+}
+
+.preview-more {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #8a94a6;
 }
 
 .sale-items {

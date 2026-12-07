@@ -25,6 +25,11 @@
             <text v-if="editable" class="add-btn" @tap="openPicker">+ 添加商品</text>
           </view>
 
+          <view v-if="hintTotal > 0" class="hint-bar">
+            <text class="hint-bar-text">{{ hintTotal }} 条核对提示，仅供核对</text>
+            <text class="hint-bar-toggle" @tap="hintsVisible = !hintsVisible">{{ hintsVisible ? '隐藏' : '显示' }}</text>
+          </view>
+
           <view v-for="row in rows" :key="row.key" class="goods-item">
             <view class="goods-info">
               <view class="goods-name-row">
@@ -37,6 +42,14 @@
                 <text v-if="row.specification"> · {{ row.specification }}</text>
               </text>
               <text v-if="rowDiffText(row)" class="goods-diff" :class="rowDiffClass(row)">差异 {{ rowDiffText(row) }}</text>
+              <template v-if="hintsVisible">
+                <text
+                    v-for="hint in hintsByKey[row.key]"
+                    :key="hint.key"
+                    class="goods-hint"
+                    :class="'hint-' + hint.tone"
+                >{{ hint.text }}</text>
+              </template>
             </view>
             <view class="qty-box">
               <input
@@ -130,6 +143,11 @@ const productRows = ref([])
 /** 只有盘点中(4)的单据允许录入，其余状态只读 */
 const editable = computed(() => detail.value.status === '4')
 
+/** 核对提示可整块隐藏，只做提醒，不改实盘也不拦截提交 */
+const hintsVisible = ref(true)
+const ZERO_OUTBOUND_DAYS = 30
+const LARGE_DIFF_RATIO = 0.3
+
 const isFilled = (row) => row.actualQtyText !== '' && row.actualQtyText !== null && row.actualQtyText !== undefined
 
 const countedCount = computed(() => rows.value.filter(isFilled).length)
@@ -160,6 +178,51 @@ function rowDiffClass(row) {
   return diff > 0 ? 'diff-profit' : 'diff-loss'
 }
 
+/** 最近出库时间距今天数；时间缺失或无法解析返回 null */
+function daysSinceOutbound(timeStr) {
+  if (!timeStr) return null
+  const date = new Date(String(timeStr).replace(/-/g, '/').replace('T', ' '))
+  if (isNaN(date.getTime())) return null
+  return Math.floor((Date.now() - date.getTime()) / 86400000)
+}
+
+/** 只做核对提醒，不修改实盘值，也不作为提交校验；在途占用行上已有徽标，不在这里重复 */
+function rowHints(row) {
+  const hints = []
+  const book = Number(row.bookQty || 0)
+  if (!row.isNew && isFilled(row)) {
+    const diff = Number(row.actualQtyText) - book
+    if (book > 0 && Math.abs(diff) / book >= LARGE_DIFF_RATIO) {
+      hints.push({ key: 'large-diff', tone: 'danger', text: '差异超过账面 30%，请复核实盘数量' })
+    } else if (book === 0 && diff > 0) {
+      hints.push({ key: 'no-book', tone: 'warn', text: '账面为 0 的盘盈，请确认是漏记入库还是确有存货' })
+    }
+  }
+  if (book > 0) {
+    const days = daysSinceOutbound(row.lastOutboundTime)
+    if (days === null || days >= ZERO_OUTBOUND_DAYS) {
+      hints.push({
+        key: 'no-outbound',
+        tone: 'muted',
+        text: days === null ? '未查到出库记录，请按实物核对' : `已 ${days} 天无出库`
+      })
+    }
+  }
+  return hints
+}
+
+const hintsByKey = computed(() => {
+  const map = {}
+  rows.value.forEach((row) => {
+    map[row.key] = rowHints(row)
+  })
+  return map
+})
+
+const hintTotal = computed(() =>
+  Object.values(hintsByKey.value).reduce((total, hints) => total + hints.length, 0)
+)
+
 function buildRows(items) {
   return (items || []).map((item) => ({
     key: `item-${item.id}`,
@@ -170,6 +233,7 @@ function buildRows(items) {
     unit: item.unit,
     bookQty: item.bookQty,
     lockedQty: item.lockedQty,
+    lastOutboundTime: item.lastOutboundTime || null,
     actualQtyText: item.actualQty === null || item.actualQty === undefined ? '' : String(item.actualQty),
     savedText: item.actualQty === null || item.actualQty === undefined ? '' : String(item.actualQty),
     isNew: false
@@ -327,6 +391,7 @@ function pickProduct(row) {
     unit: row.unit,
     bookQty: 0,
     lockedQty: 0,
+    lastOutboundTime: null,
     actualQtyText: '',
     savedText: '',
     isNew: true
@@ -511,6 +576,38 @@ onLoad((options) => {
 
 .diff-profit { color: #0e9f6e; }
 .diff-loss { color: #d64545; }
+
+.hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14rpx;
+  padding: 12rpx 16rpx;
+  background: #f8f9fb;
+  border-radius: 12rpx;
+}
+
+.hint-bar-text {
+  font-size: 21rpx;
+  color: #8a94a6;
+}
+
+.hint-bar-toggle {
+  font-size: 21rpx;
+  color: #3b5bdb;
+  font-weight: 600;
+}
+
+.goods-hint {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  line-height: 1.4;
+}
+
+.hint-warn { color: #b45309; }
+.hint-danger { color: #d64545; }
+.hint-muted { color: #9aa3b2; }
 
 .qty-box {
   display: flex;

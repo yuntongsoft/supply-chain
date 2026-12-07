@@ -7,6 +7,8 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.purchase.dto.AggregateProductDTO;
+import com.supplychain.module.purchase.dto.ApprovalRiskDTO;
+import com.supplychain.module.purchase.support.ApprovalRiskSupport;
 import com.supplychain.module.purchase.vo.PurchaseRequestBatchReviewVO;
 import com.supplychain.module.purchase.vo.PurchaseRequestQueryVO;
 import com.supplychain.module.purchase.vo.PurchaseRequestReviewVO;
@@ -43,6 +45,7 @@ public class PurchaseRequestController {
      * 要货单服务，负责审核、详情查询、需求汇总与导入
      */
     private final PurchaseRequestService purchaseRequestService;
+    private final ApprovalRiskSupport approvalRiskSupport;
 
     @GetMapping("/pending")
     @Operation(summary = "待审要货单列表")
@@ -156,5 +159,18 @@ public class PurchaseRequestController {
         
         log.info("[审核日志查询] 查询完成，日志数: {}", logs.size());
         return Result.success(logs);
+    }
+
+    /**
+     * 风险信号由服务端规则算出，打开弹窗就核对一次，与 AI 开关无关；aiSummary=true 才追加一句模型摘要。
+     * 出参不含任何「建议通过/驳回」的结论，审核仍由人做；用 POST 是因为带摘要的那次会落 ai_task_log
+     */
+    @PostMapping("/{id}/risk-summary")
+    @SaCheckPermission("purchaseRequest:audit")
+    @Operation(summary = "要货单审批风险摘要（只提示风险，不替代人工审核）")
+    @OperationLog(module = "要货审核", operationType = "风险摘要", description = "生成要货单风险摘要，要货单ID: #{#id}")
+    public Result<ApprovalRiskDTO> riskSummary(@PathVariable Long id,
+                                               @RequestParam(defaultValue = "false") boolean aiSummary) {
+        return Result.success(approvalRiskSupport.requestRisk(id, aiSummary));
     }
 }

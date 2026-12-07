@@ -73,7 +73,7 @@ GitHub 镜像仓在 push 与 PR 时运行 GitHub Actions：后端 `mvn clean pac
 - 不要提交密钥、真实手机号、邮箱、明文密码或未脱敏的种子数据；
 - 不要修改历史迁移脚本，不要写死菜单主键；
 - 不要引入 Actuator、指标、APM、traceId、告警等运维监控组件；
-- 不要引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 的设计落地；
+- 不要引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，逐条约束见 [AGENTS.md](AGENTS.md) 的「AI 接入」一节；
 - 不要让 AI 直接写库或绕过 `InventoryMovementSupport` 改库存；不要把模型密钥、个人信息、价格与成本直发外部模型；
 - 不要在门店端或供应商端开放模型配置或开关；
 - 不要把 AI 生成的自由文本理由下发到门店端或供应商端，两端只出结构化数量与固定模板文案；也不要在审核或提交事务内同步调用模型；

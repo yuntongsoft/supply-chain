@@ -117,6 +117,14 @@ export const WMS_CHANGE_TYPE_TAGS: Record<string, StatusTagType> = {
   '14': 'danger'
 }
 
+// 补货建议状态标签色（replenishment_suggestion.status），数据不足与已忽略同用中性档
+export const REPLENISHMENT_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'info',
+  '1': 'warning',
+  '2': 'success',
+  '3': 'info'
+}
+
 // AI 调用状态标签色（ai_task_log.status，码值见 common/ai/AiTaskLedger），失败档含拦截与降级
 export const AI_TASK_STATUS_TAGS: Record<string, StatusTagType> = {
   '0': 'warning',

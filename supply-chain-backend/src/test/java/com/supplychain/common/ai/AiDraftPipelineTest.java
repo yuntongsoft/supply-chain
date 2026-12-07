@@ -14,7 +14,9 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -28,8 +30,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * 串联投递只认登记过的环节，且一律「事务内落一行、提交后再跑」：
- * 未登记的环节发起外呼等于把一次没有提示词模板的调用发给模型，
- * 而事务内外呼会让一次 30 秒超时把上游审核整笔带回滚。
+ * 未登记的环节发起模型调用等于把一次没有提示词模板的调用发给模型，
+ * 而事务内直接调用模型会让一次 30 秒超时把上游审核整笔带回滚。
  *
  * @author supply-chain
  * @since 2026-12-04
@@ -133,7 +135,7 @@ class AiDraftPipelineTest {
         assertEquals(AiTaskType.BID_EVALUATION.getDataLevel(), row.getValue().getNeedLevel().intValue());
         assertEquals(AiEnd.ADMIN.getCode(), row.getValue().getEndCode());
 
-        // 外呼必须等到业务事务提交以后
+        // 调用必须等到业务事务提交以后
         verify(dispatcher).dispatchAfterCommit(any());
         verifyNoInteractions(gateway);
     }
@@ -236,7 +238,7 @@ class AiDraftPipelineTest {
     }
 
     /**
-     * 兜底扫描只投递、不在调用线程内外呼：定时任务是单线程调度器，
+     * 兜底扫描只投递、不在调度线程内直接调用模型：定时任务是单线程调度器，
      * 一轮最多 50 行、每行 5~30 秒，留在调度线程会把过期询价与逾期检查一起拖住
      */
     @Test
@@ -288,6 +290,65 @@ class AiDraftPipelineTest {
         pipeline.retryStale();
 
         verifyNoInteractions(ledger, gateway, dispatcher);
+    }
+
+    @Test
+    void enabledMirrorsTheTaskGate() {
+        when(switchGuard.gate(AiTaskType.REPLENISHMENT))
+                .thenReturn(new AiSwitchGuard.State(true, AiSwitchGuard.Reason.ON));
+
+        assertTrue(pipeline.enabled(AiTaskType.REPLENISHMENT));
+    }
+
+    /** 环节读不到时不能默认放行：null 任务一律按未开启，批量生成器据此不建 outbox 行 */
+    @Test
+    void nullTaskIsNeverEnabled() {
+        assertFalse(pipeline.enabled(null));
+        verifyNoInteractions(switchGuard);
+    }
+
+    /**
+     * 批量生成器的 outbox 行：字段按入参落齐、跟随调用方事务插 pending 行、返回行 ID，
+     * 但不自动投递——一批建议的请求体由业务自己组装后投，串联用的 {@link #execute} 路径不适用
+     */
+    @Test
+    void createOutboxWritesPendingRowAndReturnsIdWithoutDispatching() {
+        when(ledger.insertPending(any())).thenAnswer(inv -> {
+            inv.getArgument(0, AiTaskLog.class).setId(LOG_ID);
+            return LOG_ID;
+        });
+
+        assertEquals(LOG_ID, pipeline.createOutbox(AiTaskType.REPLENISHMENT, AiEnd.ADMIN,
+                AiBizType.STORE_REPLENISHMENT, BIZ_ID, BIZ_ID, AiTrigger.CLICK.code()).longValue());
+
+        ArgumentCaptor<AiTaskLog> row = ArgumentCaptor.forClass(AiTaskLog.class);
+        verify(ledger).insertPending(row.capture());
+        assertEquals(AiTaskType.REPLENISHMENT.getCode(), row.getValue().getTaskType());
+        assertEquals(AiBizType.STORE_REPLENISHMENT, row.getValue().getBizType());
+        assertEquals(BIZ_ID, row.getValue().getBizId());
+        assertEquals(BIZ_ID, row.getValue().getStoreId().longValue());
+        assertEquals(AiEnd.ADMIN.getCode(), row.getValue().getEndCode());
+        assertEquals(AiTaskType.REPLENISHMENT.getDataLevel(), row.getValue().getNeedLevel().intValue());
+        assertEquals(AiTrigger.CLICK.code(), row.getValue().getTriggerType().intValue());
+        assertEquals(AiTaskLedger.STATUS_PENDING, row.getValue().getStatus().intValue());
+        verifyNoInteractions(dispatcher, gateway, switchGuard);
+    }
+
+    /** triggerType 缺省落 0，不能让 outbox 行带着 null 触发类型进统计 */
+    @Test
+    void createOutboxDefaultsTriggerAndPropagatesNullRowId() {
+        when(ledger.insertPending(any())).thenReturn(null);
+
+        assertNull(pipeline.createOutbox(AiTaskType.REPLENISHMENT, AiEnd.ADMIN,
+                AiBizType.STORE_REPLENISHMENT, BIZ_ID, BIZ_ID, null));
+    }
+
+    /** 队列满时把 outbox 行置跳过，原因串原样交给记账，不静默留在 status=0 */
+    @Test
+    void skipOutboxDelegatesToLedger() {
+        pipeline.skipOutbox(LOG_ID, AiErrorCode.QUEUE_BUSY, "AI 队列已满，本次未生成依据");
+
+        verify(ledger).skip(LOG_ID, AiErrorCode.QUEUE_BUSY, "AI 队列已满，本次未生成依据");
     }
 
     private void givenGate(boolean enabled) {

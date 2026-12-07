@@ -193,7 +193,7 @@ class DirectPurchaseOrderCreatorTest {
         assertEquals(0, new BigDecimal("10").compareTo(inquiryItemCaptor.getValue().getQuantity()));
 
         verify(creationSupport).createFulfillmentRecord(900L);
-        // 串联投递在建单事务内落 outbox 行，外呼留到提交后，所以这里只会看到一次 enqueue
+        // 串联投递在建单事务内落 outbox 行，调用留到提交后，所以这里只会看到一次 enqueue
         verify(creationSupport).chainPurchaseDraft(same(created));
         verify(supplierManagementService).recalculateSupplierStats(30L);
         verify(sysNotificationService).notifyBidWon(30L, "INQ-1");

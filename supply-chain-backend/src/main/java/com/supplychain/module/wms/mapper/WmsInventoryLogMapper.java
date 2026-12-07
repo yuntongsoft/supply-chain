@@ -2,12 +2,14 @@ package com.supplychain.module.wms.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.supplychain.module.wms.dto.WmsCostLogAggDTO;
+import com.supplychain.module.wms.dto.WmsProductLastOutboundDTO;
 import com.supplychain.module.wms.entity.WmsInventoryLog;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -51,4 +53,27 @@ public interface WmsInventoryLogMapper extends BaseMapper<WmsInventoryLog> {
     List<WmsCostLogAggDTO> selectCostAgg(@Param("storeId") Long storeId,
                                          @Param("startTime") LocalDateTime startTime,
                                          @Param("endTime") LocalDateTime endTime);
+
+    /**
+     * 按仓库 + 商品取最近一次真实出库时间，用于盘点时提示长期无出库的行。
+     * 盘亏出库与入库作废回滚只是账面修正，货没有走出门店，把它们算进来会让一次全盘
+     * 把所有盘亏行的「无出库天数」清零，滞销提示就再也出不来了
+     *
+     * @param warehouseId 仓库ID，仓库必须非空
+     * @param productIds 商品ID集合，调用方保证非空
+     * @return 每个有出库记录的商品一行，无出库记录的商品不出现在结果中
+     */
+    @Select({"<script>",
+            "SELECT product_id AS productId, MAX(operate_time) AS lastOutboundTime",
+            "FROM wms_inventory_log",
+            "WHERE deleted = 0 AND warehouse_id = #{warehouseId} AND change_qty &lt; 0",
+            "AND change_type NOT IN ('8', '13')",
+            "AND product_id IN",
+            "<foreach collection='productIds' item='productId' open='(' separator=',' close=')'>",
+            "#{productId}",
+            "</foreach>",
+            "GROUP BY product_id",
+            "</script>"})
+    List<WmsProductLastOutboundDTO> selectLastOutboundByProducts(@Param("warehouseId") Long warehouseId,
+                                                                 @Param("productIds") Collection<Long> productIds);
 }

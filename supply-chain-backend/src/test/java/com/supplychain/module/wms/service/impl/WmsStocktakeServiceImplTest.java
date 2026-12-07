@@ -14,6 +14,8 @@ import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
+import com.supplychain.module.wms.dto.WmsProductLastOutboundDTO;
+import com.supplychain.module.wms.dto.WmsStocktakeOrderDTO;
 import com.supplychain.module.wms.vo.WmsStocktakeAuditVO;
 import com.supplychain.module.wms.vo.WmsStocktakeCountVO;
 import com.supplychain.module.wms.vo.WmsStocktakeSaveVO;
@@ -22,6 +24,7 @@ import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsStocktakeItem;
 import com.supplychain.module.wms.entity.WmsStocktakeOrder;
 import com.supplychain.module.wms.entity.WmsWarehouse;
+import com.supplychain.module.wms.mapper.WmsInventoryLogMapper;
 import com.supplychain.module.wms.mapper.WmsInventoryMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeItemMapper;
 import com.supplychain.module.wms.mapper.WmsStocktakeOrderMapper;
@@ -41,6 +44,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +82,8 @@ class WmsStocktakeServiceImplTest {
     private WmsStocktakeOrderMapper stocktakeOrderMapper;
     @Mock
     private WmsStocktakeItemMapper stocktakeItemMapper;
+    @Mock
+    private WmsInventoryLogMapper inventoryLogMapper;
     @Mock
     private StoreMapper storeMapper;
     @Mock
@@ -385,11 +391,29 @@ class WmsStocktakeServiceImplTest {
         verify(notificationService).notifyStocktakeApproved(STORE_ID, "PD-1");
     }
 
+    @Test
+    void detailShouldCarryLastOutboundTimeForZeroMovementHint() {
+        WmsStocktakeServiceImpl service = newService();
+        when(stocktakeOrderMapper.selectById(ORDER_ID)).thenReturn(pendingOrder());
+        when(stocktakeItemMapper.selectList(any())).thenReturn(List.of(item(1L, 21L, "10", "9", "3.00")));
+        when(storeNameSupport.loadStoreNames(any())).thenReturn(Map.of(STORE_ID, "城东门店"));
+        WmsProductLastOutboundDTO lastOutbound = new WmsProductLastOutboundDTO();
+        lastOutbound.setProductId(21L);
+        lastOutbound.setLastOutboundTime(LocalDateTime.of(2026, 11, 1, 8, 30));
+        when(inventoryLogMapper.selectLastOutboundByProducts(any(), any())).thenReturn(List.of(lastOutbound));
+
+        WmsStocktakeOrderDTO detail = service.detail(ORDER_ID, null);
+
+        assertEquals(LocalDateTime.of(2026, 11, 1, 8, 30),
+                detail.getItems().get(0).getLastOutboundTime());
+    }
+
     private WmsStocktakeServiceImpl newService() {
         WmsStocktakeSupport stocktakeSupport = new WmsStocktakeSupport(inventoryMapper, stocktakeItemMapper,
                 inventoryMovementSupport);
-        return new WmsStocktakeServiceImpl(stocktakeOrderMapper, stocktakeItemMapper, storeMapper,
-                storeWarehouseSupport, stocktakeSupport, storeNameSupport, productSupport, notificationService);
+        return new WmsStocktakeServiceImpl(stocktakeOrderMapper, stocktakeItemMapper, inventoryLogMapper,
+                storeMapper, storeWarehouseSupport, stocktakeSupport, storeNameSupport, productSupport,
+                notificationService);
     }
 
     /** 审核入口依赖 Sa-Token 取审核人，管理端只有登录态才有实名 */

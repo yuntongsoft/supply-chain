@@ -84,6 +84,7 @@
                   <view class="step-btn" @tap="decreaseQty(order.id, item.id)">−</view>
                   <input
                       class="step-input"
+                      :class="receiveDiffClass(item)"
                       type="number"
                       :value="item.actualQty"
                       @input="onItemQtyInput($event, order, item)"
@@ -92,6 +93,13 @@
                 </view>
               </view>
             </view>
+
+            <!-- 门店改过实收后与发货数比对，不一致时高亮，提醒现场核对数量 -->
+            <text
+                v-if="!isOrderReceived(order) && receiveDiffLabel(item)"
+                class="qty-diff"
+                :class="receiveDiffClass(item)"
+            >{{ receiveDiffLabel(item) }}（预计 {{ expectedQty(item) }}{{ unitOf(item) }}）</text>
 
             <!-- 验收结果：门店现场点数，不合格必须说明破损量与差异原因，总部据此对账 -->
             <view v-if="!isOrderReceived(order)" class="accept-block">
@@ -263,9 +271,19 @@ function getDictLabelStr(categoryCode, value){
 }
 
 /**
- * 初始实收数量：优先取服务端累计实收；0 是有效值（门店可确认整行未到货），
- * 仅在字段缺失（尚未收货）时才回落到发货/采购数量。
- * 只用于初始化，之后实收的唯一来源是 item.actualQty。
+ * 预计到货数量：供应商配货时填的实际发货数，没发货记录时按约定数量预估。
+ * 差异高亮与异常草稿都比对这个数，不能用 pickedQuantity——那一列是门店上次提交的实收，
+ * 拿它当预计会让刚打开页面时每行差额都是 0，改过数量之后算出来的又是「多收」。
+ */
+function expectedQty(item) {
+  if (!item) return 0
+  const raw = Number(item.shippedQuantity ?? item.quantity)
+  return Number.isFinite(raw) ? raw : 0
+}
+
+/**
+ * 实收预填：优先服务端记录的最近一次实收；0 是有效值（门店确认整行未到货），
+ * 仅在字段缺失时才回落到预计到货数。只用于初始化，之后实收的唯一来源是 item.actualQty。
  */
 function initialActualQty(item) {
   if (!item) return 0
@@ -274,8 +292,35 @@ function initialActualQty(item) {
     const value = Number(raw)
     if (Number.isFinite(value)) return value
   }
-  const fallback = Number(item.shippedQuantity ?? item.quantity)
-  return Number.isFinite(fallback) ? fallback : 0
+  return expectedQty(item)
+}
+
+function unitOf(item) {
+  return getDictLabelStr('product_unit', item.unit)
+}
+
+/**
+ * 实收与预计的差额，正为多收、负为少收。
+ * 只比门店改过的行：未收货时预填是上次的实收（多为 0），没核对就比出会「少收一整单」。
+ */
+function receiveDiff(item) {
+  if (!item || item.base == null || sameValue(item.actualQty, item.base.actualQty)) return 0
+  const diff = Number(item.actualQty || 0) - expectedQty(item)
+  return Number.isFinite(diff) ? diff : 0
+}
+
+function receiveDiffLabel(item) {
+  const diff = receiveDiff(item)
+  if (!diff) return ''
+  return diff > 0
+    ? `比预计多 ${Math.abs(diff)}${unitOf(item)}`
+    : `比预计少 ${Math.abs(diff)}${unitOf(item)}`
+}
+
+function receiveDiffClass(item) {
+  const diff = receiveDiff(item)
+  if (!diff) return ''
+  return diff > 0 ? 'diff-over' : 'diff-short'
 }
 
 /** 本门店是否已提交过收货记录：已收货的订单只读，避免重复提交被后端拦截 */
@@ -393,7 +438,7 @@ async function fetchPendingList(isLoadMore = false) {
           .filter(item => item != null)
           .map(item => ({
             ...item,
-            // 实收默认值=后端已记录的累计实收；缺失时以发货数量为基准
+            // 实收预填=服务端最近一次实收；缺失时回落到发货/约定数量
             actualQty: initialActualQty(item),
             // 发货数量（供应商配货时填写，默认等于采购数量）
             shippedQuantity: item.shippedQuantity ?? item.quantity ?? 0,
@@ -603,11 +648,30 @@ function onDiffReasonChange(event, item) {
 }
 
 /**
- * 处理异常反馈
+ * 异常反馈：把现场已录的少收与破损带成描述草稿，门店只需补异常类型和图片。
+ * 异常类型由门店自己选，这里不替门店判断。
  */
+function buildAbnormalDraft(order) {
+  const parts = []
+  order.items.forEach((item) => {
+    const diff = receiveDiff(item)
+    if (diff < 0) {
+      parts.push(`${item.productName} 少收 ${Math.abs(diff)}${unitOf(item)}`)
+    }
+    const damaged = parseFloat(item.damagedQuantity)
+    if (damaged > 0) {
+      parts.push(`${item.productName} 破损 ${damaged}${unitOf(item)}`)
+    }
+  })
+  if (parts.length === 0) return ''
+  return `验货差异：${parts.join('；')}`.slice(0, 500)
+}
+
 function handleReportAbnormal(order) {
+  const draft = buildAbnormalDraft(order)
+  const draftParam = draft ? `&draft=${encodeURIComponent(draft)}` : ''
   uni.navigateTo({
-    url: `/pages/store/mine/abnormal-submit?orderId=${order.id}`
+    url: `/pages/store/mine/abnormal-submit?orderId=${order.id}${draftParam}`
   })
 }
 
@@ -925,6 +989,16 @@ onShow(onPageShow)
   font-weight: 600;
 }
 
+.qty-diff {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.diff-short { color: #d64545; }
+.diff-over { color: #b45309; }
+
 .qty-receive {
   display: flex;
   align-items: center;
@@ -980,6 +1054,9 @@ onShow(onPageShow)
   border-right: 1rpx solid #e5e9f0;
   box-sizing: border-box;
 }
+
+.step-input.diff-short { color: #d64545; background: #fdecec; }
+.step-input.diff-over { color: #b45309; background: #fff4e5; }
 
 /* 验收结果（合格/不合格 + 破损 + 差异原因） */
 .accept-block {

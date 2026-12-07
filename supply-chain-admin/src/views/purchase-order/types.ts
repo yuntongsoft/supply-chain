@@ -90,3 +90,32 @@ export interface AiPurchaseAllocation {
   currentQuantity?: number
   suggestedQuantity?: number | null
 }
+
+/**
+ * AI 异常处理草稿：归类与处置方式只在命中登记项时有值，回复正文可改后才会随既有接口发出。
+ * 本环节不落业务表，aiTaskId 只是提交时回写采纳的句柄。
+ */
+export interface AiAbnormalDraft {
+  abnormalId: number
+  orderId?: number
+  orderNo?: string
+  riskLevel?: string
+  /** READY-拿到草稿，NONE-没有可回查的草稿，其余是错误码 */
+  aiReason?: string
+  aiMessage?: string
+  /** 处理或代响应时原样带回做采纳回写 */
+  aiTaskId?: number | null
+  model?: string
+  generatedTime?: string
+  suggestedCategory?: string
+  suggestedCategoryLabel?: string
+  /** 工单当前的归类标签，面板用它说明「建议改到哪、现在是什么」 */
+  currentCategoryLabel?: string
+  /** 命中处理方式枚举的编码，处理弹窗按它预选；建议里点到两项以上时不猜 */
+  suggestedHandleMethod?: number | null
+  suggestedHandleMethodLabel?: string
+  /** 【处理建议】原文 */
+  advice?: string
+  /** 【回复草稿】原文；模型认为信息不足时为空 */
+  replyDraft?: string
+}

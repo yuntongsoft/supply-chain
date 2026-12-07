@@ -11,7 +11,6 @@
 | `supply-chain-admin` | Vue 3 + TypeScript + Element Plus 管理后台，pnpm 管理 |
 | `supply-chain-app` | uni-app 小程序，包含门店端与供应商端 |
 | `docs/database-design.md` | 表关系、关键字段与库存台账不变式 |
-| `docs/ai-integration-plan.md` | AI 接入的分阶段计划（治理基座已落地，业务环节按阶段接入） |
 | `docs/screenshots` | README 使用的截图 |
 
 后端业务代码在 `com.supplychain.module` 下按模块分包：`dashboard`、`dict`、`file`、`inquiry`、`product`、`purchase`、`report`、`sales`、`store`、`supplier`、`system`、`wms`；公共能力在 `com.supplychain.common`。
@@ -156,31 +155,34 @@ module/<模块>/
 
 ## AI 接入
 
-治理基座已落地：数据库开关、模型管理与密钥加解密、脱敏层、调用网关、`ai_task_log` 与调用记录页、采纳回写、上游串联。业务环节按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 分阶段接入，采购决策段（评标建议与分店分配、报价识别、采购单草稿串联、供应商名单建议）已全部接入，门店运营段与协同分析段待开发。下列约束对已落地代码与新增环节同等有效：
+治理基座已落地：数据库开关、模型管理与密钥加解密、脱敏层、调用网关、`ai_task_log` 与调用记录页、采纳回写、上游串联。业务环节已按四段接入（环节清单与出境分级见 README 的「AI 辅助」），采购决策段（评标建议与分店分配、报价识别、采购单草稿串联、供应商名单建议）已全部接入；门店运营段（补货建议、门店智能要货、收货预填、盘点提示、销售导入映射）与协同分析段的异常处理草稿、审批风险摘要、报表语义层问答、周报摘要、采纳效果与安全审计视图代码已接入、端到端回归待补。下列约束对已落地代码与新增环节同等有效：
 
 - 接入方式：JDK 17 `java.net.http.HttpClient` + 已装配的 Jackson，打 OpenAI 兼容的 `/chat/completions`；不引 Spring AI、向量库、工作流引擎、Agent 编排框架。AI 链路唯一的第三方新增依赖是 PDFBox 3.0.1，只用于把报价 PDF 按页渲染成位图交给视觉模型，不做文本抽取。
 - 唯一调用入口是 `common/ai/AiGateway`，业务 Service 不直接持有 `HttpClient`、不直接读密钥。
-- 唯一开闸是 `sys_config` 键 `ai_global_enabled`，关闭时不发起任何外呼；另有一个只能收紧不能放开的环节级键（见下），不存在第二个「打开 AI」的入口。
+- 唯一开闸是 `sys_config` 键 `ai_global_enabled`，关闭时不发起任何模型调用；另有一个只能收紧不能放开的环节级键（见下），不存在第二个「打开 AI」的入口。
 - 模型连接信息由管理端「AI 模型管理」维护，密钥 AES-GCM 加密落库、只写不回显；口令来自环境变量 `AI_CREDENTIAL_KEY`。
 - 上送数据先过 `AiDataSanitizer`：S3 个人信息永不进 prompt；S2 价格/成本默认只送本地模型，云端模型默认上限 S1，要上送 S2 必须管理员把该模型 `sensitivity_level` 显式提到 2。
 - 独立线程池 `aiTaskExecutor`（core 2 / max 4），不复用操作日志的 `taskExecutor`。
-- 串联草稿必须异步：业务事务内只写 `ai_task_log(status=0)`，`afterCommit` 后再投 `aiTaskExecutor`；审核事务内不外呼，`@Transactional(rollbackFor = Exception.class)` 下 AI 超时会让整笔审核回滚。
+- 串联草稿必须异步：业务事务内只写 `ai_task_log(status=0)`，`afterCommit` 后再投 `aiTaskExecutor`；审核事务内不调用模型，`@Transactional(rollbackFor = Exception.class)` 下 AI 超时会让整笔审核回滚。
 - 采纳结果由提交接口的可空 `aiTaskId` 回写 `ai_task_log`（条件更新 `status 1→2`），批量草稿（补货建议）改由业务行 ID 取该行落库的 `ai_task_id`；回写失败不影响提交；不做「按 `task_type+biz_id` 反查最近一条」的隐式匹配。
 - 会写 `ai_task_log` 的接口用 POST：`AdminEndpointPermissionScanTest` 只扫 POST/PUT/DELETE/PATCH，GET 会绕过门禁，且一次 5~30 秒的 GET 会被浏览器预取与代理重试。
 - AI 只起草不自动提交；不直接写库；不绕过 `InventoryMovementSupport`。
-- 门店端与供应商端不下发模型生成的自由文本理由，出参类不定义该字段，只出结构化数量与固定模板文案。
+- 门店端与供应商端不下发模型生成的自由文本理由，出参类不定义该字段，只出结构化数量与固定模板文案。例外只有一种：模型替该端本人起草的正文（供应商回复采购员的那段话）属于该端要发出去的内容，可下发并可编辑；采购侧的处理建议、依据文本仍按上一条拦截。
+- 采纳回写只在人真的把草稿填进表单时发生：`aiTaskId` 随「填入」动作置位，读过一眼就提交、或表单里留着没点过填入的请求都不带这个字段，否则采纳率会被「看过但没用」抬高。
 - 报价表格通道（Excel/CSV）的单价与数量一律由服务端本地读出，模型只允许回答「哪一列对应哪个字段」，且认回的列名必须在首行逐字命中；AI 关闸或没有可用模型时表格照常解析，不能因为模型不可用就报不了价。
 - 门店端与供应商端不开放模型配置入口；门店端不出现成本、进价、毛利。
-- 开关管的是「是否外呼」，不是「业务功能是否存在」：禁止把「请先开启 AI」做成提交、审核或定标的前置条件，也禁止做成阻断性弹窗；关闸时已存的 AI 值只在服务端出参屏蔽并给 `aiDisabled` 标识，库里字节不动，不返回空列表、不改写纯规则行的说明。
+- 开关管的是「是否调用模型」，不是「业务功能是否存在」：禁止把「请先开启 AI」做成提交、审核或定标的前置条件，也禁止做成阻断性弹窗；关闸时已存的 AI 值只在服务端出参屏蔽并给 `aiDisabled` 标识，库里字节不动，不返回空列表、不改写纯规则行的说明。
 - 环节级收紧另用一个键 `ai_llm_disabled_tasks`（逗号分隔 `task_type`），只能在总闸之上收紧不能反向放开；纯规则环节出现在这个串里时保存直接报错。
 - 新增 `sys_config` 键必须同时交付读取方与「改值即变行为」的断言用例，否则就是死键；判定读取要覆盖「行缺失 / `status=1` / `config_value` 非 `'1'`」三态且都不抛异常，表读不到时同样判未启用。
 - 出网前与入站后都要扫：模型回复里再出现 S3 内容时整条结果丢弃、按失败降级，不做打码后交付；商业敏感词按发起端隐去，`ai_task_log` 要落发起端与声明分级。
 - 采纳与修改指标不加「人改过」标记列，按 `draft_values` 的结构化引用与业务既成事实回查比对，比较前按语义值归一（数值 `compareTo`、日期到秒、JSON 键排序），任一侧为空时单独一档不并入分母。
+- 采纳效果的指标 Service 只注入 `AdoptionEvidenceProbe` 这一个窄接口，回查落在哪张表由各业务模块的探针自己回答，指标层不得 import 任何业务 Mapper；环节要么装探针，要么在 `AdoptionExemptions` 登记「无既成事实可比」的那句人话，`AiAdoptionProbeCoverageTest` 与 `AiLayeringTest` 在构建期钉住这两条。视图只出「已按建议执行 / 与建议不同（差多少）/ 无可比对的实际单据」三句与两个比例，读给管理员的话里不出现表名、列名与枚举码。
 - 建议类计算复用现有算法与口径，不另写 AI 版本：门店分配沿用 `InquiryStoreAllocationSupport.autoAllocateStores` 的剩余需求分母，供货周期与询价截止日统一用最近秩法取 P90 并给样本下限与脏值过滤。
 - `ai_task_log` 的写入走 `REQUIRES_NEW` 独立事务并在调用侧吞异常：业务回滚不能带走拦截记录，记账失败不能带崩业务；结论串一律「先替换密钥 → 再脱敏 → 再截断」。
 - AI 入口显隐判定每端只收在一处 composable，走只要本端登录态的 `/api/{admin|store|supplier}/ai/entrances`（门店与供应商 Token 调不动 `/api/admin/**`），不复用挂 `system:ai:view` 的配置接口；依据抽屉只在管理端，且不提供任何写库动作。
-- 串联的 `@Scheduled` 兜底只扫描与投递，不在调度线程内外呼：默认 `TaskScheduler` 单线程且与过期询价、逾期检查同池，一轮 50 行 × 每行 5~30 秒会把其他定时任务一起拖住；投递被拒时行留在 `status=0` 交下一轮。
+- 串联的 `@Scheduled` 兜底只扫描与投递，不在调度线程内直接调用模型：默认 `TaskScheduler` 单线程且与过期询价、逾期检查同池，一轮 50 行 × 每行 5~30 秒会把其他定时任务一起拖住；投递被拒时行留在 `status=0` 交下一轮。
 - 只读审计列表的时间窗在服务层收敛（AI 调用记录：未选起点按最近 7 天、跨度上限 90 天），分页与计数共用同一次归一化，实际生效区间随计数出参回一句说明，不在两个入口各取各的窗。
+- 报表问答只走指标目录，不接受模型给的 SQL、表名或列名：目录编码逐字取自统计 DTO 字段名并由单测核对，取数复用 `ReportService`，答案由服务端按这些原值拼；新增可问的报表等于往目录加编码，必须同步 `AiDataSanitizerTest` 的出境键字面量与目录单测的 DTO 反射断言，否则「与报表口径一致」就失去证明。
 
 ## 数据库迁移
 
@@ -224,7 +226,7 @@ pnpm build
 ## 依赖与代码风格
 
 - 版本统一在根 `pom.xml` 的 `properties` 与 `dependencyManagement` 中管理，子模块声明依赖时不写 `<version>`。
-- 不引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，详见 [docs/ai-integration-plan.md](docs/ai-integration-plan.md)。
+- 不引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson。
 - Knife4j 4.5.0 的增强器与 springdoc 2.8.x 不兼容，当前 `knife4j.enable=false`；升级前先核对 springdoc 版本。
 - 遵循根目录 `.editorconfig`：UTF-8、LF；Java/XML 4 空格，前端、YAML、SQL 2 空格。
 - 注释用中文，只解释非显而易见的“为什么”；不要写步骤编号、复述代码或模板化 Javadoc。
@@ -238,7 +240,7 @@ pnpm build
 - 不要写非幂等迁移、不要修改历史迁移脚本、不要写死菜单主键。
 - 不要提交密钥、真实个人信息或未脱敏种子数据。
 - 不要引入 Actuator、指标、APM、traceId、告警等运维监控组件；本项目是私有化低流量部署。
-- 不要引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson，按 [docs/ai-integration-plan.md](docs/ai-integration-plan.md) 的设计落地。
+- 不要引入 Spring AI、向量库、工作流引擎、Agent 编排框架；AI 接入只用 JDK 自带 `HttpClient` + Jackson。
 - 不要让 AI 直接写库或绕过 `InventoryMovementSupport` 改库存；AI 只起草，人工确认后再走现有 Service。
 - 不要在审核或提交事务内同步调用 AI；串联草稿一律 `afterCommit` 异步。
 - 不要把模型密钥、个人信息、价格与成本直发外部模型；上送前必须过 `AiDataSanitizer`，密钥只写不回显。

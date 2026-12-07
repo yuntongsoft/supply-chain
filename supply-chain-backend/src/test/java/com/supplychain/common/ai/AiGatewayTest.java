@@ -178,7 +178,7 @@ class AiGatewayTest {
         verifyNoInteractions(aiClient);
     }
 
-    /** 必需输入缺失时不外呼，也不回落成「按最宽范围放行」 */
+    /** 必需输入缺失时不调用模型，也不回落成「按最宽范围放行」 */
     @Test
     void missingRequiredInputMustNotReachModel() {
         givenOpenGate();

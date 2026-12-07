@@ -61,8 +61,10 @@ class AiDataSanitizerTest {
             Map.entry("replenishment", Set.of("storeCode", "lookbackDays", "rows", "productCode", "productName",
                     "specification", "unit", "netDemandQty", "avgDailyQty", "availableQty",
                     "pendingRecvQty", "leadDays", "safetyQty", "suggestedQty")),
-            Map.entry("approval_risk", Set.of("orderKey", "itemCount", "totalQty", "historyAvgQty", "duplicateFlag",
-                    "stockCoverageDays", "urgencyLevel", "rows", "productCode", "quantity", "historyQty")),
+            Map.entry("approval_risk", Set.of("orderKey", "itemCount", "totalQty", "historyDays",
+                    "historyAvgQty", "lookbackDays", "reviewDays", "duplicateFlag", "duplicateCount",
+                    "stockCoverageDays", "urgencyLevel", "rows", "productCode", "quantity", "historyQty",
+                    "multiple", "coverageDays")),
             Map.entry("quote_ocr", Set.of("inquiryKey", "itemKey", "rows", "productCode",
                     "productName", "specification", "unit")),
             Map.entry("quote_sheet_mapping", Set.of("headerSample", "targetColumns")),
@@ -72,16 +74,15 @@ class AiDataSanitizerTest {
             Map.entry("purchase_order_draft", Set.of("quoteItemKey", "rows", "productCode", "productName",
                     "specification", "unit", "suggestedQuantity", "storeAllocation", "supplierIndex", "storeCode",
                     "quantity")),
-            Map.entry("abnormal_reply", Set.of("abnormalKey", "abnormalType", "abnormalDesc", "orderKey",
-                    "itemCount", "handleMethodOptions")),
-            Map.entry("receipt_prefill", Set.of("orderKey", "rows", "productCode", "productName", "specification",
-                    "unit", "expectedQty")),
+            Map.entry("abnormal_reply", Set.of("abnormalKey", "abnormalType", "abnormalTypeOptions",
+                    "abnormalDesc", "orderKey", "itemCount", "handleMethodOptions")),
             Map.entry("sales_import_mapping", Set.of("headerSample", "targetColumns", "productCodeSample",
                     "productNameSample")),
-            Map.entry("report_qa", Set.of("question", "metricCodes", "dimensionCodes", "dateRange", "storeScope",
-                    "start", "end")),
-            Map.entry("weekly_summary", Set.of("weekRange", "purchaseAmountBand", "salesAmountBand",
-                    "grossMarginBand", "inventoryTurnsBand", "abnormalCount")));
+            Map.entry("report_qa", Set.of("question", "today", "datasets", "code", "name", "unit",
+                    "summary", "detail")),
+            Map.entry("weekly_summary", Set.of("weekRange", "purchaseAmountBand", "purchaseTrend",
+                    "salesAmountBand", "salesTrend", "grossMarginBand", "inventoryAmountBand",
+                    "inventoryCoverBand", "abnormalCount")));
 
     @Test
     void exitKeysMustEqualTheLiteralWhitelistForEveryLlmTask() throws Exception {
@@ -106,7 +107,7 @@ class AiDataSanitizerTest {
             assertFalse(out.prompt().contains("3.20"), task.getCode() + " 把未登记的成本字段带出境了");
             assertFalse(out.prompt().contains(FAKE_MOBILE), task.getCode() + " 把个人标识带出境了");
             assertTrue(out.blockedFields().contains("FIELD:costPrice"), task.getCode() + " 没留下剔除留痕");
-            // 未登记键是「剔掉这一列」，不是「整条拒发」：误判成 blocked 会让这个环节永远外呼不了
+            // 未登记键是「剔掉这一列」，不是「整条拒发」：误判成 blocked 会让这个环节永远调用不了模型
             assertFalse(out.blocked(), task.getCode() + " 被误判为整条拒发");
         }
     }
@@ -213,7 +214,7 @@ class AiDataSanitizerTest {
         assertFalse(out.blocked());
     }
 
-    /** 打码只作用于字符串，数值形态的个人标识靠出网前复扫兜住并中止外呼 */
+    /** 打码只作用于字符串，数值形态的个人标识靠出网前复扫兜住并中止模型调用 */
     @Test
     void numericIdentifierMustBeCaughtByRescanAndBlockExit() {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -275,7 +276,7 @@ class AiDataSanitizerTest {
         assertEquals(1, b.aliases().size());
     }
 
-    /** 空数组与空白串都算拿不到必需输入，此时网关不该外呼 */
+    /** 空数组与空白串都算拿不到必需输入，此时网关不该调用模型 */
     @Test
     void emptyRequiredInputsMustBeReportedAsMissing() {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -291,7 +292,7 @@ class AiDataSanitizerTest {
 
     /**
      * 评标按整单发起，明细代号只在 rows 里逐行出现：required 只裁顶层键，
-     * 把 itemKey 登记成必需输入会让真实载荷永远外呼不了，这里按出网形态正面拦一次。
+     * 把 itemKey 登记成必需输入会让真实载荷永远调用不了模型，这里按出网形态正面拦一次。
      */
     @Test
     void perItemKeyInsideRowsMustNotBeTreatedAsMissingTopLevelInput() {

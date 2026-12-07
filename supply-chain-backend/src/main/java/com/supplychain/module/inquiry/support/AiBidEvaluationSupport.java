@@ -60,7 +60,7 @@ public class AiBidEvaluationSupport {
 
     private static final String READY = "READY";
 
-    /** 回查路径本轮没有外呼，与「调用失败」是两件事，不能共用一个码 */
+    /** 回查路径本轮没有调用模型，与「调用失败」是两件事，不能共用一个码 */
     private static final String NONE = "NONE";
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
@@ -118,7 +118,7 @@ public class AiBidEvaluationSupport {
     public AiBidEvaluationDTO latest(Long inquiryId) {
         Evaluation evaluation = evaluate(inquiryId);
         AiDraftDTO draft = aiTaskLogQueryService.latestDraft(
-                AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, inquiryId);
+                AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER, inquiryId, AiEnd.ADMIN);
         if (draft == null) {
             return base(evaluation, evaluation.items(), NONE, null).build();
         }
@@ -141,6 +141,25 @@ public class AiBidEvaluationSupport {
     public boolean dismiss(Long inquiryId, Long aiTaskId) {
         return aiAdoptionSupport.ignore(AiTaskType.BID_EVALUATION, AiBizType.INQUIRY_ORDER,
                 inquiryId, aiTaskId, LoginUserUtil.getOperatorId());
+    }
+
+    /**
+     * 供采纳效果探针回查：按与出网行完全相同的顺序还原「询价明细 → 第 N 家供应商」。
+     * 草稿里只有位次没有供应商 ID，位次含义由这里的顺序定义，因此在模块外重建一次就会让加一家报价的历史结论错位。
+     */
+    public Map<String, List<Long>> candidateSuppliers(Long inquiryId) {
+        Map<Long, List<QuoteLine>> linesByItem = quoteLines(inquiryId);
+        List<InquiryOrderItem> inquiryItems = inquiryOrderItemMapper.selectList(
+                new LambdaQueryWrapper<InquiryOrderItem>()
+                        .eq(InquiryOrderItem::getInquiryId, inquiryId)
+                        .orderByAsc(InquiryOrderItem::getId));
+        Map<String, List<Long>> suppliers = new LinkedHashMap<>();
+        for (Long itemId : orderedItemIds(inquiryItems, linesByItem)) {
+            suppliers.put(String.valueOf(itemId), linesByItem.getOrDefault(itemId, List.of()).stream()
+                    .map(line -> line.quote.getSupplierId())
+                    .toList());
+        }
+        return suppliers;
     }
 
     /**

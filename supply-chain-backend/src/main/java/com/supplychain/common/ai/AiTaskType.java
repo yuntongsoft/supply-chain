@@ -8,7 +8,7 @@ import java.util.Set;
 
 /**
  * AI 环节注册表：能力位、数据分级上限、字段白名单与端可见性都在这里登记，
- * 登记口径与 ai-integration-plan §3.1 的三项语义一一对应，改这里就是改契约。
+ * 改这里就是改契约：就绪判定、选模型与脱敏范围都跟着这张表走。
  *
  * @author supply-chain
  * @since 2026-12-04
@@ -25,11 +25,13 @@ public enum AiTaskType {
             fields(),
             fields("storeCode", "rows")),
 
-    /** 审批风险摘要：即用即失，不落草稿行 */
+    /** 审批风险摘要：即用即失，不落草稿行。数量与倍数一律服务端算好后上送，模型只把这些数字写成一句话；
+     *  单据号送 PR/PO + 主键而不是真实单号，内部编号规则不必出境 */
     APPROVAL_RISK("approval_risk", "审批风险摘要", true, false, false, 1, Risk.LOW,
             ends(AiEnd.ADMIN),
-            fields("orderKey", "itemCount", "totalQty", "historyAvgQty", "duplicateFlag",
-                    "stockCoverageDays", "urgencyLevel", "rows", "productCode", "quantity", "historyQty"),
+            fields("orderKey", "itemCount", "totalQty", "historyDays", "historyAvgQty", "lookbackDays",
+                    "reviewDays", "duplicateFlag", "duplicateCount", "stockCoverageDays", "urgencyLevel",
+                    "rows", "productCode", "quantity", "historyQty", "multiple", "coverageDays"),
             fields(),
             fields("orderKey")),
 
@@ -42,7 +44,7 @@ public enum AiTaskType {
             ends(AiEnd.ADMIN), fields(), fields(), fields()),
 
     /** 报价识别：单价随重编码后的附件以像素出境，不走字段白名单，但发云端要求模型放开到 S2；
-     *  表格通道由 POI 本地读出，价格不出境也不外呼。必需字段只看 payload 顶层，识别按整单发起，
+     *  表格通道由 POI 本地读出，价格不出境也不调用模型。必需字段只看 payload 顶层，识别按整单发起，
      *  itemKey 在 rows 里逐行携带，因此不落进 required */
     QUOTE_OCR("quote_ocr", "报价识别", true, true, true, 2, Risk.MEDIUM,
             ends(AiEnd.SUPPLIER),
@@ -78,20 +80,20 @@ public enum AiTaskType {
             fields("storeAllocation"),
             fields("rows")),
 
-    /** 履约异常处理与回复草稿：收件人姓名与手机号不上送 */
+    /** 履约异常处理与回复草稿：收件人姓名与手机号不上送；
+     *  归类与处置方式只送上送登记表的中文标签，模型不能发明系统里没有的选项；
+     *  供应商端两类清单都不送（我方处置手段不该出现在发给对方的 prompt 里），白名单留着是给管理端用的 */
     ABNORMAL_REPLY("abnormal_reply", "异常处理草稿", true, false, false, 1, Risk.LOW,
             ends(AiEnd.ADMIN, AiEnd.SUPPLIER),
-            fields("abnormalKey", "abnormalType", "abnormalDesc", "orderKey", "itemCount",
-                    "handleMethodOptions"),
+            fields("abnormalKey", "abnormalType", "abnormalTypeOptions", "abnormalDesc", "orderKey",
+                    "itemCount", "handleMethodOptions"),
             fields(),
             fields("abnormalKey")),
 
-    RECEIPT_PREFILL("receipt_prefill", "收货预填", true, false, false, 1, Risk.LOW,
-            ends(AiEnd.STORE),
-            fields("orderKey", "rows", "productCode", "productName", "specification", "unit",
-                    "expectedQty"),
-            fields(),
-            fields("orderKey")),
+    /** 收货预填：预计数量由服务端按采购单与发货记录算，不调用模型，因此不登记出境字段；
+     *  挂在这里是为了让门店端 entrances 与采纳效果视图能说明「这一环节是规则产出」 */
+    RECEIPT_PREFILL("receipt_prefill", "收货预填", false, false, false, 1, Risk.LOW,
+            ends(AiEnd.STORE), fields(), fields(), fields()),
 
     /** 盘点差异提示：纯规则 */
     STOCKTAKE_HINT("stocktake_hint", "盘点差异提示", false, false, false, 1, Risk.LOW,
@@ -104,18 +106,19 @@ public enum AiTaskType {
             fields(),
             fields("headerSample", "targetColumns")),
 
-    /** 报表语义层问答：模型只产出受控查询描述，绝不产出 SQL */
+    /** 报表语义层问答：模型只产出受控查询描述，绝不产出 SQL。上送的是指标目录而不是业务数据，
+     *  code/name/unit/summary/detail 是目录节点的键，真实数字由服务端按目录取好后自己拼答案，因此不落业务原文 */
     REPORT_QA("report_qa", "报表问答", true, false, true, 1, Risk.MEDIUM,
             ends(AiEnd.ADMIN),
-            fields("question", "metricCodes", "dimensionCodes", "dateRange", "storeScope", "start", "end"),
+            fields("question", "today", "datasets", "code", "name", "unit", "summary", "detail"),
             fields(),
-            fields("question", "metricCodes")),
+            fields("question", "datasets")),
 
-    /** 周报摘要：云端场景金额先区间化 */
+    /** 周报摘要：金额与毛利率、库存覆盖一律先区间化，模型只拿到区间与异常单计数 */
     WEEKLY_SUMMARY("weekly_summary", "周报摘要", true, false, false, 1, Risk.LOW,
             ends(AiEnd.ADMIN),
-            fields("weekRange", "purchaseAmountBand", "salesAmountBand", "grossMarginBand",
-                    "inventoryTurnsBand", "abnormalCount"),
+            fields("weekRange", "purchaseAmountBand", "purchaseTrend", "salesAmountBand", "salesTrend",
+                    "grossMarginBand", "inventoryAmountBand", "inventoryCoverBand", "abnormalCount"),
             fields(),
             fields("weekRange"));
 
@@ -146,7 +149,7 @@ public enum AiTaskType {
     /** 白名单里属于 S2 的字段，模型 sensitivity_level 不足时整列剔除 */
     private final Set<String> sensitiveFields;
 
-    /** 缺失即视为「拿不到必需输入」的字段，此时一律不外呼 */
+    /** 缺失即视为「拿不到必需输入」的字段，此时一律不调用模型 */
     private final Set<String> requiredFields;
 
     AiTaskType(String code, String label, boolean llmUsable, boolean requireVision, boolean requireJson,
@@ -165,7 +168,7 @@ public enum AiTaskType {
         this.requiredFields = requiredFields;
     }
 
-    /** 环节标识即界面与串联投递用的 key，未登记的一律拒发，禁止为未知环节发起外呼 */
+    /** 环节标识即界面与串联投递用的 key，未登记的一律拒发，禁止为未知环节发起模型调用 */
     public static AiTaskType of(String code) {
         for (AiTaskType type : values()) {
             if (type.code.equals(code)) {

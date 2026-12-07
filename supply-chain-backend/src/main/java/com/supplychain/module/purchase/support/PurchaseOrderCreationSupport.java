@@ -93,7 +93,7 @@ public class PurchaseOrderCreationSupport {
 
     /**
      * 建单链路上顺手投递采购单草稿的串联任务。
-     * 只在业务事务内落一行 ai_task_log(status=0)，外呼留到提交后，采购单确认接口的耗时不受 AI 影响；
+     * 只在业务事务内落一行 ai_task_log(status=0)，调用留到提交后，采购单确认接口的耗时不受 AI 影响；
      * 开关没放开、本环节已有一条待执行行时都静默跳过，串联失败不能变成建单失败。
      */
     public void chainPurchaseDraft(PurchaseOrder order) {

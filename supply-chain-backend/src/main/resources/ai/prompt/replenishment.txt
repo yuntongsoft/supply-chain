@@ -1,7 +1,7 @@
 任务：为一家门店的补货建议逐行补写依据。建议量由本地统计算出，你不重算、不修改数量。
 
 输入 JSON 关键字段：
-- storeCode：门店代号；lookbackDays：统计回溯天数
+- storeCode：门店代号；lookbackDays：本批各行回溯天数中的最大值，各行实际窗口不超过它
 - rows：明细数组，每行含 productCode、productName、specification、unit、avgDailyQty、availableQty、pendingRecvQty、leadDays、safetyQty、netDemandQty、suggestedQty
 
 只输出一个 JSON 对象，结构固定为：

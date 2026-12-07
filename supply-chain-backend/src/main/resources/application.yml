@@ -94,11 +94,11 @@ cors:
 # 这里只留口令、超时重试与本地 mock，改这些不需要动库
 ai:
   # 模型密钥的 AES-GCM 口令，来自环境变量；缺失时拒绝保存带密钥的模型，本地/内网模型不受影响
-  credential-key: ${AI_CREDENTIAL_KEY:2263d45eb20744ddacd00a9bd7b0899f}
+  credential-key: ${AI_CREDENTIAL_KEY:}
   # 排障用，开启后也只记脱敏后的摘要与首段，不记业务原文
   log-payload: false
   default-timeout-ms: 15000
   retry: 1
-  # 离线跑通链路用：为 true 时不发起任何外呼，返回固定响应；生产必须保持 false
+  # 离线跑通链路用：为 true 时不发起任何模型调用，返回固定响应；生产必须保持 false
   mock: ${AI_MOCK:false}
   log-retention-days: 180

@@ -5,6 +5,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalDTO;
+import com.supplychain.module.purchase.dto.SupplierAbnormalDraftDTO;
 import com.supplychain.module.purchase.service.PurchaseOrderAbnormalService;
 import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -68,5 +69,12 @@ public class SupplierPurchaseOrderAbnormalController {
     @Operation(summary = "获取异常统计数据（按状态分组）")
     public Result<Object> getStats() {
         return Result.success(abnormalService.getSupplierStats());
+    }
+
+    @PostMapping("/{abnormalId}/ai-draft")
+    @Operation(summary = "AI 起草异常回复（只起草，不提交、不写业务表）")
+    @OperationLog(module = "供应商异常", operationType = "AI草稿", description = "供应商起草异常回复，异常ID: #{#abnormalId}")
+    public Result<SupplierAbnormalDraftDTO> aiDraft(@PathVariable Long abnormalId) {
+        return Result.success(abnormalService.supplierAiDraft(abnormalId));
     }
 }

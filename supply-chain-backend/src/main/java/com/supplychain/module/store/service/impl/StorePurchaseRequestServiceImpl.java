@@ -27,6 +27,7 @@ import com.supplychain.module.product.mapper.ProductMapper;
 import com.supplychain.module.product.mapper.ProductSupplierBindingMapper;
 import com.supplychain.module.purchase.entity.*;
 import com.supplychain.module.purchase.mapper.*;
+import com.supplychain.module.purchase.service.ReplenishmentSuggestionService;
 import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.inquiry.entity.Quote;
@@ -95,6 +96,8 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     private final SysNotificationService sysNotificationService;
     /** AI 草稿的采纳回写与失效回退 */
     private final AiAdoptionSupport aiAdoptionSupport;
+    /** 补货建议行在要货提交/撤回时的采纳与失效 */
+    private final ReplenishmentSuggestionService replenishmentSuggestionService;
 
     private static final DateTimeFormatter TIMELINE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -107,7 +110,8 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void create(StorePurchaseRequestCreateVO vo) {
-        Long storeId = getCurrentStoreId();
+        StoreAccount account = getCurrentAccount();
+        Long storeId = account.getStoreId();
 
         PurchaseRequest request = new PurchaseRequest();
         request.setRequestNo("PR" + IdUtil.getSnowflakeNextIdStr());
@@ -149,6 +153,15 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 item.setRemark(itemVO.getRemark() != null ? itemVO.getRemark() : "");
                 purchaseRequestItemMapper.insert(item);
             }
+
+            // 建议行与明细商品一一对应：同一商品重复出现时只认第一条，避免一个建议被两条明细共用
+            Map<Long, Long> suggestionByProduct = new LinkedHashMap<>();
+            for (StorePurchaseRequestCreateVO.ItemVO itemVO : vo.getItems()) {
+                if (itemVO.getProductId() != null && itemVO.getSuggestionId() != null) {
+                    suggestionByProduct.putIfAbsent(itemVO.getProductId(), itemVO.getSuggestionId());
+                }
+            }
+            replenishmentSuggestionService.adopt(storeId, account.getId(), suggestionByProduct, request.getId());
         }
 
         int itemCount = vo.getItems() != null ? vo.getItems().size() : 0;
@@ -387,14 +400,21 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     }
 
     /**
-     * 从登录 Session 取当前门店账号所属的门店 ID，未登录时抛出业务异常
+     * 从登录 Session 取当前门店账号，未登录时抛出业务异常
      */
-    private Long getCurrentStoreId() {
+    private StoreAccount getCurrentAccount() {
         StoreAccount account = (StoreAccount) StpUtil.getTokenSession().get("account");
         if (account == null) {
             throw new BusinessException("NOT_LOGGED_IN", "未登录或登录已过期");
         }
-        return account.getStoreId();
+        return account;
+    }
+
+    /**
+     * 取当前门店账号所属的门店 ID
+     */
+    private Long getCurrentStoreId() {
+        return getCurrentAccount().getStoreId();
     }
 
     /**
@@ -424,6 +444,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         }
         log.info("[门店要货] 撤回要货单成功, id: {}, requestNo: {}, storeId: {}", id, request.getRequestNo(), storeId);
         // 撤回后这张单不再有既成事实可比：已采纳的建议行退回待处置，待执行的串联行由兜底任务按原因跳过
+        replenishmentSuggestionService.invalidateByRequest(storeId, id, "要货单已撤回");
         aiAdoptionSupport.invalidate(AiBizType.PURCHASE_REQUEST, id, "要货单已撤回");
     }
 

@@ -11,6 +11,7 @@ import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.purchase.entity.PurchaseRequest;
 import com.supplychain.module.purchase.mapper.PurchaseRequestMapper;
+import com.supplychain.module.purchase.service.ReplenishmentSuggestionService;
 import com.supplychain.module.store.entity.StoreAccount;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -46,6 +47,8 @@ class StorePurchaseRequestServiceImplTest {
     private PurchaseRequestMapper purchaseRequestMapper;
     @Mock
     private AiAdoptionSupport aiAdoptionSupport;
+    @Mock
+    private ReplenishmentSuggestionService replenishmentSuggestionService;
 
     @InjectMocks
     private StorePurchaseRequestServiceImpl service;
@@ -64,6 +67,7 @@ class StorePurchaseRequestServiceImplTest {
         withdraw();
 
         verify(aiAdoptionSupport).invalidate(AiBizType.PURCHASE_REQUEST, REQUEST_ID, "要货单已撤回");
+        verify(replenishmentSuggestionService).invalidateByRequest(STORE_ID, REQUEST_ID, "要货单已撤回");
     }
 
     /** 总部刚好审核通过时条件更新影响 0 行，撤回没生效就不该动采纳状态 */

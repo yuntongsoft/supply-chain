@@ -1,6 +1,7 @@
 package com.supplychain.module.system.service.impl;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.supplychain.common.ai.AiEnd;
 import com.supplychain.common.ai.AiSwitchGuard;
 import com.supplychain.common.ai.AiTaskLedger;
 import com.supplychain.common.ai.AiTaskType;
@@ -16,8 +17,6 @@ import com.supplychain.module.system.vo.AiTaskLogQueryVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -31,16 +30,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
 
-    /** 空窗口的兜底跨度：本页是明细排查视图，不是跨年统计 */
-    private static final int DEFAULT_LOOKBACK_DAYS = 7;
-
-    /** 显式区间的跨度上限：账本按 ai.log-retention-days 保留，更长的区间交给指标口径 */
-    private static final int MAX_RANGE_DAYS = 90;
-
     private final AiTaskLogMapper aiTaskLogMapper;
     /** 回查草稿走记账器的读方法：表未迁移或行被清理时它自己吞异常返回空，业务页按「没有草稿」处理 */
     private final AiTaskLedger aiTaskLedger;
-    /** 草稿回查与外呼共用同一个闸：关闸后已存的 AI 值只在出参里屏蔽，不动库里的字节 */
+    /** 草稿回查与模型调用共用同一个闸：关闸后已存的 AI 值只在出参里屏蔽，不动库里的字节 */
     private final AiSwitchGuard aiSwitchGuard;
 
     @Override
@@ -78,29 +71,16 @@ public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
     }
 
     /**
-     * 时间窗在本层收敛，分页与计数走同一条规则，不会出现一个查窗一个查全表。
-     * 无界区间会让三张单据表的 LEFT JOIN 加两个 LIKE 跟着保留期一起变慢，
-     * 「全部」这张计数卡也只会增不会减。收敛过就把原因带给出参，页面得说清看到的是哪一段。
+     * 时间窗规则收在 {@link AiAuditWindow}，与采纳效果页共用；这里只把它落回查询对象，
+     * 并带出兜底与收敛的说明句，让页面说清看到的是哪一段。
      *
      * @return 兜底说明；用户所选区间原样生效时返回 null
      */
     private static String applyWindow(AiTaskLogQueryVO query) {
-        LocalDateTime end = query.getEndTime() == null ? LocalDateTime.now() : query.getEndTime();
-        query.setEndTime(end);
-        LocalDateTime start = query.getStartTime();
-        if (start == null) {
-            query.setStartTime(end.minusDays(DEFAULT_LOOKBACK_DAYS));
-            return "未选开始时间，已按结束时间前 " + DEFAULT_LOOKBACK_DAYS + " 天统计";
-        }
-        if (!start.isBefore(end)) {
-            query.setStartTime(end.minusDays(DEFAULT_LOOKBACK_DAYS));
-            return "开始时间不早于结束时间，已改按最近 " + DEFAULT_LOOKBACK_DAYS + " 天统计";
-        }
-        if (ChronoUnit.DAYS.between(start, end) > MAX_RANGE_DAYS) {
-            query.setStartTime(end.minusDays(MAX_RANGE_DAYS));
-            return "所选跨度超过 " + MAX_RANGE_DAYS + " 天，起点已收敛到结束时间前 " + MAX_RANGE_DAYS + " 天";
-        }
-        return null;
+        AiAuditWindow.Resolved window = AiAuditWindow.resolve(query.getStartTime(), query.getEndTime());
+        query.setStartTime(window.start());
+        query.setEndTime(window.end());
+        return window.note();
     }
 
     /**
@@ -113,7 +93,7 @@ public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
     }
 
     @Override
-    public AiDraftDTO latestDraft(AiTaskType task, String bizType, Long bizId) {
+    public AiDraftDTO latestDraft(AiTaskType task, String bizType, Long bizId, AiEnd end) {
         if (task == null || bizId == null) {
             return null;
         }
@@ -122,7 +102,8 @@ public class AiTaskLogQueryServiceImpl implements AiTaskLogQueryService {
         if (!aiSwitchGuard.gate(task).enabled()) {
             return null;
         }
-        AiTaskLog row = aiTaskLedger.find(aiTaskLedger.findGenerated(task.getCode(), bizType, bizId));
+        AiTaskLog row = aiTaskLedger.find(aiTaskLedger.findGenerated(
+                task.getCode(), bizType, bizId, end == null ? null : end.getCode()));
         if (row == null) {
             return null;
         }

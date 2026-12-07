@@ -5,8 +5,10 @@ import com.supplychain.common.annotation.OperationLog;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
+import com.supplychain.module.purchase.dto.AiAbnormalDraftDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAbnormalDTO;
 import com.supplychain.module.purchase.service.PurchaseOrderAbnormalService;
+import com.supplychain.module.purchase.support.AiAbnormalDraftSupport;
 import com.supplychain.module.purchase.vo.AdminAbnormalHandleVO;
 import com.supplychain.module.purchase.vo.StoreAbnormalSubmitVO;
 import com.supplychain.module.purchase.vo.SupplierAbnormalResponseVO;
@@ -37,6 +39,10 @@ public class AdminPurchaseOrderAbnormalController {
      * 采购单异常服务，提供异常标记、处理、分页查询与统计
      */
     private final PurchaseOrderAbnormalService abnormalService;
+    /**
+     * 异常处理草稿：只起草不写库，生成一次模型调用记一行 ai_task_log，所以是 POST
+     */
+    private final AiAbnormalDraftSupport aiAbnormalDraftSupport;
 
     @PostMapping("/mark/{orderId}")
     @SaCheckPermission("purchaseOrder:abnormal:handle")
@@ -102,5 +108,19 @@ public class AdminPurchaseOrderAbnormalController {
                                         @Valid @RequestBody SupplierAbnormalResponseVO vo) {
         abnormalService.supplierRespond(abnormalId, vo);
         return Result.success();
+    }
+
+    @PostMapping("/{abnormalId}/ai-draft")
+    @SaCheckPermission("purchaseOrder:abnormal:handle")
+    @Operation(summary = "生成异常处理草稿（只起草，不发送、不写业务表）")
+    @OperationLog(module = "异常管理", operationType = "AI草稿", description = "生成异常处理草稿，异常ID: #{#abnormalId}")
+    public Result<AiAbnormalDraftDTO> aiDraft(@PathVariable Long abnormalId) {
+        return Result.success(aiAbnormalDraftSupport.generate(abnormalId));
+    }
+
+    @GetMapping("/{abnormalId}/ai-draft")
+    @Operation(summary = "回查最近一条未处置的异常处理草稿")
+    public Result<AiAbnormalDraftDTO> latestAiDraft(@PathVariable Long abnormalId) {
+        return Result.success(aiAbnormalDraftSupport.latest(abnormalId));
     }
 }

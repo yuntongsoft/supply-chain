@@ -104,7 +104,7 @@ class AiSwitchGuardTest {
                 .gate(AiTaskType.REPLENISHMENT).enabled());
     }
 
-    /** 总闸关闭时不发起任何外呼，收紧串里的环节不能反过来把自己的闸打开 */
+    /** 总闸关闭时不发起任何模型调用，收紧串里的环节不能反过来把自己的闸打开 */
     @Test
     void globalOffMustWinOverTaskList() {
         givenRows(row(AiSwitchGuard.KEY_GLOBAL, "0", "0"),

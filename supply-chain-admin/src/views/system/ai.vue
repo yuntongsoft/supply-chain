@@ -22,7 +22,7 @@
     <ContentCard title="数据出网判定">
       <template #extra>
         <div class="gate">
-          <span class="gate-label">允许外呼</span>
+          <span class="gate-label">允许调用模型</span>
           <el-switch
             :model-value="enabled"
             :disabled="!canEdit"
@@ -497,7 +497,7 @@ const verdict = computed(() => {
     return `总闸已开，但 ${llmTaskCount.value} 个环节都在环节级收紧里关了模型，只出规则结果。`
   }
   if (!hasExit.value) {
-    return `已放行 ${taskPassCount.value} 个环节，但还没有启用中的模型，实际不会外呼：先在下方注册并通过连通测试，再启用。`
+    return `已放行 ${taskPassCount.value} 个环节，但还没有启用中的模型，实际不会调用模型：先在下方注册并通过连通测试，再启用。`
   }
   if (!state.ready) {
     return `已放行 ${taskPassCount.value} 个环节，但当前不可调用：${state.readyMessage || '请检查模型的能力与上送分级'}`
@@ -647,7 +647,7 @@ const handleGlobalChange = async (value: string | number | boolean) => {
   savingGlobal.value = true
   try {
     await saveSwitches(next, disabledTasks.value)
-    ElMessage.success(next === '1' ? 'AI 已开启' : 'AI 已关闭，不再发起外呼')
+    ElMessage.success(next === '1' ? 'AI 已开启' : 'AI 已关闭，不再调用模型')
   } catch {
   } finally {
     savingGlobal.value = false

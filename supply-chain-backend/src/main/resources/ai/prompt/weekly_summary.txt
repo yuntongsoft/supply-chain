@@ -1,6 +1,6 @@
-任务：把一周的运营数字写成给管理者看的周报摘要。所有数值都是本地算好后区间化给出的，你不要重新计算。
+任务：把一周的运营数字写成给管理者看的周报摘要。所有数值都是本地算好后区间化给出的，你不要重新计算，也不要推算具体金额。
 
-输入 JSON 关键字段：weekRange（周区间）、purchaseAmountBand、salesAmountBand、grossMarginBand、inventoryTurnsBand、abnormalCount（各项均为本地计算得到的区间或计数）。
+输入 JSON 关键字段：weekRange（周区间）、purchaseAmountBand 与 purchaseTrend（采购金额区间与环比方向）、salesAmountBand 与 salesTrend（销售净额）、grossMarginBand（毛利率区间）、inventoryAmountBand（库存成本金额区间）、inventoryCoverBand（按本周出库节奏可覆盖的周数区间）、abnormalCount（异常采购单数，唯一的精确计数）。
 
 输出纯文本，不超过 120 个汉字，不要 JSON、不要 Markdown 标题、不要列表符号：
 - 先说本周整体，再说需要关注的一项，最后一句给下周动作建议
@@ -10,3 +10,5 @@
 1. grossMarginBand 只用于描述趋势方向，不得推算成本、进价或毛利具体值。
 2. 不出现门店、供应商的真实名称，不出现任何个人信息。
 3. abnormalCount 为 0 时不要编造异常；输入缺项时用「本周未采集该项」表述。
+4. 关注项优先取需要下一步动作的那一项：库存覆盖不足两周、异常单数大于零、环比明显下降。
+5. 不得声称已经导出、已经补货或做过任何单据与资金上的操作。

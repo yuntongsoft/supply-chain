@@ -318,3 +318,15 @@ export function supplierRespondAbnormal(id, data) {
     data
   })
 }
+
+/**
+ * AI 起草本次回复：只回一段可改的正文，不提交、不写业务表。
+ * 模型侧一次调用要十几秒，15 秒的默认超时会让服务端还在等模型时前端先报错
+ */
+export function draftAbnormalReply(id) {
+  return request({
+    url: `/api/supplier/purchase-order-abnormal/${id}/ai-draft`,
+    method: 'POST',
+    timeout: 60000
+  })
+}

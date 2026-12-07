@@ -27,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.streaming.SXSSFSheet;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.stereotype.Service;
 
 import java.io.OutputStream;
@@ -492,7 +494,7 @@ public class ReportServiceImpl implements ReportService {
     public void exportReport(String reportType, LocalDate startDate, LocalDate endDate, OutputStream outputStream) {
         log.info("导出报表, type: {}, start: {}, end: {}", reportType, startDate, endDate);
         
-        try (org.apache.poi.xssf.streaming.SXSSFWorkbook workbook = new org.apache.poi.xssf.streaming.SXSSFWorkbook(100)) {
+        try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             switch (reportType) {
                 case "store" -> buildStoreExcel(workbook, startDate, endDate);
                 case "purchase" -> buildPurchaseExcel(workbook, startDate, endDate);
@@ -559,12 +561,14 @@ public class ReportServiceImpl implements ReportService {
     /**
      * 生成门店报表工作表：标题、汇总指标、门店排名明细
      */
-    private void buildStoreExcel(Workbook workbook, LocalDate startDate, LocalDate endDate) {
+    private void buildStoreExcel(SXSSFWorkbook workbook, LocalDate startDate, LocalDate endDate) {
         StoreStatsDTO data = getStoreStats(startDate, endDate);
         StoreStatsDTO.Stats stats = data.getStats();
         List<StoreStatsDTO.StoreRecord> records = data.getRecords();
 
-        Sheet sheet = workbook.createSheet("门店多维分析");
+        SXSSFSheet sheet = workbook.createSheet("门店多维分析");
+        // 流式工作簿要先 track 才能 autoSize，否则 autoSizeColumn 直接抛异常
+        sheet.trackAllColumnsForAutoSizing();
         CellStyle titleStyle = createTitleStyle(workbook);
         CellStyle headerStyle = createHeaderStyle(workbook);
         CellStyle dataStyle = createDataStyle(workbook);
@@ -627,12 +631,13 @@ public class ReportServiceImpl implements ReportService {
     /**
      * 生成采购品类报表工作表：标题、汇总指标、各品类采购明细
      */
-    private void buildPurchaseExcel(Workbook workbook, LocalDate startDate, LocalDate endDate) {
+    private void buildPurchaseExcel(SXSSFWorkbook workbook, LocalDate startDate, LocalDate endDate) {
         PurchaseStatsDTO data = getPurchaseStats(startDate, endDate);
         PurchaseStatsDTO.Stats stats = data.getStats();
         List<PurchaseStatsDTO.CategoryRecord> records = data.getRecords();
 
-        Sheet sheet = workbook.createSheet("采购品类分析");
+        SXSSFSheet sheet = workbook.createSheet("采购品类分析");
+        sheet.trackAllColumnsForAutoSizing();
         CellStyle titleStyle = createTitleStyle(workbook);
         CellStyle headerStyle = createHeaderStyle(workbook);
         CellStyle dataStyle = createDataStyle(workbook);
@@ -688,12 +693,13 @@ public class ReportServiceImpl implements ReportService {
     /**
      * 生成供应商绩效报表工作表：标题、汇总指标、各供应商报价与中标明细
      */
-    private void buildSupplierExcel(Workbook workbook, LocalDate startDate, LocalDate endDate) {
+    private void buildSupplierExcel(SXSSFWorkbook workbook, LocalDate startDate, LocalDate endDate) {
         SupplierStatsDTO data = getSupplierStats(startDate, endDate);
         SupplierStatsDTO.Stats stats = data.getStats();
         List<SupplierStatsDTO.SupplierRecord> records = data.getRecords();
 
-        Sheet sheet = workbook.createSheet("供应商绩效分析");
+        SXSSFSheet sheet = workbook.createSheet("供应商绩效分析");
+        sheet.trackAllColumnsForAutoSizing();
         CellStyle titleStyle = createTitleStyle(workbook);
         CellStyle headerStyle = createHeaderStyle(workbook);
         CellStyle dataStyle = createDataStyle(workbook);

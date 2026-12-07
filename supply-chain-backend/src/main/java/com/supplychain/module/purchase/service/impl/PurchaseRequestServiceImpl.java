@@ -18,6 +18,7 @@ import com.supplychain.module.purchase.entity.*;
 import com.supplychain.module.purchase.mapper.*;
 import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.purchase.service.PurchaseRequestService;
+import com.supplychain.module.purchase.service.ReplenishmentSuggestionService;
 import com.supplychain.common.util.LoginUserUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -96,6 +97,8 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     private final DistributedLock distributedLock;
     /** 事务模板，锁内执行，事务提交后才释放锁 */
     private final TransactionTemplate transactionTemplate;
+    /** 驳回时把该单采纳的补货建议退回待处理 */
+    private final ReplenishmentSuggestionService replenishmentSuggestionService;
 
     // 分页查询
 
@@ -204,6 +207,8 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
         if ("pass".equals(result)) {
             sysNotificationService.notifyRequestApproved(request.getStoreId(), request.getRequestNo());
         } else {
+            // 驳回后这张单不再有既成事实：把该单采纳的补货建议退回待处理
+            replenishmentSuggestionService.invalidateByRequest(request.getStoreId(), id, "要货单已驳回");
             sysNotificationService.notifyRequestRejected(request.getStoreId(), request.getRequestNo(), rejectReason);
         }
 
