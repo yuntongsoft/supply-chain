@@ -441,12 +441,12 @@ docker compose up -d --build
 
 ### 微信小程序/H5（供应商/门店端）
 
-| 登录 | 供应商询价 |
+| 登录 | 门店要货 |
 |:---:|:---:|
-| ![登录](docs/screenshots/登录.png) | ![供应商询价](docs/screenshots/供应商询价.png) |
-| 门店要货 | |
+| ![登录](docs/screenshots/登录.png) | ![门店要货](docs/screenshots/门店要货.png) |
+| 供应商询价 | |
 |:---:|:---:|
-| ![门店要货](docs/screenshots/门店要货.png) | |
+| ![供应商询价](docs/screenshots/供应商询价.png) | |
 
 ---
 
