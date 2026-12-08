@@ -4,7 +4,7 @@
     <view class="top-panel">
       <view class="search-section">
         <view class="search-input-wrap">
-          <image class="search-icon" src="/static/icon/search.png" mode="aspectFit"></image>
+          <ScIcon class="search-icon" name="search" :size="32" color="#9aa3b2" :stroke="2" />
           <input
               class="search-input"
               v-model="keyword"
@@ -12,7 +12,9 @@
               confirm-type="search"
               @confirm="onSearch"
           />
-          <image v-if="keyword" class="clear-icon" src="/static/icon/close.png" mode="aspectFit" @tap="clearSearch" />
+          <view v-if="keyword" class="clear-icon" @tap="clearSearch">
+            <ScIcon name="x-circle" :size="26" color="#a9b2c1" :stroke="2" />
+          </view>
         </view>
       </view>
 
@@ -62,6 +64,7 @@
 <script setup>
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import ScIcon from '../../../components/ScIcon.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getStoreInventoryList, getStoreInventorySummary } from '../../../utils/store-api'
 import { formatQty, getUnitLabel } from '../../../utils/dict'
@@ -220,11 +223,7 @@ onShow(() => {
 }
 
 .search-icon {
-  width: 34rpx;
-  height: 34rpx;
   margin-right: 12rpx;
-  flex-shrink: 0;
-  opacity: 0.45;
 }
 
 .search-input {

@@ -31,9 +31,7 @@
               :class="{ active: form.abnormalType === type.value }"
               @tap="form.abnormalType = type.value"
           >
-            <view class="type-icon-wrap">
-              <image class="type-icon-img" :src="type.icon" mode="aspectFit" />
-            </view>
+            <ScIcon class="type-icon" :name="type.icon" :size="34" :tile="64" :radius="18" />
             <text class="type-label">{{ type.label }}</text>
           </view>
         </view>
@@ -61,7 +59,9 @@
               class="image-item"
           >
             <image :src="img" mode="aspectFill" class="uploaded-img" />
-            <view class="delete-btn" @tap="deleteImage(index)">×</view>
+            <view class="delete-btn" @tap="deleteImage(index)">
+              <ScIcon name="close" :size="20" color="#ffffff" :stroke="2.6" />
+            </view>
           </view>
 
           <view v-if="imageList.length < 9" class="upload-btn" @tap="chooseImage">
@@ -85,6 +85,7 @@
 <script setup>
 import { ref, reactive, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import ScIcon from '../../../components/ScIcon.vue'
 import { getPurchaseOrderDetail, submitAbnormal, uploadAbnormalImage } from '@/utils/store-api.js'
 
 const orderId = ref(null)
@@ -97,12 +98,12 @@ const imageList = ref([])
 const uploadedFileIds = ref([])
 
 const abnormalTypes = [
-  { value: 'QUALITY_ISSUE', label: '质量问题', icon: '/static/icon/caigouyichang.png' },
-  { value: 'QUANTITY_SHORTAGE', label: '数量短缺', icon: '/static/icon/quantity.png' },
-  { value: 'WRONG_PRODUCT', label: '错发商品', icon: '/static/icon/goods.png' },
-  { value: 'DELAY_DELIVERY', label: '延迟配送', icon: '/static/icon/countdown.png' },
-  { value: 'PRICE_DISPUTE', label: '价格争议', icon: '/static/icon/yibaojia.png' },
-  { value: 'OTHER', label: '其他异常', icon: '/static/icon/yichangguanli.png' }
+  { value: 'QUALITY_ISSUE', label: '质量问题', icon: 'alert-triangle' },
+  { value: 'QUANTITY_SHORTAGE', label: '数量短缺', icon: 'box' },
+  { value: 'WRONG_PRODUCT', label: '错发商品', icon: 'tag' },
+  { value: 'DELAY_DELIVERY', label: '延迟配送', icon: 'clock' },
+  { value: 'PRICE_DISPUTE', label: '价格争议', icon: 'wallet' },
+  { value: 'OTHER', label: '其他异常', icon: 'info' }
 ]
 
 const canSubmit = computed(() => {
@@ -332,24 +333,9 @@ onLoad((options) => {
   box-shadow: 0 6rpx 18rpx rgba(59, 91, 219, 0.16);
 }
 
-.type-icon-wrap {
-  width: 68rpx;
-  height: 68rpx;
-  border-radius: 18rpx;
-  background: #f4f6fb;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 12rpx;
-}
-
-.type-item.active .type-icon-wrap {
-  background: #ffffff;
-}
-
-.type-icon-img {
-  width: 36rpx;
-  height: 36rpx;
+/* 底板由 ScIcon 现画，这里只管与下方文字的距离 */
+.type-icon {
+  margin-bottom: 12rpx;
 }
 
 .type-label {
@@ -407,12 +393,13 @@ onLoad((options) => {
   right: -10rpx;
   width: 40rpx;
   height: 40rpx;
-  background: #e5484d;
-  color: #ffffff;
+  /* 白色描边：红色圆压在与它同色系的破损照片上会分不清边界 */
+  background: #dc2626;
+  border: 2rpx solid #ffffff;
   border-radius: 50%;
-  text-align: center;
-  line-height: 40rpx;
-  font-size: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .upload-btn {

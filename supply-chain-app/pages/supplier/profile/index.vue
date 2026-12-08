@@ -11,7 +11,7 @@
       <view class="head-bar" :style="headBarRowStyle">
         <text class="head-title">我的</text>
         <view class="gear" :style="gearStyle" hover-class="gear-hover" :hover-stay-time="60" @tap="goSettings">
-          <image src="/static/icon/shezhi.png" mode="aspectFit" />
+          <ScIcon name="settings" :size="34" color="#5c6679" :stroke="1.8" />
         </view>
       </view>
 
@@ -39,7 +39,7 @@
         <view class="card">
           <view class="cell" v-for="it in g.items" :key="it.label"
             hover-class="cell-hover" :hover-stay-time="60" @tap="it.action">
-            <image class="cell-icon" :src="it.icon" mode="aspectFit" />
+            <ScIcon class="cell-icon" :name="it.icon" :size="40" :stroke="1.8" />
             <text class="cell-text">{{ it.label }}</text>
             <view class="cell-badge" v-if="it.badge && it.badge > 0">{{ it.badge }}</view>
             <view class="sc-arrow"></view>
@@ -60,7 +60,8 @@
 import { ref, computed } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
-import { getSupplierInfo, supplierLogout } from '../../../utils/supplier-api'
+import ScIcon from '../../../components/ScIcon.vue'
+import { getSupplierInfo, getUnreadCount, supplierLogout } from '../../../utils/supplier-api'
 import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
 
 // 头部顶端实际渲染色（插图 + head-tint 叠加后的结果），
@@ -88,15 +89,15 @@ const menuGroups = computed(() => [
   {
     title: '常用功能',
     items: [
-      { label: '消息通知', icon: '/static/icon/mp_bell.png', badge: unreadCount.value, action: () => goPage('消息通知') },
-      { label: '异常管理', icon: '/static/icon/mp_warn.png', action: goAbnormal }
+      { label: '消息通知', icon: 'bell', badge: unreadCount.value, action: () => goPage('消息通知') },
+      { label: '异常管理', icon: 'alert-triangle', action: goAbnormal }
     ]
   },
   {
     title: '通用设置',
     items: [
-      { label: '关于我们', icon: '/static/icon/mp_about.png', action: goAbout },
-      { label: '隐私政策', icon: '/static/icon/mp_privacy.png', action: goPrivacy }
+      { label: '关于我们', icon: 'info', action: goAbout },
+      { label: '隐私政策', icon: 'shield-lock', action: goPrivacy }
     ]
   }
 ])
@@ -124,6 +125,16 @@ function getLevelLabel(level) {
     'C': 'C级供应商'
   }
   return map[level] || '认证供应商'
+}
+
+async function fetchUnread() {
+  try {
+    const res = await getUnreadCount()
+    // data 是标量计数；读失败留 0，不影响供应商看菜单
+    unreadCount.value = res && res.code === 200 ? Number(res.data) || 0 : 0
+  } catch (e) {
+    console.error('获取未读消息数失败', e)
+  }
 }
 
 function goSettings() {
@@ -175,11 +186,12 @@ onShow(() => {
   // 状态栏底色与浅色头部同色，深色文字
   applyStatusBar({ background: HEAD_TOP_COLOR, light: false })
   fetchSupplierInfo()
+  fetchUnread()
 })
 
 // pages.json 已开启下拉刷新，缺少该回调会一直停在「刷新中」
 onPullDownRefresh(async () => {
-  await fetchSupplierInfo()
+  await Promise.all([fetchSupplierInfo(), fetchUnread()])
   uni.stopPullDownRefresh()
 })
 </script>
@@ -301,12 +313,6 @@ onPullDownRefresh(async () => {
 
 .gear-hover {
   transform: scale(0.92);
-}
-
-.gear image {
-  width: 34rpx;
-  height: 34rpx;
-  opacity: 0.7;
 }
 
 .profile {
@@ -452,9 +458,8 @@ onPullDownRefresh(async () => {
   background: #f7f9fc;
 }
 
+/* 尺寸与线宽由 ScIcon 的行内 style 决定，这里只管与文字的距离 */
 .cell-icon {
-  width: 64rpx;
-  height: 64rpx;
   flex-shrink: 0;
   margin-right: 20rpx;
 }

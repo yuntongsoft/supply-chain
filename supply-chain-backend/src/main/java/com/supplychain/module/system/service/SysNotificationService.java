@@ -3,7 +3,6 @@ package com.supplychain.module.system.service;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.module.system.vo.AdminSendNoticeVO;
-import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.system.entity.SysNotification;
 
 import java.util.List;
@@ -21,6 +20,14 @@ public interface SysNotificationService {
      */
     PageResult<SysNotification> page(PageParam param, String receiverType, Long receiverId, String notifyType, 
                                       Boolean unreadOnly, String keyword, String isRead);
+
+    /**
+     * 未读消息数：与消息列表的未读标记同一口径，供小程序端角标使用
+     *
+     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员
+     * @param receiverId 接收者账号ID
+     */
+    Long countUnread(String receiverType, Long receiverId);
 
     /**
      * 批量发送消息

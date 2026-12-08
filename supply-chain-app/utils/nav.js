@@ -174,7 +174,21 @@ const CUSTOM_HEADER_PAGES = [
 	'/pages/login/index',
 	'/pages/supplier/inquiry/index',
 	'/pages/supplier/profile/index',
+	'/pages/store/home/index',
+	'/pages/store/mine/index'
+]
+
+/**
+ * 门店端底部导航页面清单
+ *
+ * 自定义 tabBar 没有原生 switchTab 的语义，从首页宫格或统计跳到 tab 页必须
+ * reLaunch，否则页面栈里会堆出多个 tab 页，返回时又退回上一个 tab。
+ */
+export const STORE_TAB_PATHS = [
+	'/pages/store/home/index',
 	'/pages/store/index/index',
+	'/pages/store/inquiry/index',
+	'/pages/store/receipt/index',
 	'/pages/store/mine/index'
 ]
 

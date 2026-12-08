@@ -5,7 +5,7 @@
       <text class="g-title">账号与安全</text>
       <view class="card">
         <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goChangePassword">
-          <image class="cell-icon" src="/static/icon/xiugaimima.png" mode="aspectFit" />
+          <ScIcon class="cell-icon" name="key" :size="36" :stroke="1.8" />
           <text class="cell-label">修改密码</text>
           <view class="sc-arrow"></view>
         </view>
@@ -17,12 +17,12 @@
       <text class="g-title">通知与存储</text>
       <view class="card">
         <view class="cell">
-          <image class="cell-icon" src="/static/icon/xiaoxitongzhi_1.png" mode="aspectFit" />
+          <ScIcon class="cell-icon" name="bell" :size="36" :stroke="1.8" />
           <text class="cell-label">消息通知</text>
           <switch class="cell-switch" :checked="messageEnabled" color="#3b5bdb" @change="onMessageToggle" />
         </view>
         <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goClearCache">
-          <image class="cell-icon" src="/static/icon/qingchuhuancun.png" mode="aspectFit" />
+          <ScIcon class="cell-icon" name="trash" :size="36" :stroke="1.8" />
           <text class="cell-label">清除缓存</text>
           <view class="sc-arrow"></view>
         </view>
@@ -34,12 +34,12 @@
       <text class="g-title">关于平台</text>
       <view class="card">
         <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goAbout">
-          <image class="cell-icon" src="/static/icon/guanyuwomen.png" mode="aspectFit" />
+          <ScIcon class="cell-icon" name="info" :size="36" :stroke="1.8" />
           <text class="cell-label">关于我们</text>
           <view class="sc-arrow"></view>
         </view>
         <view class="cell" hover-class="cell-hover" :hover-stay-time="60" @tap="goPrivacy">
-          <image class="cell-icon" src="/static/icon/yinsizhengce.png" mode="aspectFit" />
+          <ScIcon class="cell-icon" name="shield-lock" :size="36" :stroke="1.8" />
           <text class="cell-label">隐私政策</text>
           <view class="sc-arrow"></view>
         </view>
@@ -52,6 +52,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import ScIcon from '../../../components/ScIcon.vue'
 import { getNotificationPreference, updateNotificationPreference } from '../../../utils/store-api'
 import { clearDictCache } from '../../../utils/dict'
 
@@ -156,14 +157,9 @@ function goPrivacy() {
   background: #f7f9fc;
 }
 
+/* 尺寸与线宽由 ScIcon 的行内 style 决定，这里只管与文字的距离 */
 .cell-icon {
-  width: 44rpx;
-  height: 44rpx;
-  flex-shrink: 0;
-  /* 用 margin 代替 flex gap：旧版安卓 WebView 不支持 gap */
   margin-right: 22rpx;
-  /* 线稿原图是近黑色，压一点免得比正文还重 */
-  opacity: 0.8;
 }
 
 .cell-label {

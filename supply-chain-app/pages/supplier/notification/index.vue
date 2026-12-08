@@ -12,9 +12,7 @@
     <scroll-view class="msg-list" scroll-y refresher-enabled :refresher-triggered="isRefreshing"
       @refresherrefresh="onRefresh" @scrolltolower="loadMore" :lower-threshold="100">
       <view v-for="msg in messages" :key="msg.id" class="msg-card" @tap="handleMessageClick(msg)">
-        <view class="msg-icon-wrap" :class="getIconTone(msg.notifyType)">
-          <image :src="getMsgIcon(msg.notifyType)" mode="aspectFit" />
-        </view>
+        <ScIcon :name="getMsgIcon(msg.notifyType)" :tone="getMsgTone(msg.notifyType)" :size="38" :tile="72" :radius="18" />
         <view class="msg-body">
           <view class="msg-top">
             <text class="msg-title">{{ msg.title }}</text>
@@ -37,6 +35,7 @@
 <script setup>
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import ScIcon from '../../../components/ScIcon.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getNotificationList, markNotificationRead, markAllNotificationRead } from '../../../utils/supplier-api'
 
@@ -124,22 +123,23 @@ const isUnread = (msg) => Number(msg.isRead) === 0
 
 function getMsgIcon(type) {
   const map = {
-    PURCHASE_REQUEST: '/static/icon/fenjian.png',
-    INQUIRY: '/static/icon/daibaojia.png',
-    PURCHASE_ORDER: '/static/icon/peihuowancheng.png',
-    SYSTEM: '/static/icon/xiaoxitongzhi_1.png'
+    PURCHASE_REQUEST: 'clipboard',
+    INQUIRY: 'chat',
+    PURCHASE_ORDER: 'truck',
+    SYSTEM: 'bell'
   }
-  return map[type] || '/static/icon/xiaoxitongzhi_1.png'
+  return map[type] || 'bell'
 }
 
-function getIconTone(type) {
+// 通知类型对应业务域色，与门店端消息列表同一套口径
+function getMsgTone(type) {
   const map = {
-    PURCHASE_REQUEST: 'tone-blue',
-    INQUIRY: 'tone-green',
-    PURCHASE_ORDER: 'tone-orange',
-    SYSTEM: 'tone-gray'
+    PURCHASE_REQUEST: 'amber',
+    INQUIRY: 'sky',
+    PURCHASE_ORDER: 'brand',
+    SYSTEM: 'slate'
   }
-  return map[type] || 'tone-gray'
+  return map[type] || 'slate'
 }
 
 async function handleMessageClick(msg) {
@@ -274,26 +274,6 @@ onShow(() => {
 .msg-card:active {
   background: #fafbfc;
 }
-
-.msg-icon-wrap {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 18rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.msg-icon-wrap image {
-  width: 38rpx;
-  height: 38rpx;
-}
-
-.tone-blue { background: #f4f6fb; }
-.tone-green { background: #f4f6fb; }
-.tone-orange { background: #f4f6fb; }
-.tone-gray { background: #f4f6fb; }
 
 .msg-body {
   flex: 1;

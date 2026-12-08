@@ -8,7 +8,6 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.common.enums.ReceiverTypeEnum;
 import com.supplychain.common.enums.StatusEnum;
-import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.system.entity.SysNotification;
 import com.supplychain.module.system.service.SysNotificationService;
@@ -58,6 +57,13 @@ public class StoreNotificationController {
         Long receiverId = getCurrentAccountId();
         sysNotificationService.markRead(id, receiverId);
         return Result.success();
+    }
+
+    @GetMapping("/unread-count")
+    @Operation(summary = "未读消息数")
+    public Result<Long> unreadCount() {
+        Long receiverId = getCurrentAccountId();
+        return Result.success(sysNotificationService.countUnread(ReceiverTypeEnum.STORE.getCode(), receiverId));
     }
 
     @PostMapping("/read-all")

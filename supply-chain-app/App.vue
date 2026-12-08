@@ -32,7 +32,7 @@ export default {
       })
     } else if (role === 'store') {
       uni.reLaunch({
-        url: '/pages/store/index/index'
+        url: '/pages/store/home/index'
       })
     }
   }

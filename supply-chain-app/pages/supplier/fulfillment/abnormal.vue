@@ -41,7 +41,7 @@
         </view>
       </picker>
       <view class="search-wrapper">
-        <image class="search-icon" src="/static/icon/search.png" mode="aspectFill"></image>
+        <ScIcon class="search-icon" name="search" :size="30" color="#9aa3b2" :stroke="1.9" />
         <input
             class="search-input"
             placeholder="搜索采购单号"
@@ -50,13 +50,9 @@
             @input="handleInput"
             confirm-type="search"
         />
-        <image
-            v-if="keyword"
-            class="clear-icon"
-            src="/static/icon/close.png"
-            mode="aspectFit"
-            @tap="clearSearch"
-        />
+        <view v-if="keyword" class="clear-icon" @tap="clearSearch">
+          <ScIcon name="x-circle" :size="26" color="#a9b2c1" :stroke="2" />
+        </view>
       </view>
     </view>
 
@@ -114,6 +110,7 @@
 <script setup>
 import { ref } from 'vue'
 import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import ScIcon from '../../../components/ScIcon.vue'
 import { getSupplierAbnormalList, getSupplierAbnormalStats } from '@/utils/supplier-api.js'
 import { getDictItems, getDictLabel } from '../../../utils/dict'
 
@@ -531,8 +528,6 @@ function formatTime(time) {
   left: 22rpx;
   pointer-events: none;
   z-index: 1;
-  width: 32rpx;
-  height: 32rpx;
 }
 
 .search-input {
@@ -560,19 +555,10 @@ function formatTime(time) {
 .clear-icon {
   position: absolute;
   right: 16rpx;
-  background: #e2e6ee;
-  border-radius: 50%;
-  width: 36rpx;
-  height: 36rpx;
+  width: 26rpx;
+  height: 26rpx;
   padding: 8rpx;
-  box-sizing: border-box;
   cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.clear-icon:active {
-  background: #d5dbe6;
-  transform: scale(0.95);
 }
 
 .list-scroll {

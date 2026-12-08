@@ -47,6 +47,11 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 - `2026-11-30-sales.sql`
 - `2026-11-30-purchase-order-abnormal-hold.sql`（采购单增加异常前阶段列，异常解除后据此恢复履约阶段）
 - `2026-11-30-drop-distributed-lock.sql`（删除已迁移到 Redis 的 MySQL 锁表，可在任意期次之后执行）
+- `2026-12-04-ai-foundation.sql`（AI 模型表、调用记录表与开关参数）
+- `2026-12-06-ai-task-log-menu.sql`（AI 调用记录菜单）
+- `2026-12-07-replenishment.sql`（补货建议策略表、建议表与菜单，须在 AI 基座之后执行）
+- `2026-12-08-direct-purchase.sql`（直采制单/审核列、需求已占用数量、状态字典与审核作废权限）
+- `2026-12-08-purchase-request-reject-ack.sql`（要货单的门店驳回已读时间列）
 
 旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。
 
@@ -138,6 +143,7 @@ module/<模块>/
 - `purchase_order.status` 的 `9`/`10`/`11`（待审核、已驳回、已作废）不进履约、库存、在途、风险与报表分母；读取面按这三值枚举排除（Java 用 `PurchaseOrderStatus.INACTIVE_VALUES`，XML 用 `NOT IN`），不要用「状态小于某值」的范围比较。
 - 总部直接采购建单只占用需求不起履约：提交即 `9`；`9` 是唯一可改档，改单必须「先退本单旧占用 → 再按新行占用 → 整单换明细」，顺序反过来会把自己占的量当成别人买走的，锁键取新旧需求行的并集并排重排序；审核通过的同一事务里才建 `purchase_order_fulfillment` 并通知供应商；驳回与作废按 `purchase_order_item.agg_item_id` 把数量退回 `demand_aggregate_item.purchased_quantity`。
 - `demand_aggregate_item.purchased_quantity` 只由直接采购写入；剩余需求 = `total_quantity - purchased_quantity`，它是询价建单与门店自动分配共用的唯一分母，不分批次、不设唯一索引，分批采购靠同一批 `agg_item_id` 的分布式锁加条件更新防超占。
+- 门店端首页待办只列门店自己做得动、做完即清零的事项，每行计数与落点列表用同一接口同一筛选；驳回这类终态提醒要有已读落点（`purchase_request.reject_ack_time` 由门店看完原因时写入），不能永久挂在待办里，也不能靠前端本地缓存。
 - 系统是单组织多角色，不使用 `tenant_id`；数据边界靠门店、供应商和业务单据绑定。
 
 ## 管理后台约定
@@ -154,6 +160,7 @@ module/<模块>/
 - 请求封装在 `utils/request.js`，统一携带 Token，并区分 401（清登录态）与 403（只提示）。
 - 业务接口按端拆在 `utils/store-api.js`、`utils/supplier-api.js`、`utils/store-receipt-api.js` 等文件。
 - 状态映射与字典读取使用 `utils/status.js`、`utils/dict.js`，不要在页面里硬编码状态文案。
+- 图标统一走 `components/ScIcon.vue` + `utils/icons.js`（24×24 描边字形 + 按业务域分的语义色，SVG 现拼成 base64），不再新增 `static/icon` 位图引用：位图改尺寸就发糊，选中态要另画一张，圆角与投影还各自烘死在图里。一级入口用 `solid` 实色底配白色图形，行内次级才用淡底；同一组并列图标的 tone 必须属于同一套业务域配色。
 - 门店端不得展示成本、进价与毛利。
 
 ## AI 接入

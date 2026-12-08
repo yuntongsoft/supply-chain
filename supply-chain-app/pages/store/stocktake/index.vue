@@ -3,7 +3,7 @@
     <view class="top-panel">
       <view class="search-section">
         <view class="search-input-wrap">
-          <image class="search-icon" src="/static/icon/search.png" mode="aspectFit"></image>
+          <ScIcon class="search-icon" name="search" :size="32" color="#9aa3b2" :stroke="2" />
           <input
               class="search-input"
               v-model="keyword"
@@ -11,7 +11,20 @@
               confirm-type="search"
               @confirm="onSearch"
           />
-          <image v-if="keyword" class="clear-icon" src="/static/icon/close.png" mode="aspectFit" @tap="clearSearch" />
+          <view v-if="keyword" class="clear-icon" @tap="clearSearch">
+            <ScIcon name="x-circle" :size="26" color="#a9b2c1" :stroke="2" />
+          </view>
+        </view>
+      </view>
+      <view class="tabs">
+        <view
+            v-for="tab in statusTabs"
+            :key="tab.value"
+            class="tab"
+            :class="{ active: currentStatus === tab.value }"
+            @tap="switchStatus(tab.value)"
+        >
+          <text class="tab-label">{{ tab.label }}</text>
         </view>
       </view>
     </view>
@@ -65,7 +78,9 @@
         </view>
       </view>
 
-      <EmptyState v-if="orders.length === 0 && !loading" title="暂无盘点单" desc="抽盘临期、缺货等差异可在此登记" />
+      <EmptyState v-if="orders.length === 0 && !loading"
+          :title="currentStatus ? '暂无' + activeTab.label + '的盘点单' : '暂无盘点单'"
+          desc="抽盘临期、缺货等差异可在此登记" />
 
       <view v-if="loadingMore" class="load-tip">加载中...</view>
       <view v-else-if="!hasMore && orders.length > 0 && !loading" class="load-tip">没有更多数据了</view>
@@ -75,11 +90,12 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { computed, ref } from 'vue'
+import { onLoad, onShow } from '@dcloudio/uni-app'
+import ScIcon from '../../../components/ScIcon.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getStoreStocktakeList } from '../../../utils/store-api'
-import { getWmsStocktakeStatusLabel, getWmsStocktakeTypeLabel } from '../../../utils/status.js'
+import { getWmsStocktakeStatusLabel, getWmsStocktakeTypeLabel, WMS_STOCKTAKE_STATUS } from '../../../utils/status.js'
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -90,6 +106,20 @@ const pageNum = ref(1)
 const pageSize = 10
 const hasMore = ref(true)
 let listSeq = 0
+
+// 已驳回与已作废不单列一段：门店在这两个状态下没有后续动作，留在「全部」里回看
+const statusTabs = [
+  { label: '全部', value: '' },
+  ...['4', '0', '1'].map((value) => ({ value, label: WMS_STOCKTAKE_STATUS[value] }))
+]
+const currentStatus = ref('')
+const activeTab = computed(() => statusTabs.find((tab) => tab.value === currentStatus.value) || statusTabs[0])
+
+function switchStatus(value) {
+  if (currentStatus.value === value) return
+  currentStatus.value = value
+  refreshAll()
+}
 
 function formatTime(timeStr, withYear = false) {
   if (!timeStr) return ''
@@ -126,6 +156,9 @@ async function fetchList(isLoadMore = false) {
     const params = { pageNum: requestPage, pageSize }
     if (keyword.value) {
       params.keyword = keyword.value.trim()
+    }
+    if (currentStatus.value) {
+      params.status = currentStatus.value
     }
     const res = await getStoreStocktakeList(params)
     if (seq !== listSeq) return
@@ -193,6 +226,14 @@ function goCount(order) {
   uni.navigateTo({ url: `/pages/store/stocktake/count?id=${order.id}` })
 }
 
+// 首页待办按「盘点中」跳进来时要落在对应分段上，否则门店看不到自己该提交的那批
+onLoad((options) => {
+  const status = String((options && options.status) || '')
+  if (statusTabs.some((tab) => tab.value === status && tab.value !== '')) {
+    currentStatus.value = status
+  }
+})
+
 // 登记盘点后返回本页要能看到新单，所以由 onShow 拉取
 onShow(() => {
   refreshAll()
@@ -233,11 +274,7 @@ onShow(() => {
 }
 
 .search-icon {
-  width: 34rpx;
-  height: 34rpx;
   margin-right: 12rpx;
-  flex-shrink: 0;
-  opacity: 0.45;
 }
 
 .search-input {
@@ -253,6 +290,43 @@ onShow(() => {
   height: 26rpx;
   padding: 8rpx;
   flex-shrink: 0;
+}
+
+/* 状态分段：与收货、要货列表同一套控件 */
+.tabs {
+  display: flex;
+  gap: 6rpx;
+  margin: 14rpx 24rpx 0;
+  padding: 6rpx;
+  background: #eceff4;
+  border-radius: 20rpx;
+}
+
+.tab {
+  flex: 1;
+  min-width: 0;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16rpx;
+  transition: background 0.2s;
+}
+
+.tab.active {
+  background: #ffffff;
+  box-shadow: 0 2rpx 10rpx rgba(17, 24, 39, 0.08);
+}
+
+.tab-label {
+  font-size: 25rpx;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.tab.active .tab-label {
+  color: #3b5bdb;
+  font-weight: 600;
 }
 
 .list {

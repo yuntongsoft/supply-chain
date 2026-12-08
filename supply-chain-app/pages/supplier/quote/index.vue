@@ -85,9 +85,7 @@
       <view v-for="(product, index) in productList" :key="product.id"
             class="product-card">
         <view class="product-header">
-          <view class="package-icon-wrapper">
-            <image class="package-icon-img" src="/static/icon/goods.png" mode="aspectFit" />
-          </view>
+          <ScIcon name="box" :size="34" :tile="64" :radius="16" tone="slate" />
           <text class="product-title">商品{{ index + 1 }}: {{ product.name }}</text>
         </view>
 
@@ -192,7 +190,7 @@
                        @error="onMaterialError(index, imgIndex)" />
                 <image v-else :src="img" mode="aspectFill" class="preview-img" @error="onMaterialError(index, imgIndex)" />
                 <view class="delete-overlay" @tap.stop="deleteImage(index, imgIndex)">
-                  <text class="delete-icon">×</text>
+                  <ScIcon name="close" :size="44" color="#ffffff" :stroke="2.2" />
                 </view>
               </view>
             </view>
@@ -231,6 +229,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { getSupplierInquiryDetail, submitQuote, uploadQuoteMaterial, getFilePreviewUrl, recognizeQuoteAttachment } from '../../../utils/supplier-api'
 import { getDictLabel, getDictItems, getUnitLabel, loadAllDict } from '../../../utils/dict'
 import { isAiTaskReady, loadSupplierAiEntrances } from '../../../utils/supplier-ai-entrance'
+import ScIcon from '../../../components/ScIcon.vue'
 
 const inquiryId = ref('')
 const remark = ref('')
@@ -1249,22 +1248,6 @@ onLoad((options) => {
   border-bottom: 1rpx solid #f2f4f7;
 }
 
-.package-icon-wrapper {
-  width: 64rpx;
-  height: 64rpx;
-  background: #f4f6fb;
-  border-radius: 16rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.package-icon-img {
-  width: 32rpx;
-  height: 32rpx;
-}
-
 .product-title {
   font-size: 30rpx;
   font-weight: 600;
@@ -1451,12 +1434,6 @@ onLoad((options) => {
 
 .image-preview:active .delete-overlay {
   opacity: 1;
-}
-
-.delete-icon {
-  font-size: 40rpx;
-  color: #ffffff;
-  font-weight: 300;
 }
 
 .remark-title {

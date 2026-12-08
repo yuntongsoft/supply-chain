@@ -66,6 +66,12 @@ public class PurchaseRequest extends BaseEntity {
     private String status;
 
     /**
+     * 门店查看驳回原因的时间，为空表示驳回提醒未读
+     */
+    @TableField("reject_ack_time")
+    private LocalDateTime rejectAckTime;
+
+    /**
      * 是否已汇总（0-未汇总，1-已汇总）
      */
     @TableField("aggregated")

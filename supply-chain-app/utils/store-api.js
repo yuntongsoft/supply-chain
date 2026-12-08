@@ -66,6 +66,16 @@ export function updatePurchaseRequest(id, data) {
   })
 }
 
+/**
+ * 门店看完驳回原因后确认提醒：首页「要货被驳回」待办不再统计该单
+ */
+export function ackPurchaseRequestReject(id) {
+  return request({
+    url: `/api/store/purchase-request/${id}/reject-ack`,
+    method: 'POST'
+  })
+}
+
 export function submitPurchaseRequest(id) {
   return request({
     url: `/api/store/purchase-request/${id}/submit`,

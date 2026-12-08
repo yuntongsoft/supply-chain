@@ -179,10 +179,12 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
      * @param keyword 要货单号关键词，模糊匹配
      * @param startTime 创建时间起，格式 yyyy-MM-dd'T'HH:mm:ss
      * @param endTime 创建时间止，格式 yyyy-MM-dd'T'HH:mm:ss
+     * @param rejectedUnread 为 1 时只返回门店还没查看过驳回原因的驳回单
      * @return 要货单分页结果
      */
     @Override
-    public PageResult<PurchaseRequestDetailDTO> getList(PageParam param, String status, String keyword, String startTime, String endTime) {
+    public PageResult<PurchaseRequestDetailDTO> getList(PageParam param, String status, String keyword, String startTime, String endTime,
+                                                        Integer rejectedUnread) {
         Long storeId = getCurrentStoreId();
         Page<PurchaseRequest> page = new Page<>(param.getPageNum(), param.getPageSize());
         LambdaQueryWrapper<PurchaseRequest> wrapper = new LambdaQueryWrapper<PurchaseRequest>()
@@ -190,6 +192,11 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
                 .eq(status != null && !status.isEmpty(), PurchaseRequest::getStatus, status)
                 .like(keyword != null && !keyword.isEmpty(), PurchaseRequest::getRequestNo, keyword)
                 .orderByDesc(PurchaseRequest::getCreateTime);
+        // 已读过的驳回单仍留在「全部 / 已驳回」里可回看，只是不再计入首页待办
+        if (rejectedUnread != null && rejectedUnread == 1) {
+            wrapper.eq(PurchaseRequest::getStatus, StatusEnum.AuditStatus.REJECTED.getValue())
+                    .isNull(PurchaseRequest::getRejectAckTime);
+        }
         if (startTime != null && !startTime.isEmpty()) {
             wrapper.ge(PurchaseRequest::getCreateTime, parseQueryTime(startTime));
         }
@@ -446,6 +453,36 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         // 撤回后这张单不再有既成事实可比：已采纳的建议行退回待处置，待执行的串联行由兜底任务按原因跳过
         replenishmentSuggestionService.invalidateByRequest(storeId, id, "要货单已撤回");
         aiAdoptionSupport.invalidate(AiBizType.PURCHASE_REQUEST, id, "要货单已撤回");
+    }
+
+    /**
+     * 门店确认已查看驳回原因，用于清零首页待办里的驳回提醒
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void ackRejected(Long id) {
+        Long storeId = getCurrentStoreId();
+        PurchaseRequest request = purchaseRequestMapper.selectById(id);
+        if (request == null) {
+            throw new BusinessException("RESOURCE_NOT_FOUND", "要货单不存在");
+        }
+        if (!storeId.equals(request.getStoreId())) {
+            throw new BusinessException("FORBIDDEN", "无权操作其他门店的要货单");
+        }
+        // 非驳回单直接忽略：待办清零只针对驳回，误调不该留下标记
+        String rejected = StatusEnum.AuditStatus.REJECTED.getValue();
+        if (!rejected.equals(request.getStatus())) {
+            return;
+        }
+        // 条件更新保幂等：重复确认不覆盖首次查看时间，也就没有「再次已读」这件事可记
+        int rows = purchaseRequestMapper.update(null, new LambdaUpdateWrapper<PurchaseRequest>()
+                .eq(PurchaseRequest::getId, id)
+                .eq(PurchaseRequest::getStatus, rejected)
+                .isNull(PurchaseRequest::getRejectAckTime)
+                .set(PurchaseRequest::getRejectAckTime, LocalDateTime.now()));
+        if (rows > 0) {
+            log.info("[门店要货] 门店已读驳回提醒, id: {}, requestNo: {}, storeId: {}", id, request.getRequestNo(), storeId);
+        }
     }
 
     /**

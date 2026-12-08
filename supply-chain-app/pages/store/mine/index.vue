@@ -11,13 +11,13 @@
       <view class="head-bar" :style="headBarRowStyle">
         <text class="head-title">我的</text>
         <view class="gear" :style="gearStyle" hover-class="gear-hover" :hover-stay-time="60" @tap="goSettings">
-          <image src="/static/icon/shezhi.png" mode="aspectFit" />
+          <ScIcon name="settings" :size="34" color="#5c6679" :stroke="1.8" />
         </view>
       </view>
 
       <view class="profile">
         <view class="avatar" hover-class="avatar-hover" :hover-stay-time="60" @tap="goSettings">
-          <image src="/static/icon/store.png" mode="aspectFit" />
+          <ScIcon name="store" :size="60" color="#ffffff" :stroke="1.8" />
         </view>
         <view class="pinfo">
           <view class="pname-row">
@@ -39,7 +39,7 @@
         <view class="card">
           <view class="cell" v-for="it in g.items" :key="it.label"
             hover-class="cell-hover" :hover-stay-time="60" @tap="it.action">
-            <image class="cell-icon" :src="it.icon" mode="aspectFit" />
+            <ScIcon class="cell-icon" :name="it.icon" :size="40" :stroke="1.8" />
             <text class="cell-text">{{ it.label }}</text>
             <view class="sc-arrow"></view>
           </view>
@@ -59,6 +59,7 @@
 import { ref, computed } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
+import ScIcon from '../../../components/ScIcon.vue'
 import { getStoreInfo, storeLogout } from '../../../utils/store-api'
 import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
 
@@ -79,59 +80,25 @@ const storeInfo = ref({
   phone: ''
 })
 
+// 仓储与异常入口已整组搬进首页宫格，这里只留账号侧的内容，分组与供应商端「我的」保持一致
 const menuGroups = computed(() => [
   {
-    title: '仓储',
+    title: '常用功能',
     items: [
-      { label: '库存管理', icon: '/static/icon/ms_shelf.png', action: goInventory },
-      { label: '入库', icon: '/static/icon/ms_in.png', action: goInbound },
-      { label: '出库', icon: '/static/icon/ms_out.png', action: goOutbound },
-      { label: '销售', icon: '/static/icon/ms_bag.png', action: goSale },
-      { label: '盘点', icon: '/static/icon/ms_pandian.png', action: goStocktake },
-      { label: '调拨', icon: '/static/icon/ms_truck.png', action: goTransfer }
+      { label: '消息通知', icon: 'bell', action: goMessage }
     ]
   },
   {
-    title: '其他功能',
+    title: '通用设置',
     items: [
-      { label: '异常管理', icon: '/static/icon/ms_warn.png', action: goAbnormals },
-      { label: '消息通知', icon: '/static/icon/ms_bell.png', action: goMessage },
-      { label: '关于我们', icon: '/static/icon/ms_about.png', action: goAbout },
-      { label: '隐私政策', icon: '/static/icon/ms_privacy.png', action: goPrivacy }
+      { label: '关于我们', icon: 'info', action: goAbout },
+      { label: '隐私政策', icon: 'shield-lock', action: goPrivacy }
     ]
   }
 ])
 
-function goInventory() {
-  uni.navigateTo({ url: '/pages/store/inventory/index' })
-}
-
-function goInbound() {
-  uni.navigateTo({ url: '/pages/store/inbound/index' })
-}
-
-function goOutbound() {
-  uni.navigateTo({ url: '/pages/store/outbound/index' })
-}
-
-function goSale() {
-  uni.navigateTo({ url: '/pages/store/sale/index' })
-}
-
-function goStocktake() {
-  uni.navigateTo({ url: '/pages/store/stocktake/index' })
-}
-
-function goTransfer() {
-  uni.navigateTo({ url: '/pages/store/transfer/index' })
-}
-
 function goMessage() {
   uni.navigateTo({ url: '/pages/store/inquiry/message' })
-}
-
-function goAbnormals() {
-  uni.navigateTo({ url: '/pages/store/mine/my-abnormals' })
 }
 
 function goSettings() {
@@ -315,12 +282,6 @@ onPullDownRefresh(async () => {
   transform: scale(0.92);
 }
 
-.gear image {
-  width: 34rpx;
-  height: 34rpx;
-  opacity: 0.7;
-}
-
 .profile {
   position: relative;
   z-index: 4;
@@ -333,8 +294,8 @@ onPullDownRefresh(async () => {
   width: 112rpx;
   height: 112rpx;
   border-radius: 50%;
-  background: #ffffff;
-  /* 白色内环 + 暖色投影：纯白圆压在浅橙头部上边缘会发虚 */
+  /* 头部是暖色插画，纯白圆会融进背景，改品牌渐变底 + 反白图形 */
+  background: linear-gradient(135deg, #4f76f6, #3b5bdb);
   border: 4rpx solid rgba(255, 255, 255, 0.9);
   display: flex;
   align-items: center;
@@ -343,17 +304,12 @@ onPullDownRefresh(async () => {
   overflow: hidden;
   /* 用 margin 代替 flex gap：旧版安卓 WebView 不支持 gap */
   margin-right: 24rpx;
-  box-shadow: 0 8rpx 22rpx rgba(180, 83, 9, 0.16);
+  box-shadow: 0 8rpx 20rpx rgba(59, 91, 219, 0.28);
   transition: transform 0.12s ease;
 }
 
 .avatar-hover {
   transform: scale(0.95);
-}
-
-.avatar image {
-  width: 60rpx;
-  height: 60rpx;
 }
 
 .pinfo {
@@ -464,9 +420,8 @@ onPullDownRefresh(async () => {
   background: #f7f9fc;
 }
 
+/* 尺寸与线宽由 ScIcon 的行内 style 决定，这里只管与文字的距离 */
 .cell-icon {
-  width: 64rpx;
-  height: 64rpx;
   flex-shrink: 0;
   margin-right: 20rpx;
 }

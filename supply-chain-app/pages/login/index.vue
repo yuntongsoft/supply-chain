@@ -22,14 +22,14 @@
 			</view>
 
 			<view class="input-group">
-				<image class="input-icon" src="/static/icon/user.png" mode="aspectFit" />
+				<ScIcon class="input-icon" name="user" :size="34" color="#8a94a6" :stroke="1.9" />
 				<input class="form-input" v-model="loginForm.username"
 					:placeholder="loginForm.userType === 'supplier' ? '请输入供应商账号' : '请输入门店账号'"
 					placeholder-class="input-placeholder" />
 			</view>
 
 			<view class="input-group">
-				<image class="input-icon" src="/static/icon/pwd.png" mode="aspectFit" />
+				<ScIcon class="input-icon" name="lock" :size="34" color="#8a94a6" :stroke="1.9" />
 				<input class="form-input" v-model="loginForm.password" type="password" placeholder="请输入密码"
 					placeholder-class="input-placeholder" />
 			</view>
@@ -37,7 +37,7 @@
 			<!-- 整行可点：勾选框保持固定尺寸，点文字也能切换 -->
 			<view class="protocol-check" @tap="toggleProtocol">
 				<view class="protocol-box" :class="{ checked: agreeProtocol }">
-					<text v-if="agreeProtocol" class="protocol-tick">✓</text>
+					<ScIcon v-if="agreeProtocol" name="check" :size="24" color="#ffffff" :stroke="2.6" />
 				</view>
 				<text class="protocol-text">我已阅读并同意</text>
 				<text class="protocol-link" @tap.stop="goToAgreement">《用户服务协议》</text>
@@ -64,6 +64,7 @@
 		loadAllDict
 	} from '@/utils/dict.js'
 	import { onShow } from '@dcloudio/uni-app'
+	import ScIcon from '@/components/ScIcon.vue'
 	import { applyStatusBar } from '@/utils/nav.js'
 
 	// 登录页深色背景主色：状态栏底色与之一致，避免白条拼接
@@ -181,7 +182,7 @@
 					})
 				} else {
 					uni.reLaunch({
-						url: '/pages/store/index/index'
+						url: '/pages/store/home/index'
 					})
 				}
 			}, 1500)
@@ -348,11 +349,7 @@
 	}
 
 	.input-icon {
-		width: 36rpx;
-		height: 36rpx;
 		margin-right: 16rpx;
-		opacity: 0.6;
-		flex-shrink: 0;
 	}
 
 	.form-input {
@@ -392,12 +389,6 @@
 	.protocol-box.checked {
 		background: #006be6;
 		border-color: #006be6;
-	}
-
-	.protocol-tick {
-		color: #ffffff;
-		font-size: 24rpx;
-		line-height: 1;
 	}
 
 	.protocol-text {
@@ -515,8 +506,9 @@
 		}
 
 		.input-icon {
-			width: 18px;
-			height: 18px;
+			/* ScIcon 用行内 style 给尺寸，H5 宽屏要压回 px 必须带 important */
+			width: 18px !important;
+			height: 18px !important;
 			margin-right: 10px;
 		}
 

@@ -70,7 +70,7 @@ async function handleSubmit() {
       if (getCurrentPages().length > 1) {
         uni.navigateBack()
       } else {
-        uni.reLaunch({ url: '/pages/store/index/index' })
+        uni.reLaunch({ url: '/pages/store/home/index' })
       }
     }, 1500)
   } catch (e) {

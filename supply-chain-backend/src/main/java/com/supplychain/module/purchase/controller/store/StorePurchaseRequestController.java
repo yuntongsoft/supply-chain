@@ -73,7 +73,7 @@ public class StorePurchaseRequestController {
         param.setPageNum(queryVO.getPageNum());
         param.setPageSize(queryVO.getPageSize());
         return Result.success(storePurchaseRequestService.getList(param, queryVO.getStatus(), 
-                queryVO.getKeyword(), queryVO.getStartTime(), queryVO.getEndTime()));
+                queryVO.getKeyword(), queryVO.getStartTime(), queryVO.getEndTime(), queryVO.getRejectedUnread()));
     }
 
     @GetMapping("/category-list")
@@ -116,6 +116,13 @@ public class StorePurchaseRequestController {
     @OperationLog(module = "门店要货", operationType = "撤回", description = "门店撤回要货单，ID: #{#id}")
     public Result<Void> withdraw(@PathVariable Long id) {
         storePurchaseRequestService.withdraw(id);
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/reject-ack")
+    @Operation(summary = "确认已读驳回提醒")
+    public Result<Void> ackRejected(@PathVariable Long id) {
+        storePurchaseRequestService.ackRejected(id);
         return Result.success();
     }
 

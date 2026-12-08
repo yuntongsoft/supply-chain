@@ -6,7 +6,6 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.system.vo.AdminSendNoticeVO;
-import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.system.vo.SysNotificationQueryVO;
 import com.supplychain.module.system.entity.SysNotification;
 import com.supplychain.module.system.service.SysNotificationService;

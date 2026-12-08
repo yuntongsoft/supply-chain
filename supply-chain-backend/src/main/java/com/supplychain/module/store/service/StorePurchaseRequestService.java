@@ -20,8 +20,11 @@ public interface StorePurchaseRequestService {
 
     /**
      * 获取要货单列表（返回 DTO）
+     *
+     * @param rejectedUnread 为 1 时只返回门店未查看过驳回原因的单据（首页待办口径）
      */
-    PageResult<PurchaseRequestDetailDTO> getList(PageParam param, String status, String keyword, String startTime, String endTime);
+    PageResult<PurchaseRequestDetailDTO> getList(PageParam param, String status, String keyword,
+                                                 String startTime, String endTime, Integer rejectedUnread);
 
     /**
      * 获取要货单详情（返回 DTO）
@@ -51,4 +54,11 @@ public interface StorePurchaseRequestService {
      * @param id 要货单ID
      */
     void withdraw(Long id);
+
+    /**
+     * 门店确认已读驳回提醒，首页待办据此清零
+     *
+     * @param id 要货单ID
+     */
+    void ackRejected(Long id);
 }

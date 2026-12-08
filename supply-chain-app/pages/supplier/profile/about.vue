@@ -19,36 +19,28 @@
     <view class="card">
       <text class="card-title">核心功能</text>
       <view class="feat">
-        <view class="feat-icon tone-blue">
-          <image src="/static/icon/fenjian.png" mode="aspectFit" />
-        </view>
+        <ScIcon name="clipboard-plus" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="amber" />
         <view class="feat-body">
           <text class="feat-name">智能要货</text>
           <text class="feat-desc">门店快速提交要货需求，实时跟踪审核状态</text>
         </view>
       </view>
       <view class="feat">
-        <view class="feat-icon tone-green">
-          <image src="/static/icon/daibaojia.png" mode="aspectFit" />
-        </view>
+        <ScIcon name="tag" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="brand" />
         <view class="feat-body">
           <text class="feat-name">询价报价</text>
           <text class="feat-desc">供应商在线报价，透明公正的比价机制</text>
         </view>
       </view>
       <view class="feat">
-        <view class="feat-icon tone-orange">
-          <image src="/static/icon/peihuowancheng.png" mode="aspectFit" />
-        </view>
+        <ScIcon name="box-check" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="teal" />
         <view class="feat-body">
           <text class="feat-name">采购履约</text>
           <text class="feat-desc">全流程采购管理，从下单到收货全程可视化</text>
         </view>
       </view>
       <view class="feat">
-        <view class="feat-icon tone-purple">
-          <image src="/static/icon/kucun.png" mode="aspectFit" />
-        </view>
+        <ScIcon name="chart" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="violet" />
         <view class="feat-body">
           <text class="feat-name">数据报表</text>
           <text class="feat-desc">采购数据多维度分析，辅助经营决策</text>
@@ -74,6 +66,7 @@
 </template>
 
 <script setup>
+import ScIcon from '../../../components/ScIcon.vue'
 </script>
 
 <style scoped>
@@ -149,26 +142,6 @@
 .feat + .feat {
   border-top: 1rpx solid #f2f4f7;
 }
-
-.feat-icon {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 18rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.feat-icon image {
-  width: 40rpx;
-  height: 40rpx;
-}
-
-.tone-blue { background: #f4f6fb; }
-.tone-green { background: #f4f6fb; }
-.tone-orange { background: #f4f6fb; }
-.tone-purple { background: #f4f6fb; }
 
 .feat-body {
   flex: 1;

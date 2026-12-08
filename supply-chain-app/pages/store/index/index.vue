@@ -1,114 +1,50 @@
 <template>
   <view class="page">
-    <!-- ========== 深色 Hero ========== -->
-    <view class="hero">
-      <image class="hero-bg" src="/static/images/hero-store.jpg" mode="aspectFill" />
-      <view class="hero-mask"></view>
-      <view class="status-pad" :style="statusPadStyle"></view>
-
-      <view class="hero-content">
-        <!-- 顶部：门店名 + 消息 -->
-        <view class="hero-top" :style="heroRowStyle">
-          <view class="wh-pill">
-            <image class="wh-ic" src="/static/icon/store_white.png" mode="aspectFit" />
-            <text class="wh-name">{{ currentStore }}</text>
-          </view>
-          <view class="hero-actions" :style="heroActionsStyle">
-            <view class="round-btn" @tap="goMessage">
-              <image src="/static/icon/bell_white.png" mode="aspectFit" />
-            </view>
-          </view>
-        </view>
-
-        <!-- 标题 + 状态 -->
-        <view class="hero-title-row">
-          <text class="hero-title">门店要货</text>
-        </view>
-
-        <text class="hero-greet">{{ greeting }} · {{ dateText }}</text>
-
-        <!-- 统计行 -->
-        <view class="hero-stats">
-          <view class="hs" v-for="s in heroStats" :key="s.label">
-          <text class="hs-label">{{ s.label }}</text>
-            <view class="hs-value">
-              <text class="hs-num">{{ s.value }}</text>
-              <text class="hs-unit">单</text>
-            </view>
-          </view>
+    <!-- 状态筛选 -->
+    <view class="tabs-wrap">
+      <view class="tabs">
+        <view v-for="tab in statusTabs" :key="tab.value" class="tab"
+          :class="{ active: currentStatus === tab.value }" @tap="changeStatus(tab.value)">
+          <text class="tab-label">{{ tab.label }}</text>
         </view>
       </view>
     </view>
 
-    <!-- ========== 新建要货（上浮卡） ========== -->
-    <view class="quick-card">
-      <view class="quick-cta" @tap="switchToNewOrder">
-        <view class="cta-left">
-          <text class="cta-title">新建要货单</text>
+    <!-- 订单列表 -->
+    <view class="order-list">
+      <view v-for="order in orders" :key="order.id" class="card" @tap="viewOrderProgress(order)">
+        <view class="card-head">
+          <text class="order-summary">{{ order.summary }}</text>
+          <text class="tag" :class="tagClassOf(order.status)">{{ order.statusLabel }}</text>
         </view>
-        <view class="cta-plus">+</view>
-      </view>
-    </view>
-
-    <!-- ========== 我的要货单 ========== -->
-    <view class="section list-section">
-      <view class="list-head">
-        <view class="sec-head">
-          <view class="sec-title-wrap">
-            <view class="sec-accent"></view>
-            <text class="sec-title">我的要货单</text>
-            <text v-if="total > 0" class="sec-count">{{ total }} 笔</text>
-          </view>
-          <view class="sec-more" @tap="goProgress">
-            <text>全部记录</text>
-            <view class="go-caret"></view>
-          </view>
+        <view class="card-meta">
+          <text class="order-no">{{ order.orderNo }}</text>
+          <text class="order-time">{{ order.createTime }}</text>
         </view>
-
-        <!-- 状态筛选 -->
-        <view class="filter-shell">
-          <scroll-view class="filter-bar" scroll-x enhanced show-scrollbar="false">
-            <view class="filter-inner">
-              <view v-for="tab in statusTabs" :key="tab.value" class="filter-chip"
-                :class="{ active: currentStatus === tab.value }" @tap="changeStatus(tab.value)">
-                {{ tab.label }}
-              </view>
-            </view>
-          </scroll-view>
+        <view class="card-foot">
+          <view class="foot-right">
+            <text class="items-count">{{ order.itemsCount }} 项商品</text>
+            <text v-if="String(order.status) === '2'" class="reject-link"
+              @tap.stop="showRejectReason(order)">查看原因</text>
+          </view>
         </view>
       </view>
 
-      <!-- 订单列表 -->
-      <view class="order-list">
-        <view v-for="order in orders" :key="order.id" class="card" @tap="viewOrderProgress(order)">
-          <view class="card-head">
-            <text class="order-summary">{{ order.summary }}</text>
-            <text class="tag" :class="tagClassOf(order.status)">{{ order.statusLabel }}</text>
-          </view>
-          <view class="card-meta">
-            <text class="order-no">{{ order.orderNo }}</text>
-            <text class="order-time">{{ order.createTime }}</text>
-          </view>
-          <view class="card-foot">
-            <view class="foot-right">
-              <text class="items-count">{{ order.itemsCount }} 项商品</text>
-              <text v-if="String(order.status) === '2'" class="reject-link"
-                @tap.stop="showRejectReason(order)">查看原因</text>
-            </view>
-          </view>
-        </view>
+      <!-- 加载状态 -->
+      <view v-if="loadingMore" class="load-tip">加载中...</view>
+      <view v-else-if="!hasMore && orders.length > 0" class="load-tip">没有更多数据了</view>
 
-        <!-- 加载状态 -->
-        <view v-if="loadingMore" class="load-tip">加载中...</view>
-        <view v-else-if="!hasMore && orders.length > 0" class="load-tip">没有更多数据了</view>
-
-        <!-- 空态 -->
-        <EmptyState v-if="orders.length === 0 && !loading && !loadingMore"
-          title="暂无要货记录" />
-      </view>
+      <!-- 空态 -->
+      <EmptyState v-if="orders.length === 0 && !loading && !loadingMore"
+        title="暂无要货记录" desc="新建后由总部审核，再汇总进询价或直接采购" />
     </view>
 
     <view class="bottom-space"></view>
+
+    <!-- 新建要货：右下角浮动，不占列表空间 -->
+    <view class="fab" hover-class="fab-hover" :hover-stay-time="60" @tap="switchToNewOrder">
+      <ScIcon name="plus" :size="44" color="#ffffff" :stroke="2.5" />
+    </view>
 
     <!-- 自定义 TabBar -->
     <CustomTabBar ref="tabBarRef" />
@@ -118,33 +54,28 @@
 <script setup>
 import {
 	ref,
-	computed,
-	watch
+	computed
 } from 'vue'
 import {
+	onLoad,
 	onShow,
 	onPullDownRefresh,
 	onReachBottom
 } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
+import ScIcon from '../../../components/ScIcon.vue'
 import {
-	getStoreInfo,
+	ackPurchaseRequestReject,
 	getPurchaseRequestList
 } from '../../../utils/store-api'
 import {
 	getDictLabel,
 	getDictItems
 } from '../../../utils/dict'
-import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
-
-// hero 顶部主色：状态栏底色与之一致，避免系统色与页面色拼接
-const HERO_TOP_COLOR = '#2a1408'
 
 const tabBarRef = ref(null)
-const currentStore = ref('门店')
 const currentStatus = ref('all')
-const isRefreshing = ref(false)
 const loading = ref(false)
 const loadingMore = ref(false)
 const orders = ref([])
@@ -153,47 +84,6 @@ const pageSize = 6
 const total = ref(0)
 // 请求序号：切换筛选时丢弃过期响应，避免旧列表覆盖新筛选结果
 let listSeq = 0
-
-// 各状态单数：0 待审核 / 1 审核通过 / 2 审核驳回
-const stats = ref({ pending: 0, approved: 0, rejected: 0 })
-
-// 右上按钮避让小程序原生胶囊（App/H5 返回空串，布局不变）
-const heroActionsStyle = ref(getHeaderActionsStyle())
-// 状态栏占位用真实高度，避免固定 25px 把头部基准顶偏
-const statusPadStyle = ref(getStatusPadStyle())
-// 顶部行高与胶囊一致，铃铛与胶囊同高
-const heroRowStyle = ref(getHeaderRowStyle())
-
-// 问候语
-const greeting = computed(() => {
-	const h = new Date().getHours()
-	if (h < 6) return '凌晨好'
-	if (h < 12) return '早上好'
-	if (h < 14) return '中午好'
-	if (h < 18) return '下午好'
-	return '晚上好'
-})
-
-const dateText = computed(() => {
-	const d = new Date()
-	const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()]
-	return `${d.getMonth() + 1}月${d.getDate()}日 ${week}`
-})
-
-// Hero 统计
-const heroStats = computed(() => [
-	{ label: '待审核', value: stats.value.pending },
-	{ label: '审核通过', value: stats.value.approved },
-	{ label: '审核驳回', value: stats.value.rejected }
-])
-
-function goMessage() {
-	uni.navigateTo({ url: '/pages/store/inquiry/message' })
-}
-
-function goProgress() {
-	uni.reLaunch({ url: '/pages/store/inquiry/index', fail: () => uni.navigateTo({ url: '/pages/store/inquiry/index' }) })
-}
 
 const hasMore = computed(() => orders.value.length < total.value)
 
@@ -215,42 +105,8 @@ function tagClassOf(status) {
 	return { 0: 'tag-orange', 1: 'tag-green', 2: 'tag-red', 3: 'tag-gray' }[String(status)] || 'tag-blue'
 }
 
-// 监听筛选变化，重置列表并重新加载
-watch(currentStatus, () => {
-	resetAndRefresh()
-})
-
 function getDictLabelStr(categoryCode, value) {
 	return getDictLabel(categoryCode, value, value)
-}
-
-async function fetchStoreInfo() {
-	try {
-		const res = await getStoreInfo()
-		if (res.code === 200 && res.data) {
-			currentStore.value = res.data.storeName || '门店'
-		}
-	} catch (e) {
-		console.error('获取门店信息失败', e)
-	}
-}
-
-async function fetchStats() {
-	try {
-		const [pendingRes, approvedRes, rejectedRes] = await Promise.all([
-			getPurchaseRequestList({ pageNum: 1, pageSize: 1, status: '0' }).catch(() => null),
-			getPurchaseRequestList({ pageNum: 1, pageSize: 1, status: '1' }).catch(() => null),
-			getPurchaseRequestList({ pageNum: 1, pageSize: 1, status: '2' }).catch(() => null)
-		])
-		const totalOf = (r) => r?.data?.total || 0
-		stats.value = {
-			pending: totalOf(pendingRes),
-			approved: totalOf(approvedRes),
-			rejected: totalOf(rejectedRes)
-		}
-	} catch (e) {
-		console.error('获取统计失败', e)
-	}
 }
 
 async function fetchOrders(isLoadMore = false) {
@@ -337,7 +193,7 @@ function loadMore() {
 function resetAndRefresh() {
 	pageNum.value = 1
 	total.value = 0
-	fetchOrders(false)
+	return fetchOrders(false)
 }
 
 function formatTime(timeStr) {
@@ -379,12 +235,11 @@ function formatTime(timeStr) {
 function changeStatus(value) {
 	if (currentStatus.value === value) return
 	currentStatus.value = value
+	resetAndRefresh()
 }
 
 function onRefresh() {
-	isRefreshing.value = true
-	Promise.all([fetchStoreInfo(), fetchOrders(false), fetchStats()]).finally(() => {
-		isRefreshing.value = false
+	resetAndRefresh().finally(() => {
 		uni.stopPullDownRefresh()
 		uni.showToast({
 			title: '刷新成功',
@@ -420,7 +275,11 @@ function showRejectReason(order) {
 		title: '驳回原因',
 		content: order.rejectReason || '暂无驳回原因',
 		showCancel: false,
-		confirmColor: '#3b5bdb'
+		confirmColor: '#3b5bdb',
+		// 关掉弹窗才算看完：首页「要货被驳回」待办据此清零，没写进去就继续留着下次提醒
+		success: () => {
+			ackPurchaseRequestReject(order.id).catch(() => {})
+		}
 	})
 }
 
@@ -429,12 +288,16 @@ function onPageShow() {
 	if (tabBarRef.value) {
 		tabBarRef.value.onPageShow()
 	}
-	// 状态栏底色与 hero 顶部同色，避免两种色调拼接
-	applyStatusBar({ background: HERO_TOP_COLOR, light: true })
-	fetchStoreInfo()
 	resetAndRefresh()
-	fetchStats()
 }
+
+// 首页待办的「被驳回」带着 status 跳进来：只置筛选，列表交给紧随的 onShow，避免多拉一次
+onLoad((options) => {
+	const status = options && options.status
+	if (status === undefined || status === null || status === '') return
+	const hit = statusTabs.find((tab) => String(tab.value) === String(status))
+	if (hit) currentStatus.value = hit.value
+})
 
 onShow(onPageShow)
 </script>
@@ -444,348 +307,53 @@ onShow(onPageShow)
   min-height: 100vh;
   background: #f5f6f8;
   box-sizing: border-box;
-  padding-bottom: calc(200rpx + env(safe-area-inset-bottom));
+  /* 顶部留白交给吸顶的筛选条：放在 .page 上，列表会从它上方的缝隙穿过去 */
+  padding: 0 24rpx calc(200rpx + env(safe-area-inset-bottom));
 }
 
-/* ========== Hero ========== */
-.hero {
-  position: relative;
-  overflow: hidden;
-  background: #2a1408;
-}
-
-/* 小程序 WXSS 不支持本地路径背景图，改用 image 图层铺底（H5/App 同样生效） */
-.hero-bg {
-  position: absolute;
-  left: 0;
+/* ========== 状态筛选 ========== */
+/* 与收货、履约列表同一套分段 tab；本页是页面级滚动，额外让它吸顶 */
+.tabs-wrap {
+  position: sticky;
   top: 0;
-  width: 100%;
-  height: 100%;
+  z-index: 10;
+  background: #f5f6f8;
+  padding: 16rpx 0 8rpx;
 }
 
-.hero-mask {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  background: linear-gradient(104deg, rgba(45, 20, 8, 0.93) 0%, rgba(140, 66, 20, 0.72) 46%, rgba(226, 128, 54, 0.30) 100%);
-}
-
-.status-pad {
-  height: var(--status-bar-height);
-}
-
-/* #ifdef H5 */
-/* H5 没有状态栏，补一点顶部留白，避免标题贴边 */
-.status-pad {
-  height: 16px;
-}
-/* #endif */
-
-.hero-content {
-  position: relative;
-  z-index: 1;
-  padding: 16rpx 32rpx 0;
-}
-
-/* #ifdef MP-WEIXIN */
-/* 顶部行高由胶囊决定，去掉这里的上内边距，避免把整行压低 */
-.hero-content {
-  padding-top: 0;
-}
-/* #endif */
-
-/* 顶部行 */
-.hero-top {
+.tabs {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.wh-pill {
-  display: flex;
-  align-items: center;
-  gap: 10rpx;
-  height: 60rpx;
-  padding: 0 20rpx 0 18rpx;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1rpx solid rgba(255, 255, 255, 0.14);
-  border-radius: 30rpx;
-  max-width: 62%;
-}
-
-.wh-pill:active {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.wh-ic {
-  width: 26rpx;
-  height: 26rpx;
-  flex-shrink: 0;
-}
-
-.wh-name {
-  font-size: 24rpx;
-  font-weight: 500;
-  color: #e8edf7;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hero-actions {
-  display: flex;
-  gap: 18rpx;
-}
-
-.round-btn {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1rpx solid rgba(255, 255, 255, 0.14);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-}
-
-.round-btn:active {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-.round-btn image {
-  width: 30rpx;
-  height: 30rpx;
-}
-
-/* 标题 */
-.hero-title-row {
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-  margin-top: 40rpx;
-}
-
-.hero-title {
-  font-size: 44rpx;
-  font-weight: 600;
-  color: #ffffff;
-  letter-spacing: 1rpx;
-  line-height: 1.2;
-}
-
-.hero-greet {
-  display: block;
-  margin-top: 16rpx;
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.55);
-}
-
-/* Hero 统计 */
-.hero-stats {
-  display: flex;
-  margin-top: 40rpx;
-  padding-bottom: 100rpx;
-}
-
-.hs {
-  flex: 1;
-}
-
-.hs + .hs {
-  border-left: 1rpx solid rgba(255, 255, 255, 0.14);
-  padding-left: 32rpx;
-}
-
-.hs-label {
-  display: block;
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.62);
-}
-
-.hs-value {
-  display: flex;
-  align-items: baseline;
   gap: 6rpx;
-  margin-top: 12rpx;
-}
-
-.hs-num {
-  font-size: 48rpx;
-  font-weight: 600;
-  color: #ffffff;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.hs-unit {
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.45);
-}
-
-/* ========== 新建要货（上浮卡） ========== */
-.quick-card {
-  position: relative;
-  margin: -64rpx 24rpx 0;
-  background: #ffffff;
-  border-radius: 16rpx;
-  padding: 18rpx;
-  border: 1rpx solid #f0eae4;
-  box-shadow: 0 2rpx 8rpx rgba(30, 15, 5, 0.05);
-}
-
-.quick-cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 26rpx 28rpx;
-  border-radius: 12rpx;
-  background: #0a2a66;
-}
-
-.quick-cta:active {
-  opacity: 0.92;
-}
-
-.cta-left {
-  display: flex;
-  flex-direction: column;
-}
-
-.cta-title {
-  font-size: 32rpx;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.cta-plus {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-  font-size: 40rpx;
-  font-weight: 300;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-/* ========== 区块 ========== */
-.section {
-  margin-top: 28rpx;
-  padding: 0 24rpx;
-}
-
-.sec-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 2rpx 18rpx;
-}
-
-.sec-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  min-width: 0;
-}
-
-.sec-accent {
-  width: 6rpx;
-  height: 30rpx;
-  border-radius: 999rpx;
-  background: linear-gradient(180deg, #6d8bfb, #3b5bdb);
-  flex-shrink: 0;
-}
-
-.sec-title {
-  font-size: 32rpx;
-  font-weight: 700;
-  color: #1f2937;
-  letter-spacing: 0.5rpx;
-}
-
-.sec-count {
-  font-size: 20rpx;
-  font-weight: 600;
-  color: #3b5bdb;
-  background: #e8edff;
-  padding: 3rpx 12rpx;
-  border-radius: 999rpx;
-}
-
-.sec-more {
-  display: flex;
-  align-items: center;
-  gap: 4rpx;
-  padding: 8rpx 14rpx 8rpx 18rpx;
-  border-radius: 999rpx;
-  background: #f4f6fa;
-  flex-shrink: 0;
-}
-
-.sec-more text {
-  font-size: 22rpx;
-  color: #6b7280;
-}
-
-.go-caret {
-  width: 10rpx;
-  height: 10rpx;
-  border-top: 2rpx solid #9aa3b2;
-  border-right: 2rpx solid #9aa3b2;
-  transform: rotate(45deg);
-}
-
-/* ========== 我的要货单 ========== */
-.list-section {
-  padding-bottom: 8rpx;
-}
-
-.list-head {
-  background: #ffffff;
-  border-radius: 20rpx;
-  border: 1rpx solid #eef0f4;
-  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.04);
-  padding: 24rpx 22rpx 20rpx;
-  margin-bottom: 20rpx;
-}
-
-.filter-shell {
-  background: #f2f4f8;
-  border-radius: 999rpx;
   padding: 6rpx;
+  background: #eceff4;
+  border-radius: 20rpx;
 }
 
-.filter-bar {
+.tab {
+  flex: 1;
+  min-width: 0;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16rpx;
+  transition: background 0.2s;
+}
+
+.tab.active {
+  background: #ffffff;
+  box-shadow: 0 2rpx 10rpx rgba(17, 24, 39, 0.08);
+}
+
+.tab-label {
+  font-size: 24rpx;
+  color: #6b7280;
   white-space: nowrap;
 }
 
-.filter-inner {
-  display: inline-flex;
-  gap: 6rpx;
-}
-
-.filter-chip {
-  padding: 12rpx 26rpx;
-  border-radius: 999rpx;
-  background: transparent;
-  color: #6b7280;
-  font-size: 24rpx;
-  line-height: 1;
-  transition: all 0.15s ease;
-}
-
-.filter-chip.active {
-  background: #ffffff;
+.tab.active .tab-label {
   color: #3b5bdb;
   font-weight: 600;
-  box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.10);
 }
 
 .order-list {
@@ -888,6 +456,27 @@ onShow(onPageShow)
   padding: 32rpx 0;
   font-size: 24rpx;
   color: #9aa3b2;
+}
+
+/* 新建要货浮动按钮：抬到自定义 TabBar（108rpx）之上 */
+.fab {
+  position: fixed;
+  right: 32rpx;
+  bottom: calc(168rpx + env(safe-area-inset-bottom));
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4f76f6, #3b5bdb);
+  box-shadow: 0 12rpx 28rpx rgba(59, 91, 219, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 880;
+  transition: transform 0.12s ease;
+}
+
+.fab-hover {
+  transform: scale(0.94);
 }
 
 /* 底部导航占位 */

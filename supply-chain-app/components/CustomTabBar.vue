@@ -2,18 +2,20 @@
   <view class="tabbar">
     <view class="tabbar-inner">
       <view
-        v-for="(item, index) in tabList"
-        :key="index"
+        v-for="item in tabList"
+        :key="item.pagePath"
         class="tab-item"
         :class="{ active: currentPath === item.pagePath }"
         hover-class="tab-item-hover"
         :hover-stay-time="80"
         @tap="onTap(item)"
       >
-        <image
+        <ScIcon
           class="tab-icon"
-          :src="currentPath === item.pagePath ? item.selectedIconPath : item.iconPath"
-          mode="aspectFit"
+          :name="item.icon"
+          :size="44"
+          :color="currentPath === item.pagePath ? '#3b5bdb' : '#9aa3b2'"
+          :stroke="currentPath === item.pagePath ? 2.3 : 2"
         />
         <text class="tab-text">{{ item.text }}</text>
       </view>
@@ -23,6 +25,7 @@
 </template>
 <script setup>
 import { ref, computed } from 'vue'
+import ScIcon from './ScIcon.vue'
 
 const currentPath = ref('')
 
@@ -40,19 +43,23 @@ try {
   safeBottom.value = Math.max(sb, 10)
 } catch (e) {}
 
+// TabBar 图标统一走 utils/icons.js：选中态只换颜色与线宽，
+// 不再为每个 tab 维护 -active.png 双份位图（历史位图线宽 1.5/2 混杂，选中后视觉重量跳变）
+
 // 供应商端
 const supplierTabs = [
-  { pagePath: '/pages/supplier/inquiry/index', text: '询价', iconPath: '/static/tabbar/inquiry.png', selectedIconPath: '/static/tabbar/inquiry-active.png' },
-  { pagePath: '/pages/supplier/fulfillment/index', text: '履约', iconPath: '/static/tabbar/fulfillment.png', selectedIconPath: '/static/tabbar/fulfillment-active.png' },
-  { pagePath: '/pages/supplier/profile/index', text: '我的', iconPath: '/static/tabbar/profile.png', selectedIconPath: '/static/tabbar/profile-active.png' }
+  { pagePath: '/pages/supplier/inquiry/index', text: '询价', icon: 'chat' },
+  { pagePath: '/pages/supplier/fulfillment/index', text: '履约', icon: 'truck' },
+  { pagePath: '/pages/supplier/profile/index', text: '我的', icon: 'user' }
 ]
 
-// 门店端
+// 门店端：首页是跨业务面的工作台，要货/进度/收货是同一条链路的三个节点，单据各自独立不合并
 const storeTabs = [
-  { pagePath: '/pages/store/index/index', text: '要货', iconPath: '/static/tabbar/order.png', selectedIconPath: '/static/tabbar/order-active.png' },
-  { pagePath: '/pages/store/inquiry/index', text: '进度', iconPath: '/static/tabbar/progress.png', selectedIconPath: '/static/tabbar/progress-active.png' },
-  { pagePath: '/pages/store/receipt/index', text: '收货', iconPath: '/static/tabbar/receipt.png', selectedIconPath: '/static/tabbar/receipt-active.png' },
-  { pagePath: '/pages/store/mine/index', text: '我的', iconPath: '/static/tabbar/profile.png', selectedIconPath: '/static/tabbar/profile-active.png' }
+  { pagePath: '/pages/store/home/index', text: '首页', icon: 'home' },
+  { pagePath: '/pages/store/index/index', text: '要货', icon: 'clipboard-plus' },
+  { pagePath: '/pages/store/inquiry/index', text: '进度', icon: 'truck' },
+  { pagePath: '/pages/store/receipt/index', text: '收货', icon: 'receipt' },
+  { pagePath: '/pages/store/mine/index', text: '我的', icon: 'user' }
 ]
 
 // 本端仅门店与供应商两种角色
@@ -136,10 +143,9 @@ defineExpose({ onPageShow: syncPath })
   background: rgba(59, 91, 219, 0.08);
 }
 
+/* 图标尺寸由 ScIcon 的行内 style 给出，这里只负责选中态位移 */
 .tab-icon {
-  width: 46rpx;
-  height: 46rpx;
-  display: block;
+  display: flex;
   transition: transform 0.22s ease;
 }
 
@@ -152,7 +158,7 @@ defineExpose({ onPageShow: syncPath })
   margin-top: 6rpx;
   font-size: 20rpx;
   line-height: 1.2;
-  color: #98a2b3;
+  color: #9aa3b2;
   font-weight: 500;
   white-space: nowrap;
   transition: color 0.22s ease;

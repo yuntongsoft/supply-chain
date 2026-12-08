@@ -16,6 +16,9 @@ public class StorePurchaseRequestQueryVO {
     @Schema(description = "状态筛选")
     private String status;
 
+    @Schema(description = "只看未读的驳回单（首页待办用）：1-是", example = "1")
+    private Integer rejectedUnread;
+
     @Schema(description = "关键词搜索（要货单号）")
     private String keyword;
 

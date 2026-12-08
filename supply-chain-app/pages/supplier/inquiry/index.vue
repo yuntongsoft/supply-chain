@@ -10,12 +10,12 @@
         <!-- 顶部：供应商名 + 消息 -->
         <view class="hero-top" :style="heroRowStyle">
           <view class="wh-pill">
-            <image class="wh-ic" src="/static/icon/warehouse_white.png" mode="aspectFit" />
+            <ScIcon class="wh-ic" name="warehouse" :size="26" color="#ffffff" :stroke="1.7" />
             <text class="wh-name">{{ supplierName }}</text>
           </view>
           <view class="hero-actions" :style="heroActionsStyle">
             <view class="round-btn" @tap="goNotice">
-              <image src="/static/icon/bell_white.png" mode="aspectFit" />
+              <ScIcon name="bell" :size="34" color="#ffffff" :stroke="1.9" />
             </view>
           </view>
         </view>
@@ -96,7 +96,7 @@
           <!-- 底部操作 -->
           <view class="card-foot">
             <view class="deadline">
-              <image class="deadline-ic" src="/static/icon/deadline.png" mode="aspectFit"></image>
+              <ScIcon class="deadline-ic" name="calendar-clock" :size="26" color="#9aa3b2" :stroke="1.9" />
               <text>{{ item.deadline }}</text>
               <text v-if="item.canQuote && item.countdown" class="countdown">{{ item.countdown }}</text>
             </view>
@@ -125,6 +125,7 @@
 import { ref, computed, watch } from 'vue'
 import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
+import ScIcon from '../../../components/ScIcon.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getSupplierInquiryList, getSupplierInquiryStats, getSupplierInfo } from '../../../utils/supplier-api'
 import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
@@ -542,8 +543,6 @@ onShow(onPageShow)
 }
 
 .wh-ic {
-  width: 34rpx;
-  height: 34rpx;
   flex-shrink: 0;
 }
 
@@ -575,11 +574,6 @@ onShow(onPageShow)
 
 .round-btn:active {
   background: rgba(255, 255, 255, 0.18);
-}
-
-.round-btn image {
-  width: 36rpx;
-  height: 36rpx;
 }
 
 /* 标题 */
@@ -859,9 +853,6 @@ onShow(onPageShow)
 }
 
 .deadline-ic {
-  width: 26rpx;
-  height: 26rpx;
-  opacity: 0.75;
   flex-shrink: 0;
 }
 

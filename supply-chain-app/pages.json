@@ -113,13 +113,20 @@
       }
     },
     {
-      "path": "pages/store/index/index",
+      "path": "pages/store/home/index",
       "style": {
-        "navigationBarTitleText": "要货管理",
+        "navigationBarTitleText": "门店工作台",
         "navigationStyle": "custom",
         "enablePullDownRefresh": true,
         "backgroundColorTop": "#2a1408",
         "backgroundTextStyle": "light"
+      }
+    },
+    {
+      "path": "pages/store/index/index",
+      "style": {
+        "navigationBarTitleText": "门店要货",
+        "enablePullDownRefresh": true
       }
     },
     {

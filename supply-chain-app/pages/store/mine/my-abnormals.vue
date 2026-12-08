@@ -92,7 +92,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getStoreAbnormalList, getStoreAbnormalStats } from '@/utils/store-api.js'
 import { getDictItems, getDictLabel } from '../../../utils/dict'
 import { getAbnormalTypeLabel } from '../../../utils/abnormal'
@@ -259,6 +259,16 @@ const goToDetail = (id) => {
     url: `/pages/store/mine/abnormal-detail?id=${id}`
   })
 }
+
+// 首页「待处理异常」指标落到对应状态：这里只置筛选，列表与统计交给紧随的 onShow
+onLoad((options) => {
+  const target = options && options.status
+  if (target === undefined || target === null || target === '') return
+  const index = statusOptions.findIndex(opt => opt.value === String(target))
+  if (index < 0) return
+  statusIndex.value = index
+  currentStatus.value = statusOptions[index].value
+})
 
 // 从异常详情返回时也可能有新状态，每次显示都刷新
 onShow(() => {

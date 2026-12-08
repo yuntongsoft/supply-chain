@@ -23,10 +23,14 @@
           :class="{ unread: isUnread(msg) }"
           @tap="handleMessageClick(msg)"
       >
-        <!-- 图标 -->
-        <view class="msg-icon-wrap" :class="getIconTone(msg.notifyType)">
-          <image class="msg-icon-img" :src="getMsgIcon(msg.notifyType)" mode="aspectFit" />
-        </view>
+        <!-- 图标：底色按通知类型分域，图形只用一套线稿 -->
+        <ScIcon
+            :name="getMsgIcon(msg.notifyType)"
+            :tone="getMsgTone(msg.notifyType)"
+            :size="36"
+            :tile="72"
+            :radius="20"
+        />
 
         <!-- 内容 -->
         <view class="msg-content">
@@ -58,6 +62,7 @@
 <script setup>
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import ScIcon from '../../../components/ScIcon.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getNotificationList, markNotificationRead, markAllNotificationRead } from '../../../utils/store-api'
 
@@ -151,22 +156,23 @@ const isUnread = (msg) => Number(msg.isRead) === 0
 
 function getMsgIcon(type) {
   const map = {
-    PURCHASE_REQUEST: '/static/icon/fenjian.png',
-    INQUIRY: '/static/icon/daibaojia.png',
-    PURCHASE_ORDER: '/static/icon/peihuowancheng.png',
-    SYSTEM: '/static/icon/xiaoxitongzhi_1.png'
+    PURCHASE_REQUEST: 'clipboard',
+    INQUIRY: 'chat',
+    PURCHASE_ORDER: 'truck',
+    SYSTEM: 'bell'
   }
-  return map[type] || '/static/icon/xiaoxitongzhi_1.png'
+  return map[type] || 'bell'
 }
 
-function getIconTone(type) {
+// 通知类型对应业务域色：要货 amber、询价 sky、采购 brand，系统消息不带业务色
+function getMsgTone(type) {
   const map = {
-    PURCHASE_REQUEST: 'tone-blue',
-    INQUIRY: 'tone-green',
-    PURCHASE_ORDER: 'tone-orange',
-    SYSTEM: 'tone-gray'
+    PURCHASE_REQUEST: 'amber',
+    INQUIRY: 'sky',
+    PURCHASE_ORDER: 'brand',
+    SYSTEM: 'slate'
   }
-  return map[type] || 'tone-gray'
+  return map[type] || 'slate'
 }
 
 async function handleMessageClick(msg) {
@@ -297,26 +303,6 @@ onShow(() => {
 .message-card.unread {
   background-color: #fdfdff;
 }
-
-.msg-icon-wrap {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 20rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.msg-icon-img {
-  width: 36rpx;
-  height: 36rpx;
-}
-
-.tone-blue { background: #e8edff; }
-.tone-green { background: #e9f9f1; }
-.tone-orange { background: #fff4e5; }
-.tone-gray { background: #f2f4f8; }
 
 .msg-content {
   flex: 1;

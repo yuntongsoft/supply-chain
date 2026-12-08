@@ -243,7 +243,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getPendingReceivingList, confirmReceiving } from '../../../utils/store-receipt-api'
@@ -767,6 +767,14 @@ function onPageShow() {
   hasMore.value = true
   fetchPendingList(false)
 }
+
+// 首页「待收货」指标带着 status 跳进来时只对齐 tab，列表仍由随后的 onShow 拉取
+onLoad((options) => {
+  const status = options && options.status
+  if (!status) return
+  const index = tabs.value.findIndex((tab) => tab.status === String(status))
+  if (index >= 0) currentTab.value = index
+})
 
 onShow(onPageShow)
 </script>

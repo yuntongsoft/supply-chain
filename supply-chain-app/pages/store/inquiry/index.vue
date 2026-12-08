@@ -4,10 +4,12 @@
 		<view class="top-panel">
 			<view class="search-section">
 				<view class="search-input-wrap">
-					<image class="search-icon" src="/static/icon/search.png" mode="aspectFit"></image>
+					<ScIcon class="search-icon" name="search" :size="32" color="#9aa3b2" :stroke="2" />
 					<input class="search-input" v-model="searchKeyword" placeholder="请输入采购单号" confirm-type="search"
 						@confirm="onSearch" />
-					<image v-if="searchKeyword" class="clear-icon" src="/static/icon/close.png" mode="aspectFit" @tap="clearSearch" />
+					<view v-if="searchKeyword" class="clear-icon" @tap="clearSearch">
+						<ScIcon name="x-circle" :size="26" color="#a9b2c1" :stroke="2" />
+					</view>
 				</view>
 			</view>
 
@@ -72,7 +74,7 @@
 				<!-- 底部信息 -->
 				<view class="card-footer">
 					<view class="footer-left">
-						<image class="node-icon" :src="getStatusIcon(item.status)" mode="aspectFit"></image>
+						<ScIcon class="node-icon" :name="getStatusIcon(item.status)" :tone="getStatusTone(item.status)" :size="32" :stroke="1.9" />
 						<text class="current-node" :class="getProgressClass(item.status)">{{ getCurrentNode(item.status) }}</text>
 					</view>
 					<text class="update-time">更新 {{ getDisplayTime(item) }}</text>
@@ -97,6 +99,7 @@
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import CustomTabBar from '../../../components/CustomTabBar.vue'
+import ScIcon from '../../../components/ScIcon.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getPurchaseOrderList, getPurchaseOrderStatistics } from '../../../utils/store-api'
 import { getDictItems } from '../../../utils/dict'
@@ -260,19 +263,28 @@ function goToDetail(item) {
 	})
 }
 
+// 图形按履约阶段区分，颜色沿用进度条那一套（完成绿、异常红、其余品牌蓝），
+// 同一行里不出现第二套状态配色
+const STATUS_ICON = {
+	'0': 'clock',
+	'1': 'box',
+	'2': 'box-check',
+	'3': 'truck',
+	'4': 'receipt',
+	'5': 'check-circle',
+	'6': 'alert-triangle',
+	'7': 'check-circle',
+	'8': 'alert-triangle'
+}
+
 function getStatusIcon(status) {
-	const map = {
-		'0': '/static/icon/daiqueren_blue.png',
-		'1': '/static/icon/peihuozhong_blue.png',
-		'2': '/static/icon/peihuowancheng_blue.png',
-		'3': '/static/icon/yunshuzhong_blue.png',
-		'4': '/static/icon/daiqiansh_blue.png',
-		'5': '/static/icon/caigouwancheng_green.png',
-		'6': '/static/icon/caigouyichang_red.png',
-		'7': '/static/icon/caigouwancheng_blue.png',
-		'8': '/static/icon/caigouyichang_red.png'
-	}
-	return map[status] || '/static/icon/daiqueren_blue.png'
+	return STATUS_ICON[status] || 'clock'
+}
+
+function getStatusTone(status) {
+	if (status === '5') return 'green'
+	if (status === '6' || status === '8') return 'red'
+	return 'brand'
 }
 
 // 获取当前环节：文案统一取自采购单状态字典
@@ -391,11 +403,7 @@ onShow(onPageShow)
 }
 
 .search-icon {
-	width: 34rpx;
-	height: 34rpx;
 	margin-right: 12rpx;
-	flex-shrink: 0;
-	opacity: 0.45;
 }
 
 .search-input {
@@ -648,14 +656,12 @@ onShow(onPageShow)
 .footer-left {
 	display: flex;
 	align-items: center;
-	gap: 8rpx;
 	min-width: 0;
 }
 
+/* 图形尺寸由 ScIcon 的行内 style 给出，这里只管它和文字之间的间距 */
 .node-icon {
-	width: 32rpx;
-	height: 32rpx;
-	flex-shrink: 0;
+	margin-right: 8rpx;
 }
 
 .current-node {

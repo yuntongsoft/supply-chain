@@ -23,7 +23,7 @@
       <view v-for="(group, gIndex) in groupedItems" :key="group.key" class="store-group">
         <!-- 门店分组标题 -->
         <view class="store-header">
-		  <image class="store-icon" src="/static/icon/store.png" mode="aspectFit"></image>
+		  <ScIcon class="store-icon" name="store" :size="40" :stroke="1.8" />
           <view class="store-info">
             <text class="store-name">{{ group.storeName }}</text>
             <text class="store-count">{{ (group.items || []).length }}种商品</text>
@@ -78,6 +78,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import ScIcon from '../../../components/ScIcon.vue'
 import { getSupplierFulfillmentDetail, submitPicking as submitPickingApi } from '../../../utils/supplier-api.js'
 import { getUnitLabel, formatQty } from '../../../utils/dict.js'
 
@@ -343,8 +344,7 @@ async function submitPicking() {
   border-left: 6rpx solid #3b5bdb;
 
   .store-icon {
-    width: 55rpx;
-	height: 55rpx;
+    flex-shrink: 0;
   }
 
   .store-info {

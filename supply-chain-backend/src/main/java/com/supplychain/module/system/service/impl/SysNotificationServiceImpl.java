@@ -14,7 +14,6 @@ import com.supplychain.common.enums.ReceiverTypeEnum;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.system.vo.AdminSendNoticeVO;
-import com.supplychain.module.system.dto.UnreadCountDTO;
 import com.supplychain.module.system.entity.SysNotification;
 import com.supplychain.module.store.entity.StoreAccount;
 import com.supplychain.module.supplier.entity.SupplierAccount;
@@ -91,6 +90,22 @@ public class SysNotificationServiceImpl implements SysNotificationService {
         wrapper.orderByDesc(SysNotification::getCreateTime);
         Page<SysNotification> result = sysNotificationMapper.selectPage(page, wrapper);
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());
+    }
+
+    /**
+     * 统计接收者的未读消息数，谓词与 {@link #page} 的 unreadOnly 分支一致，
+     * 保证小程序端角标数字等于消息列表里的未读条数
+     *
+     * @param receiverType 接收者类型：0 门店、1 供应商、2 管理员
+     * @param receiverId 接收者账号ID
+     * @return 未读条数
+     */
+    @Override
+    public Long countUnread(String receiverType, Long receiverId) {
+        return sysNotificationMapper.selectCount(new LambdaQueryWrapper<SysNotification>()
+                .eq(SysNotification::getReceiverType, receiverType)
+                .eq(SysNotification::getReceiverId, receiverId)
+                .eq(SysNotification::getIsRead, Constants.UNREAD));
     }
 
     /**

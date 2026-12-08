@@ -63,7 +63,9 @@
         <view class="upload-area">
           <view v-for="(img, index) in imageList" :key="index" class="image-item">
             <image :src="img" mode="aspectFill" class="uploaded-img" />
-            <view class="delete-btn" @tap="deleteImage(index)">×</view>
+            <view class="delete-btn" @tap="deleteImage(index)">
+              <ScIcon name="close" :size="20" color="#ffffff" :stroke="2.6" />
+            </view>
           </view>
           <view v-if="imageList.length < 6" class="upload-btn" @tap="chooseImage">
             <text class="plus-icon">+</text>
@@ -119,6 +121,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { createStoreOutbound, getStoreInventoryList, uploadOutboundImage } from '@/utils/store-api.js'
 import { formatQty, getUnitLabel } from '@/utils/dict'
 import { STORE_OUTBOUND_TYPES } from '@/utils/status.js'
+import ScIcon from '@/components/ScIcon.vue'
 
 const outboundTypes = STORE_OUTBOUND_TYPES
 const submitting = ref(false)
@@ -487,12 +490,13 @@ onLoad((options) => {
   right: -10rpx;
   width: 40rpx;
   height: 40rpx;
+  /* 与异常上报页的删除角标同一套：红色实心 + 白描边，压在照片上仍有边界 */
+  background: #dc2626;
+  border: 2rpx solid #ffffff;
   border-radius: 50%;
-  background: rgba(31, 41, 55, 0.75);
-  color: #ffffff;
-  font-size: 28rpx;
-  line-height: 36rpx;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .upload-btn {
