@@ -300,9 +300,9 @@ public class InquiryQuoteInitializer {
                     String.format("商品 %d 未绑定任何供应商，无法创建询价单明细", productId));
         }
 
-        //计算汇总数量
+        //计算汇总数量：待询价行可能已被直接采购占掉一部分，只询还没买到的量
         BigDecimal totalQuantity = productItems.stream()
-                .map(DemandAggregateItem::getTotalQuantity)
+                .map(DemandAggregateItem::remainingQuantity)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         DemandAggregateItem firstItem = productItems.get(0);
@@ -477,9 +477,9 @@ public class InquiryQuoteInitializer {
         log.debug("[添加商品到询价单(手动)] 询价单ID: {}, 商品ID: {}, 指定供应商数: {}",
                 inquiryId, productId, supplierIds.size());
 
-        //计算汇总数量
+        //计算汇总数量：手动询价同样只对剩余需求发起
         BigDecimal totalQuantity = productItems.stream()
-                .map(DemandAggregateItem::getTotalQuantity)
+                .map(DemandAggregateItem::remainingQuantity)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         //收集需求汇总明细ID（用于后续追溯）

@@ -294,6 +294,47 @@ export const purchaseOrderApi = {
   preEditUpdate(data: { orderId: number; expectedDate?: string; remark?: string; aiTaskId?: number; items?: Array<{ id: number; unitPrice: number }> }) {
     return request.post('/purchase-order/pre-edit-update', data)
   },
+  // 可直接采购的要货单：需求已买满或已进询价流程的单不在列表里
+  manualRequests() {
+    return request.get('/purchase-order/manual-requests')
+  },
+  // 直接采购候选行：按已审核要货单带出该供应商可供、且还有剩余需求的需求明细
+  // 编辑时带 orderId，本单已占的数量会算回余量，否则自己占住的行会显示成已被别人买走
+  manualCandidates(requestIds: number[], supplierId: number, orderId?: number) {
+    return request.get('/purchase-order/manual-candidates', {
+      params: { requestIds: requestIds.join(','), supplierId, orderId }
+    })
+  },
+  // 待审核单的编辑回显：本单已有的行，连同同批要货单里还能加购的需求
+  manualRows(id: number) {
+    return request.get(`/purchase-order/manual/${id}/rows`)
+  },
+  // 直接采购建单：数量与单价都必填，保存后落在待审核
+  manualCreate(data: {
+    supplierId: number;
+    deliveryTime?: string;
+    remark?: string;
+    items: Array<{ aggItemId: number; quantity: number; unitPrice: number }>;
+  }) {
+    return request.post('/purchase-order/manual', data)
+  },
+  // 编辑待审核单：明细整单替换，服务端先退回旧占用再按新行重新占用
+  manualUpdate(id: number, data: {
+    supplierId: number;
+    deliveryTime?: string;
+    remark?: string;
+    items: Array<{ aggItemId: number; quantity: number; unitPrice: number }>;
+  }) {
+    return request.put(`/purchase-order/manual/${id}`, data)
+  },
+  // 审核直接采购单：通过才补履约记录并通知供应商，驳回会把占用的需求退回
+  manualAudit(id: number, data: { pass: boolean; auditRemark?: string }) {
+    return request.post(`/purchase-order/${id}/audit`, data)
+  },
+  // 作废未发货的直接采购单（询价定标生成的单后端会拦，不走这里）
+  manualVoid(id: number) {
+    return request.post(`/purchase-order/${id}/void`)
+  },
   // 回查建单后串联生成的草稿建议：只读同一份草稿，不产生模型调用
   getAiDraft(id: number) {
     return request.get(`/purchase-order/${id}/ai-draft`)

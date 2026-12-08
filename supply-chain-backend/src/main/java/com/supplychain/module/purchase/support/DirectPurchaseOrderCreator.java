@@ -142,7 +142,7 @@ public class DirectPurchaseOrderCreator {
                 .eq(PurchaseOrder::getInquiryId, vo.getInquiryId()));
         if (createdCount != null && createdCount > 0) {
             throw new BusinessException("OPERATION_NOT_ALLOWED",
-                    "该询价单已生成采购单，请勿重复下单；如需调整请先作废原采购单");
+                    "该询价单已生成采购单，请勿重复下单；需要改单价或预计到货日期时，在采购单列表用「预编辑」调整");
         }
 
         List<QuoteDTO> quotes = quoteMapper.selectByInquiryId(vo.getInquiryId());

@@ -28,6 +28,20 @@
         </el-descriptions-item>
       </el-descriptions>
 
+      <!-- 制单人与审核结论只有人工新建的单据才有，定标自动生成的单不摊这一排空值 -->
+      <el-descriptions
+        v-if="showAuditInfo"
+        :column="2"
+        border
+        size="small"
+        class="audit-block"
+      >
+        <el-descriptions-item label="制单人">{{ orderDetail.operatorName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="审核人">{{ orderDetail.auditName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="审核时间">{{ orderDetail.auditTime || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="审核意见">{{ orderDetail.auditRemark || '-' }}</el-descriptions-item>
+      </el-descriptions>
+
       <ApprovalRiskPanel doc-type="purchase_order" :doc-id="order?.id" />
 
       <el-divider content-position="left">商品明细</el-divider>
@@ -63,14 +77,27 @@
         </el-table-column>
       </el-table>
 
-      <el-divider content-position="left">履约进度</el-divider>
-      <el-steps :active="currentStep" finish-status="success" align-center>
-        <el-step title="创建采购单" :description="stepDescriptions[0]" />
-        <el-step title="配货中" :description="stepDescriptions[1]" />
-        <el-step title="已发货" :description="stepDescriptions[2]" />
-        <el-step :title="orderDetail?.deliveryMode === 1 ? '总部收货' : '门店收货'" :description="stepDescriptions[3]" />
-        <el-step title="已完结" :description="stepDescriptions[4]" />
-      </el-steps>
+      <!-- 待审核/已驳回/已作废没有履约过程，铺进度条会把「一步没走」显示成「停在第一步」 -->
+      <template v-if="auditTip">
+        <el-divider content-position="left">审核结论</el-divider>
+        <el-alert
+          :type="auditTip.type"
+          :title="auditTip.title"
+          :description="auditTip.description"
+          show-icon
+          :closable="false"
+        />
+      </template>
+      <template v-else>
+        <el-divider content-position="left">履约进度</el-divider>
+        <el-steps :active="currentStep" finish-status="success" align-center>
+          <el-step title="创建采购单" :description="stepDescriptions[0]" />
+          <el-step title="配货中" :description="stepDescriptions[1]" />
+          <el-step title="已发货" :description="stepDescriptions[2]" />
+          <el-step :title="orderDetail?.deliveryMode === 1 ? '总部收货' : '门店收货'" :description="stepDescriptions[3]" />
+          <el-step title="已完结" :description="stepDescriptions[4]" />
+        </el-steps>
+      </template>
       
       <!-- 部分收货/部分异常状态提示 -->
       <div v-if="showPartialStatus" class="partial-status-tip">
@@ -84,7 +111,8 @@
         />
       </div>
       
-      <div v-if="fulfillmentByStore && fulfillmentByStore.length > 0" class="progress-detail">
+      <!-- 作废前已生成过履约记录，但单据已终止，再摊一遍门店收货信息会让人以为还在送 -->
+      <div v-if="!auditTip && fulfillmentByStore && fulfillmentByStore.length > 0" class="progress-detail">
         <el-divider :content-position="orderDetail?.deliveryMode === 1 ? 'left' : 'left'">{{ orderDetail?.deliveryMode === 1 ? '总部收货信息' : '门店收货信息' }}</el-divider>
         <el-row :gutter="16">
           <el-col :span="12" v-for="(storeFulfillment, index) in fulfillmentByStore" :key="index">
@@ -168,6 +196,10 @@ interface OrderDetail {
   status?: string
   createTime?: string
   deliveryMode?: number
+  operatorName?: string
+  auditName?: string
+  auditTime?: string
+  auditRemark?: string
   items?: OrderItemLine[]
 }
 
@@ -207,8 +239,11 @@ interface OrderItem {
 const props = defineProps<{ visible: boolean; order: OrderItem | null }>()
 
 /** 明细行收货状态：接口未返回时按订单状态推断，避免已完结的单据仍显示「待配货」 */
+const NOT_FULFILLED = ['9', '10', '11']
 const getReceivingStatusText = (row: OrderItemLine) => {
   if (row.receivingStatus) return getDictLabel('receiving_status', row.receivingStatus)
+  // 待审核/已驳回/已作废根本没开始履约，兜底成「待配货」会让门店看着像已在配
+  if (orderDetail.value?.status && NOT_FULFILLED.includes(orderDetail.value.status)) return '—'
   switch (orderDetail.value?.status) {
     case '5':
       return '已收货'
@@ -228,6 +263,46 @@ const fulfillmentProgress = ref<FulfillmentRecord[]>([])
 
 /** 履约状态 → 标签色（与采购单列表共用同一份映射） */
 const getStatusTag = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATUS_TAGS, status)
+
+/** 只有人工新建的单带制单人与审核结论 */
+const showAuditInfo = computed(() => {
+  const detail = orderDetail.value
+  if (!detail) return false
+  return NOT_FULFILLED.includes(detail.status || '') || !!detail.operatorName || !!detail.auditName
+})
+
+type AlertType = 'info' | 'success' | 'warning' | 'error'
+
+/**
+ * 未生效与已终止单据的说明：把「下一步做什么」写在结论里，
+ * 而不是让审核人对着一排空白的履约进度猜这张单为什么不往下走。
+ */
+const auditTip = computed<{ type: AlertType; title: string; description: string } | null>(() => {
+  const detail = orderDetail.value
+  if (!detail) return null
+  switch (detail.status) {
+    case '9':
+      return {
+        type: 'warning',
+        title: '待审核，供应商还看不到这张单',
+        description: '审核通过后系统才会生成履约记录并通知供应商配货发货。'
+      }
+    case '10':
+      return {
+        type: 'error',
+        title: '审核未通过，单据没有进入履约',
+        description: `${detail.auditRemark ? `驳回意见：${detail.auditRemark}；` : ''}占用的需求数量已退回要货汇总，可重新建单。`
+      }
+    case '11':
+      return {
+        type: 'info',
+        title: '该单已作废，不再执行',
+        description: '占用的需求数量已退回要货汇总，历史明细保留可查。'
+      }
+    default:
+      return null
+  }
+})
 
 /** 履约步骤索引：0 创建 / 1 配货中 / 2 已发货 / 3 收货中 / 4 已完结 */
 const STEP_MAP: Record<string, number> = {
@@ -389,6 +464,10 @@ watch(() => props.visible, (newVal) => {
 </script>
 
 <style scoped lang="scss">
+.audit-block {
+  margin-bottom: 16px;
+}
+
 .order-detail {
   .order-no {
     font-weight: 600;

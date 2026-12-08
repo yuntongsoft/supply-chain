@@ -10,6 +10,8 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.LoginUserUtil;
+import com.supplychain.module.purchase.dto.ManualPurchaseCandidateDTO;
+import com.supplychain.module.purchase.dto.ManualPurchaseRequestDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
@@ -21,10 +23,13 @@ import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.purchase.service.PurchaseOrderService;
 import com.supplychain.module.purchase.support.DirectPurchaseOrderCreator;
+import com.supplychain.module.purchase.support.ManualPurchaseSupport;
 import com.supplychain.module.purchase.support.PurchaseOrderConverter;
 import com.supplychain.module.purchase.support.PurchaseOrderCreationSupport;
 import com.supplychain.module.purchase.support.PurchaseOrderFromWonQuotesCreator;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
+import com.supplychain.module.purchase.vo.ManualPurchaseOrderVO;
+import com.supplychain.module.purchase.vo.PurchaseOrderAuditVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
 import com.supplychain.module.store.entity.Store;
@@ -89,6 +94,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
      * 直接询价模式生成采购单
      */
     private final DirectPurchaseOrderCreator directPurchaseOrderCreator;
+    /**
+     * 总部直接采购的建单、审核与作废
+     */
+    private final ManualPurchaseSupport manualPurchaseSupport;
     /** AI 草稿的采纳回写 */
     private final AiAdoptionSupport aiAdoptionSupport;
 
@@ -267,7 +276,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     /**
      * 采购单统计：用一条聚合 SQL 统计各状态数量，再归并为待配货、配货、已发货、
-     * 待收货、已完成、异常六类指标
+     * 待收货、已完成、异常六类履约指标，待审核单独一档不计入履约
      *
      * @return 采购单统计数据
      */
@@ -291,6 +300,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         long completed = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.RECEIVED.getValue(), 0L);
         long abnormal = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue(), 0L)
                 + countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.PARTIALLY_ABNORMAL.getValue(), 0L);
+        // 待审核单独一档：六类履约指标都是生效后的单据，混进去会让「待配货」虚高
+        long pendingAudit = countByStatus.getOrDefault(StatusEnum.PurchaseOrderStatus.PENDING_AUDIT.getValue(), 0L);
 
         PurchaseOrderStatisticsDTO statistics = PurchaseOrderStatisticsDTO.builder()
                 .pendingPicking(pendingPicking)
@@ -299,6 +310,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .pendingReceive(pendingReceive)
                 .completed(completed)
                 .abnormal(abnormal)
+                .pendingAudit(pendingAudit)
                 .build();
 
         log.info("[采购单统计查询] 查询完成");
@@ -459,5 +471,51 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Override
     public void createFromDirectInquiry(DirectPurchaseOrderCreateVO vo) {
         directPurchaseOrderCreator.createFromDirectInquiry(vo);
+    }
+
+    // 总部直接采购
+
+    /**
+     * 可直接采购的要货单下拉
+     */
+    @Override
+    public List<ManualPurchaseRequestDTO> manualRequests() {
+        return manualPurchaseSupport.requestOptions();
+    }
+
+    /**
+     * 直接采购候选行，范围不足以界定时返回空列表
+     */
+    @Override
+    public List<ManualPurchaseCandidateDTO> manualCandidates(List<Long> requestIds, Long supplierId, Long orderId) {
+        return manualPurchaseSupport.candidates(requestIds, supplierId, orderId);
+    }
+
+    @Override
+    public List<ManualPurchaseCandidateDTO> manualOrderRows(Long id) {
+        return manualPurchaseSupport.orderRows(id);
+    }
+
+    /**
+     * 直接采购建单：锁与事务的编排在建单支撑内完成
+     */
+    @Override
+    public Long manualCreate(ManualPurchaseOrderVO vo) {
+        return manualPurchaseSupport.create(vo);
+    }
+
+    @Override
+    public void manualUpdate(Long id, ManualPurchaseOrderVO vo) {
+        manualPurchaseSupport.update(id, vo);
+    }
+
+    @Override
+    public void manualAudit(Long id, PurchaseOrderAuditVO vo) {
+        manualPurchaseSupport.audit(id, vo);
+    }
+
+    @Override
+    public void manualVoid(Long id) {
+        manualPurchaseSupport.voidOrder(id);
     }
 }

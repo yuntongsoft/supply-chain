@@ -65,6 +65,10 @@ public class PurchaseOrderConverter {
                 .updateTime(order.getUpdateTime() != null ? order.getUpdateTime() : LocalDateTime.now()) // NPE保护
                 .remark(order.getRemark())
                 .deliveryTime(order.getDeliveryTime())
+                .operatorName(order.getOperatorName())
+                .auditName(order.getAuditName())
+                .auditTime(order.getAuditTime())
+                .auditRemark(order.getAuditRemark())
                 .items(itemDTOs)
                 .build();
     }

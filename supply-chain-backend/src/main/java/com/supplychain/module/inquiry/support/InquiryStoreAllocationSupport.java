@@ -133,7 +133,7 @@ public class InquiryStoreAllocationSupport {
     }
 
     /**
-     * 按询价单明细关联的需求汇总，汇总各门店的原始需求（同一门店多条汇总合并）
+     * 按询价单明细关联的需求汇总，汇总各门店仍可采购的需求（同一门店多条汇总合并）
      * 未关联需求汇总的直接询价返回空 Map，由调用方回退到请求参数
      */
     private Map<Long, BigDecimal> getStoreDemandByStore(Long inquiryItemId) {
@@ -155,8 +155,7 @@ public class InquiryStoreAllocationSupport {
             if (item.getStoreId() == null) {
                 continue;
             }
-            BigDecimal quantity = item.getTotalQuantity() != null ? item.getTotalQuantity() : BigDecimal.ZERO;
-            demandByStore.merge(item.getStoreId(), quantity, BigDecimal::add);
+            demandByStore.merge(item.getStoreId(), item.remainingQuantity(), BigDecimal::add);
         }
         return demandByStore;
     }
@@ -230,9 +229,9 @@ public class InquiryStoreAllocationSupport {
         //批量查询需求汇总明细，避免N+1查询
         List<DemandAggregateItem> allAggregateItems = demandAggregateItemMapper.selectBatchIds(aggregateItemIds);
         
-        // 计算总需求
+        // 计算总需求（已扣掉直接采购买走的量）
         BigDecimal totalDemand = allAggregateItems.stream()
-                .map(DemandAggregateItem::getTotalQuantity)
+                .map(DemandAggregateItem::remainingQuantity)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         
         if (totalDemand.compareTo(BigDecimal.ZERO) == 0) {
@@ -249,7 +248,7 @@ public class InquiryStoreAllocationSupport {
         for (DemandAggregateItem aggregateItem : allAggregateItems) {
             Long storeId = aggregateItem.getStoreId();
             BigDecimal alreadyAllocated = allocatedByStore.getOrDefault(storeId, BigDecimal.ZERO);
-            BigDecimal remaining = aggregateItem.getTotalQuantity().subtract(alreadyAllocated);
+            BigDecimal remaining = aggregateItem.remainingQuantity().subtract(alreadyAllocated);
             if (remaining.compareTo(BigDecimal.ZERO) < 0) {
                 remaining = BigDecimal.ZERO; // 防止负数
             }
@@ -285,13 +284,13 @@ public class InquiryStoreAllocationSupport {
             if (storeAllocationMap.containsKey(storeId)) {
                 // 已存在该门店，累加数量
                 QuoteItemStoreAllocationVO.StoreAllocation existing = storeAllocationMap.get(storeId);
-                existing.setDemandQuantity(existing.getDemandQuantity().add(aggregateItem.getTotalQuantity()));
+                existing.setDemandQuantity(existing.getDemandQuantity().add(aggregateItem.remainingQuantity()));
             } else {
                 // 新建门店记录
                 QuoteItemStoreAllocationVO.StoreAllocation allocation = new QuoteItemStoreAllocationVO.StoreAllocation();
                 allocation.setStoreId(storeId);
                 allocation.setStoreName(aggregateItem.getStoreName());
-                allocation.setDemandQuantity(aggregateItem.getTotalQuantity());
+                allocation.setDemandQuantity(aggregateItem.remainingQuantity());
                 allocation.setQuantity(BigDecimal.ZERO); // 先设为0，后续计算
                 storeAllocationMap.put(storeId, allocation);
             }
@@ -423,6 +422,7 @@ public class InquiryStoreAllocationSupport {
                 merged.setSpecification(item.getSpecification());
                 merged.setUnit(item.getUnit());
                 merged.setTotalQuantity(item.getTotalQuantity() != null ? item.getTotalQuantity() : BigDecimal.ZERO);
+                merged.setPurchasedQuantity(item.getPurchasedQuantity() != null ? item.getPurchasedQuantity() : BigDecimal.ZERO);
                 merged.setInquiryStatus(item.getInquiryStatus());
                 merged.setDemandItemIds(new ArrayList<>());
                 merged.getDemandItemIds().add(item.getId());
@@ -430,6 +430,8 @@ public class InquiryStoreAllocationSupport {
             } else {
                 BigDecimal addQty = item.getTotalQuantity() != null ? item.getTotalQuantity() : BigDecimal.ZERO;
                 existing.setTotalQuantity(existing.getTotalQuantity().add(addQty));
+                BigDecimal addPurchased = item.getPurchasedQuantity() != null ? item.getPurchasedQuantity() : BigDecimal.ZERO;
+                existing.setPurchasedQuantity(existing.getPurchasedQuantity().add(addPurchased));
                 existing.getDemandItemIds().add(item.getId());
             }
         }

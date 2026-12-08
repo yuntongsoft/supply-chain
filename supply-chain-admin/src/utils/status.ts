@@ -7,6 +7,7 @@
 export type StatusTagType = 'success' | 'warning' | 'info' | 'danger' | 'primary'
 
 // 采购单履约状态标签色，列表、详情、预编辑、异常弹窗共用
+// 9-11 是直接采购单的审核态：待审核还没进履约，已驳回/已作废已终止，不参与配送进度
 export const PURCHASE_ORDER_STATUS_TAGS: Record<string, StatusTagType> = {
   '0': 'primary',
   '1': 'warning',
@@ -16,7 +17,10 @@ export const PURCHASE_ORDER_STATUS_TAGS: Record<string, StatusTagType> = {
   '5': 'success',
   '6': 'danger',
   '7': 'warning',
-  '8': 'danger'
+  '8': 'danger',
+  '9': 'warning',
+  '10': 'danger',
+  '11': 'info'
 }
 
 // 要货单审核状态标签色

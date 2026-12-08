@@ -51,6 +51,10 @@ export interface AggregateProduct {
   storeCount: number
   /** 各门店需求合计 */
   totalQuantity: number
+  /** 已被直接采购占用的数量（含待审核单据） */
+  purchasedQuantity?: number
+  /** 剩余需求 = 总数量 − 已直采，询价按这个量发起 */
+  remainingQuantity?: number
   /** 0 待询价 / 1 已询价 / 2 已采购 */
   inquiryStatus: number
 }

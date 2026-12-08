@@ -94,6 +94,7 @@
         ORDER BY pr.create_time DESC, pr.id DESC
     </select>
 
+    <!-- 未完结采购单：已完结('5')不再算未完成，待审核/已驳回/已作废(9/10/11)没生效或已终止，都不能当作重复下单的依据 -->
     <select id="selectOpenOrderItems" resultType="com.supplychain.module.purchase.dto.ApprovalDocRowDTO">
         SELECT poi.store_id AS storeId,
                poi.product_id AS productId,
@@ -103,7 +104,7 @@
         FROM purchase_order po
         JOIN purchase_order_item poi ON poi.order_id = po.id AND poi.deleted = 0
         WHERE po.deleted = 0
-          AND po.status &lt;&gt; '5'
+          AND po.status NOT IN ('5', '9', '10', '11')
           AND poi.store_id IN
           <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
           AND poi.product_id IN
@@ -141,7 +142,8 @@
                        poi.id AS orderItemId,
                        GREATEST(IFNULL(poi.quantity, 0) - SUM(IFNULL(ri.actual_quantity, 0)), 0) AS pending
                 FROM purchase_order_item poi
-                JOIN purchase_order po ON po.id = poi.order_id AND po.deleted = 0 AND po.status &lt;&gt; '5'
+                JOIN purchase_order po ON po.id = poi.order_id AND po.deleted = 0
+                    AND po.status NOT IN ('5', '9', '10', '11')
                 LEFT JOIN receiving_item ri ON ri.order_item_id = poi.id AND ri.deleted = 0
                 WHERE poi.deleted = 0
                   AND poi.store_id IN

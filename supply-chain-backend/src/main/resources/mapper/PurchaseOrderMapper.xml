@@ -56,6 +56,8 @@
             WHERE po.deleted = 0
               AND poi.deleted = 0
               AND poi.store_id = #{storeId}
+              <!-- 待审核/已驳回/已作废的采购单还没生效或已终止，门店端任何 Tab 都不该看到 -->
+              AND po.status NOT IN ('9', '10', '11')
             <if test="status != null and status != ''">
               AND po.status = #{status}
             </if>
@@ -80,6 +82,7 @@
         WHERE po.deleted = 0
           AND poi.deleted = 0
           AND poi.store_id = #{storeId}
+          AND po.status NOT IN ('9', '10', '11')
         <if test="status != null and status != ''">
           AND po.status = #{status}
         </if>
@@ -117,6 +120,8 @@
             WHERE po.deleted = 0
               AND poi.deleted = 0
               AND poi.store_id = #{storeId}
+              <!-- 与列表同口径：未生效的单据不进统计，否则总数与百分比一起偏大 -->
+              AND po.status NOT IN ('9', '10', '11')
             GROUP BY po.id
         ) AS temp
     </select>

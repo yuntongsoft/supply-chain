@@ -52,7 +52,12 @@
           </template>
         </el-table-column>
         <el-table-column prop="storeCount" label="门店数量" width="100" align="center" />
-        <el-table-column prop="totalQuantity" label="汇总数量" width="100" align="center" />
+        <el-table-column label="需求量（剩余/总）" width="170" align="center">
+          <template #default="{ row }">
+            <span class="qty-remaining">{{ formatQty(row.remainingQuantity ?? row.totalQuantity) }}</span>
+            <span class="qty-total">/ {{ formatQty(row.totalQuantity) }}</span>
+          </template>
+        </el-table-column>
       </el-table>
       <div style="margin-top: 16px; text-align: right;">
         <el-pagination
@@ -133,7 +138,12 @@
           <el-table-column type="index" label="序号" width="60" align="center" />
           <el-table-column prop="productName" label="商品名称" min-width="150" />
           <el-table-column prop="specification" label="规格" width="120" />
-          <el-table-column prop="totalQuantity" label="汇总数量" width="100" align="center" />
+          <el-table-column label="需求量（剩余/总）" width="170" align="center">
+            <template #default="{ row }">
+              <span class="qty-remaining">{{ formatQty(row.remainingQuantity ?? row.totalQuantity) }}</span>
+              <span class="qty-total">/ {{ formatQty(row.totalQuantity) }}</span>
+            </template>
+          </el-table-column>
         </el-table>
       </div>
     </div>
@@ -161,6 +171,7 @@ import { tickShortlistSuppliers } from './quoteCompareHelpers'
 import { ElMessage, FormInstance, FormRules } from 'element-plus'
 import { purchaseRequestApi, supplierApi, inquiryApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import { formatQty } from '@/utils/format'
 import type { DemandProductRow, PagedResult, SupplierRow } from '../types'
 
 const { getDictLabel,getDictItems } = useDict()
@@ -452,5 +463,14 @@ const handleSubmit = async () => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+/* 剩余需求是询价数量的真实分母，总量只做参照，弱化显示 */
+.qty-remaining {
+  color: #1d2939;
+  font-weight: 600;
+}
+.qty-total {
+  margin-left: 4px;
+  color: #8a94a6;
 }
 </style>

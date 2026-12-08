@@ -104,6 +104,10 @@ public class StorePurchaseOrderServiceImpl implements StorePurchaseOrderService 
         if (order == null) {
             throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
         }
+        // 列表 SQL 已排除未生效与已终止的单据，详情按同口径处理，否则知道单号就能读出总部还没批的采购内容
+        if (StatusEnum.PurchaseOrderStatus.isInactive(order.getStatus())) {
+            throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
+        }
         
         // 查询该门店的采购单明细（权限校验）
         List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(

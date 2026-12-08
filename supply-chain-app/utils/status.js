@@ -12,7 +12,11 @@ export const PURCHASE_ORDER_STATUS = {
   '5': '已完结',
   '6': '履约异常',
   '7': '部分收货',
-  '8': '部分异常'
+  '8': '部分异常',
+  // 采购单审核态：后端不会下发到门店端与供应商端，留全是为了漏出来时不显示成「未知」
+  '9': '待审核',
+  '10': '已驳回',
+  '11': '已作废'
 }
 
 // 履约状态 → 标签色 token，页面按 token 拼自己的样式类
@@ -25,8 +29,14 @@ const PURCHASE_ORDER_STATUS_CLASS = {
   '5': 'completed',
   '6': 'exception',
   '7': 'transit',
-  '8': 'exception'
+  '8': 'exception',
+  '9': 'pending',
+  '10': 'exception',
+  '11': 'default'
 }
+
+// 与后端 StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES 同口径：单据未生效或已终止，两端列表与筛选都不出现
+export const PURCHASE_ORDER_INACTIVE_STATUS = ['9', '10', '11']
 
 export function getPurchaseOrderStatusLabel(value, defaultLabel = '未知') {
   if (value === null || value === undefined || value === '') {

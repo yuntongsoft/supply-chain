@@ -99,8 +99,10 @@ public class ReportServiceImpl implements ReportService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // 计算门店订单履约率，仅统计数量，避免把整表订单加载进内存
+        // 待审核/已驳回/已作废的单据没进入履约，放进分母会把履约率算低
         Long allOrderCount = purchaseOrderMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrder>()
+                        .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
                         .between(PurchaseOrder::getCreateTime, start, end));
         double fulfillmentRate = 0;
         if (allOrderCount > 0) {
@@ -224,8 +226,10 @@ public class ReportServiceImpl implements ReportService {
                         .eq(ProductCategory::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
 
         // 异常率计算，仅统计数量，避免把整表订单加载进内存
+        // 没生效或已终止的单据不参与履约，留在分母里会把异常率摊薄
         Long allOrderCount = purchaseOrderMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrder>()
+                        .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
                         .between(PurchaseOrder::getCreateTime, start, end));
         Long abnormalCount = purchaseOrderMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseOrder>()
@@ -414,11 +418,12 @@ public class ReportServiceImpl implements ReportService {
         Map<Long, List<Quote>> quotesBySupplier = allQuotes.stream()
                 .collect(Collectors.groupingBy(Quote::getSupplierId));
 
-        // 批量查询所有采购单
+        // 批量查询所有采购单（未生效与已终止的不计入供应商累计采购金额）
         List<PurchaseOrder> allOrders = purchaseOrderMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrder>()
                         .select(PurchaseOrder::getSupplierId, PurchaseOrder::getTotalAmount)
                         .in(PurchaseOrder::getSupplierId, supplierIds)
+                        .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
                         .between(PurchaseOrder::getCreateTime, start, end));
 
         Map<Long, List<PurchaseOrder>> ordersBySupplier = allOrders.stream()

@@ -10,6 +10,8 @@
         <result column="specification" property="specification"/>
         <result column="unit" property="unit"/>
         <result column="totalQuantity" property="totalQuantity"/>
+        <result column="purchasedQuantity" property="purchasedQuantity"/>
+        <result column="remainingQuantity" property="remainingQuantity"/>
         <result column="storeCount" property="storeCount"/>
         <result column="inquiryStatus" property="inquiryStatus"/>
     </resultMap>
@@ -23,6 +25,8 @@
             dai.specification AS specification,
             dai.unit AS unit,
             SUM(dai.total_quantity) AS totalQuantity,
+            SUM(dai.purchased_quantity) AS purchasedQuantity,
+            SUM(dai.total_quantity - dai.purchased_quantity) AS remainingQuantity,
             COUNT(DISTINCT dai.store_id) AS storeCount,
             dai.inquiry_status AS inquiryStatus,
             MIN(dai.aggregate_id) AS aggregateId
@@ -42,6 +46,99 @@
             dai.unit,
             dai.inquiry_status
         ORDER BY dai.product_id ASC
+    </select>
+
+    <!--
+        可直接采购的要货单下拉：只留还有余量的单。
+        买满（purchased_quantity 追平 total_quantity）、已进询价流程（inquiry_status 非 0）的行都不算余量，
+        所以整单处理完的要货单不再出现在下拉里，驳回或作废退回占用后会自动回来。
+    -->
+    <select id="selectManualRequests" resultType="com.supplychain.module.purchase.dto.ManualPurchaseRequestDTO">
+        SELECT
+            dai.request_id AS requestId,
+            pr.request_no AS requestNo,
+            pr.store_name AS storeName,
+            pr.expected_arrival_time AS expectedArrivalTime,
+            COUNT(*) AS openItemCount
+        FROM demand_aggregate_item dai
+        INNER JOIN purchase_request pr ON pr.id = dai.request_id AND pr.deleted = 0
+        WHERE dai.deleted = 0
+          AND pr.status = '1'
+          AND dai.inquiry_status = '0'
+          AND dai.total_quantity &gt; dai.purchased_quantity
+        GROUP BY dai.request_id, pr.request_no, pr.store_name, pr.expected_arrival_time
+        ORDER BY MAX(pr.create_time) DESC
+        LIMIT 100
+    </select>
+
+    <!--
+        直接采购候选行：已审核要货单里仍未询价、且没被买满的需求。
+        供应商必传：绑定表按 (商品, 供应商) 唯一，内连接既挡住未绑定的商品，又保证一行需求只出一条。
+        带 orderId 的是待审核单的编辑回显：本单自己占掉的量要先算回余量，否则刚保存的行会显示成已被别人买走；
+        不传 requestIds 时只回本单已有的行，传了再叠加这些要货单里尚可采购的需求。
+    -->
+    <select id="selectManualCandidates" resultType="com.supplychain.module.purchase.dto.ManualPurchaseCandidateDTO">
+        SELECT
+            dai.id AS aggItemId,
+            dai.request_id AS requestId,
+            pr.request_no AS requestNo,
+            dai.store_id AS storeId,
+            dai.store_name AS storeName,
+            dai.product_id AS productId,
+            dai.product_name AS productName,
+            dai.product_code AS productCode,
+            dai.specification AS specification,
+            dai.unit AS unit,
+            dai.total_quantity AS totalQuantity,
+            dai.purchased_quantity AS purchasedQuantity,
+            <choose>
+                <when test="orderId != null">
+                    <!-- self 是左连接：本单之外的新候选行没有 ordered_quantity，不按 0 补就会让余量变成空 -->
+                    (dai.total_quantity - dai.purchased_quantity + COALESCE(self.ordered_quantity, 0)) AS remainingQuantity,
+                    self.ordered_quantity AS orderedQuantity,
+                    self.ordered_price AS orderedPrice,
+                </when>
+                <otherwise>
+                    (dai.total_quantity - dai.purchased_quantity) AS remainingQuantity,
+                </otherwise>
+            </choose>
+            psb.supply_price AS supplyPrice,
+            psb.supplier_type AS supplierType
+        FROM demand_aggregate_item dai
+        INNER JOIN purchase_request pr ON pr.id = dai.request_id AND pr.deleted = 0
+        INNER JOIN product_supplier_binding psb
+               ON psb.product_id = dai.product_id AND psb.supplier_id = #{supplierId}
+              AND psb.deleted = 0 AND psb.status = '0'
+        <if test="orderId != null">
+        LEFT JOIN (
+            SELECT poi.agg_item_id AS agg_item_id, SUM(poi.quantity) AS ordered_quantity,
+                   MAX(poi.unit_price) AS ordered_price
+            FROM purchase_order_item poi
+            WHERE poi.deleted = 0 AND poi.order_id = #{orderId} AND poi.agg_item_id IS NOT NULL
+            GROUP BY poi.agg_item_id
+        ) self ON self.agg_item_id = dai.id
+        </if>
+        WHERE dai.deleted = 0
+          AND pr.status = '1'
+        <choose>
+            <when test="orderId == null">
+                AND dai.inquiry_status = '0'
+                AND dai.total_quantity &gt; dai.purchased_quantity
+                AND dai.request_id IN
+                <foreach collection="requestIds" item="rid" open="(" separator="," close=")">#{rid}</foreach>
+            </when>
+            <when test="requestIds != null and requestIds.size() > 0">
+                AND (self.agg_item_id IS NOT NULL
+                     OR (dai.inquiry_status = '0' AND dai.total_quantity &gt; dai.purchased_quantity
+                         AND dai.request_id IN
+                <foreach collection="requestIds" item="rid" open="(" separator="," close=")">#{rid}</foreach>
+                     ))
+            </when>
+            <otherwise>
+                AND self.agg_item_id IS NOT NULL
+            </otherwise>
+        </choose>
+        ORDER BY pr.request_no ASC, dai.product_name ASC
     </select>
 
 </mapper>

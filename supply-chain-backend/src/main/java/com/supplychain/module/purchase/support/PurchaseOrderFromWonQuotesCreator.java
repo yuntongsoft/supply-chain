@@ -131,7 +131,7 @@ public class PurchaseOrderFromWonQuotesCreator {
                 .eq(PurchaseOrder::getInquiryId, inquiryId));
         if (createdCount != null && createdCount > 0) {
             throw new BusinessException("OPERATION_NOT_ALLOWED",
-                    "该询价单已生成采购单，请勿重复下单；如需调整请先作废原采购单");
+                    "该询价单已生成采购单，请勿重复下单；需要改单价或预计到货日期时，在采购单列表用「预编辑」调整");
         }
         // 采购价与建单同一事务，建单失败时价格一并回滚
         creationSupport.applyPriceUpdates(inquiryId, vo.getPriceUpdates());
@@ -368,7 +368,7 @@ public class PurchaseOrderFromWonQuotesCreator {
         }
 
         BigDecimal totalDemand = allAggregateItems.stream()
-                .map(item -> item.getTotalQuantity() != null ? item.getTotalQuantity() : BigDecimal.ZERO)
+                .map(DemandAggregateItem::remainingQuantity)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (totalDemand.signum() == 0) {
             log.warn("[追溯门店分配] 商品 {} 总需求为0", quoteItem.getProductName());
@@ -393,9 +393,8 @@ public class PurchaseOrderFromWonQuotesCreator {
             if (i == allAggregateItems.size() - 1) {
                 allocatedQuantity = wonQuantity.subtract(allocatedTotal);
             } else {
-                BigDecimal demandQuantity = aggregateItem.getTotalQuantity() != null
-                        ? aggregateItem.getTotalQuantity() : BigDecimal.ZERO;
-                allocatedQuantity = demandQuantity.multiply(allocationRatio).setScale(2, RoundingMode.HALF_UP);
+                allocatedQuantity = aggregateItem.remainingQuantity().multiply(allocationRatio)
+                        .setScale(2, RoundingMode.HALF_UP);
                 allocatedTotal = allocatedTotal.add(allocatedQuantity);
             }
 
@@ -407,9 +406,9 @@ public class PurchaseOrderFromWonQuotesCreator {
                 allocation.setQuantity(allocatedQuantity);
                 allocations.add(allocation);
 
-                log.debug("[追溯门店分配] 商品: {}, 门店: {}, 原始需求: {}, 分配数量: {}",
+                log.debug("[追溯门店分配] 商品: {}, 门店: {}, 剩余需求: {}, 分配数量: {}",
                         quoteItem.getProductName(), aggregateItem.getStoreName(),
-                        aggregateItem.getTotalQuantity(), allocatedQuantity);
+                        aggregateItem.remainingQuantity(), allocatedQuantity);
             }
         }
         return allocations;

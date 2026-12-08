@@ -78,6 +78,8 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         LambdaQueryWrapper<PurchaseOrder> wrapper = new LambdaQueryWrapper<PurchaseOrder>()
                 // MyBatis-Plus 自动添加 WHERE deleted = 0，无需手动指定
                 .eq(PurchaseOrder::getSupplierId, supplierId)
+                // 待审核的单子总部还没批，供应商此时既不该看到也不该配货
+                .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
                 .orderByDesc(PurchaseOrder::getCreateTime);
         // 「待配货」Tab 需要同时匹配待配送(0)与待配货(1)，按逗号拆分后多状态查询
         if (status != null && !status.isBlank()) {
@@ -388,7 +390,9 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         List<PurchaseOrder> orders = purchaseOrderMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrder>()
                         // MyBatis-Plus 自动添加 WHERE deleted = 0，无需手动指定
-                        .eq(PurchaseOrder::getSupplierId, supplierId));
+                        .eq(PurchaseOrder::getSupplierId, supplierId)
+                        // 未生效与已终止的单子不计入订单总数、未完成数与累计销售额
+                        .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES));
 
         long completedOrders = orders.stream()
                 .filter(o -> StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(o.getStatus()))
@@ -450,6 +454,10 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
         }
         if (!Objects.equals(order.getSupplierId(), getCurrentSupplierId())) {
             throw new BusinessException("ORDER_NOT_OWNED", "无权操作该采购单");
+        }
+        // 列表里已经排除这三态，详情按同口径处理，否则知道单号就能读出总部还没批的采购内容
+        if (StatusEnum.PurchaseOrderStatus.isInactive(order.getStatus())) {
+            throw new BusinessException("ORDER_NOT_FOUND", "采购单不存在");
         }
         return order;
     }

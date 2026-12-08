@@ -90,6 +90,12 @@ public class DemandAggregateItem extends BaseEntity {
     private BigDecimal totalQuantity;
 
     /**
+     * 已被直接采购占用的数量（含待审核单据），剩余需求 = totalQuantity - 本列
+     */
+    @TableField("purchased_quantity")
+    private BigDecimal purchasedQuantity;
+
+    /**
      * 询价状态：0-待询价 1-已询价 2-已采购
      */
     @TableField("inquiry_status")
@@ -112,5 +118,16 @@ public class DemandAggregateItem extends BaseEntity {
      */
     @TableField(exist = false)
     private java.util.List<Long> demandItemIds;
+
+    /**
+     * 剩余需求 = 总需求 − 已直接采购量，询价建单与评标门店分配都用它做分母，
+     * 否则部分直采过的需求会被重复询价、超量定标
+     */
+    public BigDecimal remainingQuantity() {
+        BigDecimal total = totalQuantity != null ? totalQuantity : BigDecimal.ZERO;
+        BigDecimal purchased = purchasedQuantity != null ? purchasedQuantity : BigDecimal.ZERO;
+        BigDecimal remaining = total.subtract(purchased);
+        return remaining.compareTo(BigDecimal.ZERO) > 0 ? remaining : BigDecimal.ZERO;
+    }
 
 }

@@ -8,6 +8,8 @@ import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.dto.Result;
 import com.supplychain.module.purchase.dto.AiPurchaseDraftDTO;
 import com.supplychain.module.purchase.dto.ApprovalRiskDTO;
+import com.supplychain.module.purchase.dto.ManualPurchaseCandidateDTO;
+import com.supplychain.module.purchase.dto.ManualPurchaseRequestDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderAdminDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderFulfillmentDTO;
 import com.supplychain.module.purchase.dto.PurchaseOrderStatisticsDTO;
@@ -15,6 +17,8 @@ import com.supplychain.module.purchase.service.PurchaseOrderService;
 import com.supplychain.module.purchase.support.AiPurchaseDraftSupport;
 import com.supplychain.module.purchase.support.ApprovalRiskSupport;
 import com.supplychain.module.purchase.vo.DirectPurchaseOrderCreateVO;
+import com.supplychain.module.purchase.vo.ManualPurchaseOrderVO;
+import com.supplychain.module.purchase.vo.PurchaseOrderAuditVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderCreateVO;
 import com.supplychain.module.purchase.vo.PurchaseOrderPreEditVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -154,6 +158,61 @@ public class PurchaseOrderController {
             StpUtil.checkPermission("inquiry:award");
         }
         purchaseOrderService.createFromDirectInquiry(vo);
+        return Result.success();
+    }
+
+    @GetMapping("/manual-requests")
+    @Operation(summary = "可直接采购的要货单：仍有未询价且有剩余需求的单")
+    public Result<List<ManualPurchaseRequestDTO>> manualRequests() {
+        return Result.success(purchaseOrderService.manualRequests());
+    }
+
+    @GetMapping("/manual-candidates")
+    @Operation(summary = "直接采购候选商品：按要货单带出该供应商可供且有剩余的需求")
+    public Result<List<ManualPurchaseCandidateDTO>> manualCandidates(@RequestParam(required = false) List<Long> requestIds,
+                                                                    @RequestParam Long supplierId,
+                                                                    @RequestParam(required = false) Long orderId) {
+        return Result.success(purchaseOrderService.manualCandidates(requestIds, supplierId, orderId));
+    }
+
+    @GetMapping("/manual/{id}/rows")
+    @Operation(summary = "待审核直接采购单的编辑回显：本单已占的行连同占用的余量一起返回")
+    public Result<List<ManualPurchaseCandidateDTO>> manualRows(@PathVariable Long id) {
+        return Result.success(purchaseOrderService.manualOrderRows(id));
+    }
+
+    @PostMapping("/manual")
+    @SaCheckPermission("purchaseOrder:create")
+    @Operation(summary = "总部直接采购新建采购单（落在待审核）")
+    @OperationLog(module = "采购管理", operationType = "下单", description = "直接采购建单，供应商ID: #{#vo.supplierId}")
+    public Result<Long> manualCreate(@Valid @RequestBody ManualPurchaseOrderVO vo) {
+        return Result.success(purchaseOrderService.manualCreate(vo));
+    }
+
+    @PutMapping("/manual/{id}")
+    @SaCheckPermission("purchaseOrder:edit")
+    @Operation(summary = "编辑待审核的直接采购单：重新占用需求数量并整单替换明细")
+    @OperationLog(module = "采购管理", operationType = "修改", description = "编辑待审核采购单，订单ID: #{#id}")
+    public Result<Void> manualUpdate(@PathVariable Long id, @Valid @RequestBody ManualPurchaseOrderVO vo) {
+        purchaseOrderService.manualUpdate(id, vo);
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/audit")
+    @SaCheckPermission("purchaseOrder:audit")
+    @Operation(summary = "审核直接采购单")
+    @OperationLog(module = "采购管理", operationType = "审核", description = "审核采购单，订单ID: #{#id}")
+    public Result<Void> audit(@PathVariable Long id, @Valid @RequestBody PurchaseOrderAuditVO vo) {
+        purchaseOrderService.manualAudit(id, vo);
+        return Result.success();
+    }
+
+    @PostMapping("/{id}/void")
+    @SaCheckPermission("purchaseOrder:void")
+    @Operation(summary = "作废未发货的直接采购单")
+    @OperationLog(module = "采购管理", operationType = "作废", description = "作废采购单，订单ID: #{#id}")
+    public Result<Void> voidOrder(@PathVariable Long id) {
+        purchaseOrderService.manualVoid(id);
         return Result.success();
     }
 }

@@ -146,6 +146,7 @@ erDiagram
     SUPPLIER ||--o{ PURCHASE_ORDER : ""
     PURCHASE_ORDER ||--o{ PURCHASE_ORDER_ITEM : "按门店分配"
     QUOTE_ITEM ||--o{ PURCHASE_ORDER_ITEM : ""
+    DEMAND_AGGREGATE_ITEM ||--o{ PURCHASE_ORDER_ITEM : "直采核销来源"
     STORE ||--o{ PURCHASE_ORDER_ITEM : ""
     PURCHASE_ORDER ||--o{ PURCHASE_ORDER_FULFILLMENT : "履约阶段"
     PURCHASE_ORDER ||--o{ PURCHASE_ORDER_ABNORMAL : "异常事件"
@@ -194,6 +195,7 @@ erDiagram
         bigint request_item_id FK
         bigint store_id FK
         decimal total_quantity
+        decimal purchased_quantity "直接采购已占用，含待审核"
         varchar inquiry_status
     }
     INQUIRY_ORDER {
@@ -235,13 +237,16 @@ erDiagram
         bigint quote_id FK
         bigint supplier_id FK
         decimal total_amount
-        varchar status
+        varchar status "含 9-待审核 / 10-已驳回 / 11-已作废"
+        bigint operator_id "直采制单人"
+        bigint audit_id "直采审核人"
         varchar pre_abnormal_status "异常前履约阶段"
     }
     PURCHASE_ORDER_ITEM {
         bigint id PK
         bigint order_id FK
         bigint quote_item_id FK
+        bigint agg_item_id FK "来源需求汇总明细，直采才有"
         bigint store_id FK
         decimal quantity
         decimal unit_price
@@ -303,7 +308,9 @@ erDiagram
 
 几个关键约束：
 
-- `purchase_order` 唯一键 `(inquiry_id, supplier_id)`：一次询价对一个供应商只生成一张采购单。
+- `purchase_order` 唯一键 `(inquiry_id, supplier_id)`：一次询价对一个供应商只生成一张采购单。总部直接采购的单 `inquiry_id` 为空，唯一键对 NULL 不生效，同一供应商可分批开多张；防重复占用靠同一批 `agg_item_id` 的分布式锁加上 `purchased_quantity` 的条件更新，不靠唯一索引。
+- `purchase_order.status` 的 `9`-待审核、`10`-已驳回、`11`-已作废只由直接采购写入，存量询价定标单保持原值不回填；读取面一律按这三值枚举排除，履约、库存、在途与报表分母里不出现它们。
+- 需求核销按数量不按状态位：`demand_aggregate_item.purchased_quantity` 记已占用量（含待审核单），剩余需求 = `total_quantity - purchased_quantity`；只有占用到等于 `total_quantity` 才把 `inquiry_status` 置 `2`，部分采购后剩余需求仍可继续询价或直采，驳回与作废会把占用量退回；待审核单改单先退回本单旧占用再按新行重新占用，`purchase_order_item` 整单换一批而不是逐行改，不留「一半新一半旧」的中间态。
 - `receiving_record` 唯一键 `(order_id, store_id)`：同一采购单同一门店只有一条收货记录；破损数量包含在实收数量内，入库量 = 实收 − 破损。
 - 采购单的履约阶段由 `purchase_order_fulfillment` 按门店记录，异常挂起时把当前阶段写进 `purchase_order.pre_abnormal_status`，解除后据此恢复，避免异常恢复后停在错误节点。
 - 异常事件单独成表，`purchase_order_abnormal.abnormal_status` 与订单状态解耦，一个订单可以产生多条异常记录。
@@ -661,8 +668,8 @@ erDiagram
 
 下列列在多张表里重复出现，语义是快照或多态引用，逐条连线会把图挤乱，统一在正文说明：
 
-- 操作人快照：`operator_id` / `operator_name` 出现在 WMS 四类单据、库存流水与 `sys_log` 等表，`operator_name` 冗余存储，不联表 `sys_user`。
-- 审核与作废快照：多数业务单据带 `audit_id` / `audit_name`（审核通过人），销售单与销售退货单另有 `void_id`（作废人）；都是留痕快照，不建外键。
+- 操作人快照：`operator_id` / `operator_name` 出现在 WMS 四类单据、库存流水、`sys_log` 与 `purchase_order` 等表，`operator_name` 冗余存储，不联表 `sys_user`；采购单上这两列只由总部直接采购写入，询价定标生成的单留空。
+- 审核与作废快照：多数业务单据带 `audit_id` / `audit_name`（审核通过人），销售单与销售退货单另有 `void_id`（作废人）；采购单的 `audit_id` / `audit_remark` 同样只在直接采购链路上写，都是留痕快照，不建外键。
 - 多态引用：`wms_inventory_log.source_id` 由 `source_type` 决定指向哪类单据；`sys_log.business_id` 由 `module` 决定；`sys_notification.receiver_id` 由 `receiver_type` 区分门店 / 供应商 / 管理员；`file_upload_info.object_id` 由 `object_type` 区分业务对象。这些列没有统一目标表。
 - 冗余门店：WMS 单据、`wms_inventory`、`wms_inventory_log` 同时存 `store_id` 与 `warehouse_id`，用于门店端免联表查询，二者指向同一门店，由代码保证一致。
 - `inquiry_order_item.aggregate_item_ids`：逗号分隔的汇总明细 ID 集合，用于回溯本次询价合并了哪些门店需求，不是单值外键。
@@ -671,6 +678,7 @@ erDiagram
 
 - 基线 `supply_chain.sql` 已包含全部采购链路、账号权限与系统表；`2026-11-05-rbac-index-password.sql` 为旧库补唯一索引与密码哈希。
 - 门店仓储按七次迁移推进：入库与库存、出库、盘点、全盘、调拨、作废冲销、成本；销售与毛利在 `2026-11-30-sales.sql`。
+- 总部直接采购在 `2026-12-08-direct-purchase.sql`：给 `purchase_order` 补制单人与审核人列、给 `purchase_order_item` 补 `agg_item_id` 与索引、给 `demand_aggregate_item` 补 `purchased_quantity`，并写入 `9`/`10`/`11` 三个状态字典项与「审核」「作废」两个按钮权限；不建新表、不改既有单据关系。
 - 每个迁移脚本可重复执行，头部带依赖自检；新增表或列时先执行迁移再启动新版本后端。
 - 菜单与种子数据按 `menu_code`、业务编码定位，不写死主键。
 - AI 基座的 `ai_model`、`ai_task_log` 由 `2026-12-04-ai-foundation.sql` 建表并写入 `ai_global_enabled`、`ai_llm_disabled_tasks` 两个参数，「AI 调用记录」菜单在 `2026-12-06-ai-task-log-menu.sql`；`ai_task_log` 只由 `common/ai` 的记账方法写入，业务单据不被它改动。`replenishment_policy`、`replenishment_suggestion` 由 `2026-12-07-replenishment.sql` 建表：建议行按（基准日, 门店, 商品）唯一，`status` 0-数据不足 1-待处理 2-已采纳 3-已忽略，`request_id` 指向采纳后生成的要货单，`ai_task_id` 指向本批共用的 `ai_task_log` 行；这两张表只由补货测算与采纳/忽略动作写入，不参与库存变动，库存仍一律走 `InventoryMovementSupport`。

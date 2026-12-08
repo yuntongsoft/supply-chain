@@ -100,7 +100,7 @@ import CustomTabBar from '../../../components/CustomTabBar.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getPurchaseOrderList, getPurchaseOrderStatistics } from '../../../utils/store-api'
 import { getDictItems } from '../../../utils/dict'
-import { getPurchaseOrderStatusLabel } from '../../../utils/status.js'
+import { getPurchaseOrderStatusLabel, PURCHASE_ORDER_INACTIVE_STATUS } from '../../../utils/status.js'
 
 const tabBarRef = ref(null)
 
@@ -117,13 +117,16 @@ const isRefreshing = ref(false)
 const orders = ref([])
 const statistics = ref({})
 
-// Tab 选项
+// Tab 选项：门店端只看生效后的履约状态，待审核/已驳回/已作废由后端从列表里排除，
+// Tab 不同口径过滤的话点进去永远是空列表
 const orderTabs = [
 	{ value: 'all', label: '全部' },
-	...getDictItems('purchase_order_status').map(item => ({
-		value: item.itemValue,
-		label: item.itemLabel
-	}))
+	...getDictItems('purchase_order_status')
+		.filter(item => !PURCHASE_ORDER_INACTIVE_STATUS.includes(item.itemValue))
+		.map(item => ({
+			value: item.itemValue,
+			label: item.itemLabel
+		}))
 ]
 
 const statsData = computed(() => {

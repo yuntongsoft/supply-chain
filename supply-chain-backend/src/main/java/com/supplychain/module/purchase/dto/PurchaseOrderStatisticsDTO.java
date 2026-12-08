@@ -36,4 +36,7 @@ public class PurchaseOrderStatisticsDTO {
 
     @Schema(description = "异常数量")
     private Long abnormal;
+
+    @Schema(description = "待审核数量，仅总部直接采购的单据")
+    private Long pendingAudit;
 }

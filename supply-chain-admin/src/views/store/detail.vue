@@ -499,7 +499,10 @@ const getReceiveStatusType = (status: string) => {
     '5': 'success',
     '6': 'danger',
     '7': 'warning',
-    '8': 'danger'
+    '8': 'danger',
+    '9': 'warning',
+    '10': 'danger',
+    '11': 'info'
   }
   return typeMap[String(status)] || 'info'
 }

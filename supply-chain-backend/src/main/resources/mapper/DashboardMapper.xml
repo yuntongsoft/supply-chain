@@ -74,6 +74,7 @@
             COALESCE(SUM(total_amount), 0) AS amount
         FROM purchase_order
         WHERE deleted = 0
+          AND status NOT IN ('9', '10', '11')
           AND create_time >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
         GROUP BY DATE_FORMAT(create_time, '%m-%d')
         ORDER BY date ASC

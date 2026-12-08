@@ -135,6 +135,9 @@ module/<模块>/
 - 作废与冲销通过写反向流水完成，不删除历史流水。
 - 门店端 WMS 响应通过 `WmsStoreViewSupport` 抹掉成本、单价、毛利；销售门店端接口不下发成本与毛利，页面也不得展示这些字段。
 - 销售提交与成本快照在同一事务内完成；退货按累计可退量校验；销售与退货作废仅限业务时间为当日或次日。
+- `purchase_order.status` 的 `9`/`10`/`11`（待审核、已驳回、已作废）不进履约、库存、在途、风险与报表分母；读取面按这三值枚举排除（Java 用 `PurchaseOrderStatus.INACTIVE_VALUES`，XML 用 `NOT IN`），不要用「状态小于某值」的范围比较。
+- 总部直接采购建单只占用需求不起履约：提交即 `9`；`9` 是唯一可改档，改单必须「先退本单旧占用 → 再按新行占用 → 整单换明细」，顺序反过来会把自己占的量当成别人买走的，锁键取新旧需求行的并集并排重排序；审核通过的同一事务里才建 `purchase_order_fulfillment` 并通知供应商；驳回与作废按 `purchase_order_item.agg_item_id` 把数量退回 `demand_aggregate_item.purchased_quantity`。
+- `demand_aggregate_item.purchased_quantity` 只由直接采购写入；剩余需求 = `total_quantity - purchased_quantity`，它是询价建单与门店自动分配共用的唯一分母，不分批次、不设唯一索引，分批采购靠同一批 `agg_item_id` 的分布式锁加条件更新防超占。
 - 系统是单组织多角色，不使用 `tenant_id`；数据边界靠门店、供应商和业务单据绑定。
 
 ## 管理后台约定

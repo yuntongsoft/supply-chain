@@ -36,6 +36,12 @@ public class AggregateProductDTO implements Serializable {
     @Schema(description = "总数量")
     private BigDecimal totalQuantity;
 
+    @Schema(description = "已直接采购数量（含待审核单据占用）")
+    private BigDecimal purchasedQuantity;
+
+    @Schema(description = "剩余需求 = 总数量 − 已直接采购数量")
+    private BigDecimal remainingQuantity;
+
     @Schema(description = "门店数")
     private Integer storeCount;
 

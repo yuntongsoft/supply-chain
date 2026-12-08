@@ -45,7 +45,8 @@
         GROUP BY store_id, product_id
     </select>
 
-    <!-- 已完结（status='5'）的采购明细不再算在途；退款终态停在履约异常，仍按未完结处理 -->
+    <!-- 已完结（status='5'）的采购明细不再算在途；退款终态停在履约异常，仍按未完结处理。
+         待审核/已驳回/已作废（9/10/11）的单子没有生效，不能占用在途量 -->
     <select id="selectOpenOrderReceipts" resultType="com.supplychain.module.purchase.dto.ReplenishmentPendingRowDTO">
         SELECT poi.store_id AS storeId,
                poi.product_id AS productId,
@@ -53,7 +54,8 @@
                poi.quantity AS orderedQty,
                ri.actual_quantity AS actualQty
         FROM purchase_order_item poi
-        JOIN purchase_order po ON po.id = poi.order_id AND po.deleted = 0 AND po.status &lt;&gt; '5'
+        JOIN purchase_order po ON po.id = poi.order_id AND po.deleted = 0
+            AND po.status NOT IN ('5', '9', '10', '11')
         LEFT JOIN receiving_item ri ON ri.order_item_id = poi.id AND ri.deleted = 0
         WHERE poi.deleted = 0
     </select>

@@ -42,7 +42,15 @@
         <template #default="{ row }">{{ getDictLabel('product_unit', row.unit) }}</template>
       </el-table-column>
       <el-table-column prop="storeCount" label="门店数量" width="90" align="center" />
-      <el-table-column prop="totalQuantity" label="总需求量" width="100" align="center" />
+      <el-table-column label="需求量（剩余/总）" width="180" align="center">
+        <template #default="{ row }">
+          <span class="qty-remaining">{{ formatQty(row.remainingQuantity ?? row.totalQuantity) }}</span>
+          <span class="qty-total">/ {{ formatQty(row.totalQuantity) }}</span>
+          <span v-if="Number(row.purchasedQuantity) > 0" class="qty-purchased">
+            已直采 {{ formatQty(row.purchasedQuantity) }}
+          </span>
+        </template>
+      </el-table-column>
       <el-table-column label="询价状态" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="inquiryTagType(row.inquiryStatus)" size="small">
@@ -107,6 +115,7 @@ import AiShortlistPanel from '@/views/inquiry/components/AiShortlistPanel.vue'
 import { inquiryApi, purchaseRequestApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDateTime } from '@/utils/date'
+import { formatQty } from '@/utils/format'
 import { INQUIRY_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 import type { AggregateProduct, PageResult } from '../types'
 
@@ -247,5 +256,27 @@ const submitInquiry = async () => {
 .unit-hint {
   margin-left: 8px;
   color: #5c6679;
+}
+
+.qty-remaining {
+  font-weight: 600;
+  color: #1b2233;
+  font-variant-numeric: tabular-nums;
+}
+
+.qty-total {
+  color: #8a94a6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 已直采只出现在被占掉一部分的行里，用橙色提示「这条需求已经被买走一截」 */
+.qty-purchased {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: #b54708;
+  background: #fef4e6;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 </style>

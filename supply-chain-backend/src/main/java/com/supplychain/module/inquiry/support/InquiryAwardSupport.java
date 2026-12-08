@@ -68,7 +68,7 @@ public class InquiryAwardSupport {
         if (purchaseOrderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
                 .eq(PurchaseOrder::getInquiryId, inquiry.getId())) > 0) {
             throw new BusinessException("OPERATION_NOT_ALLOWED",
-                    "该询价单已生成采购单，不能调整中标结果；如需调整请先作废采购单");
+                    "该询价单已生成采购单，不能调整中标结果；数量差异请在收货时按实收登记，履约异常请走异常处理");
         }
 
         int updated = quoteItemMapper.update(null,
@@ -137,7 +137,7 @@ public class InquiryAwardSupport {
         if (purchaseOrderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
                 .eq(PurchaseOrder::getInquiryId, inquiry.getId())) > 0) {
             throw new BusinessException("OPERATION_NOT_ALLOWED",
-                    "该询价单已生成采购单，不能取消中标；如需调整请先作废采购单");
+                    "该询价单已生成采购单，不能取消中标；数量差异请在收货时按实收登记，履约异常请走异常处理");
         }
 
         int updated = quoteItemMapper.update(null,

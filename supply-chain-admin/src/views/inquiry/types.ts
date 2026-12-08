@@ -301,6 +301,10 @@ export interface DemandProductRow {
   unit: string
   storeCount?: number
   totalQuantity: number
+  /** 已被直接采购占用的数量（含待审核单据） */
+  purchasedQuantity?: number
+  /** 剩余需求：询价按这个量发起，不是 totalQuantity */
+  remainingQuantity?: number
 }
 
 /** 供应商列表/选择行 */

@@ -59,6 +59,18 @@ public class PurchaseOrderAdminDTO {
     @Schema(description = "预计到货时间")
     private LocalDateTime deliveryTime;
 
+    @Schema(description = "制单人姓名，仅总部直接采购的单据有值")
+    private String operatorName;
+
+    @Schema(description = "审核人姓名")
+    private String auditName;
+
+    @Schema(description = "审核时间")
+    private LocalDateTime auditTime;
+
+    @Schema(description = "审核意见")
+    private String auditRemark;
+
     @Schema(description = "商品明细列表")
     private List<PurchaseOrderItemAdminDTO> items;
 }

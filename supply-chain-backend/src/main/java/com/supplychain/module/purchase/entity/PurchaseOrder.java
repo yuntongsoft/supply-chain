@@ -59,8 +59,9 @@ public class PurchaseOrder extends BaseEntity {
     private BigDecimal totalAmount;
 
     /**
-     * 采购单状态（数据字典：ORDER_STATUS）
-     * 待配货、配货完成、已发货、门店待收货、已完结、履约异常
+     * 采购单状态（数据字典：purchase_order_status）
+     * 待配送、待配货、配货完成、已发货、门店待收货、已完结、履约异常、部分收货、部分异常
+     * 人工新建的单据先落在待审核
      */
     @TableField("status")
     private String status;
@@ -100,6 +101,30 @@ public class PurchaseOrder extends BaseEntity {
      */
     @TableField("cross_dock")
     private Integer crossDock;
+
+    /**
+     * 制单人：人工新建的采购单才写，自动定标生成的单为空
+     */
+    @TableField("operator_id")
+    private Long operatorId;
+
+    @TableField("operator_name")
+    private String operatorName;
+
+    /**
+     * 审核人、审核时间与意见（驳回时必填）
+     */
+    @TableField("audit_id")
+    private Long auditId;
+
+    @TableField("audit_name")
+    private String auditName;
+
+    @TableField("audit_time")
+    private LocalDateTime auditTime;
+
+    @TableField("audit_remark")
+    private String auditRemark;
 
     /**
      * 采购单明细列表（非数据库字段）

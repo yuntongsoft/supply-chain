@@ -1,21 +1,21 @@
 <template>
   <div class="purchase-order-page">
-    <PageHeader title="采购履约" description="跟踪采购单从配货、发货到收货完结的履约全过程" />
+    <PageHeader title="采购履约" description="按要货单直接建采购单，并跟踪审核、配货、发货到收货完结的全过程" />
 
     <!-- 履约状态统计：点卡片即按该卡状态集合筛选下方列表，再点一次取消 -->
-    <el-row :gutter="16" class="stat-row">
-      <el-col v-for="card in statCards" :key="cardKey(card)" :span="4">
-        <StatCard
-          :label="card.label"
-          :value="card.value"
-          :color="card.color"
-          :icon="card.icon"
-          :footer="card.footer"
-          :class="{ 'is-active': cardKey({ statuses: filter.cardStatuses }) === cardKey(card) }"
-          @click="toggleStatusFilter(card)"
-        />
-      </el-col>
-    </el-row>
+    <div class="stat-row">
+      <StatCard
+        v-for="card in statCards"
+        :key="cardKey(card)"
+        :label="card.label"
+        :value="card.value"
+        :color="card.color"
+        :icon="card.icon"
+        :footer="card.footer"
+        :class="{ 'is-active': cardKey({ statuses: filter.cardStatuses }) === cardKey(card) }"
+        @click="toggleStatusFilter(card)"
+      />
+    </div>
 
     <ContentCard>
       <FilterBar>
@@ -44,6 +44,9 @@
       </FilterBar>
 
       <div class="table-toolbar">
+        <el-button v-permission="'purchaseOrder:create'" type="primary" :icon="Plus" @click="openManual(null)">
+          新建采购订单
+        </el-button>
         <el-radio-group v-model="viewMode" size="small">
           <el-radio-button value="list">列表</el-radio-button>
           <el-radio-button value="card">卡片</el-radio-button>
@@ -78,10 +81,12 @@
         <el-table-column label="创建时间" min-width="160" align="center">
           <template #default="{ row }">{{ formatDateTimeMinute(row.createTime) || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right" align="center">
+        <el-table-column label="操作" width="240" fixed="right" align="center">
           <template #default="{ row }">
+            <el-button v-if="canAudit(row)" v-permission="'purchaseOrder:audit'" type="primary" link size="small" @click="openAudit(row)">审核</el-button>
+            <el-button v-if="canEdit(row)" v-permission="'purchaseOrder:edit'" type="primary" link size="small" @click="openManual(row)">编辑</el-button>
             <el-button
-              v-if="Number(row.status) >= 3"
+              v-if="canViewReceivings(row)"
               type="success"
               link
               size="small"
@@ -89,6 +94,7 @@
             >收货进度</el-button>
             <el-button v-if="canPreEdit(row)" v-permission="'purchaseOrder:edit'" type="primary" link size="small" @click="openPreEdit(row)">预编辑</el-button>
             <el-button v-if="canReportException(row)" v-permission="'purchaseOrder:abnormal:handle'" type="warning" link size="small" @click="openException(row)">异常</el-button>
+            <el-button v-if="canVoid(row)" v-permission="'purchaseOrder:void'" type="danger" link size="small" @click="voidOrder(row)">作废</el-button>
             <el-button link size="small" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
@@ -121,8 +127,10 @@
                 <div class="order-info"><span>创建时间</span><span>{{ formatDateTimeMinute(item.createTime) || '-' }}</span></div>
               </div>
               <div class="order-card-footer">
+                <el-button v-if="canAudit(item)" v-permission="'purchaseOrder:audit'" type="primary" link size="small" @click="openAudit(item)">审核</el-button>
+                <el-button v-if="canEdit(item)" v-permission="'purchaseOrder:edit'" type="primary" link size="small" @click="openManual(item)">编辑</el-button>
                 <el-button
-                  v-if="Number(item.status) >= 3"
+                  v-if="canViewReceivings(item)"
                   type="success"
                   link
                   size="small"
@@ -130,6 +138,7 @@
                 >收货进度</el-button>
                 <el-button v-if="canPreEdit(item)" v-permission="'purchaseOrder:edit'" type="primary" link size="small" @click="openPreEdit(item)">预编辑</el-button>
                 <el-button v-if="canReportException(item)" v-permission="'purchaseOrder:abnormal:handle'" type="warning" link size="small" @click="openException(item)">异常</el-button>
+                <el-button v-if="canVoid(item)" v-permission="'purchaseOrder:void'" type="danger" link size="small" @click="voidOrder(item)">作废</el-button>
                 <el-button link size="small" @click="openDetail(item)">详情</el-button>
               </div>
             </div>
@@ -155,13 +164,16 @@
     <ExceptionDialog v-model:visible="exceptionVisible" :order="currentOrder" @success="fetchData" />
     <DetailDialog v-model:visible="detailVisible" :order="currentOrder" />
     <ReceivingProgressDialog v-model:visible="receivingVisible" :order="currentOrder" />
+    <ManualPurchaseDialog v-model:visible="manualVisible" :order="manualOrder" @saved="refresh" />
+    <AuditDialog v-model:visible="auditVisible" :order="currentOrder" @audited="refresh" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
-import { Tickets, Operation, Van, Box, CircleCheck, Warning } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Tickets, Operation, Van, Box, CircleCheck, Warning, Clock } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import ContentCard from '@/components/ContentCard.vue'
@@ -170,6 +182,8 @@ import PreEditDialog from './components/PreEditDialog.vue'
 import ExceptionDialog from './components/ExceptionDialog.vue'
 import DetailDialog from './components/DetailDialog.vue'
 import ReceivingProgressDialog from './components/ReceivingProgressDialog.vue'
+import ManualPurchaseDialog from './components/ManualPurchaseDialog.vue'
+import AuditDialog from './components/AuditDialog.vue'
 import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 import { purchaseOrderApi } from '@/api'
 import type { PurchaseOrder, PurchaseOrderStatistics } from './types'
@@ -189,6 +203,9 @@ const preEditVisible = ref(false)
 const exceptionVisible = ref(false)
 const detailVisible = ref(false)
 const receivingVisible = ref(false)
+const manualVisible = ref(false)
+const manualOrder = ref<PurchaseOrder | null>(null)
+const auditVisible = ref(false)
 
 const pageParam = reactive({ pageNum: 1, pageSize: 10 })
 
@@ -201,23 +218,27 @@ const filter = reactive({
 })
 
 /**
- * 六个履约阶段的固定展示配置：文案、状态值、图标与说明不随数据变化，
- * 只有数值由统计接口刷新，避免每次刷新重复写字面量。
- * 配色只区分三类：进行中的环节用主色，已完结用绿，异常用红，
- * 不给每个环节单独配色——六个色块并排看不出轻重，反而干扰阅读。
- *
- * statuses 必须与后端 /purchase-order/statistics 的口径逐项对齐：
- * 待配货 = 待配送(0) + 待配货(1)、配货中 = 配货完成(2)、已发货 = 已发货(3)、
- * 待收货 = 门店待收货(4) + 部分收货(7)、已完结 = 已完结(5)、异常 = 履约异常(6) + 部分异常(8)
- * 用数组而非单值，是因为「待配货」「待收货」「异常」三个卡片本身跨多个状态，单值筛选必然失配。
+ * 统计卡固定配置：数值按 statKey 取而不是数组下标——加一张卡就把后面的数字整体挪一位，
+ * 是看不见的错。statuses 必须与后端 /purchase-order/statistics 的分桶逐项对齐，
+ * 「待配货」「待收货」「异常」本身跨多个状态，单值筛选必然失配。
+ * 待审核用「待处理」橙：这一排里只有它要人点头才往下走。
+ * 已驳回(10)、已作废(11) 不占卡片，终止态没有后续动作，靠状态下拉查即可。
  */
-const CARD_META = [
-  { label: '待配货', statuses: ['0', '1'], color: '#006be6', icon: Tickets, footer: '已审核待配货' },
-  { label: '配货中', statuses: ['2'], color: '#006be6', icon: Operation, footer: '供应商备货中' },
-  { label: '已发货', statuses: ['3'], color: '#006be6', icon: Van, footer: '在途未到仓' },
-  { label: '待收货', statuses: ['4', '7'], color: '#006be6', icon: Box, footer: '到仓待验收' },
-  { label: '已完结', statuses: ['5'], color: '#12b76a', icon: CircleCheck, footer: '已收货待结算' },
-  { label: '异常', statuses: ['6', '8'], color: '#f04438', icon: Warning, footer: '需人工介入' }
+const CARD_META: Array<{
+  label: string
+  statuses: string[]
+  statKey: keyof PurchaseOrderStatistics
+  color: string
+  icon: typeof Tickets
+  footer: string
+}> = [
+  { label: '待审核', statuses: ['9'], statKey: 'pendingAudit', color: '#f79009', icon: Clock, footer: '未通知供应商' },
+  { label: '待配货', statuses: ['0', '1'], statKey: 'pendingPicking', color: '#006be6', icon: Tickets, footer: '已审核待配货' },
+  { label: '配货中', statuses: ['2'], statKey: 'picking', color: '#006be6', icon: Operation, footer: '供应商备货中' },
+  { label: '已发货', statuses: ['3'], statKey: 'shipped', color: '#006be6', icon: Van, footer: '在途未到仓' },
+  { label: '待收货', statuses: ['4', '7'], statKey: 'pendingReceive', color: '#006be6', icon: Box, footer: '到仓待验收' },
+  { label: '已完结', statuses: ['5'], statKey: 'completed', color: '#12b76a', icon: CircleCheck, footer: '已收货待结算' },
+  { label: '异常', statuses: ['6', '8'], statKey: 'abnormal', color: '#f04438', icon: Warning, footer: '需人工介入' }
 ]
 
 /** 卡片状态数组的唯一键，用于模板 key 与「当前激活卡」判定 */
@@ -236,8 +257,22 @@ const statusTagType = (status?: string) => getStatusTagType(PURCHASE_ORDER_STATU
 /** 待配货/配货中/已发货阶段允许预编辑采购单 */
 const canPreEdit = (order: PurchaseOrder) => ['0', '1', '2'].includes(order.status)
 
-/** 终态（已完结及之后）不再允许上报履约异常 */
-const canReportException = (order: PurchaseOrder) => !['5', '6', '7', '8'].includes(order.status)
+/** 只有人工新建、停在待审核的单需要审核 */
+const canAudit = (order: PurchaseOrder) => order.status === '9'
+
+/** 待审核是直采单唯一的可改档：只有 ManualPurchaseSupport 写 '9'，审核通过后数量已进履约与库存链路 */
+const canEdit = (order: PurchaseOrder) => order.status === '9'
+
+/** 未发货前可作废；询价定标生成的单要连带回退报价与询价状态，不走这个入口 */
+const canVoid = (order: PurchaseOrder) =>
+  !order.inquiryId && ['9', '0', '1'].includes(order.status)
+
+/** 已发货及之后的阶段才有门店收货记录可看，用白名单而不是状态值比较，待审核等新增档不会被误判 */
+const canViewReceivings = (order: PurchaseOrder) => ['3', '4', '5', '7', '8'].includes(order.status)
+
+/** 未生效（待审核）与已终止（驳回/作废/完结）的单据没有履约过程，不上报异常 */
+const canReportException = (order: PurchaseOrder) =>
+  !['5', '6', '7', '8', '9', '10', '11'].includes(order.status)
 
 /** 请求序号：连续筛选/翻页时只采用最后一次请求的结果，避免旧响应覆盖新条件 */
 let fetchSeq = 0
@@ -271,15 +306,7 @@ const fetchStatistics = async () => {
   try {
     const stats = (await purchaseOrderApi.getStatistics()) as unknown as PurchaseOrderStatistics
     if (!stats) return
-    const values = [
-      stats.pendingPicking || 0,
-      stats.picking || 0,
-      stats.shipped || 0,
-      stats.pendingReceive || 0,
-      stats.completed || 0,
-      stats.abnormal || 0
-    ]
-    statCards.value = CARD_META.map((meta, index) => ({ ...meta, value: values[index] }))
+    statCards.value = CARD_META.map((meta) => ({ ...meta, value: Number(stats[meta.statKey]) || 0 }))
   } catch {
     /* 统计失败不打断主流程 */
   }
@@ -344,9 +371,42 @@ const openReceivings = (order: PurchaseOrder) => {
   receivingVisible.value = true
 }
 
-/**
- * 查看入库单与越库单入口已移除：本项目不含 WMS 模块，采购单只跟踪直送门店的履约与收货。
- */
+const openAudit = (order: PurchaseOrder) => {
+  currentOrder.value = order
+  auditVisible.value = true
+}
+
+/** 新建与编辑共用一个弹窗，靠传入的单据区分 */
+const openManual = (order: PurchaseOrder | null) => {
+  manualOrder.value = order
+  manualVisible.value = true
+}
+
+/** 作废直接采购单：单据停在终态，它占住的需求数量退回汇总 */
+const voidOrder = async (order: PurchaseOrder) => {
+  try {
+    await ElMessageBox.confirm(
+      `作废后「${order.orderNo}」不再执行，已占用的需求数量会退回要货汇总。`,
+      '确认作废这张采购单？',
+      { type: 'warning', confirmButtonText: '确认作废', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await purchaseOrderApi.manualVoid(order.id)
+    ElMessage.success('采购单已作废')
+    refresh()
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  }
+}
+
+/** 建单与审核都会改变状态分布，列表和统计卡一起刷 */
+const refresh = () => {
+  fetchData()
+  fetchStatistics()
+}
 
 onMounted(() => {
   // 支持从其他页面带搜索词跳转（如 WMS 页回查某张采购单）
@@ -358,17 +418,13 @@ onMounted(() => {
 </script>
 
 <style scoped lang="scss">
+/* 七张卡用网格等宽铺开：el-col 的 span 只能整除 24，七张必然错位，
+   窄屏时按 150px 下限自动换行，比固定列数更稳 */
 .stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
   margin-bottom: 16px;
-}
-
-/* 同一行卡片等高：说明文字换行时不会出现某张卡矮一截 */
-.stat-row :deep(.el-col) {
-  display: flex;
-}
-
-.stat-row :deep(.stat-card) {
-  flex: 1;
 }
 
 /* 统计卡与筛选条共用 filter.status：选中的卡加一圈主色描边，

@@ -120,6 +120,7 @@ public class StatusEnum {
     /**
      * 采购单状态
      * 0-待配送 1-待配货 2-配货完成 3-已发货 4-门店待收货 5-已完结 6-履约异常 7-部分收货
+     * 9-待审核 10-已驳回 11-已作废
      */
     @Getter
     @AllArgsConstructor
@@ -132,10 +133,30 @@ public class StatusEnum {
         RECEIVED("5", "已完结"),
         ABNORMAL("6", "履约异常"),
         PARTIALLY_RECEIVED("7", "部分收货"),
-        PARTIALLY_ABNORMAL("8", "部分异常");
+        PARTIALLY_ABNORMAL("8", "部分异常"),
+        PENDING_AUDIT("9", "待审核"),
+        REJECTED("10", "已驳回"),
+        VOIDED("11", "已作废");
+
+        /**
+         * 不进入履约、也不该出现在数量统计里的状态：待审核的单还没生效，
+         * 驳回与作废的单已经终止。读取面用「排除这三值」，不能用「大于等于某值」的范围判断
+         */
+        public static final List<String> INACTIVE_VALUES = List.of(
+                PENDING_AUDIT.getValue(), REJECTED.getValue(), VOIDED.getValue());
 
         private final String value;
         private final String label;
+
+        /**
+         * 该状态是否尚未生效或已终止
+         *
+         * @param status 状态值
+         * @return true 表示不参与履约与统计
+         */
+        public static boolean isInactive(String status) {
+            return INACTIVE_VALUES.contains(status);
+        }
 
         /**
          * 按状态值取中文标签，未匹配时原样返回
