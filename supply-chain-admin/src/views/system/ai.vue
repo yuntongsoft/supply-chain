@@ -307,7 +307,9 @@
                 :step="256"
                 controls-position="right"
               />
-              <p class="form-tip">单次回复的 token 上限，留空用模型默认。</p>
+              <p class="form-tip">
+                单次回复的 token 上限，留空用模型默认。思考模型要先花一段预算写思维链才开始写正文，配得太小会得到空回复。
+              </p>
             </el-form-item>
             <el-form-item label="超时(ms)">
               <el-input-number
@@ -317,7 +319,7 @@
                 :step="1000"
                 controls-position="right"
               />
-              <p class="form-tip">0 表示沿用系统默认；公网模型建议收紧，别让一个慢模型拖住页面。</p>
+              <p class="form-tip">0 表示沿用系统默认。思考模型一次生成常要十几二十秒，实测报「模型响应超时」就调大这里。</p>
             </el-form-item>
             <el-form-item label="选用顺序">
               <el-input-number
@@ -520,7 +522,8 @@ const initFormData = (): AiModel => ({
   capability: 'chat',
   supportsJsonMode: 0,
   sensitivityLevel: 1,
-  maxTokens: 1024,
+  // 留空即不限制：思考模型要先花一段预算写思维链才开始写正文，写死 1024 会把正文吃成空
+  maxTokens: undefined,
   timeoutMs: 0,
   priority: 100,
   status: '1',

@@ -36,7 +36,7 @@ public class AiCredentialCipher {
 
     /**
      * 口令为空时不在启动期抛异常：AI 是可选能力，未配置口令的系统必须照常启动，
-     * 拒绝动作推迟到保存/解密模型时，届时给明确提示（AI-0-4 验收）。
+     * 拒绝动作推迟到保存/解密模型时，届时给明确提示。
      */
     private final byte[] keyBytes;
 

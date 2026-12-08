@@ -10,7 +10,7 @@ package com.supplychain.common.ai;
  *
  * @param matched  人已按建议执行，且与草稿一致
  * @param differed 人改了建议的数或选项
- * @param noFact   还没有可比对的实际单据，按 §7 不并入分母
+ * @param noFact   还没有可比对的实际单据，此时不并入分母
  * @param detail   「与建议不同」时那句差多少的人话，其余情况为 null
  */
 public record AdoptionEvidence(int matched, int differed, int noFact, String detail) {

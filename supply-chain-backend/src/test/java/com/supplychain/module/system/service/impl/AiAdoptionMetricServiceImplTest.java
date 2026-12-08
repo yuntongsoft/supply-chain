@@ -38,7 +38,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * 采纳效果口径：plan §7 的三个分母在这里钉死。
+ * 采纳效果口径：三个指标的分母在这里钉死。
  * 这一页的数字没有第二处可以对照，一旦分母混进未处置的行，指标只会安静地变好或变差，没人会去复核。
  *
  * @author supply-chain

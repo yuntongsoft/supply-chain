@@ -66,7 +66,7 @@
         ORDER BY l.create_time DESC, l.id DESC
     </select>
 
-    <!-- 只回状态与条数：采纳率与失败率不在这里算，plan §7 另有唯一口径入口 -->
+    <!-- 只回状态与条数：采纳率与失败率不在这里算，口径统一在指标 Service 收口 -->
     <select id="countByStatus" resultType="java.util.LinkedHashMap">
         SELECT l.status AS status, COUNT(*) AS total
         <include refid="logJoins"/>

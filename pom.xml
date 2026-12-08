@@ -103,7 +103,7 @@
                 <version>${poi.version}</version>
             </dependency>
 
-            <!-- 报价单 PDF 转图（AI-1-7）：只用于渲染页图交给视觉模型，不做文本抽取 -->
+            <!-- 报价单 PDF 转图：只用于渲染页图交给视觉模型，不做文本抽取 -->
             <dependency>
                 <groupId>org.apache.pdfbox</groupId>
                 <artifactId>pdfbox</artifactId>

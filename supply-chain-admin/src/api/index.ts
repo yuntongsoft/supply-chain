@@ -1068,7 +1068,9 @@ export const aiApi = {
   },
   /** 连通测试是关闸后唯一仍然调用模型的动作：探针不含业务数据，否则配置页会被自己锁死 */
   testModel(id: number) {
-    return request.post<AiModel>(`/ai/model/${id}/test`)
+    // 后端两条探针各给 20 秒（本地模型首次加载权重就要十几秒），最坏 40 秒才回结论；
+    // 沿用全局 30 秒会让浏览器先断开，管理员看到的是「请求超时」而不是探针真正报出的原因
+    return request.post<AiModel>(`/ai/model/${id}/test`, null, { timeout: 50000 })
   },
   getLogList(params: AiLogQuery & PageParam) {
     return request.get<PageResult<AiTaskLog>>('/ai/log/list', { params })

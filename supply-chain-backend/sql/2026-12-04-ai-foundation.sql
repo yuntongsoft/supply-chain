@@ -1,7 +1,7 @@
 -- ============================================================
 -- AI 基座（AI-0）：模型注册表、调用审计表、两个系统参数与 AI 管理菜单
 --   1) ai_model：管理员登记的模型连接信息，密钥只存 AES-GCM 密文
---   2) ai_task_log：每次起草/拦截/采纳的审计行，§7 采纳率与修改率的唯一来源
+--   2) ai_task_log：每次起草/拦截/采纳的审计行，采纳率与修改率的唯一来源
 --   3) sys_config 键 ai_global_enabled（唯一总闸）、ai_llm_disabled_tasks（环节级收紧）
 --   4) 菜单 system_ai 挂在系统管理下，按钮 system_ai_edit / system_ai_test
 -- 脚本幂等：建表 IF NOT EXISTS，菜单按 menu_code、参数按 config_key 定位，不写死主键

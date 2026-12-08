@@ -93,7 +93,7 @@ public class AiTaskLedger {
             patch.setBlockedFields(truncate(patch.getBlockedFields(), BLOCKED_FIELDS_MAX));
             patch.setErrorDetail(truncate(patch.getErrorDetail(), ERROR_DETAIL_MAX));
             // 抹空只能挂在这一条路径上，不能靠列上的 ALWAYS 策略：那会让采纳、跳过这些
-            // 只改状态的 UPDATE 一起抹掉上一轮，§7 修改率就没有比对依据了
+            // 只改状态的 UPDATE 一起抹掉上一轮，修改率就没有比对依据了
             LambdaUpdateWrapper<AiTaskLog> wrapper = new LambdaUpdateWrapper<AiTaskLog>()
                     .eq(AiTaskLog::getId, id);
             if (patch.getDraftValues() == null) {

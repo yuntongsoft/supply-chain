@@ -59,8 +59,9 @@ public class AiGateway {
     /**
      * 探针的回复上限：正文只要 "OK" 或 {"ok":true}，但思考模型会先把这段预算花在思维链上，
      * 带围栏的写法也要占几个 token，收得太紧会把能用的端点报成「返回内容为空」或半截对象。
+     * 128 就是「太紧」那一档：几百 token 的思维链足以吃满它，探针自己造出空正文再判端点有问题。
      */
-    private static final int PROBE_MAX_TOKENS = 128;
+    private static final int PROBE_MAX_TOKENS = 1024;
 
     private final AiSwitchGuard switchGuard;
     private final AiModelResolver modelResolver;
@@ -150,7 +151,7 @@ public class AiGateway {
         }
         if (FINISH_LENGTH.equals(response.finishReason())) {
             return abandon(request, row, AiErrorCode.TOKEN_LIMIT,
-                    "模型回复被长度上限截断（max_tokens 偏小），本次草稿置空", apiKey);
+                    "模型回复被上限截断（回复上限偏小），本次草稿置空", apiKey);
         }
 
         String filtered = dataSanitizer.inboundFilter(response.content(), end);
@@ -477,7 +478,7 @@ public class AiGateway {
 
     /**
      * 本地/内网接入允许不填密钥（Ollama、vLLM 默认无鉴权），云端缺密钥才拦：
-     * 一刀切拦空密钥会把 §6.1 用例里那批 http://localhost:11434 地址挡在门外
+     * 一刀切拦空密钥会把本地联调常用的 http://localhost:11434 这类地址挡在门外
      */
     private boolean missingCredential(AiEndpoint endpoint) {
         return isBlank(endpoint.apiKey())

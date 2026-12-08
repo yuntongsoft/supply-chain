@@ -81,7 +81,7 @@ public class AiModel extends BaseEntity {
     @TableField("last_test_time")
     private LocalDateTime lastTestTime;
 
-    /** 结论句按 §6.1 归一并先替换密钥后入库，列表页直接渲染这一列 */
+    /** 结论句先替换密钥再脱敏后入库，列表页直接渲染这一列 */
     @TableField(value = "last_test_msg", updateStrategy = FieldStrategy.ALWAYS)
     private String lastTestMsg;
 

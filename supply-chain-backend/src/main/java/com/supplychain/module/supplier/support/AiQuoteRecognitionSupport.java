@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * 报价识别（AI-1-7）：一家供应商的一次上传，按附件类型走两条通道。
+ * 报价识别：一家供应商的一次上传，按附件类型走两条通道。
  * 表格由 {@link QuoteSheetReader} 本地读格 + 表头别名认列，列名对不齐时另把首行送模型认一次列
  * （{@link AiTaskType#QUOTE_SHEET_MAPPING}），单价与数量的值始终不出境；
  * 图片与 PDF（{@link AiPdfSupport} 渲染成页图）走视觉模型，图片先重编码去掉 EXIF/GPS。

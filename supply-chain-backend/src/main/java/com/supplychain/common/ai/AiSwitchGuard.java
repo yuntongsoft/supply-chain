@@ -114,7 +114,7 @@ public class AiSwitchGuard {
     }
 
     /**
-     * 纯规则环节出现在收紧串里属于配置错误，保存时要拒（AI-0-11）
+     * 纯规则环节出现在收紧串里属于配置错误，保存时要直接拒掉
      */
     public Set<String> unknownOrRuleOnlyTasks(String csv) {
         Set<String> bad = new LinkedHashSet<>();

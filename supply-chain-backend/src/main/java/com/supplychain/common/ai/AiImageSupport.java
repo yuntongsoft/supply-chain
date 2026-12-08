@@ -46,7 +46,7 @@ public final class AiImageSupport {
     /** 缩到这一档还压不进字节上限就拒收，再小模型也读不清价目表了 */
     private static final int MIN_EDGE = 512;
 
-    /** 内联 base64 的成品上限，对应 §6.2 给本地模型的「压到 ≤1.5MB」 */
+    /** 内联 base64 的成品上限：整张图要以字符串形式进请求体，压到这个量级才不会撑爆端点 */
     private static final int MAX_RESULT_BYTES = 1_500_000;
 
     /** JDK 自带 ImageIO 能解的位图；webp 没有内置解码器，只能拒收 */

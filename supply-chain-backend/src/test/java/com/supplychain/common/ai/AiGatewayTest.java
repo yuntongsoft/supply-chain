@@ -424,10 +424,11 @@ class AiGatewayTest {
 
         assertEquals(Boolean.TRUE, result.supportsJsonMode());
         verify(aiClient, times(2)).chat(any(), captor.capture());
-        assertTrue(captor.getAllValues().get(0).maxTokens() >= 128);
+        // 下限要高于思考模型常见的思维链开销，否则探针自己把正文吃空，判出来的失败属于探针
+        assertTrue(captor.getAllValues().get(0).maxTokens() >= 512);
         assertFalse(captor.getAllValues().get(0).jsonMode());
         assertTrue(captor.getAllValues().get(1).jsonMode());
-        assertTrue(captor.getAllValues().get(1).maxTokens() >= 128);
+        assertTrue(captor.getAllValues().get(1).maxTokens() >= 512);
         // 探针用的是自己的短超时：模型配的 5000ms 不该出现在这里，配成 600s 更不该把测试按钮挂住
         assertEquals(20000, captor.getAllValues().get(0).timeoutMs());
         assertEquals(20000, captor.getAllValues().get(1).timeoutMs());

@@ -152,7 +152,7 @@ class AiTaskLedgerTest {
 
     /**
      * 列上挂 FieldStrategy.ALWAYS 会让 updateById 无条件把这两列写进 SET，
-     * 于是采纳、跳过这类只改状态的语句一起抹掉上一轮结论，§7 修改率就再也比对不出来了
+     * 于是采纳、跳过这类只改状态的语句一起抹掉上一轮结论，修改率就再也比对不出来了
      */
     @Test
     void entityGeneratedSetMustGuardThoseTwoColumns() {

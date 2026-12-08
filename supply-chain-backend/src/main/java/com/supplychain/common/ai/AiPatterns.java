@@ -41,7 +41,7 @@ public final class AiPatterns {
     public static final Pattern OPENID = Pattern.compile("(?<![0-9A-Za-z])o[0-9A-Za-z_-]{27}(?![0-9A-Za-z])");
 
     /**
-     * 商业敏感中文词表（§6.4 第 7 步）。门店端与供应商端的入站兜底按发起端隐去，
+     * 商业敏感中文词表。门店端与供应商端的入站兜底按发起端隐去，
      * 它是第二道兜底，不替代「两端出参类不定义 rationale 字段」。
      */
     public static final Set<String> BUSINESS_WORDS = Set.of(

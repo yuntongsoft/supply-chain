@@ -82,7 +82,7 @@ public class JdkAiClient implements AiClient {
 
         try {
             HttpResponse<String> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            return parse(endpoint, response.statusCode(), response.body(), elapsed(startedAt));
+            return parse(endpoint, response.statusCode(), response.body(), elapsed(startedAt), replyCap(request, endpoint));
         } catch (HttpTimeoutException e) {
             return AiChatResponse.fail(AiErrorCode.TIMEOUT, 0, "请求超时", elapsed(startedAt));
         } catch (UnknownHostException e) {
@@ -104,8 +104,8 @@ public class JdkAiClient implements AiClient {
         if (temperature != null) {
             payload.put("temperature", temperature);
         }
-        Integer maxTokens = request.maxTokens() != null ? request.maxTokens() : endpoint.maxTokens();
-        if (maxTokens != null && maxTokens > 0) {
+        Integer maxTokens = replyCap(request, endpoint);
+        if (maxTokens != null) {
             payload.put("max_tokens", maxTokens);
         }
         if (request.jsonMode() && endpoint.supportsJsonMode()) {
@@ -114,13 +114,22 @@ public class JdkAiClient implements AiClient {
         return payload;
     }
 
+    /**
+     * 本次实际生效的回复上限：调用侧没带就退到模型行配置，两者都没有才算「不限制」。
+     * 空正文的结论要报出这个数，否则管理员只能猜是哪一档卡住了自己
+     */
+    private Integer replyCap(AiChatRequest request, AiEndpoint endpoint) {
+        Integer cap = request.maxTokens() != null ? request.maxTokens() : endpoint.maxTokens();
+        return cap == null || cap <= 0 ? null : cap;
+    }
+
     private List<Map<String, Object>> toMessages(List<AiChatRequest.AiChatMessage> messages) {
         return messages.stream()
                 .map(message -> Map.<String, Object>of("role", message.role(), "content", message.content()))
                 .toList();
     }
 
-    private AiChatResponse parse(AiEndpoint endpoint, int status, String rawBody, long durationMs) {
+    private AiChatResponse parse(AiEndpoint endpoint, int status, String rawBody, long durationMs, Integer maxTokens) {
         String body = rawBody == null ? "" : rawBody;
         if (status < 200 || status >= 300) {
             return AiChatResponse.fail(byStatus(status), status, truncate(body), durationMs);
@@ -129,7 +138,7 @@ public class JdkAiClient implements AiClient {
         try {
             root = objectMapper.readTree(body);
         } catch (Exception e) {
-            // 内网服务回 HTML 或纯文本时走这里，按 §6.1 归成一句结论，不回显响应体
+            // 内网服务回 HTML 或纯文本时走这里：只归一句结论，不回显响应体
             String hint = looksLikeHtml(body) ? "返回的是网页而不是模型应答，通常是被网关重定向到登录页" : "模型返回内容不是 JSON";
             return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, hint, durationMs);
         }
@@ -147,18 +156,26 @@ public class JdkAiClient implements AiClient {
         Integer promptTokens = usage.hasNonNull("prompt_tokens") ? usage.path("prompt_tokens").asInt() : null;
         Integer completionTokens = usage.hasNonNull("completion_tokens") ? usage.path("completion_tokens").asInt() : null;
         if (content.isBlank()) {
-            return AiChatResponse.fail(AiErrorCode.BAD_JSON, status, emptyContentHint(finishReason), durationMs);
+            // 上限吃满是配置不够，不是「内容解析不了」：报成后者会把人指向网络或模型故障
+            boolean cutByBudget = "length".equals(finishReason);
+            return AiChatResponse.fail(cutByBudget ? AiErrorCode.TOKEN_LIMIT : AiErrorCode.BAD_JSON,
+                    status, emptyContentHint(finishReason, maxTokens), durationMs);
         }
         return AiChatResponse.ok(content, finishReason, promptTokens, completionTokens, durationMs);
     }
 
     /**
      * 200 却空正文的两种成因要分开说：思考模型把回复上限全花在思维链上时 finish_reason=length，
-     * 报成「内容为空」会让人去查网络；审核拦截与端点自己回空是另一类，只能把上游给的原因原样带出来。
+     * 这一类有明确的处置动作（把回复上限调大或留空），不说出来管理员只会反复点重试；
+     * 上限的数值要跟着报出来，同一个问题第一次能答第二次被吃满时，只有这个数字能说明是配置不够而不是模型坏了。
+     * 审核拦截与端点自己回空是另一类，只能把上游给的原因原样带出来。
      */
-    private String emptyContentHint(String finishReason) {
+    private String emptyContentHint(String finishReason, Integer maxTokens) {
         if ("length".equals(finishReason)) {
-            return "回复上限用尽但正文为空，思考模型的思维链会先吃掉这段上限";
+            return maxTokens == null
+                    ? "回复上限用尽但正文为空，思考模型的思维链会先吃掉这段上限——这次没设回复上限，请在模型管理里填一个足够覆盖思维链的值"
+                    : "回复上限用尽但正文为空，思考模型的思维链会先吃掉这段上限——本次上限 " + maxTokens
+                            + " token，把它调大或留空（留空即用模型默认）";
         }
         if (finishReason == null || finishReason.isBlank() || finishReason.length() > MAX_FINISH_REASON_CHARS) {
             return "模型返回内容为空";

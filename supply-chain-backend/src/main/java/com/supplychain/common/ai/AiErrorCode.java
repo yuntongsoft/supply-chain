@@ -39,7 +39,7 @@ public enum AiErrorCode {
     UPSTREAM_4XX("模型请求被拒绝", false),
     UPSTREAM_AUTH("模型密钥无效或未开通该型号", false),
     BAD_JSON("模型返回内容无法解析", false),
-    TOKEN_LIMIT("模型返回被长度截断", false),
+    TOKEN_LIMIT("模型回复上限不够，正文被截断或为空", false),
 
     /** aiTaskExecutor 队列满 */
     QUEUE_BUSY("已有生成任务在跑，请稍后再试", false),
