@@ -185,6 +185,7 @@
  * 数据来源：wmsApi.getInboundList、wmsApi.getInboundDetail、wmsApi.cancelInbound。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { wmsApi, storeApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
@@ -240,6 +241,7 @@ interface InboundQuery {
   endTime?: string
 }
 
+const route = useRoute()
 const { getDictLabel, getDictItems, getBuiltinDictItems } = useDict()
 
 const loading = ref(false)
@@ -367,6 +369,9 @@ const showDetail = async (row: WmsInboundOrder) => {
 }
 
 onMounted(() => {
+  // 首页看板的「待收货入库单」卡片按 ?status= 下钻，落点要与卡片同一筛选
+  const statusParam = route.query.status as string
+  if (statusParam) filter.status = statusParam
   fetchData()
   fetchStoreList()
 })

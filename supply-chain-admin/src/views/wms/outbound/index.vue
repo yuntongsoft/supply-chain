@@ -357,6 +357,7 @@
  * 数据来源：wmsApi.getOutboundList / getOutboundDetail / createOutbound / auditOutbound / cancelOutbound。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { fileApi, productApi, purchaseOrderApi, storeApi, wmsApi } from '@/api'
@@ -445,6 +446,7 @@ interface OutboundQuery {
 const CREATABLE_TYPES = ['1', '3', '4', '5']
 const PURCHASE_RETURN_TYPE = '1'
 
+const route = useRoute()
 const { getDictLabel, getDictItems, getBuiltinDictItems } = useDict()
 
 const loading = ref(false)
@@ -829,6 +831,9 @@ const resetFilter = () => {
 }
 
 onMounted(() => {
+  // 首页看板的「待审核出库单」卡片按 ?status= 下钻，落点要与卡片同一筛选
+  const statusParam = route.query.status as string
+  if (statusParam) filter.status = statusParam
   fetchData()
   fetchStoreList()
 })

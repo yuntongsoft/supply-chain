@@ -101,11 +101,9 @@ export const authApi = {
 
 // ==================== 数据看板 Dashboard ====================
 export const dashboardApi = {
-  getStatistics() {
-    return request.get('/dashboard/statistics')
-  },
-  getIntegration() {
-    return request.get('/dashboard/integration')
+  /** startDate/endDate 缺省时后端取「结束日所在月首日 ~ 今天」 */
+  getStatistics(params?: { startDate?: string; endDate?: string }) {
+    return request.get('/dashboard/statistics', { params })
   },
 }
 

@@ -112,6 +112,7 @@
  * 数据来源：saleApi.getMarginReport。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import type { Component } from 'vue'
 import { Coin, Money, TrendCharts, Wallet, Discount, ShoppingCart } from '@element-plus/icons-vue'
 import { saleApi, storeApi } from '@/api'
@@ -155,6 +156,7 @@ interface MarginReport {
   grossRate?: number | null
 }
 
+const route = useRoute()
 const { getDictLabel } = useDict()
 
 const loading = ref(false)
@@ -238,6 +240,9 @@ const resetFilter = () => {
 }
 
 onMounted(() => {
+  // 看板的销售卡片带统计区间下钻；只给一头就放弃回填，半个区间会让数字对不上
+  const { startTime, endTime } = route.query
+  if (startTime && endTime) filter.dateRange = [String(startTime), String(endTime)]
   fetchData()
   fetchStoreList()
 })

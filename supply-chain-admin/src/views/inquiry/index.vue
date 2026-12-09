@@ -261,6 +261,9 @@ onMounted(() => {
   // 支持从其他页面带搜索词跳转（如全局搜索直达某张询价单）
   const searchParam = route.query.search as string
   if (searchParam) filter.inquiryNo = searchParam
+  // 看板的「待报价询价单」卡片按状态下钻，落点要与卡片同一个筛选
+  const statusParam = route.query.status as string
+  if (statusParam) filter.status = statusParam
   fetchData()
   fetchStatistics()
 })

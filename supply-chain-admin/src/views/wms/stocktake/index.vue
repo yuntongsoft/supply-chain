@@ -352,6 +352,7 @@
  * 数据来源：wmsApi.getStocktakeList / getStocktakeDetail / createStocktake / auditStocktake / cancelStocktake。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { productApi, storeApi, wmsApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
@@ -431,6 +432,7 @@ const FULL_TYPE = '0'
 const SAMPLE_TYPE = '1'
 const CREATABLE_TYPES = [FULL_TYPE, SAMPLE_TYPE]
 
+const route = useRoute()
 const { getDictLabel, getDictItems, getBuiltinDictItems } = useDict()
 
 const loading = ref(false)
@@ -749,6 +751,9 @@ const resetFilter = () => {
 }
 
 onMounted(() => {
+  // 看板卡片的「待审核盘点单」落在 ?status=，不带这个回填就成两口径
+  const statusParam = route.query.status as string
+  if (statusParam) filter.status = statusParam
   fetchData()
   fetchStoreList()
 })

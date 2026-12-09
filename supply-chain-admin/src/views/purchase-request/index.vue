@@ -294,6 +294,9 @@ onMounted(() => {
   // 支持从其他页面带搜索词跳转（如顶部全局搜索直达某张要货单）
   const searchParam = route.query.search as string
   if (searchParam) filter.keyword = searchParam
+  // 看板「待审核要货单」卡片按 status=0 下钻
+  const statusParam = route.query.status as string
+  if (statusParam) filter.status = statusParam
   fetchData()
   fetchStoreList()
 })

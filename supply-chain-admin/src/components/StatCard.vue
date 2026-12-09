@@ -1,5 +1,13 @@
 <template>
-  <div class="stat-card" @click="$emit('click')">
+  <div
+    class="stat-card"
+    :class="{ 'is-clickable': clickable }"
+    :role="clickable ? 'button' : undefined"
+    :tabindex="clickable ? 0 : undefined"
+    @click="$emit('click')"
+    @keydown.enter.prevent="$emit('click')"
+    @keydown.space.prevent="$emit('click')"
+  >
     <div class="stat-top">
       <span class="stat-label">{{ label }}</span>
       <span v-if="icon" class="stat-icon" :style="{ color: accent, background: iconBackground }">
@@ -35,11 +43,13 @@ const props = withDefaults(
     icon?: Component
     trend?: string
     footer?: string
+    clickable?: boolean
   }>(),
   {
     // value 缺省时首帧会渲染出 undefined，补 0 兜底
     value: 0,
-    color: '#006be6'
+    color: '#006be6',
+    clickable: false
   }
 )
 
@@ -97,6 +107,16 @@ const iconBackground = computed(() =>
   transform: translateY(-2px);
   border-color: #cce4fa;
   box-shadow: 0 12px 24px -8px rgba(16, 24, 40, 0.1), 0 4px 8px -4px rgba(16, 24, 40, 0.04);
+}
+
+/* 只有真能点的卡才给出可点的信号，键盘也要能走到 */
+.stat-card.is-clickable {
+  cursor: pointer;
+}
+
+.stat-card.is-clickable:focus-visible {
+  outline: 2px solid #006be6;
+  outline-offset: 2px;
 }
 
 .stat-top {

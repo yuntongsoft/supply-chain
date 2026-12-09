@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 /**
  * 首页分类数据项 DTO
  *
@@ -22,19 +24,9 @@ public class DashboardCategoryItemDTO {
     @Schema(description = "分类名称")
     private String name;
 
-    @Schema(description = "数值")
-    private Integer value;
+    @Schema(description = "采购金额")
+    private BigDecimal value;
 
-    @Schema(description = "样式")
-    private CategoryItemStyleDTO itemStyle;
-
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    @Schema(description = "分类项样式")
-    public static class CategoryItemStyleDTO {
-        @Schema(description = "颜色")
-        private String color;
-    }
+    @Schema(description = "覆盖订单数")
+    private Integer orderCount;
 }

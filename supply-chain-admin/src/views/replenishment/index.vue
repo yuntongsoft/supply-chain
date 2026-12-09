@@ -301,7 +301,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -319,6 +319,7 @@ import { getStatusTagType, REPLENISHMENT_STATUS_TAGS } from '@/utils/status'
 
 const { getDictLabel } = useDict()
 const router = useRouter()
+const route = useRoute()
 
 const STATUS_OPTIONS = [
   { value: 0, label: '数据不足' },
@@ -642,6 +643,9 @@ const handleSavePolicy = async () => {
 }
 
 onMounted(() => {
+  // 看板「待处理补货建议」按 status=1 下钻；状态下拉绑的是数字，不转类型命中不了选项
+  const statusParam = route.query.status
+  if (statusParam) filter.status = Number(statusParam)
   fetchList()
   fetchStoreOptions()
 })

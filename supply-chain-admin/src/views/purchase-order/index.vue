@@ -412,6 +412,12 @@ onMounted(() => {
   // 支持从其他页面带搜索词跳转（如 WMS 页回查某张采购单）
   const searchParam = route.query.search as string
   if (searchParam) filter.keyword = searchParam
+  // 看板卡片按状态集合下钻，回写到 cardStatuses 才能同时筛列表并点亮对应卡片
+  const statusesParam = route.query.statuses as string
+  if (statusesParam) {
+    filter.cardStatuses = statusesParam.split(',').filter(Boolean)
+    filter.status = ''
+  }
   fetchData()
   fetchStatistics()
 })

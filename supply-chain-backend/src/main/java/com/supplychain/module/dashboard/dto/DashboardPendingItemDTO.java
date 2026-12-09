@@ -19,24 +19,36 @@ import lombok.NoArgsConstructor;
 @Schema(description = "首页待处理事项")
 public class DashboardPendingItemDTO {
 
-    @Schema(description = "业务ID（要货单ID/询价单ID/采购单ID）")
+    @Schema(description = "单据类型，与统计卡片 type 同一套取值")
+    private String docType;
+
+    @Schema(description = "业务ID")
     private Long businessId;
 
-    @Schema(description = "业务类型（purchase_request/inquiry_order/purchase_order）")
-    private String businessType;
-
-    @Schema(description = "类型")
-    private String type;
+    @Schema(description = "事项类别，如「要货审核」「出库审核」")
+    private String category;
 
     @Schema(description = "单号")
     private String code;
 
-    @Schema(description = "内容")
-    private String content;
+    @Schema(description = "相关方：门店/供应商/商品")
+    private String subject;
 
-    @Schema(description = "时间")
+    @Schema(description = "状态文案")
+    private String status;
+
+    @Schema(description = "紧急程度：urgent/routine")
+    private String severity;
+
+    @Schema(description = "为什么现在要处理")
+    private String reason;
+
+    @Schema(description = "点进去要做的事")
+    private String nextStep;
+
+    @Schema(description = "单据时间")
     private String time;
 
-    @Schema(description = "状态")
-    private String status;
+    @Schema(description = "落点路由")
+    private String route;
 }

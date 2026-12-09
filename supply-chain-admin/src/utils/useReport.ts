@@ -25,8 +25,9 @@ export function useReportTimeRange(defaultRange = 'month') {
       endDate: formatDate(now),
     }
     if (timeRange.value === 'week') {
+      // 「近 7 天」含今天，起点因此是六天前；退七天会变成 8 个自然日，与看板上回显的区间对不上
       const d = new Date(now)
-      d.setDate(d.getDate() - 7)
+      d.setDate(d.getDate() - 6)
       params.startDate = formatDate(d)
     } else if (timeRange.value === 'month') {
       params.startDate = formatDate(new Date(now.getFullYear(), now.getMonth(), 1))

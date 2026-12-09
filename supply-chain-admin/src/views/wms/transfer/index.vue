@@ -296,6 +296,7 @@
  * 数据来源：wmsApi.getTransferList / getTransferDetail / createTransfer / auditTransfer / cancelTransfer。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { productApi, storeApi, wmsApi } from '@/api'
 import PageHeader from '@/components/PageHeader.vue'
@@ -368,6 +369,7 @@ interface TransferQuery {
   endTime?: string
 }
 
+const route = useRoute()
 const { getDictLabel, getDictItems, getBuiltinDictItems } = useDict()
 
 const loading = ref(false)
@@ -664,6 +666,9 @@ const resetFilter = () => {
 }
 
 onMounted(() => {
+  // 调拨的待办只有一档：调出已扣减、调入未入账，看板按 status=1 落到本页同一筛选
+  const statusParam = route.query.status as string
+  if (statusParam) filter.status = statusParam
   fetchData()
   fetchStoreList()
 })

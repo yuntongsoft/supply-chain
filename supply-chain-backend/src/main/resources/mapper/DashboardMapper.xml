@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.supplychain.module.dashboard.mapper.DashboardMapper">
 
-    <!-- 统计各业务模块待处理单据数量 -->
+    <!-- 待审核要货单数量：与要货审核页 status=0 的列表同一条件 -->
     <select id="countPendingRequests" resultType="java.lang.Long">
         SELECT COUNT(*)
         FROM purchase_request
@@ -10,88 +10,145 @@
           AND deleted = 0
     </select>
 
-    <select id="countInquiringOrders" resultType="java.lang.Long">
-        SELECT COUNT(*)
-        FROM inquiry_order
-        WHERE status IN
-        <foreach collection="statuses" item="status" open="(" separator="," close=")">
-            #{status}
-        </foreach>
-          AND deleted = 0
+    <!--
+      仓储与补货待办数量：一张单据只落一处状态，逐表 COUNT 后 UNION，避免五次往返。
+      状态字面量与 StatusEnum 的对应关系由 DashboardSqlParityTest 逐条钉住。
+    -->
+    <select id="countWarehouseBacklog" resultType="java.util.HashMap">
+        SELECT 'wms_inbound' AS docType, COUNT(*) AS cnt
+        FROM wms_inbound_order
+        WHERE status = '0' AND deleted = 0
+        UNION ALL
+        SELECT 'wms_outbound' AS docType, COUNT(*) AS cnt
+        FROM wms_outbound_order
+        WHERE status = '0' AND deleted = 0
+        UNION ALL
+        SELECT 'wms_stocktake' AS docType, COUNT(*) AS cnt
+        FROM wms_stocktake_order
+        WHERE status = '0' AND deleted = 0
+        UNION ALL
+        SELECT 'wms_transfer' AS docType, COUNT(*) AS cnt
+        FROM wms_transfer_order
+        WHERE status = '1' AND deleted = 0
+        UNION ALL
+        SELECT 'replenishment' AS docType, COUNT(*) AS cnt
+        FROM replenishment_suggestion
+        WHERE status = 1 AND deleted = 0
     </select>
 
-    <select id="countOrdersByStatuses" resultType="java.lang.Long">
-        SELECT COUNT(*)
-        FROM purchase_order
-        WHERE status IN
-        <foreach collection="statuses" item="status" open="(" separator="," close=")">
-            #{status}
-        </foreach>
-          AND deleted = 0
+    <!-- 逐行取整再求和，与成本报表「数量×单位成本」的行内算法一致，先乘后转会少一层舍入差 -->
+    <select id="sumInventoryAmount" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(ROUND(quantity * unit_cost, 2)), 0)
+        FROM wms_inventory
+        WHERE deleted = 0
     </select>
 
-    <!-- 查询待审核要货单列表（限制条数） -->
-    <select id="listPendingRequests" resultType="com.supplychain.module.purchase.entity.PurchaseRequest">
-        SELECT id, request_no, store_name, status, create_time
-        FROM purchase_request
-        WHERE status = #{status}
-          AND deleted = 0
-        ORDER BY create_time ASC
-        LIMIT #{limit}
+    <!--
+      待办事项：每个分支只取该类最早的若干条，故分支内必须带 ORDER BY + LIMIT 并被括号包起来。
+      待收货（4/7）由门店确认，不进总部待办；补货建议没有单号，code 留空由界面显示占位。
+      询价只有两个名额，MySQL 的 ASC 会把 NULL 排在最前，不写 IS NULL 就等于让「未设截止日」
+      的询价挤掉真正快过期的那几条。
+    -->
+    <select id="listPendingRows" resultType="com.supplychain.module.dashboard.dto.DashboardPendingRowDTO">
+        SELECT * FROM (
+            (SELECT 'purchase_request' AS doc_type, pr.id AS business_id, pr.request_no AS code,
+                    pr.store_name AS subject, pr.status AS status_code, pr.urgent_level AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, pr.create_time AS create_time
+             FROM purchase_request pr
+             WHERE pr.deleted = 0 AND pr.status = '0'
+             ORDER BY pr.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'inquiry_order' AS doc_type, io.id AS business_id, io.inquiry_no AS code,
+                    NULL AS subject, io.status AS status_code, NULL AS urgent_level,
+                    io.deadline AS deadline, NULL AS suggested_qty, io.create_time AS create_time
+             FROM inquiry_order io
+             WHERE io.deleted = 0 AND io.status = '0'
+             ORDER BY io.deadline IS NULL, io.deadline ASC, io.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'purchase_order_audit' AS doc_type, po.id AS business_id, po.order_no AS code,
+                    po.operator_name AS subject, po.status AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, po.create_time AS create_time
+             FROM purchase_order po
+             WHERE po.deleted = 0 AND po.status = '9'
+             ORDER BY po.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'purchase_order_picking' AS doc_type, po.id AS business_id, po.order_no AS code,
+                    po.supplier_name AS subject, po.status AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, po.create_time AS create_time
+             FROM purchase_order po
+             WHERE po.deleted = 0 AND po.status IN ('0', '1')
+             ORDER BY po.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'purchase_order_abnormal' AS doc_type, po.id AS business_id, po.order_no AS code,
+                    po.supplier_name AS subject, po.status AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, po.create_time AS create_time
+             FROM purchase_order po
+             WHERE po.deleted = 0 AND po.status IN ('6', '8')
+             ORDER BY po.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'wms_inbound' AS doc_type, ib.id AS business_id, ib.inbound_no AS code,
+                    s.store_name AS subject, ib.status AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, ib.create_time AS create_time
+             FROM wms_inbound_order ib
+             LEFT JOIN store s ON s.id = ib.store_id AND s.deleted = 0
+             WHERE ib.deleted = 0 AND ib.status = '0'
+             ORDER BY ib.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'wms_outbound' AS doc_type, ob.id AS business_id, ob.outbound_no AS code,
+                    s.store_name AS subject, ob.status AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, ob.create_time AS create_time
+             FROM wms_outbound_order ob
+             LEFT JOIN store s ON s.id = ob.store_id AND s.deleted = 0
+             WHERE ob.deleted = 0 AND ob.status = '0'
+             ORDER BY ob.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'wms_stocktake' AS doc_type, st.id AS business_id, st.stocktake_no AS code,
+                    s.store_name AS subject, st.status AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, st.create_time AS create_time
+             FROM wms_stocktake_order st
+             LEFT JOIN store s ON s.id = st.store_id AND s.deleted = 0
+             WHERE st.deleted = 0 AND st.status = '0'
+             ORDER BY st.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'wms_transfer' AS doc_type, tr.id AS business_id, tr.transfer_no AS code,
+                    s.store_name AS subject, tr.status AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, NULL AS suggested_qty, tr.create_time AS create_time
+             FROM wms_transfer_order tr
+             LEFT JOIN store s ON s.id = tr.to_store_id AND s.deleted = 0
+             WHERE tr.deleted = 0 AND tr.status = '1'
+             ORDER BY tr.create_time ASC LIMIT #{limit})
+            UNION ALL
+            (SELECT 'replenishment' AS doc_type, rs.id AS business_id, NULL AS code,
+                    p.product_name AS subject, CAST(rs.status AS CHAR) AS status_code, NULL AS urgent_level,
+                    NULL AS deadline, rs.suggested_qty AS suggested_qty, rs.create_time AS create_time
+             FROM replenishment_suggestion rs
+             LEFT JOIN product p ON p.id = rs.product_id AND p.deleted = 0
+             WHERE rs.deleted = 0 AND rs.status = 1 AND rs.suggested_qty &gt; 0
+             ORDER BY rs.create_time ASC LIMIT #{limit})
+        ) pending_rows
     </select>
 
-    <!-- 查询报价中询价单列表（限制条数） -->
-    <select id="listInquiringOrders" resultType="com.supplychain.module.inquiry.entity.InquiryOrder">
-        SELECT id, inquiry_no, status, create_time
-        FROM inquiry_order
-        WHERE status IN
-        <foreach collection="statuses" item="status" open="(" separator="," close=")">
-            #{status}
-        </foreach>
-          AND deleted = 0
-        ORDER BY create_time ASC
-        LIMIT #{limit}
-    </select>
-
-    <!-- 查询待履约采购单列表（限制条数） -->
-    <select id="listPendingFulfillmentOrders" resultType="com.supplychain.module.purchase.entity.PurchaseOrder">
-        SELECT id, order_no, supplier_name, status, create_time
-        FROM purchase_order
-        WHERE status IN
-        <foreach collection="statuses" item="status" open="(" separator="," close=")">
-            #{status}
-        </foreach>
-          AND deleted = 0
-        ORDER BY create_time ASC
-        LIMIT #{limit}
-    </select>
-
-    <!-- 批量查询近7天采购统计数据（一次性返回所有数据） -->
-    <select id="getTrendDataLast7Days" resultType="java.util.HashMap">
-        SELECT 
-            DATE_FORMAT(create_time, '%m-%d') AS date,
+    <!--
+      采购趋势：待审核(9)/已驳回(10)/已作废(11) 未进入履约，不能算成一笔采购。
+      分桶表达式由 Service 判定：跨自然年的按日区间必须带上年来格式化，否则 '%m-%d'
+      会把两个 12-05 归进同一格，排序也会把 12 月排到 1 月后面。
+    -->
+    <select id="getTrendData" resultType="java.util.HashMap">
+        SELECT
+        <choose>
+            <when test="byMonth">DATE_FORMAT(create_time, '%Y-%m')</when>
+            <when test="withYear">DATE_FORMAT(create_time, '%Y-%m-%d')</when>
+            <otherwise>DATE_FORMAT(create_time, '%m-%d')</otherwise>
+        </choose>
+            AS bucket,
             COUNT(*) AS quantity,
             COALESCE(SUM(total_amount), 0) AS amount
         FROM purchase_order
         WHERE deleted = 0
           AND status NOT IN ('9', '10', '11')
-          AND create_time >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-        GROUP BY DATE_FORMAT(create_time, '%m-%d')
-        ORDER BY date ASC
-    </select>
-
-    <!-- 批量查询商品分类统计（一次性返回所有分类及数量） -->
-    <select id="getCategoryStatistics" resultType="java.util.HashMap">
-        SELECT 
-            p.category_id AS categoryId,
-            c.category_name AS categoryName,
-            COUNT(*) AS productCount
-        FROM product p
-        INNER JOIN product_category c ON p.category_id = c.id AND c.deleted = 0
-        WHERE p.deleted = 0
-          AND p.category_id IS NOT NULL
-        GROUP BY p.category_id, c.category_name
-        ORDER BY productCount DESC
+          AND create_time BETWEEN #{start} AND #{end}
+        GROUP BY bucket
+        ORDER BY bucket ASC
     </select>
 
 </mapper>

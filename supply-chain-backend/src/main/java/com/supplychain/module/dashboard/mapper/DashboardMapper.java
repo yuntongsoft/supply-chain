@@ -1,17 +1,17 @@
 package com.supplychain.module.dashboard.mapper;
 
-import com.supplychain.module.inquiry.entity.InquiryOrder;
-import com.supplychain.module.purchase.entity.PurchaseOrder;
-import com.supplychain.module.purchase.entity.PurchaseRequest;
+import com.supplychain.module.dashboard.dto.DashboardPendingRowDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 /**
  * 首页看板 Mapper 接口
- * 复杂统计查询集中在 XML 中实现
+ * 跨表 UNION 与聚合统计集中在 XML 中实现
  *
  * @author supply-chain
  * @since 2026-06-19
@@ -20,44 +20,30 @@ import java.util.Map;
 public interface DashboardMapper {
 
     /**
-     * 统计待审核要货单数量
+     * 统计待审核要货单数量。要货模块没有自己的统计服务，口径由本方法与要货审核页共用
      */
     Long countPendingRequests(@Param("status") String status);
 
     /**
-     * 统计询价中单据数量
+     * 一次取回仓储与补货各单据的待办数量，返回 [{docType, cnt}, ...]
      */
-    Long countInquiringOrders(@Param("statuses") List<String> statuses);
+    List<Map<String, Object>> countWarehouseBacklog();
 
     /**
-     * 统计待履约采购单数量
+     * 在库金额，逐行「数量 × 移动加权成本」取整后求和，与成本报表的库存金额同口径
      */
-    Long countOrdersByStatuses(@Param("statuses") List<String> statuses);
+    BigDecimal sumInventoryAmount();
 
     /**
-     * 查询待审核要货单列表
+     * 各类待办单据，每类取最早的若干条，返回同一列形的行集
      */
-    List<PurchaseRequest> listPendingRequests(@Param("status") String status, @Param("limit") int limit);
+    List<DashboardPendingRowDTO> listPendingRows(@Param("limit") int limit);
 
     /**
-     * 查询报价中询价单列表
+     * 区间内采购趋势：byMonth 按月聚合，withYear 在按日聚合时给桶键带上一年
      */
-    List<InquiryOrder> listInquiringOrders(@Param("statuses") List<String> statuses, @Param("limit") int limit);
-
-    /**
-     * 查询待履约采购单列表
-     */
-    List<PurchaseOrder> listPendingFulfillmentOrders(@Param("statuses") List<String> statuses, @Param("limit") int limit);
-
-    /**
-     * 批量查询近7天采购统计数据
-     * 返回格式: [{date: "06-01", quantity: 10, amount: 5000}, ...]
-     */
-    List<Map<String, Object>> getTrendDataLast7Days();
-
-    /**
-     * 批量查询商品分类统计
-     * 返回格式: [{categoryId: 1, categoryName: "生鲜", productCount: 100}, ...]
-     */
-    List<Map<String, Object>> getCategoryStatistics();
+    List<Map<String, Object>> getTrendData(@Param("start") LocalDateTime start,
+                                           @Param("end") LocalDateTime end,
+                                           @Param("byMonth") boolean byMonth,
+                                           @Param("withYear") boolean withYear);
 }
