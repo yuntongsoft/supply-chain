@@ -14,20 +14,20 @@
           <el-col :span="8">
             <div class="ph-stat-card">
               <div class="ph-stat-label">上次采购价</div>
-              <div class="ph-stat-value">{{ formatMoney(priceHistory.lastPurchasePrice) }}</div>
+              <div class="ph-stat-value">{{ formatUnitPrice(priceHistory.lastPurchasePrice) }}</div>
               <div class="ph-stat-sub">{{ priceHistory.lastSupplierName || '' }}</div>
             </div>
           </el-col>
           <el-col :span="8">
             <div class="ph-stat-card highlight-green">
               <div class="ph-stat-label">历史最低价</div>
-              <div class="ph-stat-value lowest">{{ formatMoney(priceHistory.historicalLowestPrice) }}</div>
+              <div class="ph-stat-value lowest">{{ formatUnitPrice(priceHistory.historicalLowestPrice) }}</div>
             </div>
           </el-col>
           <el-col :span="8">
             <div class="ph-stat-card highlight-red">
               <div class="ph-stat-label">历史最高价</div>
-              <div class="ph-stat-value highest">{{ formatMoney(priceHistory.historicalHighestPrice) }}</div>
+              <div class="ph-stat-value highest">{{ formatUnitPrice(priceHistory.historicalHighestPrice) }}</div>
             </div>
           </el-col>
         </el-row>
@@ -35,14 +35,14 @@
           <el-col :span="8">
             <div class="ph-stat-card">
               <div class="ph-stat-label">近6月均价</div>
-              <div class="ph-stat-value">{{ formatMoney(priceHistory.avgPriceLastSixMonths) }}</div>
+              <div class="ph-stat-value">{{ formatUnitPrice(priceHistory.avgPriceLastSixMonths) }}</div>
               <div class="ph-stat-sub">{{ priceHistory.purchaseCountLastSixMonths || 0 }}次成交</div>
             </div>
           </el-col>
           <el-col :span="8">
             <div class="ph-stat-card">
               <div class="ph-stat-label">近6月最低价</div>
-              <div class="ph-stat-value">{{ formatMoney(priceHistory.minPriceLastSixMonths) }}</div>
+              <div class="ph-stat-value">{{ formatUnitPrice(priceHistory.minPriceLastSixMonths) }}</div>
             </div>
           </el-col>
           <el-col :span="8">
@@ -56,7 +56,7 @@
         <!-- 价格波动区间提示 -->
         <div v-if="priceHistory.historicalLowestPrice && priceHistory.historicalHighestPrice" class="ph-range-bar">
           <span>
-            历史价格区间：¥{{ formatPrice(priceHistory.historicalLowestPrice) }} ~ ¥{{ formatPrice(priceHistory.historicalHighestPrice) }}，
+            历史价格区间：{{ formatUnitPrice(priceHistory.historicalLowestPrice) }} ~ {{ formatUnitPrice(priceHistory.historicalHighestPrice) }}，
             波幅 {{ priceRangePercent }}%
           </span>
         </div>
@@ -65,13 +65,13 @@
           <el-table-column prop="orderNo" label="采购单号" min-width="140" show-overflow-tooltip />
           <el-table-column prop="supplierName" label="供应商" width="110" show-overflow-tooltip />
           <el-table-column label="单价" width="90" align="right">
-            <template #default="{ row }">¥{{ formatPrice(row.unitPrice) }}</template>
+            <template #default="{ row }">{{ formatUnitPrice(row.unitPrice) }}</template>
           </el-table-column>
           <el-table-column label="数量" width="70" align="right">
             <template #default="{ row }">{{ row.quantity || '-' }}</template>
           </el-table-column>
           <el-table-column label="小计" width="90" align="right">
-            <template #default="{ row }">{{ row.subtotal ? '¥' + formatPrice(row.subtotal) : '-' }}</template>
+            <template #default="{ row }">{{ formatMoney(row.subtotal) }}</template>
           </el-table-column>
           <el-table-column label="采购时间" width="105">
             <template #default="{ row }">{{ row.purchaseTime ? row.purchaseTime.slice(0, 10) : '-' }}</template>
@@ -97,6 +97,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { inquiryApi } from '@/api'
+import { formatMoney, formatUnitPrice } from '@/utils/format'
 import type { ProductPriceHistory } from '../types'
 
 const props = defineProps<{
@@ -113,9 +114,6 @@ const priceHistory = ref<ProductPriceHistory | null>(null)
 const historyPage = ref(1)
 const historyPageSize = 10
 const historyTotal = ref(0)
-
-const formatPrice = (value?: number | null) => Number(value ?? 0).toFixed(2)
-const formatMoney = (value?: number | null) => (value != null ? `¥${formatPrice(value)}` : '-')
 
 /** 最高最低价波幅百分比，保留一位小数 */
 const priceRangePercent = computed(() => {

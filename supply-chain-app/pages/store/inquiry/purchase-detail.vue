@@ -71,7 +71,7 @@
 								<text class="item-spec">规格: {{ item.specification || '-' }}</text>
 							</view>
 							<!-- 明细补单价，订单金额可自证 -->
-							<text class="item-price">单价 ¥{{ formatPrice(item.unitPrice) }}/{{ getUnitLabel(item.unit) || '件' }}</text>
+							<text class="item-price">单价 ¥{{ formatUnitPrice(item.unitPrice, '0.00') }}/{{ getUnitLabel(item.unit) || '件' }}</text>
 						</view>
 						<view class="item-amount">
 							<view class="item-qty">
@@ -125,7 +125,7 @@
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getPurchaseOrderDetail } from '../../../utils/store-api'
-import { getDictLabel, getDictItems, getUnitLabel } from '../../../utils/dict'
+import { getDictLabel, getDictItems, getUnitLabel, formatUnitPrice } from '../../../utils/dict'
 
 const loading = ref(false)
 const detailData = ref({})

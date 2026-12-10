@@ -49,7 +49,7 @@
         <template #default="{ row }">{{ row.supplyCycle || '-' }}</template>
       </el-table-column>
       <el-table-column label="报价总额" width="120" align="right">
-        <template #default="{ row }">¥{{ row.totalAmount?.toFixed(2) || '-' }}</template>
+        <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
       </el-table-column>
       <el-table-column label="偏差均价" width="110" align="center">
         <template #default="{ row }">
@@ -84,12 +84,12 @@
       <div class="matrix-product-name">
         {{ matrix.productName }}
         <span v-if="matrix.specification" class="matrix-spec">（{{ matrix.specification }}）</span>
-        <span v-if="matrix.avgPrice" class="matrix-avg">均价 ¥{{ matrix.avgPrice?.toFixed(2) }}</span>
+        <span v-if="matrix.avgPrice" class="matrix-avg">均价 {{ formatUnitPrice(matrix.avgPrice) }}</span>
       </div>
       <div class="history-ref-bar">
-        <span v-if="matrix.lastPurchasePrice">上次采购: <b>¥{{ matrix.lastPurchasePrice?.toFixed(2) }}</b></span>
-        <span v-if="matrix.historicalLowestPrice">历史最低: <b class="lowest-price">¥{{ matrix.historicalLowestPrice?.toFixed(2) }}</b></span>
-        <span v-if="matrix.avgPriceLastSixMonths">近6月均价: <b>¥{{ matrix.avgPriceLastSixMonths?.toFixed(2) }}</b></span>
+        <span v-if="matrix.lastPurchasePrice">上次采购: <b>{{ formatUnitPrice(matrix.lastPurchasePrice) }}</b></span>
+        <span v-if="matrix.historicalLowestPrice">历史最低: <b class="lowest-price">{{ formatUnitPrice(matrix.historicalLowestPrice) }}</b></span>
+        <span v-if="matrix.avgPriceLastSixMonths">近6月均价: <b>{{ formatUnitPrice(matrix.avgPriceLastSixMonths) }}</b></span>
       </div>
       <div class="supplier-cells">
         <div
@@ -98,7 +98,7 @@
           :class="['price-cell', { lowest: cell.isLowestPrice, abnormal: cell.priceAbnormal }]"
         >
           <div class="cell-supplier">{{ cell.supplierName }}</div>
-          <div class="cell-price">¥{{ cell.unitPrice?.toFixed(2) }}</div>
+          <div class="cell-price">{{ formatUnitPrice(cell.unitPrice) }}</div>
           <div class="cell-badge">
             <el-tag v-if="cell.isLowestPrice" type="success" size="small" effect="dark">最低</el-tag>
             <el-tag v-if="cell.priceAbnormal" type="danger" size="small" effect="plain">异常</el-tag>
@@ -116,6 +116,7 @@
 import { computed, ref, watch } from 'vue'
 import { StarFilled } from '@element-plus/icons-vue'
 import { useAiEntrances } from '@/utils/useAiEntrances'
+import { formatMoney, formatUnitPrice } from '@/utils/format'
 import { AI_BID_EVALUATION_TASK } from './quoteCompareHelpers'
 import type { AiBidEvaluation, ComparisonReport } from '../types'
 

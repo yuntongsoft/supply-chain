@@ -38,7 +38,7 @@
         <div class="group-header">
           {{ group.productName }}
           <span class="group-meta">
-            供应商: {{ group.supplierName }} | 采购价: ¥{{ group.price.toFixed(2) }} | 实际供货量: {{ group.maxSupply }}{{ group.unit }}
+            供应商: {{ group.supplierName }} | 采购价: {{ formatUnitPrice(group.price) }} | 实际供货量: {{ group.maxSupply }}{{ group.unit }}
           </span>
         </div>
         <el-table :data="group.rows" border size="small" style="width: 100%;">
@@ -56,7 +56,7 @@
           </el-table-column>
           <el-table-column label="小计" width="100" align="right">
             <template #default="{ row }">
-              ¥{{ (row.quantity * group.price).toFixed(2) }}
+              {{ formatMoney(row.quantity * group.price) }}
             </template>
           </el-table-column>
           <el-table-column label="操作" width="80" align="center">
@@ -91,7 +91,7 @@
       </div>
       <div class="summary-row highlight">
         <span class="summary-label">采购总金额：</span>
-        <span class="summary-value amount">¥{{ totalAmount.toFixed(2) }}</span>
+        <span class="summary-value amount">{{ formatMoney(totalAmount) }}</span>
       </div>
     </div>
 
@@ -106,6 +106,7 @@
 
 <script setup lang="ts">
 import type { NoAllocationGroup, StoreOption } from '../types'
+import { formatMoney, formatUnitPrice } from '@/utils/format'
 
 const props = defineProps<{
   modelValue: boolean

@@ -3,6 +3,7 @@ package com.supplychain.module.wms.service.impl;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
@@ -44,6 +45,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -335,6 +338,8 @@ class WmsStocktakeServiceImplTest {
     void submitShouldMoveToPendingAuditWhenMissedConfirmed() {
         WmsStocktakeServiceImpl service = newService();
         WmsStocktakeOrder order = countingOrder();
+        LocalDate chosenDate = LocalDate.of(2026, 11, 30);
+        order.setCheckDate(chosenDate);
         when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(stocktakeItemMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(
                 item(1L, 21L, "9", "8", "3.00"),
@@ -346,12 +351,41 @@ class WmsStocktakeServiceImplTest {
 
         service.submit(ORDER_ID, submitVO, STORE_ID);
 
-        verify(stocktakeOrderMapper).update(any(), any());
+        ArgumentCaptor<LambdaUpdateWrapper<WmsStocktakeOrder>> wrapper = wrapperCaptor();
+        verify(stocktakeOrderMapper).update(any(), wrapper.capture());
+        // 门店建单时选的清点日期就是这笔账的归属日，提交不能把它挪到提交当天
+        assertTrue(wrapper.getValue().getParamNameValuePairs().containsValue(chosenDate));
         assertEquals(Integer.valueOf(2), order.getTotalItems());
         assertEquals(Integer.valueOf(1), order.getMissedItems());
         assertEquals(Integer.valueOf(1), order.getDiffItems());
         assertEquals(0, new BigDecimal("3.00").compareTo(order.getProfitAmount()));
         verify(notificationService).notifyStocktakeSubmitted(STORE_ID, "一号店", "PD-1", 2);
+    }
+
+    @Test
+    void submitShouldDefaultCheckDateToTodayOnlyWhenMissing() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeOrder order = countingOrder();
+        order.setCheckDate(null);
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(stocktakeItemMapper.selectList(any())).thenReturn(new ArrayList<>(List.of(
+                item(1L, 21L, "9", "8", "3.00"))));
+        when(storeMapper.selectById(STORE_ID)).thenReturn(store());
+        when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
+        WmsStocktakeSubmitVO submitVO = new WmsStocktakeSubmitVO();
+        submitVO.setConfirmMissed(true);
+
+        service.submit(ORDER_ID, submitVO, STORE_ID);
+
+        ArgumentCaptor<LambdaUpdateWrapper<WmsStocktakeOrder>> wrapper = wrapperCaptor();
+        verify(stocktakeOrderMapper).update(any(), wrapper.capture());
+        assertTrue(wrapper.getValue().getParamNameValuePairs().containsValue(LocalDate.now()),
+                "建单时没带清点日期的旧单据，提交要补上当天而不是留空");
+    }
+
+    @SuppressWarnings("unchecked")
+    private ArgumentCaptor<LambdaUpdateWrapper<WmsStocktakeOrder>> wrapperCaptor() {
+        return ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
     }
 
     @Test

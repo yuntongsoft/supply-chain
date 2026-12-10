@@ -11,7 +11,29 @@ MySQL 8.0.13+（迁移脚本使用函数索引）、InnoDB、utf8mb4。基线为
 - 状态、类型全部存 `varchar` 码值，不建字典外键；码值与文案集中在 `StatusEnum`，前端通过 `utils/status.js`、`utils/dict.js` 映射。
 - 除 `sys_role_menu` 的两条物理外键外，其余关联都由业务代码维护，没有数据库级外键约束。
 - 系统是单组织多角色，所有表都没有 `tenant_id`，数据边界靠门店、供应商和业务单据绑定。
-- 金额与数量精度不统一：销售与库存成本相关字段使用 `decimal(14,2)`（金额）、`decimal(10,4)`（单价），早期采购与仓储单据为 `decimal(12,2)`（金额）、`decimal(10,2)`（单价）。
+- 金额、单价、数量的列口径由 `2026-12-09-money-precision.sql` 收敛为三类：单价与成本单价一律 `decimal(12,4)`；金额与小计一律 `decimal(14,2)`；出入库、调拨、盘点、销售等台账数量一律 `decimal(10,2)`。比率与评分列（`ai_model.temperature`、`ai_task_log.confidence`、`supplier.performance_score`）不属于这三类。
+- 例外只有 `replenishment_suggestion` 的 `avg_daily_qty`、`safety_qty`、`daily_stddev` 保留 4 位小数：它们是日均销与需求波动的中间量，截到 2 位会把补货点算低。
+- Java 侧写入前统一过 `common/util/DecimalScale`，先按列口径舍入再乘算，让「库里单价 × 数量 = 库里金额」在字节层面成立；`MoneyPrecisionScanTest` 在构建期核对列类型与注释口径。
+
+## 时间与期间口径
+
+单据表上的时间列按「谁写入、之后能不能改、能不能当归属期」分成五类。混用会让同一张报表在不同日子给出不同数字，而这类差异只在月底对账时才暴露。
+
+| 类别 | 代表列 | 写入者 | 规则 |
+| --- | --- | --- | --- |
+| 业务日期 | `sale_order.sale_time`、`sale_return_order.return_time`、`wms_stocktake_order.check_date` | 人填，缺省时落当天 | 期间归集的依据；提交、审核只补缺，不覆盖已填的值 |
+| 期间键 | `replenishment_suggestion.as_of_date` | 生成任务写入 | 标记「哪一天的建议」，同一键下的行整批重算 |
+| 事件时间 | `audit_time`、`quote_submit_time`、`inbound_time`、`outbound_time`、`transfer_time`、`receive_time`、`wms_stocktake_order.effective_time`、`void_time`、`receiving_time`、`reject_ack_time`、`resolve_time` | 服务器时钟在状态流转那一刻写一次 | 之后不回写，作废也不清空；没有业务日期的单据按它归期 |
+| 计划与截止 | `inquiry_order.deadline`、`inquiry_order.expire_time`、`purchase_order.delivery_time`、`purchase_request.expected_arrival_time`、`replenishment_suggestion.ignored_until` | 人填或由规则算出的未来时点 | 只用于逾期与冷却判定，不作归属期 |
+| 系统写入时间 | 每张表的 `create_time`、`update_time` | MySQL `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` | 不是业务日期；`update_time` 不参与任何期间归集 |
+
+- 代码里没有 `MetaObjectHandler`，也没有 `@TableField(fill = ...)`，`create_time` / `update_time` 全部由数据库写；唯一的显式写入是 `sys_log`。因此补录单据的 `create_time` 是录入日，不是业务发生日，不能拿它归期。
+- 采购单、入库单、出库单、调拨单没有业务日期列，归期只能落在事件时间上，而未生效的单据事件时间是 NULL。入库、出库、调拨三个列表因此按 `IFNULL(inbound_time, create_time)`、`IFNULL(outbound_time, create_time)`、`IFNULL(transfer_time, create_time)` 过滤，否则这些单子在任意区间里都查不出来；采购单列表不提供时间区间，要货单列表按 `create_time` 筛。
+- 盘点单例外：它有业务日期 `check_date`，列表却按 `IFNULL(effective_time, create_time)` 筛（`WmsStocktakeServiceImpl` 的 `pageStocktake`），而列表那一列显示的是清点日期，于是筛选列与展示列不同源——12 月清点、1 月审核生效的单子落在 1 月的区间里。`check_date` 是 `date`，与入参的 `datetime` 区间比较要按整天粒度核对边界，改之前必须连盘点列表页一起回归。
+- 已知的例外有两处口径不同源，都记在这里而不是留给下一个人踩：`ReportServiceImpl` 的采购与供应商统计按 `purchase_order.create_time` 归期（稳定，但补录单会算进录入当月）；`SupplierFulfillmentServiceImpl` 的供应商「本月完结额」按 `purchase_order.update_time` 归期，而采购单没有完结时间列，改备注或走异常都会刷新 `update_time`，把上月业绩挪进本月。两处都要等流转台账给出「进入已收货」的那一笔才换成事件时间。
+- 作废窗口是业务日期与服务器时钟的双条件：`requireWithinVoidWindow` 判业务日期是否落在当日或次日，回填更早的单据照样能登记，只是落库后不能再作废，跨期只能走退货。
+- 时钟只有一个来源：应用服务器本地时区，不做跨时区换算。日期判定用 `LocalDate`，截止与逾期判定用 `LocalDateTime`；同一方法内既比日期又比时刻时只取一次当前时间再派生，避免跨午夜时两次取值差一天。
+- 新增单据表必须带一列人填的业务日期，不要复用 `create_time` 当归属期。
 
 ## 组织、账号与权限
 

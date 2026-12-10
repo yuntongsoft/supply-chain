@@ -5,6 +5,7 @@ import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.DistributedLock;
 import com.supplychain.common.util.IdListParser;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
@@ -306,8 +307,8 @@ public class PurchaseOrderFromWonQuotesCreator {
                 
                 // 使用汇总后的门店要货数量
                 orderItem.setQuantity(allocation.getQuantity());
-                orderItem.setUnitPrice(effectivePrice);
-                orderItem.setSubtotal(effectivePrice.multiply(allocation.getQuantity()));
+                orderItem.setUnitPrice(DecimalScale.price(effectivePrice));
+                orderItem.setSubtotal(DecimalScale.subtotal(effectivePrice, allocation.getQuantity()));
                 
                 // 初始化配货状态
                 orderItem.setPickingStatus(StatusEnum.PickingStatus.UNPICKED.getValue()); // 0-未配货

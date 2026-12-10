@@ -35,7 +35,7 @@
         <template #default="{ row }">{{ formatQty(row.quantity) }}</template>
       </el-table-column>
       <el-table-column label="单价(元)" width="100" align="right">
-        <template #default="{ row }">{{ formatMoney(row.unitPrice) }}</template>
+        <template #default="{ row }">{{ formatUnitPrice(row.unitPrice) }}</template>
       </el-table-column>
       <el-table-column label="小计(元)" width="110" align="right">
         <template #default="{ row }">{{ formatMoney((row.unitPrice || 0) * (row.quantity || 0)) }}</template>
@@ -71,7 +71,7 @@ import ApprovalRiskPanel from '@/components/ApprovalRiskPanel.vue'
 import { purchaseOrderApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatMoney, formatQty } from '@/utils/format'
+import { formatMoney, formatQty, formatUnitPrice } from '@/utils/format'
 import type { PurchaseOrder } from '../types'
 
 const props = defineProps<{

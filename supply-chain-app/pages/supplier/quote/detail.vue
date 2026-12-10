@@ -71,7 +71,7 @@
           <view class="detail-row">
             <text class="detail-label">报价单价</text>
             <!-- 空单位不再显示孤立的斜杠；负价（历史脏数据）高亮标注 -->
-            <text class="detail-value price-value" :class="{ 'abnormal-text': isNegative(item.unitPrice) }">¥{{ formatNumber(item.unitPrice) }}{{ unitSuffix(item.unit) }}<text v-if="isNegative(item.unitPrice)" class="abnormal-tag"> 价格异常</text></text>
+            <text class="detail-value price-value" :class="{ 'abnormal-text': isNegative(item.unitPrice) }">¥{{ formatUnitPrice(item.unitPrice) }}{{ unitSuffix(item.unit) }}<text v-if="isNegative(item.unitPrice)" class="abnormal-tag"> 价格异常</text></text>
           </view>
 
           <view class="detail-row" v-if="item.quantity">
@@ -92,7 +92,7 @@
 
           <view class="detail-row" v-if="item.purchasePrice">
             <text class="detail-label">采购价</text>
-            <text class="detail-value">¥{{ formatNumber(item.purchasePrice) }}</text>
+            <text class="detail-value">¥{{ formatUnitPrice(item.purchasePrice) }}</text>
           </view>
 
           <view class="detail-row" v-if="item.purchaseQuantity">
@@ -141,7 +141,7 @@
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getMyQuoteDetail, getSupplierInquiryDetail, withdrawSupplierQuote } from '../../../utils/supplier-api'
-import { getDictLabel, getDictValue, getUnitLabel, formatQty } from '../../../utils/dict'
+import { getDictLabel, getDictValue, getUnitLabel, formatQty, formatUnitPrice } from '../../../utils/dict'
 
 const loading = ref(true)
 const quoteData = ref(null)

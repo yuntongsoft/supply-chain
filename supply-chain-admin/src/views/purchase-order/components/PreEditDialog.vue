@@ -39,11 +39,11 @@
           <el-table-column prop="quantity" label="数量" width="90" align="right" />
           <el-table-column prop="unitPrice" label="单价(元)" width="110" align="right">
             <template #default="{ row }">
-              <el-input-number v-model="row.unitPrice" :precision="2" :step="0.1" :min="0" size="small" controls-position="right" style="width:100%" />
+              <el-input-number v-model="row.unitPrice" :precision="4" :step="0.1" :min="0" size="small" controls-position="right" style="width:100%" />
             </template>
           </el-table-column>
           <el-table-column prop="subtotal" label="小计(元)" width="120" align="right">
-            <template #default="{ row }">¥{{ ((row.unitPrice || 0) * (row.quantity || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 }) }}</template>
+            <template #default="{ row }">{{ formatMoney((row.unitPrice || 0) * (row.quantity || 0)) }}</template>
           </el-table-column>
         </el-table>
       </el-form>
@@ -67,6 +67,7 @@ import { ElMessage } from 'element-plus'
 import { purchaseOrderApi } from '@/api'
 import { useDict } from '@/utils/dict'
 import { formatDate } from '@/utils/date'
+import { formatMoney } from '@/utils/format'
 import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 import type { AiPurchaseDraft } from '../types'
 

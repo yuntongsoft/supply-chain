@@ -132,7 +132,7 @@
             v-model="row.unitPrice"
             :min="0"
             :step="0.1"
-            :precision="2"
+            :precision="4"
             size="small"
             controls-position="right"
             :placeholder="'供货价'"

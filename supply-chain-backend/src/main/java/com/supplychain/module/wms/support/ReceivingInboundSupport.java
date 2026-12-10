@@ -3,6 +3,7 @@ package com.supplychain.module.wms.support;
 import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderItem;
 import com.supplychain.module.store.entity.ReceivingItem;
@@ -106,7 +107,7 @@ public class ReceivingInboundSupport {
             // 破损品不进可用库存，只落 damaged_qty 供索赔与异常统计
             BigDecimal qualified = actual.subtract(damaged).max(BigDecimal.ZERO);
             BigDecimal unitPrice = orderItem != null ? nvl(orderItem.getUnitPrice()) : BigDecimal.ZERO;
-            BigDecimal amount = unitPrice.multiply(qualified);
+            BigDecimal amount = DecimalScale.subtotal(unitPrice, qualified);
 
             WmsInboundItem inboundItem = new WmsInboundItem();
             inboundItem.setInboundId(inbound.getId());

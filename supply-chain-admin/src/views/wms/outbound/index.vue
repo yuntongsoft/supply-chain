@@ -162,7 +162,7 @@
                   <template #default="{ row }">{{ formatQty(row.quantity) }}</template>
                 </el-table-column>
                 <el-table-column label="采购单价(元)" width="110" align="right">
-                  <template #default="{ row }">{{ formatMoney(row.unitPrice) }}</template>
+                  <template #default="{ row }">{{ formatUnitPrice(row.unitPrice) }}</template>
                 </el-table-column>
                 <el-table-column label="退货数量" width="130" align="center">
                   <template #default="{ row }">
@@ -205,7 +205,7 @@
               </el-table-column>
               <el-table-column label="单价(元)" width="120" align="center">
                 <template #default="{ row }">
-                  <el-input-number v-model="row.unitPrice" :min="0" :precision="2" :controls="false" size="small" style="width: 96px" />
+                  <el-input-number v-model="row.unitPrice" :min="0" :precision="4" :controls="false" size="small" style="width: 96px" />
                 </template>
               </el-table-column>
               <el-table-column label="备注" min-width="140">
@@ -324,7 +324,7 @@
           <template #default="{ row }">{{ formatQty(row.outboundQty) }}</template>
         </el-table-column>
         <el-table-column label="单价(元)" width="100" align="right">
-          <template #default="{ row }">{{ formatMoney(row.unitPrice) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.unitPrice) }}</template>
         </el-table-column>
         <el-table-column label="金额(元)" width="110" align="right">
           <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
@@ -367,7 +367,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatMoney, formatQty } from '@/utils/format'
+import { formatMoney, formatQty, formatUnitPrice } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 import { WMS_OUTBOUND_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 

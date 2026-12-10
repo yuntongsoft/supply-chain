@@ -9,6 +9,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
@@ -40,7 +41,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -378,7 +378,7 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
             item.setProductName(nullToEmpty(product.getProductName()));
             item.setSpecification(nullToEmpty(product.getSpecification()));
             item.setUnit(nullToEmpty(product.getUnit()));
-            item.setOutboundQty(source.getOutboundQty());
+            item.setOutboundQty(DecimalScale.quantity(source.getOutboundQty()));
             item.setRemark(nullToEmpty(source.getRemark()));
 
             BigDecimal orderItemPrice = null;
@@ -394,9 +394,9 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
             if (unitPrice == null) {
                 unitPrice = product.getReferencePrice();
             }
-            item.setUnitPrice(unitPrice);
+            item.setUnitPrice(DecimalScale.price(unitPrice));
             item.setAmount(unitPrice == null ? BigDecimal.ZERO
-                    : unitPrice.multiply(item.getOutboundQty()).setScale(2, RoundingMode.HALF_UP));
+                    : DecimalScale.subtotal(unitPrice, item.getOutboundQty()));
             items.add(item);
         }
         return items;

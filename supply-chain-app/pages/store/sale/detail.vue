@@ -70,7 +70,7 @@
             </view>
             <view class="qty-line">
               <text class="qty-pill qty-pill-sale">{{ formatQty(item.qty) }}{{ getUnitLabel(item.unit) }}</text>
-              <text class="qty-pill">单价 ¥{{ Number(item.salePrice || 0).toFixed(2) }}</text>
+              <text class="qty-pill">单价 ¥{{ formatUnitPrice(item.salePrice, '0.00') }}</text>
               <text class="qty-pill">实收 ¥{{ Number(item.netAmount || 0).toFixed(2) }}</text>
               <text v-if="Number(item.returnedQty) > 0" class="qty-pill qty-pill-return">
                 已退 {{ formatQty(item.returnedQty) }}{{ getUnitLabel(item.unit) }}
@@ -113,7 +113,7 @@ import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import EmptyState from '../../../components/EmptyState.vue'
 import { cancelStoreSale, getStoreSaleDetail } from '../../../utils/store-api'
-import { formatQty, getUnitLabel } from '../../../utils/dict'
+import { formatQty, formatUnitPrice, getUnitLabel } from '../../../utils/dict'
 import { getSaleStatusLabel, getSaleSourceLabel } from '../../../utils/status.js'
 
 /** 销售单状态 → 标签色，取值与后端 SaleConstants 一致 */

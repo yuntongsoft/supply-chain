@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.module.inquiry.entity.InquiryOrder;
 import com.supplychain.module.inquiry.entity.InquiryOrderItem;
 import com.supplychain.module.inquiry.entity.Quote;
@@ -54,7 +55,7 @@ public class InquiryPriceSupport {
         }
         int affected = quoteItemMapper.update(null,
                 new LambdaUpdateWrapper<QuoteItem>()
-                        .set(QuoteItem::getPurchasePrice, purchasePrice)
+                        .set(QuoteItem::getPurchasePrice, DecimalScale.price(purchasePrice))
                         .eq(QuoteItem::getId, quoteItemId));
         if (affected == 0) {
             throw new BusinessException("RESOURCE_NOT_FOUND", "报价明细不存在");
@@ -77,7 +78,7 @@ public class InquiryPriceSupport {
         }
         int affected = quoteItemMapper.update(null,
                 new LambdaUpdateWrapper<QuoteItem>()
-                        .set(QuoteItem::getActualSupplyQuantity, actualSupplyQuantity)
+                        .set(QuoteItem::getActualSupplyQuantity, DecimalScale.quantity(actualSupplyQuantity))
                         .eq(QuoteItem::getId, quoteItemId));
         if (affected == 0) {
             throw new BusinessException("RESOURCE_NOT_FOUND", "报价明细不存在");
@@ -155,10 +156,10 @@ public class InquiryPriceSupport {
 
         QuoteItem updateItem = new QuoteItem();
         updateItem.setId(quoteItem.getId());
-        updateItem.setUnitPrice(unitPrice);
-        updateItem.setActualSupplyQuantity(actualSupplyQuantity);
-        updateItem.setMaxSupplyQuantity(actualSupplyQuantity);
-        updateItem.setSubtotal(unitPrice.multiply(actualSupplyQuantity));
+        updateItem.setUnitPrice(DecimalScale.price(unitPrice));
+        updateItem.setActualSupplyQuantity(DecimalScale.quantity(actualSupplyQuantity));
+        updateItem.setMaxSupplyQuantity(DecimalScale.quantity(actualSupplyQuantity));
+        updateItem.setSubtotal(DecimalScale.subtotal(unitPrice, actualSupplyQuantity));
         quoteItemMapper.updateById(updateItem);
 
         log.info("[采购员设定采购价] 完成: quoteItemId={}, unitPrice={}, actualSupplyQuantity={}",

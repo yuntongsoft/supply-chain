@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.product.entity.Product;
 import com.supplychain.module.sales.dto.SaleOrderDTO;
@@ -77,12 +78,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SaleOrderServiceImpl implements SaleOrderService {
-
-    /** 金额精度，与 sale_order.gross_amount decimal(14,2) 一致 */
-    private static final int MONEY_SCALE = 2;
-
-    /** 单价精度，与 sale_order_item.sale_price decimal(12,4) 一致 */
-    private static final int PRICE_SCALE = 4;
 
     private static final int MAX_IMPORT_ROWS = 5000;
 
@@ -648,8 +643,8 @@ public class SaleOrderServiceImpl implements SaleOrderService {
         moveOrder.sort(Comparator.comparing(SaleOrderItem::getProductId));
         for (SaleOrderItem item : moveOrder) {
             InventoryMoveResult move = salesSupport.moveSaleOut(order, item, operatorId, operatorName);
-            item.setCostUnit(move.getUnitCost().setScale(PRICE_SCALE, RoundingMode.HALF_UP));
-            item.setCostAmount(move.getCostAmount().abs().setScale(MONEY_SCALE, RoundingMode.HALF_UP));
+            item.setCostUnit(DecimalScale.price(move.getUnitCost()));
+            item.setCostAmount(DecimalScale.amount(move.getCostAmount().abs()));
             totalCostAmount = totalCostAmount.add(item.getCostAmount());
         }
         for (SaleOrderItem item : items) {
@@ -688,7 +683,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
         List<SaleOrderItem> items = new ArrayList<>(sourceItems.size());
         for (SaleOrderSaveVO.Item source : sourceItems) {
             Product product = productMap.get(source.getProductId());
-            BigDecimal qty = nvl(source.getQty()).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+            BigDecimal qty = DecimalScale.quantity(nvl(source.getQty()));
             if (qty.signum() <= 0) {
                 throw new BusinessException("PARAM_INVALID",
                         String.format("商品[%s]销售数量必须大于 0", nullToEmpty(product.getProductName())));
@@ -705,7 +700,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
                 throw new BusinessException("PARAM_INVALID",
                         String.format("商品[%s]未填写成交价，且商品资料没有参考价", nullToEmpty(product.getProductName())));
             }
-            item.setSalePrice(price.setScale(PRICE_SCALE, RoundingMode.HALF_UP));
+            item.setSalePrice(DecimalScale.price(price));
             item.setDiscountAmount(nvl(source.getDiscountAmount()));
             item.setRemark(nullToEmpty(source.getRemark()));
             items.add(item);
@@ -720,9 +715,9 @@ public class SaleOrderServiceImpl implements SaleOrderService {
     private void applyDiscounts(List<SaleOrderItem> items, BigDecimal docDiscount) {
         BigDecimal totalLineNet = BigDecimal.ZERO;
         for (SaleOrderItem item : items) {
-            BigDecimal gross = item.getQty().multiply(item.getSalePrice()).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+            BigDecimal gross = DecimalScale.subtotal(item.getSalePrice(), item.getQty());
             item.setGrossAmount(gross);
-            BigDecimal lineDiscount = nvl(item.getDiscountAmount()).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+            BigDecimal lineDiscount = DecimalScale.amount(nvl(item.getDiscountAmount()));
             if (lineDiscount.signum() < 0) {
                 throw new BusinessException("DISCOUNT_INVALID", "行折扣不能为负数");
             }
@@ -735,7 +730,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
             totalLineNet = totalLineNet.add(item.getNetAmount());
         }
 
-        BigDecimal doc = nvl(docDiscount).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal doc = DecimalScale.amount(nvl(docDiscount));
         if (doc.signum() < 0) {
             throw new BusinessException("DISCOUNT_INVALID", "整单折扣不能为负数");
         }
@@ -751,8 +746,8 @@ public class SaleOrderServiceImpl implements SaleOrderService {
         BigDecimal allocated = BigDecimal.ZERO;
         for (SaleOrderItem item : items) {
             BigDecimal exact = doc.multiply(item.getNetAmount())
-                    .divide(totalLineNet, MONEY_SCALE + 4, RoundingMode.HALF_UP);
-            BigDecimal share = exact.setScale(MONEY_SCALE, RoundingMode.DOWN);
+                    .divide(totalLineNet, DecimalScale.AMOUNT + 4, RoundingMode.HALF_UP);
+            BigDecimal share = exact.setScale(DecimalScale.AMOUNT, RoundingMode.DOWN);
             fractions.add(exact.subtract(share));
             shares.add(share);
             allocated = allocated.add(share);

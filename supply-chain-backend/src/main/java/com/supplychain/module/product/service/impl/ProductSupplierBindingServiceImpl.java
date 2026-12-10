@@ -6,6 +6,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.enums.SupplierTypeEnum;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.module.product.dto.ProductBindingListDTO;
 import com.supplychain.module.product.dto.ProductSupplierBindingDTO;
 import com.supplychain.module.product.entity.Product;
@@ -224,7 +225,7 @@ public class ProductSupplierBindingServiceImpl implements ProductSupplierBinding
             binding.setProductId(productId);
             binding.setSupplierId(dto.getSupplierId());
             binding.setSupplierType(dto.getSupplierType());
-            binding.setSupplyPrice(dto.getSupplyPrice());
+            binding.setSupplyPrice(DecimalScale.price(dto.getSupplyPrice()));
             binding.setSupplyCycle(dto.getSupplyCycle());
             binding.setStatus(StatusEnum.CommontStatus.ENABLED.getValue());
             binding.setRemark(dto.getRemark());

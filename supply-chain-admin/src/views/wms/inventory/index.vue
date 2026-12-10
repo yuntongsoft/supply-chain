@@ -40,7 +40,7 @@
           <template #default="{ row }">{{ formatQty(row.availableQty) }}</template>
         </el-table-column>
         <el-table-column label="单位成本(元)" min-width="120" align="right">
-          <template #default="{ row }">{{ formatUnitCost(row.unitCost) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.unitCost) }}</template>
         </el-table-column>
         <el-table-column label="库存金额(元)" min-width="120" align="right">
           <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
@@ -87,7 +87,7 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatMoney, formatQty, formatUnitCost } from '@/utils/format'
+import { formatMoney, formatQty, formatUnitPrice } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 
 interface WmsInventory {

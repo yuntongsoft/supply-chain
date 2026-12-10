@@ -212,6 +212,23 @@ class AiQuoteRecognitionSupportTest {
         assertEquals(new BigDecimal("1250.00"), dto.getItems().get(0).getUnitPrice());
     }
 
+    /** 表格里的单价常是公式结果（8.57142857），原样回填会被输入框的位数校验挡下，供应商只能重录 */
+    @Test
+    void valuesBeyondTheColumnScaleAreNarrowedWithANote() {
+        givenOpenInquiry();
+        givenItems(milk());
+        givenWarrantyDict();
+
+        SupplierQuoteRecognitionDTO dto = support.recognize(INQUIRY_ID, SUPPLIER_ID,
+                csv("商品名称,单价,可供量\n蒙牛纯牛奶,8.57142857,100.567\n"), null);
+
+        SupplierQuoteRecognitionDTO.Suggestion row = dto.getItems().get(0);
+        assertEquals(new BigDecimal("8.5714"), row.getUnitPrice());
+        assertEquals(new BigDecimal("100.57"), row.getMaxSupplyQuantity());
+        assertTrue(row.getNote().contains("单价按可填位数取整为 8.5714"), row.getNote());
+        assertTrue(row.getNote().contains("可供量按可填位数取整为 100.57"), row.getNote());
+    }
+
     @Test
     void duplicateRowsFillOnlyTheFirst() {
         givenOpenInquiry();

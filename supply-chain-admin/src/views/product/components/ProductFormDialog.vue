@@ -59,7 +59,7 @@
       <el-row :gutter="20">
         <el-col :span="12">
           <el-form-item label="参考价(元)" prop="referencePrice">
-            <el-input-number v-model="form.referencePrice" :min="0" :precision="2" :step="0.1" style="width:100%" controls-position="right" />
+            <el-input-number v-model="form.referencePrice" :min="0" :precision="4" :step="0.1" style="width:100%" controls-position="right" />
           </el-form-item>
         </el-col>
         <el-col :span="12">

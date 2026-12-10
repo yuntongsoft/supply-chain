@@ -70,10 +70,10 @@
         </el-table-column>
         <el-table-column prop="quantity" label="数量" width="90" align="right" />
         <el-table-column prop="unitPrice" label="单价(元)" width="110" align="right">
-          <template #default="{ row }">¥{{ row.unitPrice?.toLocaleString(undefined, { minimumFractionDigits: 2 }) || '0.00' }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.unitPrice) }}</template>
         </el-table-column>
         <el-table-column prop="subtotal" label="小计(元)" width="120" align="right">
-          <template #default="{ row }">¥{{ ((row.unitPrice || 0) * (row.quantity || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 }) }}</template>
+          <template #default="{ row }">{{ formatMoney(row.subtotal) }}</template>
         </el-table-column>
       </el-table>
 
@@ -168,6 +168,7 @@ import ApprovalRiskPanel from '@/components/ApprovalRiskPanel.vue'
 import { purchaseOrderApi } from '@/api'
 import { ElMessage } from 'element-plus'
 import { useDict } from '@/utils/dict'
+import { formatMoney, formatUnitPrice } from '@/utils/format'
 import { PURCHASE_ORDER_STATUS_TAGS, getStatusTagType, type StatusTagType } from '@/utils/status'
 
 const { getDictLabel } = useDict()
@@ -185,6 +186,7 @@ interface OrderItemLine {
   unit?: string
   quantity?: number
   unitPrice?: number
+  subtotal?: number
 }
 
 /** 采购单详情（订单头 + 明细） */

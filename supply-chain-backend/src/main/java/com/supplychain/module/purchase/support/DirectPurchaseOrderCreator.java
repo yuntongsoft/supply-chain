@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.enums.InquiryModeEnum;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.DistributedLock;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.dto.QuoteItemDTO;
@@ -376,9 +377,8 @@ public class DirectPurchaseOrderCreator {
                     throw new BusinessException("PARAM_INVALID",
                             "商品「" + quoteItem.getProductName() + "」报价单价异常，无法生成采购单，请核实报价数据");
                 }
-                orderItem.setUnitPrice(effectivePrice);
-                orderItem.setSubtotal(effectivePrice.multiply(sqi.getQuantity())
-                        .setScale(2, java.math.RoundingMode.HALF_UP));
+                orderItem.setUnitPrice(DecimalScale.price(effectivePrice));
+                orderItem.setSubtotal(DecimalScale.subtotal(effectivePrice, sqi.getQuantity()));
                 orderItem.setPickingStatus(StatusEnum.PickingStatus.UNPICKED.getValue());
                 orderItem.setPickedQuantity(BigDecimal.ZERO);
 

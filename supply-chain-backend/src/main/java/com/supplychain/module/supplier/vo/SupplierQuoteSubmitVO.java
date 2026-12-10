@@ -66,7 +66,7 @@ public class SupplierQuoteSubmitVO {
 
         @NotNull(message = "单价不能为空")
         @DecimalMin(value = "0.01", message = "单价必须大于0")
-        @Digits(integer = 8, fraction = 2, message = "单价最多8位整数、2位小数")
+        @Digits(integer = 8, fraction = 4, message = "单价最多8位整数、4位小数")
         @Schema(description = "单价", required = true)
         private BigDecimal unitPrice;
 

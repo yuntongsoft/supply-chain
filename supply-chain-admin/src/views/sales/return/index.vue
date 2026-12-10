@@ -151,7 +151,7 @@
                 </template>
               </el-table-column>
               <el-table-column label="原净额单价(元)" width="120" align="right">
-                <template #default="{ row }">{{ formatMoney(row.refundPrice) }}</template>
+                <template #default="{ row }">{{ formatUnitPrice(row.refundPrice) }}</template>
               </el-table-column>
               <template #empty>
                 <el-empty :image-size="60" description="请选择原销售单后加载可退明细" />
@@ -207,13 +207,13 @@
           <template #default="{ row }">{{ formatQty(row.qty) }}</template>
         </el-table-column>
         <el-table-column label="退款单价" width="100" align="right">
-          <template #default="{ row }">{{ formatMoney(row.refundPrice) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.refundPrice) }}</template>
         </el-table-column>
         <el-table-column label="退款金额" width="100" align="right">
           <template #default="{ row }">{{ formatMoney(row.refundAmount) }}</template>
         </el-table-column>
         <el-table-column label="成本单价" width="100" align="right">
-          <template #default="{ row }">{{ formatMoney(row.costUnit) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.costUnit) }}</template>
         </el-table-column>
         <el-table-column label="冲减成本" width="100" align="right">
           <template #default="{ row }">{{ formatMoney(row.costAmount) }}</template>
@@ -251,7 +251,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatMoney, formatQty } from '@/utils/format'
+import { formatMoney, formatQty, formatUnitPrice } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 
 interface ReturnItem {

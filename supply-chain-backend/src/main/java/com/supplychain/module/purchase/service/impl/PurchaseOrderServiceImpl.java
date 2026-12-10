@@ -9,6 +9,7 @@ import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.purchase.dto.ManualPurchaseCandidateDTO;
 import com.supplychain.module.purchase.dto.ManualPurchaseRequestDTO;
@@ -425,9 +426,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                     }
                     PurchaseOrderItem updateItem = new PurchaseOrderItem();
                     updateItem.setId(itemVO.getId());
-                    updateItem.setUnitPrice(itemVO.getUnitPrice());
-                    // 重新计算小计 = 单价 × 数量
-                    updateItem.setSubtotal(itemVO.getUnitPrice().multiply(existItem.getQuantity()));
+                    updateItem.setUnitPrice(DecimalScale.price(itemVO.getUnitPrice()));
+                    // 重新计算小计 = 落库口径的单价 × 数量
+                    updateItem.setSubtotal(DecimalScale.subtotal(itemVO.getUnitPrice(), existItem.getQuantity()));
                     purchaseOrderItemMapper.updateById(updateItem);
                     priceChanged = true;
                     

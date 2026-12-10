@@ -9,6 +9,7 @@ import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.DistributedLock;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.entity.InquiryOrder;
@@ -36,7 +37,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -56,9 +56,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SupplierQuoteServiceImpl implements SupplierQuoteService {
-
-    /** 与 quote_item.subtotal / quote.total_amount 的 decimal(12,2) 精度对齐 */
-    private static final BigDecimal MAX_SUBTOTAL = new BigDecimal("9999999999.99");
 
     /**
      * 报价识别留下的两种草稿行：图片与 PDF 通道记 quote_ocr，表格靠模型认表头时记 quote_sheet_mapping。
@@ -503,19 +500,19 @@ public class SupplierQuoteServiceImpl implements SupplierQuoteService {
             item.setSpecification(itemVO.getSpecification() != null ? itemVO.getSpecification() : "");
             item.setUnit(itemVO.getUnit() != null ? itemVO.getUnit() : "");
             
-            item.setUnitPrice(itemVO.getUnitPrice());
-            item.setQuantity(itemVO.getQuantity());
-            item.setMaxSupplyQuantity(itemVO.getMaxSupplyQuantity());
-            
-            // 计算小计，金额上限与 subtotal decimal(12,2) 列保持一致
-            if (item.getUnitPrice() != null && item.getQuantity() != null) {
-                BigDecimal subtotal = item.getUnitPrice().multiply(item.getQuantity()).setScale(2, RoundingMode.HALF_UP);
-                if (subtotal.compareTo(MAX_SUBTOTAL) > 0) {
+            item.setUnitPrice(DecimalScale.price(itemVO.getUnitPrice()));
+            item.setQuantity(DecimalScale.quantity(itemVO.getQuantity()));
+            item.setMaxSupplyQuantity(DecimalScale.quantity(itemVO.getMaxSupplyQuantity()));
+
+            // 小计由落库口径的单价算出，保证「库里的单价 × 数量 = 库里的金额」成立
+            BigDecimal subtotal = DecimalScale.subtotal(item.getUnitPrice(), item.getQuantity());
+            if (subtotal != null) {
+                if (subtotal.compareTo(DecimalScale.MAX_AMOUNT) > 0) {
                     throw new BusinessException("报价金额超出上限，请核对单价与数量");
                 }
                 item.setSubtotal(subtotal);
                 totalAmount = totalAmount.add(subtotal);
-                if (totalAmount.compareTo(MAX_SUBTOTAL) > 0) {
+                if (totalAmount.compareTo(DecimalScale.MAX_AMOUNT) > 0) {
                     throw new BusinessException("报价总金额超出上限，请核对单价与数量");
                 }
                 log.trace("明细 {}: 单价={}, 数量={}, 小计={}", 

@@ -20,10 +20,10 @@
             <el-table-column prop="inquiryNo" label="询价单号" width="180" />
             <el-table-column prop="productName" label="商品名称" min-width="140" />
             <el-table-column prop="unitPrice" label="报价单价(元)" width="120" align="right">
-              <template #default="{ row }">{{ row.unitPrice ? Number(row.unitPrice).toFixed(2) : '-' }}</template>
+              <template #default="{ row }">{{ row.unitPrice ? formatUnitPrice(row.unitPrice) : '-' }}</template>
             </el-table-column>
             <el-table-column prop="subtotal" label="报价小计(元)" width="140" align="right">
-              <template #default="{ row }">{{ row.subtotal ? Number(row.subtotal).toLocaleString(undefined, { minimumFractionDigits: 2 }) : '-' }}</template>
+              <template #default="{ row }">{{ row.subtotal ? formatMoney(row.subtotal) : '-' }}</template>
             </el-table-column>
             <el-table-column prop="submitTime" label="报价时间" width="180" align="center" />
             <el-table-column label="结果" width="100" align="center">
@@ -56,7 +56,7 @@
               <template #default="{ row }">{{ row.itemCount || 0 }}</template>
             </el-table-column>
             <el-table-column prop="totalAmount" label="订单金额(元)" width="140" align="right">
-              <template #default="{ row }">{{ row.totalAmount ? Number(row.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 }) : '-' }}</template>
+              <template #default="{ row }">{{ row.totalAmount ? formatMoney(row.totalAmount) : '-' }}</template>
             </el-table-column>
             <el-table-column prop="createTime" label="下单时间" width="180" align="center" />
             <el-table-column label="状态" width="120" align="center">
@@ -94,7 +94,7 @@
               </template>
             </el-table-column>
             <el-table-column prop="supplyPrice" label="协议供货价(元)" width="140" align="right">
-              <template #default="{ row }">{{ row.supplyPrice ? Number(row.supplyPrice).toFixed(2) : '-' }}</template>
+              <template #default="{ row }">{{ row.supplyPrice ? formatUnitPrice(row.supplyPrice) : '-' }}</template>
             </el-table-column>
             <el-table-column prop="supplyCycle" label="供货周期(天)" width="120" align="center" />
           </el-table>
@@ -244,6 +244,7 @@ import { ref, reactive, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, FormInstance, FormRules } from 'element-plus'
 import { supplierApi } from '@/api'
+import { formatMoney, formatUnitPrice } from '@/utils/format'
 import PageHeader from '@/components/PageHeader.vue'
 import ContentCard from '@/components/ContentCard.vue'
 import StatCard from '@/components/StatCard.vue'

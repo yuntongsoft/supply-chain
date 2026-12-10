@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.dto.PageResult;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.sales.dto.SaleItemReturnedDTO;
 import com.supplychain.module.sales.dto.SaleReturnDTO;
@@ -54,12 +55,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SaleReturnServiceImpl implements SaleReturnService {
-
-    /** 金额精度，与 sale_return_order.refund_amount decimal(14,2) 一致 */
-    private static final int MONEY_SCALE = 2;
-
-    /** 单价精度，与 sale_return_item.refund_price decimal(12,4) 一致 */
-    private static final int PRICE_SCALE = 4;
 
     private final SaleReturnOrderMapper saleReturnOrderMapper;
     private final SaleReturnItemMapper saleReturnItemMapper;
@@ -182,7 +177,7 @@ public class SaleReturnServiceImpl implements SaleReturnService {
             BigDecimal returnedQty = returnedMap.containsKey(origin.getId())
                     ? nvl(returnedMap.get(origin.getId()).getQty()) : BigDecimal.ZERO;
             BigDecimal remaining = nvl(origin.getQty()).subtract(returnedQty);
-            BigDecimal qty = source.getQty().setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+            BigDecimal qty = DecimalScale.quantity(nvl(source.getQty()));
             if (qty.signum() <= 0) {
                 throw new BusinessException("PARAM_INVALID",
                         String.format("商品[%s]退货数量必须大于 0", origin.getProductName()));
@@ -292,13 +287,13 @@ public class SaleReturnServiceImpl implements SaleReturnService {
         boolean fullReturn = returnedQty.add(qty).compareTo(originQty) == 0;
 
         BigDecimal refundPrice = originQty.signum() == 0 ? BigDecimal.ZERO
-                : nvl(origin.getNetAmount()).divide(originQty, PRICE_SCALE, RoundingMode.HALF_UP);
+                : nvl(origin.getNetAmount()).divide(originQty, DecimalScale.PRICE, RoundingMode.HALF_UP);
         BigDecimal refundAmount;
         if (fullReturn) {
             BigDecimal returnedRefund = returned == null ? BigDecimal.ZERO : nvl(returned.getRefundAmount());
             refundAmount = nvl(origin.getNetAmount()).subtract(returnedRefund).max(BigDecimal.ZERO);
         } else {
-            refundAmount = qty.multiply(refundPrice).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+            refundAmount = DecimalScale.subtotal(refundPrice, qty);
         }
 
         BigDecimal costUnit = nvl(origin.getCostUnit());
@@ -307,7 +302,7 @@ public class SaleReturnServiceImpl implements SaleReturnService {
             BigDecimal returnedCost = returned == null ? BigDecimal.ZERO : nvl(returned.getCostAmount());
             costAmount = nvl(origin.getCostAmount()).subtract(returnedCost).max(BigDecimal.ZERO);
         } else {
-            costAmount = qty.multiply(costUnit).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+            costAmount = DecimalScale.subtotal(costUnit, qty);
         }
 
         SaleReturnItem item = new SaleReturnItem();
@@ -318,10 +313,10 @@ public class SaleReturnServiceImpl implements SaleReturnService {
         item.setSpecification(nullToEmpty(origin.getSpecification()));
         item.setUnit(nullToEmpty(origin.getUnit()));
         item.setQty(qty);
-        item.setRefundPrice(refundPrice);
-        item.setRefundAmount(refundAmount.setScale(MONEY_SCALE, RoundingMode.HALF_UP));
+        item.setRefundPrice(DecimalScale.price(refundPrice));
+        item.setRefundAmount(DecimalScale.amount(refundAmount));
         item.setCostUnit(costUnit);
-        item.setCostAmount(costAmount.setScale(MONEY_SCALE, RoundingMode.HALF_UP));
+        item.setCostAmount(DecimalScale.amount(costAmount));
         item.setRemark(nullToEmpty(remark));
         return item;
     }

@@ -14,6 +14,7 @@ import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.ai.AiTrigger;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.module.dict.dto.DictItemDTO;
 import com.supplychain.module.dict.service.DictService;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
@@ -83,8 +84,8 @@ public class AiQuoteRecognitionSupport {
     /** 与图片通道同一个字节天花板：POI 读 xlsx 是把 zip 全展开，20MB 的表能吃掉几百兆堆 */
     private static final int MAX_SHEET_BYTES = 8 * 1024 * 1024;
 
-    /** quote_item.unit_price 是 decimal(10,2) 且提交侧限 8 位整数 */
-    private static final BigDecimal MAX_PRICE = new BigDecimal("99999999.99");
+    /** 与提交侧 @Digits 同一天花板，识别出超上限的值要当场退回手工填写 */
+    private static final BigDecimal MAX_PRICE = DecimalScale.MAX_PRICE;
 
     private static final BigDecimal MIN_QUANTITY = new BigDecimal("0.01");
 
@@ -630,7 +631,19 @@ public class AiQuoteRecognitionSupport {
             notes.add("单价超出可填上限，请手工填写");
             price = null;
         }
+        // 附件里的单价常是公式结果（8.57142857），超过列口径的位数填进输入框就提交不了，
+        // 先按落库口径收敛并说明改成了多少；尾数只是补零的不算改动，不要凭空多一句提示
+        if (price != null && price.stripTrailingZeros().scale() > DecimalScale.PRICE) {
+            BigDecimal scaled = DecimalScale.price(price);
+            notes.add("单价按可填位数取整为 " + scaled.toPlainString());
+            price = scaled;
+        }
         BigDecimal quantity = decimal(row.supplyQuantityText());
+        if (quantity != null && quantity.stripTrailingZeros().scale() > DecimalScale.QUANTITY) {
+            BigDecimal scaled = DecimalScale.quantity(quantity);
+            notes.add("可供量按可填位数取整为 " + scaled.toPlainString());
+            quantity = scaled;
+        }
         if (quantity != null && quantity.compareTo(MIN_QUANTITY) < 0) {
             notes.add("识别到的可供量小于 0.01，请手工填写");
             quantity = null;

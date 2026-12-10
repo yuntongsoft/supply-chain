@@ -20,7 +20,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 库存变动入口的成本落账：移动加权平均、出库取变动前均价、流水成本快照
+ * 库存变动入口的成本落账：移动加权平均、出库取变动前均价、流水成本快照。
+ * 断言里的变动量写成 10.00 而不是 10，是台账数量 decimal(10,2) 的口径
  *
  * @author supply-chain
  * @since 2026-11-29
@@ -44,13 +45,13 @@ class InventoryMovementSupportTest {
         when(inventoryMapper.insert(any(WmsInventory.class))).thenReturn(1);
         when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("0", "0"));
         when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("10")), any())).thenReturn(1);
+                eq(new BigDecimal("10.00")), any())).thenReturn(1);
 
         BigDecimal afterQty = support.move(cmd("10", "8.5"));
 
         assertEquals(0, afterQty.compareTo(new BigDecimal("10")));
         verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("10"), new BigDecimal("8.5000"));
+                new BigDecimal("10.00"), new BigDecimal("8.5000"));
         WmsInventoryLog log = capturedLog();
         assertDecimal("8.5", log.getUnitCost());
         assertDecimal("85.00", log.getCostAmount());
@@ -62,12 +63,12 @@ class InventoryMovementSupportTest {
         when(inventoryMapper.selectOne(any())).thenReturn(inventory("10", "8"));
         when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("10", "8"));
         when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("10")), any())).thenReturn(1);
+                eq(new BigDecimal("10.00")), any())).thenReturn(1);
 
         support.move(cmd("10", "10"));
 
         verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("10"), new BigDecimal("9.0000"));
+                new BigDecimal("10.00"), new BigDecimal("9.0000"));
         WmsInventoryLog log = capturedLog();
         assertDecimal("9", log.getUnitCost());
         assertDecimal("90.00", log.getCostAmount());
@@ -79,12 +80,12 @@ class InventoryMovementSupportTest {
         when(inventoryMapper.selectOne(any())).thenReturn(inventory("20", "9"));
         when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("20", "9"));
         when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("-5")), any())).thenReturn(1);
+                eq(new BigDecimal("-5.00")), any())).thenReturn(1);
 
         support.move(cmd("-5", null));
 
         verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("-5"), new BigDecimal("9.0000"));
+                new BigDecimal("-5.00"), new BigDecimal("9.0000"));
         WmsInventoryLog log = capturedLog();
         assertDecimal("9", log.getUnitCost());
         assertDecimal("-45.00", log.getCostAmount());
@@ -96,12 +97,12 @@ class InventoryMovementSupportTest {
         when(inventoryMapper.selectOne(any())).thenReturn(inventory("10", "8"));
         when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("10", "8"));
         when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("5")), any())).thenReturn(1);
+                eq(new BigDecimal("5.00")), any())).thenReturn(1);
 
         support.move(cmd("5", null));
 
         verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("5"), new BigDecimal("8.0000"));
+                new BigDecimal("5.00"), new BigDecimal("8.0000"));
         WmsInventoryLog log = capturedLog();
         assertDecimal("8", log.getUnitCost());
         assertDecimal("40.00", log.getCostAmount());

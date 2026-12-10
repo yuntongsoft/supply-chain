@@ -112,7 +112,7 @@
           </el-table-column>
           <el-table-column prop="supplyPrice" label="供货价(元)" width="120">
             <template #default="{ row }">
-              <el-input-number v-model="row.supplyPrice" :precision="2" :step="0.1" :min="0" size="small" style="width: 100%" />
+              <el-input-number v-model="row.supplyPrice" :precision="4" :step="0.1" :min="0" size="small" style="width: 100%" />
             </template>
           </el-table-column>
           <el-table-column prop="supplyCycle" label="供货周期(天)" width="130">

@@ -117,13 +117,13 @@
                 <td class="compare-item">报价单价</td>
                 <td v-for="quote in getCurrentProductQuotes()" :key="quote.id" :class="['supplier-column', { selected: isQuoteSelected(quote.id) }]">
                   <template v-if="hasProductInQuote(quote.id, currentProductId)">
-                    <span class="price">¥{{ getProductPrice(quote.id, currentProductId)?.toFixed(2) || '-' }}</span>
+                    <span class="price">{{ formatUnitPrice(getProductPrice(quote.id, currentProductId)) }}</span>
                   </template>
                   <!-- 供应商未报价时，采购员可直接设定采购价 -->
                   <div v-else-if="!isReadOnly && canAward" class="manual-entry">
                     <el-input-number
                         v-model="manualEntries[`${quote.id}-${currentProductId}`].unitPrice"
-                        :min="0" :precision="2" :step="0.1" size="small" style="width: 100px;"
+                        :min="0" :precision="4" :step="0.1" size="small" style="width: 100px;"
                         placeholder="报价"
                     />
                   </div>
@@ -140,7 +140,7 @@
                     const item = quoteList.find((q) => q.id === quote.id)?.items?.find((i) => i.productId === currentProductId)
                     if (item?.id) purchasePrices[String(item.id)] = val ?? item.unitPrice ?? 0
                   }"
-                        :min="0" :precision="2" :step="0.1" size="small" style="width: 110px;"
+                        :min="0" :precision="4" :step="0.1" size="small" style="width: 110px;"
                         :disabled="isReadOnly || !canAward"
                         @focus="initPurchasePrice(quote.id, currentProductId)"
                     />
@@ -151,7 +151,7 @@
               <tr>
                 <td class="compare-item">采购总价</td>
                 <td v-for="quote in getCurrentProductQuotes()" :key="'pt-'+quote.id" :class="['supplier-column', { selected: isQuoteSelected(quote.id) }]">
-                  <span class="total">¥{{ getPurchaseTotal(quote.id, currentProductId)?.toFixed(2) || '-' }}</span>
+                  <span class="total">{{ formatMoney(getPurchaseTotal(quote.id, currentProductId)) }}</span>
                 </td>
               </tr>
               <tr>
@@ -318,7 +318,7 @@
               <tr>
                 <td class="compare-item">小计金额</td>
                 <td v-for="quote in getCurrentProductQuotes()" :key="quote.id" :class="['supplier-column', { selected: isQuoteSelected(quote.id) }]">
-                  <span class="subtotal">¥{{ getProductSubtotal(quote.id, currentProductId)?.toFixed(2) || '-' }}</span>
+                  <span class="subtotal">{{ formatMoney(getProductSubtotal(quote.id, currentProductId)) }}</span>
                 </td>
               </tr>
               <tr>
@@ -460,6 +460,7 @@ import BaseDialog from '@/components/BaseDialog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { inquiryApi, purchaseOrderApi, fileApi, storeApi } from '@/api'
 import { useDict } from '@/utils/dict'
+import { formatMoney, formatUnitPrice } from '@/utils/format'
 import { useUserStore } from '@/store/user'
 import CompareReportPanel from './CompareReportPanel.vue'
 import PriceHistoryDrawer from './PriceHistoryDrawer.vue'

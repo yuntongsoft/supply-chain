@@ -188,6 +188,46 @@ class SaleOrderServiceImplTest {
                         .findFirst().orElseThrow());
     }
 
+    /**
+     * 单价与数量先收敛到列口径再相乘，「单价 × 数量 = 金额」才在库里成立；
+     * 若拿未舍入的乘积去舍分位，12.34567×0.333 会算成 4.11，而库里那两列乘出来是 4.07
+     */
+    @Test
+    void createShouldNarrowPriceAndQtyToTheColumnScaleBeforeMultiplying() {
+        SaleOrderServiceImpl service = newService();
+        when(storeMapper.selectById(STORE_ID)).thenReturn(new Store());
+        when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
+        when(productSupport.requireProducts(anyList(), anyString()))
+                .thenReturn(Map.of(24L, product(24L, "P24", "商品24")));
+        when(salesSupport.moveSaleOut(any(), any(), any(), any())).thenReturn(moveResult("2.34567", "-1.00"));
+        when(saleOrderMapper.insert(any(SaleOrder.class))).thenAnswer(invocation -> {
+            ((SaleOrder) invocation.getArgument(0)).setId(ORDER_ID);
+            return 1;
+        });
+        when(saleOrderItemMapper.insert(any(SaleOrderItem.class))).thenReturn(1);
+
+        SaleOrderSaveVO vo = new SaleOrderSaveVO();
+        vo.setItems(List.of(saveItem(24L, "0.333", "12.34567", null)));
+
+        try (MockedStatic<LoginUserUtil> login = operatorSession()) {
+            service.create(vo, STORE_ID);
+        }
+
+        ArgumentCaptor<SaleOrder> orderCaptor = ArgumentCaptor.forClass(SaleOrder.class);
+        verify(saleOrderMapper).insert(orderCaptor.capture());
+        assertEquals(new BigDecimal("0.33"), orderCaptor.getValue().getTotalQty());
+        assertEquals(new BigDecimal("4.07"), orderCaptor.getValue().getGrossAmount());
+
+        ArgumentCaptor<SaleOrderItem> itemCaptor = ArgumentCaptor.forClass(SaleOrderItem.class);
+        verify(saleOrderItemMapper).insert(itemCaptor.capture());
+        SaleOrderItem item = itemCaptor.getValue();
+        assertEquals(new BigDecimal("12.3457"), item.getSalePrice());
+        assertEquals(new BigDecimal("0.33"), item.getQty());
+        assertEquals(new BigDecimal("4.07"), item.getGrossAmount());
+        assertEquals(new BigDecimal("4.07"), item.getNetAmount());
+        assertEquals(new BigDecimal("2.3457"), item.getCostUnit());
+    }
+
     @Test
     void previewImportListsUnmatchedProductRowsInsteadOfDroppingThem() throws IOException {
         SaleOrderServiceImpl service = newService();

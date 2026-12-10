@@ -277,7 +277,8 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
 
         fillSummary(order, items);
         LocalDateTime now = LocalDateTime.now();
-        LocalDate checkDate = now.toLocalDate();
+        // 建单时门店选的清点日期就是这笔账的归属日，提交只能补缺，不能把已填的改成提交当天
+        LocalDate checkDate = order.getCheckDate() != null ? order.getCheckDate() : now.toLocalDate();
         int rows = stocktakeOrderMapper.update(null, new LambdaUpdateWrapper<WmsStocktakeOrder>()
                 .eq(WmsStocktakeOrder::getId, id)
                 .eq(WmsStocktakeOrder::getStatus, StatusEnum.WmsStocktakeStatus.COUNTING.getValue())

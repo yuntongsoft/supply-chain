@@ -54,7 +54,7 @@
           </el-table-column>
           <el-table-column prop="categoryName" label="品类" width="100" />
           <el-table-column prop="referencePrice" label="参考价(元)" width="100" align="right">
-            <template #default="{ row }">{{ row.referencePrice?.toFixed(2) || '0.00' }}</template>
+            <template #default="{ row }">{{ formatUnitPrice(row.referencePrice) }}</template>
           </el-table-column>
           <el-table-column prop="supplierCount" label="供应商数" width="100" align="center" />
           <el-table-column label="状态" width="100" align="center">
@@ -113,6 +113,7 @@ import ProductFormDialog from './components/ProductFormDialog.vue'
 import { productApi } from '@/api'
 import type { PageResult } from '@/types'
 import { useDict } from '@/utils/dict'
+import { formatUnitPrice } from '@/utils/format'
 
 const { getDictLabel,getDictItems } = useDict()
 

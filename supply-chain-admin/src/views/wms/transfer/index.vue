@@ -270,7 +270,7 @@
           <template #default="{ row }">{{ formatQty(row.transferQty) }}</template>
         </el-table-column>
         <el-table-column label="单价(元)" width="96" align="right">
-          <template #default="{ row }">{{ formatMoney(row.unitPrice) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.unitPrice) }}</template>
         </el-table-column>
         <el-table-column label="金额(元)" width="110" align="right">
           <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
@@ -305,7 +305,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatMoney, formatQty } from '@/utils/format'
+import { formatMoney, formatQty, formatUnitPrice } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 import { WMS_TRANSFER_STATUS_TAGS, getStatusTagType } from '@/utils/status'
 

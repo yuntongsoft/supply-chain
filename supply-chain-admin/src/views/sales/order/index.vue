@@ -344,7 +344,7 @@
           <template #default="{ row }">{{ formatQty(row.qty) }}</template>
         </el-table-column>
         <el-table-column label="成交单价" width="100" align="right">
-          <template #default="{ row }">{{ formatMoney(row.salePrice) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.salePrice) }}</template>
         </el-table-column>
         <el-table-column label="行折扣" width="90" align="right">
           <template #default="{ row }">{{ formatMoney(row.discountAmount) }}</template>
@@ -353,7 +353,7 @@
           <template #default="{ row }">{{ formatMoney(row.netAmount) }}</template>
         </el-table-column>
         <el-table-column label="成本单价" width="100" align="right">
-          <template #default="{ row }">{{ formatMoney(row.costUnit) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.costUnit) }}</template>
         </el-table-column>
         <el-table-column label="成本金额" width="100" align="right">
           <template #default="{ row }">{{ formatMoney(row.costAmount) }}</template>
@@ -401,7 +401,7 @@ import FilterBar from '@/components/FilterBar.vue'
 import RemoteSelect from '@/components/RemoteSelect.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatMoney, formatQty } from '@/utils/format'
+import { formatMoney, formatQty, formatUnitPrice } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 
 interface SaleItem {

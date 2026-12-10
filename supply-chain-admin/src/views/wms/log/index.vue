@@ -64,7 +64,7 @@
           <template #default="{ row }">{{ formatQty(row.afterQty) }}</template>
         </el-table-column>
         <el-table-column label="成本单价(元)" min-width="110" align="right">
-          <template #default="{ row }">{{ formatUnitCost(row.unitCost) }}</template>
+          <template #default="{ row }">{{ formatUnitPrice(row.unitCost) }}</template>
         </el-table-column>
         <el-table-column label="成本金额(元)" min-width="110" align="right">
           <template #default="{ row }">
@@ -111,7 +111,7 @@ import ContentCard from '@/components/ContentCard.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import { fetchAllPages } from '@/utils/fetchAll'
 import { formatDateTimeMinute } from '@/utils/date'
-import { formatQty, formatMoney, formatUnitCost } from '@/utils/format'
+import { formatQty, formatMoney, formatUnitPrice } from '@/utils/format'
 import { useDict } from '@/utils/dict'
 import { WMS_CHANGE_TYPE_TAGS, getStatusTagType } from '@/utils/status'
 

@@ -129,6 +129,7 @@ import ScIcon from '../../../components/ScIcon.vue'
 import EmptyState from '../../../components/EmptyState.vue'
 import { getSupplierInquiryList, getSupplierInquiryStats, getSupplierInfo } from '../../../utils/supplier-api'
 import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
+import { formatUnitPrice } from '../../../utils/dict'
 
 // hero 顶部主色：状态栏底色与之一致，避免系统色与页面色拼接
 const HERO_TOP_COLOR = '#062832'
@@ -371,7 +372,7 @@ async function loadList(isLoadMore = false) {
           deadline: item.deadlineText || item.deadline,
           countdown: item.countdown,
           quotedPrice: item.quotedPrice !== null && item.quotedPrice !== undefined && item.quotedPrice !== ''
-            ? Number(item.quotedPrice).toLocaleString()
+            ? formatUnitPrice(item.quotedPrice)
             : null
         }
       })

@@ -2,6 +2,7 @@ package com.supplychain.module.wms.support;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
@@ -30,11 +31,8 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class InventoryMovementSupport {
 
-    /** 成本单价精度，与 wms_inventory.unit_cost decimal(10,4) 一致 */
+    /** 成本单价精度，与 wms_inventory.unit_cost decimal(12,4) 一致 */
     private static final int COST_SCALE = 4;
-
-    /** 成本金额精度，与 wms_inventory_log.cost_amount decimal(14,2) 一致 */
-    private static final int AMOUNT_SCALE = 2;
 
     private final WmsInventoryMapper inventoryMapper;
     private final WmsInventoryLogMapper inventoryLogMapper;
@@ -62,7 +60,9 @@ public class InventoryMovementSupport {
         if (cmd.getWarehouseId() == null || cmd.getProductId() == null) {
             throw new BusinessException("WMS_MOVE_PARAM_INVALID", "库存变动缺少仓库或商品");
         }
-        BigDecimal delta = cmd.getChangeQty() == null ? BigDecimal.ZERO : cmd.getChangeQty();
+        // 台账数量口径 2 位：先归一再算余额，流水与库存行才是同一批数字
+        BigDecimal delta = cmd.getChangeQty() == null ? BigDecimal.ZERO
+                : DecimalScale.quantity(cmd.getChangeQty());
         if (delta.signum() == 0) {
             return InventoryMoveResult.builder()
                     .afterQty(BigDecimal.ZERO)
@@ -121,12 +121,13 @@ public class InventoryMovementSupport {
      */
     private BigDecimal movingAverage(BigDecimal beforeQty, BigDecimal beforeCost, BigDecimal delta,
                                      BigDecimal inboundUnitCost) {
-        if (delta.signum() <= 0 || inboundUnitCost == null || inboundUnitCost.signum() <= 0) {
+        BigDecimal price = DecimalScale.price(inboundUnitCost);
+        if (delta.signum() <= 0 || price == null || price.signum() <= 0) {
             return beforeCost.setScale(COST_SCALE, RoundingMode.HALF_UP);
         }
         BigDecimal afterQty = beforeQty.add(delta);
         BigDecimal amount = beforeQty.max(BigDecimal.ZERO).multiply(beforeCost)
-                .add(delta.multiply(inboundUnitCost));
+                .add(delta.multiply(price));
         return amount.divide(afterQty, COST_SCALE, RoundingMode.HALF_UP);
     }
 
@@ -201,8 +202,8 @@ public class InventoryMovementSupport {
         entity.setChangeQty(delta);
         entity.setBeforeQty(beforeQty);
         entity.setAfterQty(afterQty);
-        entity.setUnitCost(unitCost);
-        entity.setCostAmount(delta.multiply(unitCost).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP));
+        entity.setUnitCost(DecimalScale.price(unitCost));
+        entity.setCostAmount(DecimalScale.subtotal(unitCost, delta));
         entity.setSourceType(nullToEmpty(cmd.getSourceType()));
         entity.setSourceId(cmd.getSourceId());
         entity.setSourceNo(nullToEmpty(cmd.getSourceNo()));

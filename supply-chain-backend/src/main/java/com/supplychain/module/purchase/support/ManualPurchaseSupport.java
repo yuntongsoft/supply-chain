@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.DistributedLock;
 import com.supplychain.common.util.LoginUserUtil;
 import com.supplychain.module.purchase.dto.ManualPurchaseCandidateDTO;
@@ -29,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -348,8 +348,7 @@ public class ManualPurchaseSupport {
                         "商品「" + agg.getProductName() + "」的剩余需求刚被占用，请刷新后重试");
             }
 
-            BigDecimal subtotal = row.getUnitPrice().multiply(row.getQuantity())
-                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal subtotal = DecimalScale.subtotal(row.getUnitPrice(), row.getQuantity());
             subtotalByAggItem.put(agg.getId(), subtotal);
             totalAmount = totalAmount.add(subtotal);
         }
@@ -375,7 +374,7 @@ public class ManualPurchaseSupport {
             item.setSpecification(agg.getSpecification());
             item.setUnit(agg.getUnit());
             item.setQuantity(row.getQuantity());
-            item.setUnitPrice(row.getUnitPrice());
+            item.setUnitPrice(DecimalScale.price(row.getUnitPrice()));
             item.setSubtotal(subtotalByAggItem.get(row.getAggItemId()));
             item.setPickingStatus(StatusEnum.PickingStatus.UNPICKED.getValue());
             item.setPickedQuantity(BigDecimal.ZERO);

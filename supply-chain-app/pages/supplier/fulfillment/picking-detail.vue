@@ -61,7 +61,7 @@
           <!-- 采购单价 -->
           <view class="detail-row" v-if="item.unitPrice">
             <text class="detail-label">采购单价</text>
-            <text class="detail-value">¥{{ formatPrice(item.unitPrice) }}</text>
+            <text class="detail-value">¥{{ formatUnitPrice(item.unitPrice) }}</text>
           </view>
 
           <!-- 小计金额（实际发货数量 × 单价） -->
@@ -140,7 +140,7 @@ import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import ScIcon from '../../../components/ScIcon.vue'
 import { getSupplierFulfillmentDetail } from '../../../utils/supplier-api.js'
-import { getUnitLabel, formatQty } from '../../../utils/dict.js'
+import { getUnitLabel, formatQty, formatUnitPrice } from '../../../utils/dict.js'
 import { getPurchaseOrderStatusClass, getPurchaseOrderStatusLabel } from '../../../utils/status.js'
 
 const orderId = ref(null)
@@ -232,11 +232,6 @@ function calculateDeposit(item) {
   const qty = parseFloat(item.containerQuantity) || 0
   const price = parseFloat(item.containerDepositPrice) || 0
   return (qty * price).toFixed(2)
-}
-
-function formatPrice(price) {
-  if (price == null) return '-'
-  return parseFloat(price).toFixed(2)
 }
 
 function calcItemAmount(item) {

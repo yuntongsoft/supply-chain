@@ -218,6 +218,22 @@ export function formatQty(value) {
 }
 
 /**
+ * 单价展示保留 2~4 位：单价列落库 4 位，采购员调价后的 8.5721 若显示成 8.57，
+ * 供应商就按 ¥8.57 发货而账单是 ¥8.5721。金额与数量不要用它。
+ * @param {number|string} value - 单价
+ * @param {string} fallback - 空值占位
+ * @returns {string}
+ */
+export function formatUnitPrice(value, fallback = '-') {
+  if (value === null || value === undefined || value === '') return fallback
+  const num = Number(value)
+  if (!isFinite(num)) return String(value)
+  const text = num.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
+  if (!text.includes('.')) return `${text}.00`
+  return text.split('.')[1].length === 1 ? `${text}0` : text
+}
+
+/**
  * 清空字典缓存（用于刷新或退出登录时）
  */
 export function clearDictCache() {

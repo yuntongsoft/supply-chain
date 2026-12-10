@@ -66,9 +66,9 @@
 						<text>{{ suggestionText(goods.id) }}</text>
 					</view>
 					<view class="goods-price-row" v-if="goods.supplyPrice !== null && goods.supplyPrice !== undefined">
-						<text class="goods-price">¥{{ formatSupplyPrice(goods.supplyPrice) }}</text>
+						<text class="goods-price">¥{{ formatUnitPrice(goods.supplyPrice) }}</text>
 						<text class="goods-price-unit">/{{ getUnitLabel(goods.unit) || '件' }}</text>
-						<text class="goods-min-qty" v-if="Number(goods.supplyMinQty) > 1">起订{{ formatSupplyPrice(goods.supplyMinQty) }}{{ getUnitLabel(goods.unit) || '件' }}</text>
+						<text class="goods-min-qty" v-if="Number(goods.supplyMinQty) > 1">起订{{ formatQty(goods.supplyMinQty) }}{{ getUnitLabel(goods.unit) || '件' }}</text>
 					</view>
 					<view class="goods-bottom">
 						<text class="goods-unit">单位: {{ getUnitLabel(goods.unit) || '-' }}</text>
@@ -119,7 +119,8 @@
 	import {
 		getDictItems,
 		getUnitLabel,
-		formatQty
+		formatQty,
+		formatUnitPrice
 	} from '../../../utils/dict'
 
 	const loading = ref(false)
@@ -194,12 +195,6 @@
 		const item = suggestionOf(productId)
 		if (!item || item.status !== 1 || item.suggestedQty == null) return ''
 		return `建议补货 ${formatQty(item.suggestedQty)}${getUnitLabel(item.unit, '件')}`
-	}
-
-	// 供货价金额展示：统一两位小数，避免 5.2 / 5.20 两种形态混排
-	function formatSupplyPrice(price) {
-		const num = Number(price)
-		return isNaN(num) ? '0.00' : num.toFixed(2)
 	}
 
 	async function fetchSuggestions() {

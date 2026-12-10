@@ -21,9 +21,9 @@
         <tr v-for="row in rows" :key="row.key">
           <td>{{ row.productName }}</td>
           <td>{{ row.supplierName }}</td>
-          <td>¥{{ row.unitPrice.toFixed(2) }}</td>
+          <td>{{ formatUnitPrice(row.unitPrice) }}</td>
           <td>{{ row.quantityText }}</td>
-          <td>¥{{ row.subtotal.toFixed(2) }}</td>
+          <td>{{ formatMoney(row.subtotal) }}</td>
           <td>
             <el-button v-if="!readOnly" link type="primary" @click="$emit('remove', row.quoteId, row.productId)">
               移除
@@ -33,7 +33,7 @@
         <tr class="total-row">
           <td colspan="3" align="right">合计</td>
           <td>{{ totalQuantity }} 件</td>
-          <td class="total-amount">¥{{ totalAmount.toFixed(2) }}</td>
+          <td class="total-amount">{{ formatMoney(totalAmount) }}</td>
           <td></td>
         </tr>
       </tbody>
@@ -44,6 +44,7 @@
 
 <script setup lang="ts">
 import type { SummaryRow } from '../types'
+import { formatMoney, formatUnitPrice } from '@/utils/format'
 
 defineProps<{
   modelValue: boolean

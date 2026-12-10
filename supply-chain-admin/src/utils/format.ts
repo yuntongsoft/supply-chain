@@ -24,8 +24,8 @@ export const formatMoneyWan = (value?: number | string | null): string => {
   return `¥${(num / 10000).toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}万`
 }
 
-/** 成本单价落库精度 4 位，展示保留 2~4 位，避免 9.1234 被截成 9.12 */
-export const formatUnitCost = (value?: number | string | null): string => {
+/** 单价（进价、售价、成本价）落库精度 4 位，展示保留 2~4 位，避免 9.1234 被截成 9.12 */
+export const formatUnitPrice = (value?: number | string | null): string => {
   if (value === null || value === undefined || value === '') return '—'
   const num = Number(value)
   if (!Number.isFinite(num)) return '—'

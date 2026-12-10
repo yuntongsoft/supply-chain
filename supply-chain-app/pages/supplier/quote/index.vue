@@ -97,7 +97,7 @@
                 <text class="form-label">报价单价 (元/{{ getDictLabelStr('product_unit', product.unit) }})</text>
                 <text v-if="product._aiPrice" class="ai-tag">识别填入</text>
               </view>
-              <!-- 不用 v-model，输入时清洗并做字段级报错（负号/超 8 位整数/超 2 位小数） -->
+              <!-- 不用 v-model，输入时清洗并做字段级报错（负号/超 8 位整数/超 4 位小数） -->
               <input class="form-input price-input"
                      :value="product.unitPrice"
                      placeholder="请输入单价"
@@ -317,17 +317,18 @@ function getDictLabelStr(categoryCode, value){
   return getDictLabel(categoryCode, value, value)
 }
 
-// 与后端 @Digits(integer=8, fraction=2) / @DecimalMin 对齐的输入清洗
+// 与后端 @Digits(integer=8, fraction=4/2) / @DecimalMin 对齐的输入清洗
 const PRICE_MAX_INT = 8
 const PRICE_MIN = 0.01
-// 合法格式：1~8 位整数 + 可选 1~2 位小数
-const DECIMAL_PATTERN = /^\d{1,8}(\.\d{1,2})?$/
+// 合法格式：1~8 位整数 + 可选小数，单价 4 位、数量 2 位
+const PRICE_PATTERN = /^\d{1,8}(\.\d{1,4})?$/
+const QTY_PATTERN = /^\d{1,8}(\.\d{1,2})?$/
 
 /**
  * 清洗金额/数量文本：去掉负号与非数字字符、只保留一个小数点、截断超长整数/小数
  * @returns {{ value: string, truncated: boolean }}
  */
-function sanitizeDecimal(raw) {
+function sanitizeDecimal(raw, maxFrac) {
   let s = String(raw == null ? '' : raw)
   // 负号/空格/字母等全部剔除（部分平台数字键盘/粘贴仍可带入）
   s = s.replace(/[^\d.]/g, '')
@@ -342,8 +343,8 @@ function sanitizeDecimal(raw) {
     intPart = intPart.slice(0, PRICE_MAX_INT)
     truncated = true
   }
-  if (fracPart != null && fracPart.length > 2) {
-    fracPart = fracPart.slice(0, 2)
+  if (fracPart != null && fracPart.length > maxFrac) {
+    fracPart = fracPart.slice(0, maxFrac)
     truncated = true
   }
   return { value: fracPart != null ? intPart + '.' + fracPart : intPart, truncated }
@@ -351,27 +352,29 @@ function sanitizeDecimal(raw) {
 
 /**
  * 部分 H5 容器会把 input 值经 float32 中转，1.2 会变成 1.2000000476837158，
- * 直接展示/提交会被后端 @Digits(8,2) 拒绝。小数超过 2 位且按 2 位取整后尾差极小，
- * 判定为精度噪声，直接还原成 2 位小数；用户真输入 1.234 仍走截断提示。
+ * 直接提交会被后端 @Digits 拒绝。小数超过上限且按上限取整后尾差不足半个末位，
+ * 判定为精度噪声并还原；用户真输入超上限的位数仍走截断提示。
  */
-function normalizeFloatNoise(raw) {
+function normalizeFloatNoise(raw, maxFrac) {
   const s = String(raw == null ? '' : raw).trim()
   if (!/^\d+(?:\.\d+)?$/.test(s)) return s
   const dot = s.indexOf('.')
   if (dot === -1) return s
-  if (s.length - dot - 1 <= 2) return s
-  const rounded = (Math.round(parseFloat(s) * 100) / 100).toFixed(2)
-  if (Math.abs(parseFloat(s) - parseFloat(rounded)) < 0.005) {
-    return rounded
+  if (s.length - dot - 1 <= maxFrac) return s
+  const factor = Math.pow(10, maxFrac)
+  const rounded = parseFloat((Math.round(parseFloat(s) * factor) / factor).toFixed(maxFrac))
+  if (Math.abs(parseFloat(s) - rounded) < 0.5 / factor) {
+    return String(rounded)
   }
   return s
 }
 
-/** 提交前统一按 2 位小数取整，避免 float 噪声进后端 */
-function round2(value) {
+/** 提交前按列口径取整，避免 float 噪声进后端 */
+function roundTo(value, frac) {
   const num = Number(value)
   if (!isFinite(num)) return 0
-  return Math.round(num * 100) / 100
+  const factor = Math.pow(10, frac)
+  return Math.round(num * factor) / factor
 }
 
 /** 回填值是字符串形态，12.50 与 12.5 是同一个数：按字符串判改动会让供应商去核对一处没变的价 */
@@ -386,7 +389,7 @@ function onPriceInput(product, e) {
   const raw = e && e.detail ? String(e.detail.value || '') : ''
   const negative = raw.trim().startsWith('-')
   // 部分 H5 容器会把输入值经 float32 中转（1.2 → 1.2000000476837158），先还原再清洗
-  const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw))
+  const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw, 4), 4)
   product.unitPrice = value
   // 手工改过就撤掉徽标：识别结论已经不是当前值，继续显示「识别填入」会误导核对
   product._aiPrice = false
@@ -398,7 +401,7 @@ function onPriceInput(product, e) {
   } else if (value && parseFloat(value) < PRICE_MIN) {
     product._priceError = '单价不能低于 ' + PRICE_MIN + ' 元'
   } else if (truncated) {
-    product._priceError = '单价最多 8 位整数、2 位小数，已自动截断'
+    product._priceError = '单价最多 8 位整数、4 位小数，已自动截断'
   } else {
     product._priceError = ''
   }
@@ -407,7 +410,7 @@ function onPriceInput(product, e) {
 function onMaxQtyInput(product, e) {
   const raw = e && e.detail ? String(e.detail.value || '') : ''
   const negative = raw.trim().startsWith('-')
-  const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw))
+  const { value, truncated } = sanitizeDecimal(normalizeFloatNoise(raw, 2), 2)
   product.maxSupplyQuantity = value
   product._aiQty = false
   product._aiBaseQty = ''
@@ -996,10 +999,10 @@ function validateForm() {
       })
       return false
     }
-    if (!DECIMAL_PATTERN.test(priceStr) || parseFloat(priceStr) < PRICE_MIN) {
-      product._priceError = '单价需大于 0，最多 8 位整数、2 位小数'
+    if (!PRICE_PATTERN.test(priceStr) || parseFloat(priceStr) < PRICE_MIN) {
+      product._priceError = '单价需大于 0，最多 8 位整数、4 位小数'
       uni.showToast({
-        title: `商品${i + 1}单价格式不正确：需大于 0，最多 8 位整数、2 位小数`,
+        title: `商品${i + 1}单价格式不正确：需大于 0，最多 8 位整数、4 位小数`,
         icon: 'none'
       })
       return false
@@ -1007,7 +1010,7 @@ function validateForm() {
     // 最大供货量非负校验；直接询价无需求量时必填
     const qtyStr = String(product.maxSupplyQuantity == null ? '' : product.maxSupplyQuantity).trim()
     if (qtyStr) {
-      if (!DECIMAL_PATTERN.test(qtyStr) || parseFloat(qtyStr) <= 0) {
+      if (!QTY_PATTERN.test(qtyStr) || parseFloat(qtyStr) <= 0) {
         product._qtyError = '最大供货量需大于 0，最多 8 位整数、2 位小数'
         uni.showToast({
           title: `商品${i + 1}最大供货量需大于 0，最多 8 位整数、2 位小数`,
@@ -1065,10 +1068,10 @@ async function submitQuoteData() {
               productCode: item.productCode,
               specification: item.specification,
               unit: item.unit,
-              unitPrice: round2(item.unitPrice),
+              unitPrice: roundTo(item.unitPrice, 4),
               quantity: parseFloat(item.quantity),
-              // 统一按 2 位小数取整后再提交，避免 float 噪声被后端 @Digits(8,2) 退回
-              maxSupplyQuantity: round2(item.maxSupplyQuantity) || (isDirectInquiry.value ? 0 : parseFloat(item.quantity)),
+              // 按各自列口径取整后再提交，避免 float 噪声被后端 @Digits 退回
+              maxSupplyQuantity: roundTo(item.maxSupplyQuantity, 2) || (isDirectInquiry.value ? 0 : parseFloat(item.quantity)),
               warranty: item.warranty,
               productImage: item.materialIds || [],
               productVideo: item.videoIds || []

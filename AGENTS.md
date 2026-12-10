@@ -52,6 +52,7 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 - `2026-12-07-replenishment.sql`（补货建议策略表、建议表与菜单，须在 AI 基座之后执行）
 - `2026-12-08-direct-purchase.sql`（直采制单/审核列、需求已占用数量、状态字典与审核作废权限）
 - `2026-12-08-purchase-request-reject-ack.sql`（要货单的门店驳回已读时间列）
+- `2026-12-09-money-precision.sql`（单价列收敛到 4 位、金额列收敛到 2 位，最后只读核对存量单据是否仍不自洽）
 
 旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。
 
@@ -130,7 +131,7 @@ module/<模块>/
 - 多表或多行写入加 `@Transactional(rollbackFor = Exception.class)`。
 - 并发扣减、状态流转用条件更新、`selectForUpdate` 或唯一索引保证幂等，不要先查后改。
 - 分布式锁统一用 `DistributedLock` 的模板方法：锁在事务外获取，锁内开启并提交业务事务，提交后释放；不要在 `@Transactional` 方法内直接加锁。
-- 金额用 `decimal(14,2)`，单价用 `decimal(10,4)`，数量用 `decimal(10,2)`；Java 侧统一 `BigDecimal`。
+- 单价用 `decimal(12,4)`，金额用 `decimal(14,2)`，数量用 `decimal(10,2)`；Java 侧统一 `BigDecimal`，写入前先过 `common/util/DecimalScale` 归到列口径，再参与乘算，否则「库里单价 × 数量 = 库里金额」不成立。列口径的完整表述与统计量例外见 `docs/database-design.md`。
 
 ### 业务不变量
 
@@ -140,6 +141,7 @@ module/<模块>/
 - 作废与冲销通过写反向流水完成，不删除历史流水。
 - 门店端 WMS 响应通过 `WmsStoreViewSupport` 抹掉成本、单价、毛利；销售门店端接口不下发成本与毛利，页面也不得展示这些字段。
 - 销售提交与成本快照在同一事务内完成；退货按累计可退量校验；销售与退货作废仅限业务时间为当日或次日。
+- 单据归期看业务日期（`sale_time`、`return_time`、`check_date`），没有业务日期的看事件时间；`create_time` 是录入日、`update_time` 会被任何改动刷新，两者都不作期间归集。提交与审核只补填业务日期，不得覆盖人已填的值，完整口径见 `docs/database-design.md` 的「时间与期间口径」。
 - `purchase_order.status` 的 `9`/`10`/`11`（待审核、已驳回、已作废）不进履约、库存、在途、风险与报表分母；读取面按这三值枚举排除（Java 用 `PurchaseOrderStatus.INACTIVE_VALUES`，XML 用 `NOT IN`），不要用「状态小于某值」的范围比较。
 - 总部直接采购建单只占用需求不起履约：提交即 `9`；`9` 是唯一可改档，改单必须「先退本单旧占用 → 再按新行占用 → 整单换明细」，顺序反过来会把自己占的量当成别人买走的，锁键取新旧需求行的并集并排重排序；审核通过的同一事务里才建 `purchase_order_fulfillment` 并通知供应商；驳回与作废按 `purchase_order_item.agg_item_id` 把数量退回 `demand_aggregate_item.purchased_quantity`。
 - `demand_aggregate_item.purchased_quantity` 只由直接采购写入；剩余需求 = `total_quantity - purchased_quantity`，它是询价建单与门店自动分配共用的唯一分母，不分批次、不设唯一索引，分批采购靠同一批 `agg_item_id` 的分布式锁加条件更新防超占。

@@ -50,9 +50,9 @@
 								<text class="item-spec">规格: {{ item.specification || '-' }}</text>
 							</view>
 							<view class="item-price-row">
-								<text class="item-price">¥{{ formatPrice(itemUnitPrice(item)) }}</text>
+								<text class="item-price">¥{{ formatUnitPrice(itemUnitPrice(item), '0.00') }}</text>
 								<text class="item-price-unit">/{{ getDictLabelStr('product_unit', item.unit) || '件' }}</text>
-								<text class="item-price-note" v-if="isBelowMinQty(item)">供货价¥{{ formatPrice(item.supplyPrice) }}满{{ item.supplyMinQty }}件</text>
+								<text class="item-price-note" v-if="isBelowMinQty(item)">供货价¥{{ formatUnitPrice(item.supplyPrice, '0.00') }}满{{ item.supplyMinQty }}件</text>
 							</view>
 						</view>
 						<view class="item-amount">
@@ -116,7 +116,7 @@
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getPurchaseRequestDetail, withdrawPurchaseRequest } from '../../../utils/store-api'
-import { getDictLabel } from '../../../utils/dict'
+import { getDictLabel, formatUnitPrice } from '../../../utils/dict'
 
 const loading = ref(false)
 const detailData = ref({})
