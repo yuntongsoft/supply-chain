@@ -436,9 +436,17 @@ docker compose up -d --build
 |:---:|:---:|
 | ![采购履约](docs/screenshots/采购履约.png) | ![异常处理](docs/screenshots/异常处理.png) |
 
-| 商品管理 | |
+| 商品管理 | 销售单|
 |:---:|:---:|
-| ![商品管理](docs/screenshots/商品管理.png) | |
+| ![商品管理](docs/screenshots/商品管理.png) |  ![销售单](docs/screenshots/销售单.png) |
+
+| 毛利分析 | 门店库存|
+|:---:|:---:|
+| ![毛利分析](docs/screenshots/毛利分析.png) |  ![门店库存](docs/screenshots/门店库存.png) |
+
+| 补货建议 | 应付台账|
+|:---:|:---:|
+| ![补货建议](docs/screenshots/补货建议.png) |  ![应付台账](docs/screenshots/应付台账.png) |
 
 ### 微信小程序/H5（供应商/门店端）
 
