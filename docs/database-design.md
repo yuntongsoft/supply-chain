@@ -788,10 +788,11 @@ erDiagram
 
 ## 迁移与基线
 
-- 基线 `supply_chain.sql` 已包含全部采购链路、账号权限与系统表；`2026-11-05-rbac-index-password.sql` 为旧库补唯一索引与密码哈希。
-- 门店仓储按七次迁移推进：入库与库存、出库、盘点、全盘、调拨、作废冲销、成本；销售与毛利在 `2026-11-30-sales.sql`。
-- 总部直接采购在 `2026-12-08-direct-purchase.sql`：给 `purchase_order` 补制单人与审核人列、给 `purchase_order_item` 补 `agg_item_id` 与索引、给 `demand_aggregate_item` 补 `purchased_quantity`，并写入 `9`/`10`/`11` 三个状态字典项与「审核」「作废」两个按钮权限；不建新表、不改既有单据关系。
-- 往来台账与结算在 `2026-12-10-ledger-payable.sql`：新建 `ledger_entry`、`finance_bill`、`finance_bill_item` 三张表与财务菜单权限，给 `supplier` 补 `payment_term_days`，并按 `purchase_order_item`（承诺）、`receiving_item`（收货）、`wms_outbound_item`（退供）、`purchase_order_abnormal`（折让赔款）四类来源行回填存量分录。回填与业务写入共用 `uk_ledger_idempotency`，重复执行不插出第二笔；脚本必须在 `2026-12-09-money-precision.sql` 之后跑，否则回填进来的金额带着旧列精度，「台账累计 = 实际应付」不成立。
+- 基线已包含全部采购链路、账号权限与系统表，旧库另补唯一索引与密码哈希；门店仓储、销售、直接采购、往来台账、AI 基座与补货建议都是基线之后的增量迁移。
+- 只有一处有先后要求：金额精度收敛要先于台账回填，否则回填进来的金额带着旧列精度，「台账累计 = 实际应付」不成立。
+- 直接采购不建新表、不改既有单据关系：采购单补制单人与审核人列，采购明细补 `agg_item_id`，需求汇总明细补 `purchased_quantity`，另写 `9`/`10`/`11` 三个状态字典项与「审核」「作废」两个按钮权限。
+- 往来台账新建 `ledger_entry`、`finance_bill`、`finance_bill_item`，给 `supplier` 补账期天数，存量分录按 `purchase_order_item`（承诺）、`receiving_item`（收货）、`wms_outbound_item`（退供）、`purchase_order_abnormal`（折让赔款）四类来源行回填，与业务写入共用 `uk_ledger_idempotency`。
+- AI 基座建 `ai_model` 与 `ai_task_log`，同一次迁移写入 `ai_global_enabled`、`ai_llm_disabled_tasks` 两个参数与「AI 调用记录」菜单；`ai_task_log` 只由 `common/ai` 的记账方法写入，业务单据不被它改动。
+- 补货建议建 `replenishment_policy` 与 `replenishment_suggestion`，只由测算与采纳/忽略动作写入，不参与库存变动；建议行按（基准日, 门店, 商品）唯一，`status` 0-数据不足 1-待处理 2-已采纳 3-已忽略，`request_id` 指向采纳后生成的要货单，`ai_task_id` 指向本批共用的 `ai_task_log` 行。
 - 每个迁移脚本可重复执行，头部带依赖自检；新增表或列时先执行迁移再启动新版本后端。
 - 菜单与种子数据按 `menu_code`、业务编码定位，不写死主键。
-- AI 基座的 `ai_model`、`ai_task_log` 由 `2026-12-04-ai-foundation.sql` 建表并写入 `ai_global_enabled`、`ai_llm_disabled_tasks` 两个参数，「AI 调用记录」菜单在 `2026-12-06-ai-task-log-menu.sql`；`ai_task_log` 只由 `common/ai` 的记账方法写入，业务单据不被它改动。`replenishment_policy`、`replenishment_suggestion` 由 `2026-12-07-replenishment.sql` 建表：建议行按（基准日, 门店, 商品）唯一，`status` 0-数据不足 1-待处理 2-已采纳 3-已忽略，`request_id` 指向采纳后生成的要货单，`ai_task_id` 指向本批共用的 `ai_task_log` 行；这两张表只由补货测算与采纳/忽略动作写入，不参与库存变动，库存仍一律走 `InventoryMovementSupport`。
