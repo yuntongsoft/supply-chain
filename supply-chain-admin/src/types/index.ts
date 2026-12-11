@@ -494,3 +494,206 @@ export interface WeeklyReport {
   model?: string
   generatedTime?: string
 }
+
+// ==================== 往来台账与结算 ====================
+
+/**
+ * 供应商应付汇总：四个投影各是一句话，没有哪一列单独等于「欠多少」。
+ * 金额列由 SQL 按分录类型分桶，账龄列由付款先进先出摊派后回填，
+ * 未付 = 五个账龄桶之和 − 超付，负数表示超付
+ */
+export interface SupplierPayable {
+  supplierId: number
+  supplierName?: string
+  /** 下单承诺：已下单未收货也在这一列，不能并进应付发生额 */
+  commitAmount?: number | null
+  payableAmount?: number | null
+  invoicedAmount?: number | null
+  paidAmount?: number | null
+  /** 负数表示开票超出已发生额 */
+  uninvoicedAmount?: number | null
+  /** 负数表示超付 */
+  unpaidAmount?: number | null
+  notDueAmount?: number | null
+  overdue30Amount?: number | null
+  overdue60Amount?: number | null
+  overdue90Amount?: number | null
+  overdue90PlusAmount?: number | null
+  overdueAmount?: number | null
+  overpaidAmount?: number | null
+  earliestDueDate?: string | null
+  earliestBizDate?: string | null
+  /** 供应商当前账期，仅作解释；历史行的到期日是写入时快照 */
+  paymentTermDays?: number | null
+}
+
+/** 应付账龄分布：台账页顶部卡片，与列表同一批筛选条件 */
+export interface PayableAging {
+  supplierCount?: number
+  unpaidAmount?: number | null
+  notDueAmount?: number | null
+  overdue30Amount?: number | null
+  overdue60Amount?: number | null
+  overdue90Amount?: number | null
+  overdue90PlusAmount?: number | null
+  overdueAmount?: number | null
+  overpaidAmount?: number | null
+  earliestDueDate?: string | null
+}
+
+/** 往来流水行：只读投影，方向由 amount 的符号解释 */
+export interface LedgerEntry {
+  id: number
+  supplierId?: number
+  supplierName?: string
+  /** 1-采购下单 2-采购收货 3-采购退供 4-折让赔款 5-发票登记 6-付款登记 7-10-各类作废回滚 */
+  entryType?: string
+  amount?: number | null
+  bizDate?: string
+  periodKey?: string
+  /** 只有收货行有值，反向行的到期日为空 */
+  dueDate?: string | null
+  orderId?: number | null
+  orderItemId?: number | null
+  productId?: number | null
+  sourceType?: string
+  sourceId?: number | null
+  sourceNo?: string
+  reverseOf?: number | null
+  eventTime?: string
+  operatorName?: string
+  remark?: string
+}
+
+/** 应付台账筛选：余额是时点数，不做期间筛选 */
+export interface PayableQuery {
+  supplierId?: number
+  keyword?: string
+  onlyUnpaid?: boolean
+}
+
+/** 往来流水筛选：流量按业务日期归期 */
+export interface LedgerEntryQuery {
+  supplierId?: number
+  entryType?: string
+  orderId?: number
+  keyword?: string
+  startDate?: string
+  endDate?: string
+}
+
+/** 结算明细行 */
+export interface FinanceBillItem {
+  id?: number
+  orderId?: number | null
+  orderItemId?: number | null
+  orderNo?: string
+  productId?: number | null
+  productName?: string
+  quantity?: number | null
+  amount?: number | null
+  /** 有值表示该金额已写入往来台账 */
+  ledgerId?: number | null
+  remark?: string
+}
+
+/** 结算单：发票与付款共用一套字段，只有已确认的单进台账 */
+export interface FinanceBill {
+  id?: number
+  billNo?: string
+  /** 1-发票登记 2-付款登记 */
+  billType?: string
+  supplierId?: number
+  supplierName?: string
+  billDate?: string
+  invoiceNo?: string
+  amount?: number | null
+  /** 0-待审核 1-已确认 2-已驳回 3-已作废 */
+  status?: string
+  operatorName?: string
+  auditName?: string
+  auditTime?: string
+  auditRemark?: string
+  voidTime?: string
+  createTime?: string
+  attachmentFileIds?: string
+  remark?: string
+  items?: FinanceBillItem[]
+}
+
+/** 结算单筛选 */
+export interface FinanceBillQuery {
+  billType?: string
+  supplierId?: number
+  status?: string
+  keyword?: string
+  startDate?: string
+  endDate?: string
+}
+
+/** 结算单登记入参：合计金额由服务端按明细求和，前端不传 */
+export interface FinanceBillSave {
+  billType: string
+  supplierId?: number
+  billDate?: string
+  invoiceNo?: string
+  attachmentFileIds?: string
+  remark?: string
+  items: Array<{
+    orderId?: number | null
+    /** 选到采购明细即按行核销，只挂单不填则按整单核销 */
+    orderItemId?: number | null
+    quantity?: number | null
+    amount?: number | null
+    remark?: string
+  }>
+}
+
+/** 对账单行：一张采购单的四投影差额 */
+export interface StatementOrderLine {
+  orderId?: number | null
+  orderNo?: string
+  firstBizDate?: string
+  lastBizDate?: string
+  /** 0 表示本期无动销、只是还挂着余额 */
+  periodEntryCount?: number
+  commitAmount?: number | null
+  payableAmount?: number | null
+  invoicedAmount?: number | null
+  paidAmount?: number | null
+  uninvoicedAmount?: number | null
+  unpaidAmount?: number | null
+  earliestDueDate?: string | null
+}
+
+/**
+ * 供应商对账单：期初/本期/期末是流量切片，未开票与未付差额取截至期末的全量口径，
+ * 各行合计必然等于表头
+ */
+export interface PayableStatement {
+  supplierId?: number
+  supplierName?: string
+  startDate?: string
+  endDate?: string
+  openingUnpaidAmount?: number | null
+  periodPayableAmount?: number | null
+  periodInvoicedAmount?: number | null
+  periodPaidAmount?: number | null
+  closingUnpaidAmount?: number | null
+  closingUninvoicedAmount?: number | null
+  commitAmount?: number | null
+  payableAmount?: number | null
+  invoicedAmount?: number | null
+  paidAmount?: number | null
+  /** 0 表示开票额都不超过已发生额，三单口径自洽 */
+  invoiceExceededCount?: number
+  overpaidCount?: number
+  lines?: StatementOrderLine[]
+}
+
+/** 对账单筛选：供应商必填，期间留空由服务端取本月 */
+export interface PayableStatementQuery {
+  supplierId?: number
+  startDate?: string
+  endDate?: string
+}

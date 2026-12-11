@@ -26,7 +26,7 @@ public interface PurchaseOrderService {
     /**
      * 分页查询采购单
      */
-    PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, String createTimeStart, String createTimeEnd);
+    PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, String createTimeStart, String createTimeEnd, Long supplierId);
 
     /**
      * 根据ID获取采购单详情

@@ -8,7 +8,10 @@ import com.supplychain.common.ai.AiEnd;
 import com.supplychain.common.ai.AiTaskType;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.LoginUserUtil;
+import com.supplychain.module.finance.dto.LedgerMoveDTO;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.inquiry.dto.QuoteDTO;
 import com.supplychain.module.inquiry.dto.QuoteItemDTO;
 import com.supplychain.module.inquiry.entity.InquiryOrder;
@@ -20,7 +23,10 @@ import com.supplychain.module.inquiry.mapper.QuoteMapper;
 import com.supplychain.module.inquiry.service.InquiryOrderService;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderFulfillment;
+import com.supplychain.module.purchase.entity.PurchaseOrderItem;
 import com.supplychain.module.purchase.mapper.PurchaseOrderFulfillmentMapper;
+import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
+import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.purchase.vo.PurchasePriceUpdateItem;
 import com.supplychain.module.system.entity.SysUser;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -66,6 +73,18 @@ public class PurchaseOrderCreationSupport {
      * 草稿串联投递入口，建单事务内只落 outbox 行
      */
     private final AiDraftPipeline aiDraftPipeline;
+    /**
+     * 采购单 Mapper，登记下单承诺时取供应商与单号快照
+     */
+    private final PurchaseOrderMapper purchaseOrderMapper;
+    /**
+     * 采购单明细 Mapper，下单承诺按明细行落账
+     */
+    private final PurchaseOrderItemMapper purchaseOrderItemMapper;
+    /**
+     * 往来台账唯一写入口
+     */
+    private final LedgerSupport ledgerSupport;
 
     /**
      * 校验询价单是否存在
@@ -79,7 +98,9 @@ public class PurchaseOrderCreationSupport {
     }
 
     /**
-     * 创建履约记录
+     * 采购单进入履约的动作点：写履约记录，并把明细登成往来台账的下单承诺。
+     * 定标、直接询价、总部直采审核通过三条链路都汇到这里，少接一处会让那张单在应付台账里没有承诺行，
+     * 三单匹配的差额全是它
      */
     public void createFulfillmentRecord(Long orderId) {
         PurchaseOrderFulfillment fulfillment = new PurchaseOrderFulfillment();
@@ -89,6 +110,59 @@ public class PurchaseOrderCreationSupport {
         fulfillment.setOperatorName(Optional.ofNullable(LoginUserUtil.getUser())
                 .map(SysUser::getRealName).orElse("系统"));
         fulfillmentMapper.insert(fulfillment);
+        syncOrderCommitment(orderId, "采购下单承诺");
+    }
+
+    /**
+     * 按明细当前小计同步下单承诺分录：没有行就写，金额变了就重述。
+     * 预编辑改价后也要调一次，否则台账页与采购单页会给出两个总额，而这两个数在月底一定被拿去对账
+     *
+     * @param orderId 采购单ID
+     * @param remark  分录说明，标明这次登的是建单承诺还是改价重述
+     */
+    public void syncOrderCommitment(Long orderId, String remark) {
+        PurchaseOrder order = purchaseOrderMapper.selectById(orderId);
+        // 没有供应商就没有往来对象，承诺行无处可挂
+        if (order == null || order.getSupplierId() == null) {
+            return;
+        }
+        // 承诺归期与迁移 5.1 的 COALESCE(audit_time, create_time) 逐字对齐：定标这类没写审核时间的单，
+        // 若按当前时刻归期，回填与新单会在同一张单上给出两个期间，本期发生额就对不上
+        LocalDateTime eventTime = order.getAuditTime() != null ? order.getAuditTime()
+                : (order.getCreateTime() != null ? order.getCreateTime() : LocalDateTime.now());
+        List<PurchaseOrderItem> items = purchaseOrderItemMapper.selectList(new LambdaQueryWrapper<PurchaseOrderItem>()
+                .eq(PurchaseOrderItem::getOrderId, orderId)
+                .orderByAsc(PurchaseOrderItem::getId));
+        for (PurchaseOrderItem item : items) {
+            ledgerSupport.restateCommitment(LedgerMoveDTO.builder()
+                    .entryType(StatusEnum.LedgerEntryType.PURCHASE_ORDER.getValue())
+                    .partyId(order.getSupplierId())
+                    .partyName(order.getSupplierName())
+                    .amount(commitmentAmount(item))
+                    .bizDate(eventTime.toLocalDate())
+                    .orderId(orderId)
+                    .orderItemId(item.getId())
+                    .productId(item.getProductId())
+                    .sourceType(LedgerSupport.SRC_PURCHASE_ORDER_ITEM)
+                    .sourceId(item.getId())
+                    .sourceNo(order.getOrderNo())
+                    .eventTime(eventTime)
+                    .operatorId(order.getOperatorId())
+                    .operatorName(order.getOperatorName())
+                    .remark(remark)
+                    .build());
+        }
+    }
+
+    /**
+     * 小计未落或为 0 时按数量 × 单价回算，与迁移脚本 5.1 的兜底一致
+     */
+    private BigDecimal commitmentAmount(PurchaseOrderItem item) {
+        BigDecimal subtotal = item.getSubtotal();
+        if (subtotal != null && subtotal.signum() != 0) {
+            return subtotal;
+        }
+        return DecimalScale.subtotal(item.getUnitPrice(), item.getQuantity());
     }
 
     /**

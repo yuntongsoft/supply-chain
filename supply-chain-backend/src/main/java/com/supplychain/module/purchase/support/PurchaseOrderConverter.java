@@ -28,7 +28,8 @@ public class PurchaseOrderConverter {
      * 构建采购单查询条件
      */
     public LambdaQueryWrapper<PurchaseOrder> buildPurchaseOrderWrapper(String status, String statuses, String keyword,
-                                                                       String createTimeStart, String createTimeEnd) {
+                                                                       String createTimeStart, String createTimeEnd,
+                                                                       Long supplierId) {
         List<String> statusList = statuses == null || statuses.isBlank()
                 ? Collections.emptyList()
                 : Arrays.stream(statuses.split(","))
@@ -38,6 +39,7 @@ public class PurchaseOrderConverter {
         return new LambdaQueryWrapper<PurchaseOrder>()
                 .eq(status != null && !status.isEmpty(), PurchaseOrder::getStatus, status)
                 .in(!statusList.isEmpty(), PurchaseOrder::getStatus, statusList)
+                .eq(supplierId != null, PurchaseOrder::getSupplierId, supplierId)
                 .like(keyword != null && !keyword.isEmpty(), PurchaseOrder::getOrderNo, keyword)
                 .ge(createTimeStart != null && !createTimeStart.isEmpty(), PurchaseOrder::getCreateTime, createTimeStart)
                 .le(createTimeEnd != null && !createTimeEnd.isEmpty(), PurchaseOrder::getCreateTime, createTimeEnd + " 23:59:59")

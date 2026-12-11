@@ -105,7 +105,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     // 分页查询
 
     /**
-     * 采购单分页查询，支持单状态、多状态、单号关键字与时间区间过滤，
+     * 采购单分页查询，支持单状态、多状态、单号关键字、时间区间与供应商过滤，
      * 并批量加载明细后转换为管理端 DTO
      *
      * @param param           分页参数
@@ -114,15 +114,16 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
      * @param keyword         采购单号关键字，可为空
      * @param createTimeStart 创建时间起（yyyy-MM-dd），可为空
      * @param createTimeEnd   创建时间止（yyyy-MM-dd），可为空
+     * @param supplierId      供应商 ID，可为空；结算登记按供应商筛单时用
      * @return 采购单分页结果
      */
     @Override
-    public PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, String createTimeStart, String createTimeEnd) {
-        log.info("[采购单分页查询] 开始查询，参数: pageNum={}, pageSize={}, status={}, statuses={}, keyword={}",
-                param.getPageNum(), param.getPageSize(), status, statuses, keyword);
+    public PageResult<PurchaseOrderAdminDTO> page(PageParam param, String status, String statuses, String keyword, String createTimeStart, String createTimeEnd, Long supplierId) {
+        log.info("[采购单分页查询] 开始查询，参数: pageNum={}, pageSize={}, status={}, statuses={}, keyword={}, supplierId={}",
+                param.getPageNum(), param.getPageSize(), status, statuses, keyword, supplierId);
 
         Page<PurchaseOrder> page = new Page<>(param.getPageNum(), param.getPageSize());
-        LambdaQueryWrapper<PurchaseOrder> wrapper = purchaseOrderConverter.buildPurchaseOrderWrapper(status, statuses, keyword, createTimeStart, createTimeEnd);
+        LambdaQueryWrapper<PurchaseOrder> wrapper = purchaseOrderConverter.buildPurchaseOrderWrapper(status, statuses, keyword, createTimeStart, createTimeEnd, supplierId);
         Page<PurchaseOrder> result = purchaseOrderMapper.selectPage(page, wrapper);
 
         // 批量加载所有采购单的明细
@@ -453,6 +454,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             totalUpdate.setId(vo.getOrderId());
             totalUpdate.setTotalAmount(totalAmount);
             purchaseOrderMapper.updateById(totalUpdate);
+            // 承诺分录跟着新小计重述，否则台账页仍按改价前的金额算下单承诺
+            creationSupport.syncOrderCommitment(vo.getOrderId(), "采购单预编辑改价，按新单价重述下单承诺");
             log.info("[采购单预编辑] 重算订单总额，订单ID: {}, 总额: {}", vo.getOrderId(), totalAmount);
         }
 

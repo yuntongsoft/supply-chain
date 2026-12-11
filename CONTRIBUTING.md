@@ -44,6 +44,7 @@ GitHub 镜像仓在 push 与 PR 时运行 GitHub Actions：后端 `mvn clean pac
 - 业务失败抛 `BusinessException`，不要在 Controller 里自己拼错误响应；
 - 管理端写接口必须声明 `@SaCheckPermission`，需要审计的写操作加 `@OperationLog`；
 - 所有库存变动必须走 `InventoryMovementSupport`，禁止直接更新 `wms_inventory`；
+- 往来台账 `ledger_entry` 只允许经 `LedgerSupport` 写入：Mapper 不出 finance 模块、行只增不改不删，作废写指回原行的反向行；
 - 金额、单价、数量统一用 `BigDecimal`，精度按 AGENTS.md 的字段约定；
 - 构造器注入统一用 Lombok `@RequiredArgsConstructor`；
 - 遵循根目录 `.editorconfig`：UTF-8、LF，Java/XML 4 空格，前端、YAML、SQL 2 空格；
@@ -68,7 +69,7 @@ GitHub 镜像仓在 push 与 PR 时运行 GitHub Actions：后端 `mvn clean pac
 ## 不要做
 
 - 不要引入 `tenant_id` 或多租户改造；
-- 不要绕过 `InventoryMovementSupport` 直接改库存表；
+- 不要绕过 `InventoryMovementSupport` 直接改库存表，也不要绕过 `LedgerSupport` 写 `ledger_entry`；
 - 不要向门店端返回或展示成本、进价、毛利；
 - 不要提交密钥、真实手机号、邮箱、明文密码或未脱敏的种子数据；
 - 不要修改历史迁移脚本，不要写死菜单主键；

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.supplychain.module.finance.mapper.LedgerEntryMapper">
+
+    <!--
+        四个投影分桶：10 是发票与付款共用的反向行，只凭自己的 entry_type 分不清冲掉的是哪一类，
+        所以顺着 reverse_of 连回原行取它的类型归位；7/8/9 已自带方向，不参与这次连接。
+        下单承诺（1+7）单独一列，绝不并进应付发生额，否则未收货的单子会被当成欠款。
+    -->
+    <sql id="projectionColumns">
+        SUM(CASE WHEN le.entry_type IN ('1', '7') THEN le.amount ELSE 0 END) AS commitAmount,
+        SUM(CASE WHEN le.entry_type IN ('2', '3', '4', '8', '9') THEN le.amount ELSE 0 END) AS payableAmount,
+        SUM(CASE WHEN le.entry_type = '5'
+                   OR (le.entry_type = '10' AND rt.entry_type = '5') THEN le.amount ELSE 0 END) AS invoicedAmount,
+        SUM(CASE WHEN le.entry_type = '6'
+                   OR (le.entry_type = '10' AND rt.entry_type = '6') THEN le.amount ELSE 0 END) AS paidAmount
+    </sql>
+
+    <select id="selectSupplierPayable" resultType="com.supplychain.module.finance.dto.SupplierPayableDTO">
+        SELECT
+            le.party_id AS supplierId,
+            MAX(le.party_name) AS supplierName,
+            <include refid="projectionColumns"/>,
+            SUM(CASE WHEN le.entry_type IN ('2', '3', '4', '8', '9') THEN le.amount ELSE 0 END)
+              - SUM(CASE WHEN le.entry_type = '6'
+                          OR (le.entry_type = '10' AND rt.entry_type = '6') THEN le.amount ELSE 0 END) AS unpaidAmount,
+            SUM(CASE WHEN le.entry_type IN ('2', '3', '4', '8', '9') THEN le.amount ELSE 0 END)
+              - SUM(CASE WHEN le.entry_type = '5'
+                          OR (le.entry_type = '10' AND rt.entry_type = '5') THEN le.amount ELSE 0 END) AS uninvoicedAmount
+        FROM ledger_entry le
+        LEFT JOIN ledger_entry rt ON rt.id = le.reverse_of AND rt.deleted = 0
+        WHERE le.deleted = 0
+          AND le.party_type = 'supplier'
+        <if test="supplierId != null">
+            AND le.party_id = #{supplierId}
+        </if>
+        GROUP BY le.party_id
+        <if test="onlyUnpaid">
+            HAVING SUM(CASE WHEN le.entry_type IN ('2', '3', '4', '8', '9') THEN le.amount ELSE 0 END)
+                 - SUM(CASE WHEN le.entry_type = '6'
+                             OR (le.entry_type = '10' AND rt.entry_type = '6') THEN le.amount ELSE 0 END) &gt; 0.005
+        </if>
+        ORDER BY unpaidAmount DESC, supplierId ASC
+    </select>
+
+    <select id="selectSupplierTotals" resultType="com.supplychain.module.finance.dto.SupplierPayableDTO">
+        SELECT
+            le.party_id AS supplierId,
+            MAX(le.party_name) AS supplierName,
+            <include refid="projectionColumns"/>
+        FROM ledger_entry le
+        LEFT JOIN ledger_entry rt ON rt.id = le.reverse_of AND rt.deleted = 0
+        WHERE le.deleted = 0
+          AND le.party_type = 'supplier'
+          AND le.party_id = #{supplierId}
+        <if test="startDate != null">
+            AND le.biz_date &gt;= #{startDate}
+        </if>
+        <if test="endDate != null">
+            AND le.biz_date &lt;= #{endDate}
+        </if>
+        GROUP BY le.party_id
+    </select>
+
+    <!--
+        对账单明细：与表头共用同一段投影定义、同一截止日，所以各行合计必然等于表头；
+        不按「本期是否动销」裁剪行，否则合计对不上，改由 periodEntryCount 让界面自己排序与筛选。
+        未挂采购单的结算（整单核销、折让赔款）单独成一行，排在最后，不能因为挂不上单就从对账里消失
+    -->
+    <select id="selectStatementLines" resultType="com.supplychain.module.finance.dto.StatementOrderLineDTO">
+        SELECT
+            le.order_id AS orderId,
+            MIN(le.biz_date) AS firstBizDate,
+            MAX(le.biz_date) AS lastBizDate,
+            MIN(CASE WHEN le.entry_type = '2' THEN le.due_date END) AS earliestDueDate,
+            SUM(CASE WHEN le.biz_date BETWEEN #{startDate} AND #{endDate} THEN 1 ELSE 0 END) AS periodEntryCount,
+            <include refid="projectionColumns"/>
+        FROM ledger_entry le
+        LEFT JOIN ledger_entry rt ON rt.id = le.reverse_of AND rt.deleted = 0
+        WHERE le.deleted = 0
+          AND le.party_type = 'supplier'
+          AND le.party_id = #{supplierId}
+          AND le.biz_date &lt;= #{endDate}
+        GROUP BY le.order_id
+        ORDER BY periodEntryCount DESC, lastBizDate DESC, IFNULL(le.order_id, 0) ASC
+    </select>
+
+</mapper>

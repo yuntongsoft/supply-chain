@@ -2,7 +2,7 @@
 
 MySQL 8.0.13+（迁移脚本使用函数索引）、InnoDB、utf8mb4。基线为 `supply-chain-backend/sql/supply_chain.sql`，之后按文件名顺序执行 `YYYY-MM-DD-主题.sql` 迁移脚本，完整顺序见 [AGENTS.md](../AGENTS.md)。
 
-执行完整迁移后共 49 张表：基线 35 张、迁移新增 15 张，`2026-11-30-drop-distributed-lock.sql` 删除 1 张（`sys_distributed_lock`，锁已迁移到 Redis）。
+执行完整迁移后共 56 张表：基线 35 张、迁移新增 22 张，`2026-11-30-drop-distributed-lock.sql` 删除 1 张（`sys_distributed_lock`，锁已迁移到 Redis）。
 
 ## 通用约定
 
@@ -31,6 +31,7 @@ MySQL 8.0.13+（迁移脚本使用函数索引）、InnoDB、utf8mb4。基线为
 - 采购单、入库单、出库单、调拨单没有业务日期列，归期只能落在事件时间上，而未生效的单据事件时间是 NULL。入库、出库、调拨三个列表因此按 `IFNULL(inbound_time, create_time)`、`IFNULL(outbound_time, create_time)`、`IFNULL(transfer_time, create_time)` 过滤，否则这些单子在任意区间里都查不出来；采购单列表不提供时间区间，要货单列表按 `create_time` 筛。
 - 盘点单例外：它有业务日期 `check_date`，列表却按 `IFNULL(effective_time, create_time)` 筛（`WmsStocktakeServiceImpl` 的 `pageStocktake`），而列表那一列显示的是清点日期，于是筛选列与展示列不同源——12 月清点、1 月审核生效的单子落在 1 月的区间里。`check_date` 是 `date`，与入参的 `datetime` 区间比较要按整天粒度核对边界，改之前必须连盘点列表页一起回归。
 - 已知的例外有两处口径不同源，都记在这里而不是留给下一个人踩：`ReportServiceImpl` 的采购与供应商统计按 `purchase_order.create_time` 归期（稳定，但补录单会算进录入当月）；`SupplierFulfillmentServiceImpl` 的供应商「本月完结额」按 `purchase_order.update_time` 归期，而采购单没有完结时间列，改备注或走异常都会刷新 `update_time`，把上月业绩挪进本月。两处都要等流转台账给出「进入已收货」的那一笔才换成事件时间。
+- 台账流水不另设业务日期录入：`ledger_entry.biz_date` 由写入方从来源单据取（下单取审核通过日、收货取收货日、退供取出库日、折让取结案日、结算单取开票日或付款日），`period_key` 是它的生成列且只用于分组——没有期间关闭与锁期机制，补录旧单照样入账；`event_time` 记录实际时刻，不参与分桶。
 - 作废窗口是业务日期与服务器时钟的双条件：`requireWithinVoidWindow` 判业务日期是否落在当日或次日，回填更早的单据照样能登记，只是落库后不能再作废，跨期只能走退货。
 - 时钟只有一个来源：应用服务器本地时区，不做跨时区换算。日期判定用 `LocalDate`，截止与逾期判定用 `LocalDateTime`；同一方法内既比日期又比时刻时只取一次当前时间再派生，避免跨午夜时两次取值差一天。
 - 新增单据表必须带一列人填的业务日期，不要复用 `create_time` 当归属期。
@@ -621,6 +622,95 @@ erDiagram
 - 销售与退货作废仅限业务时间为当日或次日；销售作废写类型 `14` 回补库存，退货作废写类型 `13` 扣回库存。
 - 毛利报表只汇总 `sale_order`、`sale_return_order` 落账金额，不重新计算成本。
 
+## 往来台账与结算
+
+```mermaid
+erDiagram
+    SUPPLIER ||--o{ LEDGER_ENTRY : "party_id"
+    SUPPLIER ||--o{ FINANCE_BILL : ""
+    PURCHASE_ORDER ||--o{ LEDGER_ENTRY : "order_id"
+    PURCHASE_ORDER_ITEM ||--o{ LEDGER_ENTRY : "order_item_id"
+    PURCHASE_ORDER_ITEM ||--o{ FINANCE_BILL_ITEM : "行级核销"
+    FINANCE_BILL ||--o{ FINANCE_BILL_ITEM : ""
+    FINANCE_BILL_ITEM |o--o| LEDGER_ENTRY : "ledger_id"
+    LEDGER_ENTRY |o--o| LEDGER_ENTRY : "reverse_of 指回被冲原行"
+
+    LEDGER_ENTRY {
+        bigint id PK
+        varchar party_type "本期只有 supplier"
+        bigint party_id "供应商ID"
+        varchar entry_type "1-10，7-10 是反向行"
+        decimal amount "带符号，增应付为正"
+        date biz_date "归期依据"
+        char period_key "yyyyMM 生成列"
+        date due_date "仅收货行写入"
+        bigint order_id FK
+        bigint order_item_id FK
+        varchar source_type "多态来源单据类型"
+        bigint source_id "来源单据行ID"
+        bigint reverse_of FK
+        varchar idempotency_key UK "entry_type:source_type:source_id"
+    }
+    FINANCE_BILL {
+        bigint id PK
+        varchar bill_no UK "FB 发票 / PA 付款"
+        varchar bill_type "1-发票登记 2-付款登记"
+        bigint supplier_id FK
+        date bill_date "台账行的 biz_date"
+        varchar invoice_no "同号码只允许一条有效登记"
+        decimal amount "明细求和，含税"
+        varchar status "0待审核 1已确认 2已驳回 3已作废"
+    }
+    FINANCE_BILL_ITEM {
+        bigint id PK
+        bigint bill_id FK
+        bigint order_id FK
+        bigint order_item_id FK
+        decimal quantity "按金额登记时可空"
+        decimal amount
+        bigint ledger_id "确认后回写的台账行"
+    }
+    SUPPLIER {
+        bigint id PK
+        varchar supplier_code UK
+        varchar supplier_name
+        int payment_term_days "0-现结，收货到期日的账期来源"
+    }
+```
+
+分录类型（`ledger_entry.entry_type`）与它落在哪条投影：
+
+| 码值 | 含义 | 金额方向 | 来源行 `source_type` |
+| --- | --- | --- | --- |
+| 1 | 采购下单（承诺） | 正 | `purchase_order_item` |
+| 2 | 采购收货（应付发生） | 正 | `receiving_item` |
+| 3 | 采购退供 | 负 | `wms_outbound_item` |
+| 4 | 折让赔款 | 负 | `purchase_order_abnormal` |
+| 5 | 发票登记 | 正 | `finance_bill_item` |
+| 6 | 付款登记 | 正 | `finance_bill_item` |
+| 7 | 下单作废回滚 | 负 | 与被冲行同源 |
+| 8 | 收货作废回滚 | 负 | 与被冲行同源 |
+| 9 | 退供作废回滚 | 正 | 与被冲行同源 |
+| 10 | 结算单作废回滚 | 负 | 与被冲行同源 |
+
+- `ledger_entry` 与 `wms_inventory_log` 同构，是「钱」的唯一台账：只增不改不删，作废由 `LedgerSupport` 写一条 `reverse_of` 指回原行的反向行。唯一例外是下单承诺（`1`）可整行重述金额（采购单预编辑改价后承诺要跟明细小计一致），结算分录（`5`/`6`）一旦入账只能走作废，否则「台账累计 = 实际应付」在对账时无法自证。
+- 只有 `LedgerSupport` 能写这张表：`LedgerEntryMapper` 不得出现在 finance 模块之外，`new LedgerEntry(...)` 只允许在 `LedgerSupport` 里出现一次，任何 mapper XML 都不许对台账下 DML，`LedgerWriteAccessScanTest` 在构建期拦住这三类越界。
+- 幂等键 `{entry_type}:{source_type}:{source_id}` 上是纯唯一索引 `uk_ledger_idempotency`（不带 `deleted` 表达式，删行也挡），存量回填与业务写入共用同一套键，重跑或并发重试都复用既有行而不是插出第二笔。
+- 金额带符号写入，`3`/`4`/`7`/`8`/`10` 必须为负，`9` 冲的是负数退供、取反后为正，方向由 `LedgerEntryType.NEGATIVE_VALUES` 单点判定，写入方过 `checkSign`。
+- 余额是投影不是列：下单承诺 = Σ(`1`,`7`)，应付发生额 = Σ(`2`,`3`,`4`,`8`,`9`)，已开票 = Σ(`5`) + Σ(`10` 且原行为 `5`)，已付款 = Σ(`6`) + Σ(`10` 且原行为 `6`)，未付 = 应付发生额 − 已付款，未开票 = 应付发生额 − 已开票。`10` 是发票与付款共用的反向行，只凭自己的类型分不清冲的是哪一类，四段投影都要顺着 `reverse_of` 连回原行取它的类型归位；Σ 全部行不等于任何余额，承诺并进发生额会把没收货的单子算成欠款。
+- 读取面必须带 `party_type = 'supplier'`：`party_id` 与门店、仓库、供应商的主键共用一段数值空间，少这个谓词别人的分录会被摊进这家供应商，账龄卡与台账列表必然对不上。
+- `due_date` 只落收货行，= `biz_date` + 写入时 `supplier.payment_term_days` 的快照，后续改账期不回溯历史行；反向行没有到期日，账龄按 `biz_date` 兜底归桶，否则作废回滚会被当成未到期而少算逾期。
+- 账龄不落行级核销表：`PayableAgingSupport` 在读取时把冲减（退供、折让、收货作废、付款）按业务日期先进先出摊到最早未清的槽位上，槽位 = 收货行 + 退供作废行 + 冲付款的结算作废行，摊不掉的即超付，恒等式「未到期 + 逾期 1-30 + 31-60 + 61-90 + 91 以上 − 超付 = 未付」；桶边界含右端，逾期整天数落在 30/60/90 的那一行归较低桶，页面最后一列因此写「91 天以上」。
+- 「还有余额」的判定档只有一个来源 `LedgerSupport.OPEN_UNIT = 0.005`：`selectSupplierPayable` 的 `HAVING`、应付卡片「N 家供应商有未付余额」的计数、对账单的超开与超付行数都取它，`LedgerSqlParityTest` 把 XML 里的字面量钉回这个常量；金额列只有 2 位，半分以下只能是舍入噪声。管理端两个页面给颜色阈值用的是同值的本地字面量（前端引不到 Java 常量），改这个数时那两处要一起看。
+- 结算单：发票与付款共用 `finance_bill`，`bill_type` 分流，审核/作废/附件链只写一遍；`amount` 由明细行求和后写入，不接受前端直填；按含税口径登记，不拆税额。只有「已确认」写台账并把行ID回写 `finance_bill_item.ledger_id`，作废据此逐行冲回并只填 `void_time`（不清空审核留痕），驳回不产生分录。
+- 同一发票号只允许一条待审核/已确认登记：`uk_invoice_no` 的第二段是表达式，只有未删除的待审核/已确认发票行取 `0`，付款行、驳回与作废的旧行取 `NULL`，而 `NULL` 不参与唯一判定；服务端登记前先查重，插入时把索引冲突翻成「刚被其他人登记」，两人同时提交同一张票由索引兜住。
+
+明确不补的三条边界，写在这里而不是留给下一个人踩：
+
+- 折让赔款（`4`）没有对应的反向类型，异常结案后改处理方式不会自动回滚这笔冲减；`checkSign` 认死 `4` 只能为负，界面也没有登记折让的入口，所以历史折让行本期不做更正冲回，只能靠对账单上的未开票/未付差额看出来人工调整。没有「作废异常单」这条链路，因此不新增类型 `11`。
+- 跨单据的重复开票没有服务端硬拦（幂等键按结算明细行落，一张采购明细拆两行登记不会互相拦），超开靠对账单上并列的下单/收货/开票金额暴露。
+- 供应商停用后仍可核销与作废它名下的存量单：欠款不会因为停用消失，拦在登记入口只会让这笔钱没有落点。
+
 ## 系统支撑
 
 ```mermaid
@@ -692,7 +782,7 @@ erDiagram
 
 - 操作人快照：`operator_id` / `operator_name` 出现在 WMS 四类单据、库存流水、`sys_log` 与 `purchase_order` 等表，`operator_name` 冗余存储，不联表 `sys_user`；采购单上这两列只由总部直接采购写入，询价定标生成的单留空。
 - 审核与作废快照：多数业务单据带 `audit_id` / `audit_name`（审核通过人），销售单与销售退货单另有 `void_id`（作废人）；采购单的 `audit_id` / `audit_remark` 同样只在直接采购链路上写，都是留痕快照，不建外键。
-- 多态引用：`wms_inventory_log.source_id` 由 `source_type` 决定指向哪类单据；`sys_log.business_id` 由 `module` 决定；`sys_notification.receiver_id` 由 `receiver_type` 区分门店 / 供应商 / 管理员；`file_upload_info.object_id` 由 `object_type` 区分业务对象。这些列没有统一目标表。
+- 多态引用：`wms_inventory_log.source_id` 由 `source_type` 决定指向哪类单据；`ledger_entry.source_type` + `source_id` 同理指回产生这笔分录的那一行（`purchase_order_item` / `receiving_item` / `wms_outbound_item` / `purchase_order_abnormal` / `finance_bill_item`），`party_id` 由 `party_type` 决定指向供应商还是将来的客户；`sys_log.business_id` 由 `module` 决定；`sys_notification.receiver_id` 由 `receiver_type` 区分门店 / 供应商 / 管理员；`file_upload_info.object_id` 由 `object_type` 区分业务对象。这些列没有统一目标表。
 - 冗余门店：WMS 单据、`wms_inventory`、`wms_inventory_log` 同时存 `store_id` 与 `warehouse_id`，用于门店端免联表查询，二者指向同一门店，由代码保证一致。
 - `inquiry_order_item.aggregate_item_ids`：逗号分隔的汇总明细 ID 集合，用于回溯本次询价合并了哪些门店需求，不是单值外键。
 
@@ -701,6 +791,7 @@ erDiagram
 - 基线 `supply_chain.sql` 已包含全部采购链路、账号权限与系统表；`2026-11-05-rbac-index-password.sql` 为旧库补唯一索引与密码哈希。
 - 门店仓储按七次迁移推进：入库与库存、出库、盘点、全盘、调拨、作废冲销、成本；销售与毛利在 `2026-11-30-sales.sql`。
 - 总部直接采购在 `2026-12-08-direct-purchase.sql`：给 `purchase_order` 补制单人与审核人列、给 `purchase_order_item` 补 `agg_item_id` 与索引、给 `demand_aggregate_item` 补 `purchased_quantity`，并写入 `9`/`10`/`11` 三个状态字典项与「审核」「作废」两个按钮权限；不建新表、不改既有单据关系。
+- 往来台账与结算在 `2026-12-10-ledger-payable.sql`：新建 `ledger_entry`、`finance_bill`、`finance_bill_item` 三张表与财务菜单权限，给 `supplier` 补 `payment_term_days`，并按 `purchase_order_item`（承诺）、`receiving_item`（收货）、`wms_outbound_item`（退供）、`purchase_order_abnormal`（折让赔款）四类来源行回填存量分录。回填与业务写入共用 `uk_ledger_idempotency`，重复执行不插出第二笔；脚本必须在 `2026-12-09-money-precision.sql` 之后跑，否则回填进来的金额带着旧列精度，「台账累计 = 实际应付」不成立。
 - 每个迁移脚本可重复执行，头部带依赖自检；新增表或列时先执行迁移再启动新版本后端。
 - 菜单与种子数据按 `menu_code`、业务编码定位，不写死主键。
 - AI 基座的 `ai_model`、`ai_task_log` 由 `2026-12-04-ai-foundation.sql` 建表并写入 `ai_global_enabled`、`ai_llm_disabled_tasks` 两个参数，「AI 调用记录」菜单在 `2026-12-06-ai-task-log-menu.sql`；`ai_task_log` 只由 `common/ai` 的记账方法写入，业务单据不被它改动。`replenishment_policy`、`replenishment_suggestion` 由 `2026-12-07-replenishment.sql` 建表：建议行按（基准日, 门店, 商品）唯一，`status` 0-数据不足 1-待处理 2-已采纳 3-已忽略，`request_id` 指向采纳后生成的要货单，`ai_task_id` 指向本批共用的 `ai_task_log` 行；这两张表只由补货测算与采纳/忽略动作写入，不参与库存变动，库存仍一律走 `InventoryMovementSupport`。

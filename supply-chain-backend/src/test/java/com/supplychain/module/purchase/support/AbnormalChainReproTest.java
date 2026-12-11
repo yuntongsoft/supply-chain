@@ -9,6 +9,8 @@ import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.supplychain.common.ai.AiAdoptionSupport;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.finance.dto.LedgerMoveDTO;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.inquiry.mapper.QuoteMapper;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderAbnormal;
@@ -29,6 +31,7 @@ import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
 import com.supplychain.module.supplier.service.SupplierManagementService;
 import com.supplychain.module.supplier.service.impl.SupplierFulfillmentServiceImpl;
 import com.supplychain.module.supplier.vo.SupplierPickingVO;
+import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -84,6 +87,8 @@ class AbnormalChainReproTest {
     private SupplierAccountMapper supplierAccountMapper;
     @Mock
     private QuoteMapper quoteMapper;
+    @Mock
+    private LedgerSupport ledgerSupport;
 
     /**
      * 脱离 MyBatis-Plus 容器时 lambda 列缓存不会装填，
@@ -277,7 +282,7 @@ class AbnormalChainReproTest {
         vo.setHandleMethod(StatusEnum.AbnormalHandleMethod.FULL_REFUND.ordinal());
         vo.setRefundAmount(new BigDecimal("100.00"));
 
-        support.adminHandleAbnormal(50L, vo);
+        withAdminLogin(() -> support.adminHandleAbnormal(50L, vo));
 
         ArgumentCaptor<PurchaseOrder> orderCaptor = ArgumentCaptor.forClass(PurchaseOrder.class);
         verify(purchaseOrderMapper).updateById(orderCaptor.capture());
@@ -287,6 +292,16 @@ class AbnormalChainReproTest {
         assertTrue(terminalWrite.getRemark().contains("100.00"));
         verify(purchaseOrderMapper).update(isNull(), any());
         assertEquals(StatusEnum.AbnormalStatus.RESOLVED.getCode(), abnormal.getAbnormalStatus());
+        // 退款必须落到往来台账的折让分录上，否则破损已经排除在应付之外，赔的钱又在账面上消失
+        ArgumentCaptor<LedgerMoveDTO> ledgerCaptor = ArgumentCaptor.forClass(LedgerMoveDTO.class);
+        verify(ledgerSupport).record(ledgerCaptor.capture());
+        LedgerMoveDTO allowance = ledgerCaptor.getValue();
+        assertEquals(StatusEnum.LedgerEntryType.ALLOWANCE.getValue(), allowance.getEntryType());
+        assertEquals(0, new BigDecimal("-100.00").compareTo(allowance.getAmount()));
+        assertEquals(30L, allowance.getPartyId().longValue());
+        assertEquals(LedgerSupport.SRC_ABNORMAL, allowance.getSourceType());
+        assertEquals(50L, allowance.getSourceId().longValue());
+        assertEquals(900L, allowance.getOrderId().longValue());
         // 终态退款不回算收货状态，占位记录保留
         verify(receivingRecordMapper, never()).selectList(any());
         verify(receivingRecordMapper, never()).deleteById(any(Long.class));
@@ -316,7 +331,7 @@ class AbnormalChainReproTest {
         vo.setHandleMethod(StatusEnum.AbnormalHandleMethod.FULL_REFUND.ordinal());
         vo.setRefundAmount(new BigDecimal("100.00"));
 
-        support.adminHandleAbnormal(50L, vo);
+        withAdminLogin(() -> support.adminHandleAbnormal(50L, vo));
 
         ArgumentCaptor<PurchaseOrder> orderCaptor = ArgumentCaptor.forClass(PurchaseOrder.class);
         verify(purchaseOrderMapper, times(2)).updateById(orderCaptor.capture());
@@ -347,7 +362,7 @@ class AbnormalChainReproTest {
         vo.setHandleMethod(StatusEnum.AbnormalHandleMethod.FULL_REFUND.ordinal());
         vo.setRefundAmount(new BigDecimal("100.00"));
 
-        support.adminHandleAbnormal(50L, vo);
+        withAdminLogin(() -> support.adminHandleAbnormal(50L, vo));
 
         ArgumentCaptor<PurchaseOrder> orderCaptor = ArgumentCaptor.forClass(PurchaseOrder.class);
         verify(purchaseOrderMapper).updateById(orderCaptor.capture());
@@ -366,7 +381,7 @@ class AbnormalChainReproTest {
                 purchaseOrderMapper, purchaseOrderItemMapper, receivingRecordMapper, abnormalMapper);
         return new AbnormalHandleSupport(abnormalMapper, purchaseOrderMapper, purchaseOrderItemMapper,
                 receivingRecordMapper, receivingItemMapper, supplierManagementService,
-                sysNotificationService, updater);
+                sysNotificationService, updater, ledgerSupport);
     }
 
     private PurchaseOrder order(Long id, String status) {
@@ -407,5 +422,23 @@ class AbnormalChainReproTest {
         item.setStoreId(storeId);
         item.setQuantity(new BigDecimal(quantity));
         return item;
+    }
+
+    /**
+     * 结案是管理端动作，折让分录要记是谁操作的，脱离容器时要替 StpUtil 铺好登录态
+     */
+    private void withAdminLogin(Runnable action) {
+        SysUser user = new SysUser();
+        user.setId(7L);
+        user.setUsername("admin");
+        user.setRealName("总部管理员");
+        SaSession session = mock(SaSession.class);
+        lenient().when(session.get("user")).thenReturn(user);
+        try (MockedStatic<StpUtil> stpUtil = mockStatic(StpUtil.class)) {
+            stpUtil.when(StpUtil::isLogin).thenReturn(true);
+            stpUtil.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
+            stpUtil.when(StpUtil::getTokenSession).thenReturn(session);
+            action.run();
+        }
     }
 }

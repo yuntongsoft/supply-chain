@@ -99,6 +99,13 @@ public class Supplier extends BaseEntity {
     private BigDecimal performanceScore;
 
     /**
+     * 结算账期（天），0 表示现结。收货分录的到期日 = 业务日期 + 该天数，
+     * 写入时快照进 ledger_entry.due_date，之后改账期不回溯历史行
+     */
+    @TableField("payment_term_days")
+    private Integer paymentTermDays;
+
+    /**
      * 备注
      */
     @TableField("remark")

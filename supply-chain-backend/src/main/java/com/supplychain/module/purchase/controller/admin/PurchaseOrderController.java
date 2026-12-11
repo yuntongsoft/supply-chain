@@ -78,8 +78,9 @@ public class PurchaseOrderController {
                                                           @RequestParam(required = false) String statuses,
                                                           @RequestParam(required = false) String keyword,
                                                           @RequestParam(required = false) String createTimeStart,
-                                                          @RequestParam(required = false) String createTimeEnd) {
-        return Result.success(purchaseOrderService.page(param, status, statuses, keyword, createTimeStart, createTimeEnd));
+                                                          @RequestParam(required = false) String createTimeEnd,
+                                                          @RequestParam(required = false) Long supplierId) {
+        return Result.success(purchaseOrderService.page(param, status, statuses, keyword, createTimeStart, createTimeEnd, supplierId));
     }
 
     @GetMapping("/{id}")

@@ -116,6 +116,18 @@
             />
           </el-select>
         </el-form-item>
+        <el-form-item label="结算账期" prop="paymentTermDays">
+          <el-input-number
+            v-model="formData.paymentTermDays"
+            :min="0"
+            :max="365"
+            :step="1"
+            step-strictly
+            controls-position="right"
+            style="width: 140px"
+          />
+          <span class="form-tip">天，0 为现结；收货行到期日 = 业务日期 + 账期，改这里不回溯已入账的历史行</span>
+        </el-form-item>
         <el-form-item label="联系地址" prop="address">
           <el-input v-model="formData.address" placeholder="请输入联系地址" />
         </el-form-item>
@@ -179,6 +191,7 @@ interface SupplierItem {
   winCount: number
   winRate: number
   performanceScore: number
+  paymentTermDays: number
   address: string
   remark: string
 }
@@ -198,6 +211,7 @@ const initFormData = (): SupplierItem => ({
   winCount: 0,
   winRate: 0,
   performanceScore: 0,
+  paymentTermDays: 30,
   address: '',
   remark: ''
 })
@@ -315,5 +329,11 @@ onMounted(fetchData)
   margin-top: 20px;
   display: flex;
   justify-content: flex-end;
+}
+
+.form-tip {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #8a94a6;
 }
 </style>

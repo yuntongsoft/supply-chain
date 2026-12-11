@@ -10,10 +10,10 @@
 | `supply-chain-backend` | Spring Boot 3 后端，唯一 Maven 子模块 |
 | `supply-chain-admin` | Vue 3 + TypeScript + Element Plus 管理后台，pnpm 管理 |
 | `supply-chain-app` | uni-app 小程序，包含门店端与供应商端 |
-| `docs/database-design.md` | 表关系、关键字段与库存台账不变式 |
+| `docs/database-design.md` | 表关系、关键字段与库存台账、往来台账不变式 |
 | `docs/screenshots` | README 使用的截图 |
 
-后端业务代码在 `com.supplychain.module` 下按模块分包：`dashboard`、`dict`、`file`、`inquiry`、`product`、`purchase`、`report`、`sales`、`store`、`supplier`、`system`、`wms`；公共能力在 `com.supplychain.common`。
+后端业务代码在 `com.supplychain.module` 下按模块分包：`dashboard`、`dict`、`file`、`finance`、`inquiry`、`product`、`purchase`、`report`、`sales`、`store`、`supplier`、`system`、`wms`；公共能力在 `com.supplychain.common`。
 
 ## 环境要求
 
@@ -53,6 +53,7 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 - `2026-12-08-direct-purchase.sql`（直采制单/审核列、需求已占用数量、状态字典与审核作废权限）
 - `2026-12-08-purchase-request-reject-ack.sql`（要货单的门店驳回已读时间列）
 - `2026-12-09-money-precision.sql`（单价列收敛到 4 位、金额列收敛到 2 位，最后只读核对存量单据是否仍不自洽）
+- `2026-12-10-ledger-payable.sql`（往来台账流水表、结算单表与财务菜单，并回填存量采购/收货/退供/赔款单据；须在精度收敛之后执行）
 
 旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。
 
@@ -146,6 +147,11 @@ module/<模块>/
 - 总部直接采购建单只占用需求不起履约：提交即 `9`；`9` 是唯一可改档，改单必须「先退本单旧占用 → 再按新行占用 → 整单换明细」，顺序反过来会把自己占的量当成别人买走的，锁键取新旧需求行的并集并排重排序；审核通过的同一事务里才建 `purchase_order_fulfillment` 并通知供应商；驳回与作废按 `purchase_order_item.agg_item_id` 把数量退回 `demand_aggregate_item.purchased_quantity`。
 - `demand_aggregate_item.purchased_quantity` 只由直接采购写入；剩余需求 = `total_quantity - purchased_quantity`，它是询价建单与门店自动分配共用的唯一分母，不分批次、不设唯一索引，分批采购靠同一批 `agg_item_id` 的分布式锁加条件更新防超占。
 - 门店端首页待办只列门店自己做得动、做完即清零的事项，每行计数与落点列表用同一接口同一筛选；驳回这类终态提醒要有已读落点（`purchase_request.reject_ack_time` 由门店看完原因时写入），不能永久挂在待办里，也不能靠前端本地缓存。
+- 往来台账 `ledger_entry` 是应付方向的唯一事实源，只有 `LedgerSupport` 的 `record` / `restateCommitment` / `reverse` / `reverseByKey` 能写：`LedgerEntryMapper` 不出 finance 模块、`new LedgerEntry(` 只出现在这一处、任何 mapper XML 不对台账下 DML，`LedgerWriteAccessScanTest` 在构建期拦住这三类越界。表 append-only，作废写 `reverse_of` 指回原行的反向行，不删行、不改额；唯一例外是下单承诺（`1`）可整行重述金额，结算分录（`5`/`6`）入账后只能作废。
+- 台账余额是投影不是列：承诺 = Σ(`1`,`7`)、应付发生额 = Σ(`2`,`3`,`4`,`8`,`9`)、已开票与已付款各含 `10` 里对应那一半，未付 = 应付发生额 − 已付款；`10` 是发票与付款共用的反向行，只凭自己的类型分不清冲的是哪类，必须顺 `reverse_of` 连回原行归位，写死 `entry_type IN (...)` 就会算错。读写台账都要带 `party_type = 'supplier'`，`party_id` 与门店、仓库主键共用一段数值空间。
+- 账龄不落行级核销表，读取时按业务日期先进先出摊派，恒等式「未到期 + 四个逾期桶 − 超付 = 未付」必须成立；「还有余额」的判定档只有 `LedgerSupport.OPEN_UNIT`（0.005）一个来源，XML 的 `HAVING` 字面量由 `LedgerSqlParityTest` 钉回它。
+- 结算单只有审核通过才写台账，并把行ID回写 `finance_bill_item.ledger_id`，作废据此逐行冲回且只填 `void_time`；`amount` 由明细求和、不接受前端直填，含税口径不拆税额；同一发票号只允许一条待审核/已确认登记（`uk_invoice_no` 函数索引 + 登记前查重 + 索引冲突翻译）。
+- 新增分录类型要同时改四处：`StatusEnum.LedgerEntryType`（含 `NEGATIVE_VALUES` 与 `reverseOf`）、`LedgerEntryMapper.xml` 的投影、`PayableAgingSupport` 的槽位/冲减归类、管理端 `utils/dict.ts` 的 `ledger_entry_type` 兜底项；缺一处就会出现台账页与账龄卡各说一套。
 - 系统是单组织多角色，不使用 `tenant_id`；数据边界靠门店、供应商和业务单据绑定。
 
 ## 管理后台约定
@@ -247,7 +253,7 @@ pnpm build
 ## 不要做
 
 - 不要引入 `tenant_id` 或多租户改造。
-- 不要绕过 `InventoryMovementSupport` 直接改库存表。
+- 不要绕过 `InventoryMovementSupport` 直接改库存表，也不要绕过 `LedgerSupport` 写 `ledger_entry`。
 - 不要向门店端返回或展示成本、进价、毛利，也不要把 AI 生成的自由文本理由下发到门店端或供应商端。
 - 不要写非幂等迁移、不要修改历史迁移脚本、不要写死菜单主键。
 - 不要提交密钥、真实个人信息或未脱敏种子数据。

@@ -81,7 +81,7 @@ class AdminEndpointPermissionScanTest {
         List<String> scanned = new ArrayList<>();
         List<String> violations = new ArrayList<>();
         for (Class<?> controller : scanRestControllers()) {
-            if (!isAdminController(controller) || !isAiController(controller)) {
+            if (!isAdminController(controller) || !underPath(controller, "/api/admin/ai")) {
                 continue;
             }
             for (Method method : controller.getDeclaredMethods()) {
@@ -104,9 +104,47 @@ class AdminEndpointPermissionScanTest {
                 "以下 AI 写接口的权限声明不合格:\n" + String.join("\n", violations));
     }
 
-    private boolean isAiController(Class<?> controller) {
+    /**
+     * finance 三个 controller 全部挂类级 `finance:*:view`，同上一条的原因一样整类被跳过。
+     * 台账的写权限一旦由查看权兜住，能看应付的人就能登记付款，所以逐条核方法级动作码。
+     */
+    @Test
+    void financeWriteEndpointsMustDeclareTheirOwnAction() throws Exception {
+        List<String> scanned = new ArrayList<>();
+        List<String> violations = new ArrayList<>();
+        for (Class<?> controller : scanRestControllers()) {
+            if (!underPath(controller, "/api/admin/finance")) {
+                continue;
+            }
+            for (Method method : controller.getDeclaredMethods()) {
+                if (!isWriteEndpoint(method)) {
+                    continue;
+                }
+                String key = controller.getSimpleName() + "#" + method.getName();
+                scanned.add(key + " " + resolvePath(controller, method));
+                SaCheckPermission declared =
+                        AnnotatedElementUtils.findMergedAnnotation(method, SaCheckPermission.class);
+                if (declared == null) {
+                    violations.add(key + " 没有方法级 @SaCheckPermission");
+                } else if (Arrays.stream(declared.value()).noneMatch(AdminEndpointPermissionScanTest::isFinanceAction)) {
+                    violations.add(key + " 挂的不是 finance 的动作码: " + Arrays.toString(declared.value()));
+                }
+            }
+        }
+        assertTrue(scanned.size() >= 3,
+                "finance 写接口只扫到 " + scanned.size() + " 个（" + scanned + "），扫描面收窄了");
+        assertTrue(violations.isEmpty(),
+                "以下 finance 写接口的权限声明不合格:\n" + String.join("\n", violations));
+    }
+
+    /** 查看权不能当写权用：付款、审核、作废都要落到具体动作码 */
+    private static boolean isFinanceAction(String code) {
+        return code.startsWith("finance:") && !code.endsWith(":view");
+    }
+
+    private boolean underPath(Class<?> controller, String prefix) {
         RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
-        return mapping != null && mapping.path().length > 0 && mapping.path()[0].startsWith("/api/admin/ai");
+        return mapping != null && mapping.path().length > 0 && mapping.path()[0].startsWith(prefix);
     }
 
     private List<Class<?>> scanRestControllers() throws ClassNotFoundException {

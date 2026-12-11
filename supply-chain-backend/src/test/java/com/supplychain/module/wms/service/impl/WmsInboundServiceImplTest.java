@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInboundItem;
@@ -66,6 +67,8 @@ class WmsInboundServiceImplTest {
     private WmsStoreNameSupport storeNameSupport;
     @Mock
     private InventoryMovementSupport inventoryMovementSupport;
+    @Mock
+    private LedgerSupport ledgerSupport;
 
     /**
      * 脱离 MyBatis-Plus 容器时 lambda 列缓存不会装填，
@@ -103,6 +106,11 @@ class WmsInboundServiceImplTest {
             assertEquals("总部管理员", move.getOperatorName());
             assertEquals("入库作废回滚", move.getRemark());
         }
+        // 收货生成的入库单作废必须同步冲回收货应付，否则台账里的应付仍含着已退回的货
+        verify(ledgerSupport).reverseByKey(StatusEnum.LedgerEntryType.PURCHASE_RECEIVING.getValue(),
+                LedgerSupport.SRC_RECEIVING_ITEM, 921L, 7L, "总部管理员", "入库单作废，冲回收货应付");
+        verify(ledgerSupport).reverseByKey(StatusEnum.LedgerEntryType.PURCHASE_RECEIVING.getValue(),
+                LedgerSupport.SRC_RECEIVING_ITEM, 922L, 7L, "总部管理员", "入库单作废，冲回收货应付");
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<LambdaUpdateWrapper<WmsInboundOrder>> updateCaptor =
@@ -140,6 +148,26 @@ class WmsInboundServiceImplTest {
         verify(inboundOrderMapper, never()).update(any(), any());
     }
 
+    /**
+     * 盘盈、期初回补这类入库单没有收货明细，作废只回滚库存，台账本来就没有它的行
+     */
+    @Test
+    void cancelShouldSkipLedgerWhenInboundHasNoReceivingItem() {
+        WmsInboundServiceImpl service = newService();
+        WmsInboundOrder order = receivedOrder();
+        order.setSourceType("stocktake");
+        WmsInboundItem item = item(21L, "3.00");
+        item.setReceivingItemId(null);
+        when(inboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(inboundItemMapper.selectList(any())).thenReturn(List.of(item));
+        when(inboundOrderMapper.update(any(), any())).thenReturn(1);
+
+        withLogin(() -> service.cancel(ORDER_ID));
+
+        verify(inventoryMovementSupport).move(any());
+        verifyNoInteractions(ledgerSupport);
+    }
+
     @Test
     void cancelShouldRejectAlreadyCancelledInbound() {
         WmsInboundServiceImpl service = newService();
@@ -154,7 +182,7 @@ class WmsInboundServiceImplTest {
 
     private WmsInboundServiceImpl newService() {
         return new WmsInboundServiceImpl(inboundOrderMapper, inboundItemMapper,
-                new WmsInboundSupport(inventoryMovementSupport), storeNameSupport);
+                new WmsInboundSupport(inventoryMovementSupport, ledgerSupport), storeNameSupport);
     }
 
     private WmsInboundOrder receivedOrder() {
@@ -178,6 +206,7 @@ class WmsInboundServiceImplTest {
         item.setSpecification("规格");
         item.setUnit("斤");
         item.setQualifiedQty(new BigDecimal(qualifiedQty));
+        item.setReceivingItemId(productId + 900);
         return item;
     }
 

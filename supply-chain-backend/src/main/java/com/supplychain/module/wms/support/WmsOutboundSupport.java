@@ -2,6 +2,9 @@ package com.supplychain.module.wms.support;
 
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
+import com.supplychain.module.finance.dto.LedgerMoveDTO;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsOutboundItem;
 import com.supplychain.module.wms.entity.WmsOutboundOrder;
@@ -42,6 +45,7 @@ public class WmsOutboundSupport {
     private final WmsOutboundItemMapper outboundItemMapper;
     private final WmsInboundItemMapper inboundItemMapper;
     private final InventoryMovementSupport inventoryMovementSupport;
+    private final LedgerSupport ledgerSupport;
 
     /**
      * 校验出库类型在本期可发起
@@ -103,7 +107,7 @@ public class WmsOutboundSupport {
     }
 
     /**
-     * 按明细扣减库存并写流水
+     * 按明细扣减库存并写流水；采购退货同时按行冲减应付，其他出库类型不涉及往来
      * 商品按 ID 升序逐行锁定，避免多明细单据交叉审核时互相等待形成死锁
      *
      * @param order        已审核通过的出库单
@@ -113,31 +117,66 @@ public class WmsOutboundSupport {
      */
     public void deduct(WmsOutboundOrder order, List<WmsOutboundItem> items, Long operatorId, String operatorName) {
         String changeType = changeTypeOf(order.getOutboundType());
+        boolean purchaseReturn = StatusEnum.WmsOutboundType.PURCHASE_RETURN.getValue().equals(order.getOutboundType());
+        // 归期顺序与迁移 5.3 的 COALESCE(outbound_time, audit_time, create_time) 一致，
+        // 审核链路已在内存里补好出库时间，这里只兜住直接调本方法的旧数据
+        LocalDateTime outboundTime = order.getOutboundTime() != null ? order.getOutboundTime()
+                : (order.getAuditTime() != null ? order.getAuditTime()
+                : (order.getCreateTime() != null ? order.getCreateTime() : LocalDateTime.now()));
         items.stream()
                 .filter(item -> nvl(item.getOutboundQty()).signum() > 0)
                 .sorted(Comparator.comparing(WmsOutboundItem::getProductId))
-                .forEach(item -> inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
-                        .warehouseId(order.getWarehouseId())
-                        .storeId(order.getStoreId())
-                        .productId(item.getProductId())
-                        .productCode(item.getProductCode())
-                        .productName(item.getProductName())
-                        .specification(item.getSpecification())
-                        .unit(item.getUnit())
-                        .changeType(changeType)
-                        .changeQty(nvl(item.getOutboundQty()).negate())
-                        .sourceType(LOG_SOURCE_TYPE_OUTBOUND)
-                        .sourceId(order.getId())
-                        .sourceNo(order.getOutboundNo())
-                        .operatorId(operatorId)
-                        .operatorName(operatorName)
-                        .operateTime(order.getOutboundTime())
-                        .remark(StatusEnum.WmsChangeType.getLabel(changeType))
-                        .build()));
+                .forEach(item -> {
+                    inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+                            .warehouseId(order.getWarehouseId())
+                            .storeId(order.getStoreId())
+                            .productId(item.getProductId())
+                            .productCode(item.getProductCode())
+                            .productName(item.getProductName())
+                            .specification(item.getSpecification())
+                            .unit(item.getUnit())
+                            .changeType(changeType)
+                            .changeQty(nvl(item.getOutboundQty()).negate())
+                            .sourceType(LOG_SOURCE_TYPE_OUTBOUND)
+                            .sourceId(order.getId())
+                            .sourceNo(order.getOutboundNo())
+                            .operatorId(operatorId)
+                            .operatorName(operatorName)
+                            .operateTime(outboundTime)
+                            .remark(StatusEnum.WmsChangeType.getLabel(changeType))
+                            .build());
+                    if (purchaseReturn && order.getSupplierId() != null) {
+                        BigDecimal amount = DecimalScale.amount(returnAmount(item));
+                        if (amount == null || amount.signum() == 0) {
+                            // 四级取价全空的退供行没有金额可入：库存照常扣，只把这一行记进日志，
+                            // 与迁移 5.3 的「算出来为 0 不落行」同口径，不能让一整单审核被一行崩掉
+                            log.warn("[退供应付] 商品[{}]出库金额与单价均缺失，本次不入往来台账, outboundItemId: {}",
+                                    item.getProductName(), item.getId());
+                        } else {
+                            ledgerSupport.record(LedgerMoveDTO.builder()
+                                    .entryType(StatusEnum.LedgerEntryType.PURCHASE_RETURN.getValue())
+                                    .partyId(order.getSupplierId())
+                                    .partyName(order.getSupplierName())
+                                    .amount(amount.negate())
+                                    .bizDate(outboundTime.toLocalDate())
+                                    .orderId(order.getOrderId())
+                                    .orderItemId(item.getOrderItemId())
+                                    .productId(item.getProductId())
+                                    .sourceType(LedgerSupport.SRC_OUTBOUND_ITEM)
+                                    .sourceId(item.getId())
+                                    .sourceNo(order.getOutboundNo())
+                                    .eventTime(outboundTime)
+                                    .operatorId(operatorId)
+                                    .operatorName(operatorName)
+                                    .remark("采购退货出库，冲减应付")
+                                    .build());
+                        }
+                    }
+                });
     }
 
     /**
-     * 已出库单据作废：按明细数量写「出库作废回滚」流水把库存加回。
+     * 已出库单据作废：按明细数量写「出库作废回滚」流水把库存加回，退供单同步冲回应付方向。
      * 商品按 ID 升序逐行锁定，与扣减保持同一加锁顺序
      *
      * @param order        已出库的出库单
@@ -149,27 +188,46 @@ public class WmsOutboundSupport {
     public void reverse(WmsOutboundOrder order, List<WmsOutboundItem> items,
                         Long operatorId, String operatorName, LocalDateTime now) {
         String changeType = StatusEnum.WmsChangeType.OUTBOUND_CANCEL_IN.getValue();
+        boolean purchaseReturn = StatusEnum.WmsOutboundType.PURCHASE_RETURN.getValue().equals(order.getOutboundType());
         items.stream()
                 .filter(item -> nvl(item.getOutboundQty()).signum() > 0)
                 .sorted(Comparator.comparing(WmsOutboundItem::getProductId))
-                .forEach(item -> inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
-                        .warehouseId(order.getWarehouseId())
-                        .storeId(order.getStoreId())
-                        .productId(item.getProductId())
-                        .productCode(item.getProductCode())
-                        .productName(item.getProductName())
-                        .specification(item.getSpecification())
-                        .unit(item.getUnit())
-                        .changeType(changeType)
-                        .changeQty(item.getOutboundQty())
-                        .sourceType(LOG_SOURCE_TYPE_OUTBOUND)
-                        .sourceId(order.getId())
-                        .sourceNo(order.getOutboundNo())
-                        .operatorId(operatorId)
-                        .operatorName(operatorName)
-                        .operateTime(now)
-                        .remark(StatusEnum.WmsChangeType.getLabel(changeType))
-                        .build()));
+                .forEach(item -> {
+                    inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+                            .warehouseId(order.getWarehouseId())
+                            .storeId(order.getStoreId())
+                            .productId(item.getProductId())
+                            .productCode(item.getProductCode())
+                            .productName(item.getProductName())
+                            .specification(item.getSpecification())
+                            .unit(item.getUnit())
+                            .changeType(changeType)
+                            .changeQty(item.getOutboundQty())
+                            .sourceType(LOG_SOURCE_TYPE_OUTBOUND)
+                            .sourceId(order.getId())
+                            .sourceNo(order.getOutboundNo())
+                            .operatorId(operatorId)
+                            .operatorName(operatorName)
+                            .operateTime(now)
+                            .remark(StatusEnum.WmsChangeType.getLabel(changeType))
+                            .build());
+                    if (purchaseReturn) {
+                        ledgerSupport.reverseByKey(StatusEnum.LedgerEntryType.PURCHASE_RETURN.getValue(),
+                                LedgerSupport.SRC_OUTBOUND_ITEM, item.getId(),
+                                operatorId, operatorName, "采购退货出库单作废，恢复应付");
+                    }
+                });
+    }
+
+    /**
+     * 退供金额：明细小计未落或为 0 时按出库数量 × 单价回算，与迁移脚本 5.3 的兜底一致
+     */
+    private BigDecimal returnAmount(WmsOutboundItem item) {
+        BigDecimal amount = item.getAmount();
+        if (amount != null && amount.signum() != 0) {
+            return amount;
+        }
+        return DecimalScale.subtotal(item.getUnitPrice(), item.getOutboundQty());
     }
 
     private StatusEnum.WmsOutboundType parseType(String outboundType) {

@@ -8,6 +8,7 @@ import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.DecimalScale;
 import com.supplychain.common.util.DistributedLock;
 import com.supplychain.common.util.LoginUserUtil;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.purchase.dto.ManualPurchaseCandidateDTO;
 import com.supplychain.module.purchase.dto.ManualPurchaseRequestDTO;
 import com.supplychain.module.purchase.entity.DemandAggregateItem;
@@ -67,6 +68,7 @@ public class ManualPurchaseSupport {
     private final SupplierMapper supplierMapper;
     private final SysNotificationService sysNotificationService;
     private final PurchaseOrderCreationSupport creationSupport;
+    private final LedgerSupport ledgerSupport;
     private final DistributedLock distributedLock;
     private final TransactionTemplate transactionTemplate;
 
@@ -311,6 +313,10 @@ public class ManualPurchaseSupport {
         }
 
         releaseOccupation(id);
+        // 审核通过的单已经登过下单承诺，作废要按行写反向分录，否则台账里的承诺额永远含着这张废单
+        ledgerSupport.listForwardByOrder(id, StatusEnum.LedgerEntryType.PURCHASE_ORDER.getValue())
+                .forEach(entry -> ledgerSupport.reverse(entry.getId(), LoginUserUtil.getOperatorId(),
+                        LoginUserUtil.getOperatorName(), "采购单作废，冲回下单承诺"));
         log.info("[直接采购作废] orderNo: {}, 操作人: {}", order.getOrderNo(), LoginUserUtil.getOperatorName());
     }
 

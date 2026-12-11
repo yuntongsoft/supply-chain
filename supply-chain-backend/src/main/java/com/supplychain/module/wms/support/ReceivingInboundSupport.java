@@ -4,10 +4,14 @@ import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.util.DecimalScale;
+import com.supplychain.module.finance.dto.LedgerMoveDTO;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderItem;
 import com.supplychain.module.store.entity.ReceivingItem;
 import com.supplychain.module.store.entity.ReceivingRecord;
+import com.supplychain.module.supplier.entity.Supplier;
+import com.supplychain.module.supplier.mapper.SupplierMapper;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInboundItem;
 import com.supplychain.module.wms.entity.WmsInboundOrder;
@@ -20,6 +24,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -40,10 +46,15 @@ public class ReceivingInboundSupport {
     /** 入库单来源：门店收货记录 */
     public static final String SOURCE_TYPE_RECEIVING = "receiving_record";
 
+    /** 供应商未配置账期时的兜底天数，与 supplier.payment_term_days 的列默认值一致 */
+    private static final int DEFAULT_PAYMENT_TERM_DAYS = 30;
+
     private final WmsInboundOrderMapper inboundOrderMapper;
     private final WmsInboundItemMapper inboundItemMapper;
     private final StoreWarehouseSupport storeWarehouseSupport;
     private final InventoryMovementSupport inventoryMovementSupport;
+    private final SupplierMapper supplierMapper;
+    private final LedgerSupport ledgerSupport;
 
     /**
      * 按收货记录生成入库单并增加库存，同一收货记录只会生成一张
@@ -100,6 +111,13 @@ public class ReceivingInboundSupport {
 
         BigDecimal totalQty = BigDecimal.ZERO;
         BigDecimal totalAmount = BigDecimal.ZERO;
+        // 收货即入账：合格量 × 采购单价就是应付发生额，破损部分不进应付，
+        // 由异常结案时的折让赔款分录单独冲减，否则索赔会被差额吞掉
+        LocalDateTime receiveTime = record.getReceivingTime() != null ? record.getReceivingTime()
+                : (record.getCreateTime() != null ? record.getCreateTime() : LocalDateTime.now());
+        LocalDate bizDate = receiveTime.toLocalDate();
+        Long supplierId = order == null ? null : order.getSupplierId();
+        LocalDate dueDate = supplierId == null ? null : bizDate.plusDays(paymentTermDays(supplierId));
         for (ReceivingItem receivingItem : items) {
             PurchaseOrderItem orderItem = orderItemMap == null ? null : orderItemMap.get(receivingItem.getOrderItemId());
             BigDecimal actual = nvl(receivingItem.getActualQuantity());
@@ -130,6 +148,32 @@ public class ReceivingInboundSupport {
 
             totalQty = totalQty.add(qualified);
             totalAmount = totalAmount.add(amount);
+
+            if (supplierId != null && qualified.signum() > 0) {
+                if (amount == null || amount.signum() == 0) {
+                    log.warn("[收货应付] 商品[{}]有合格数量但单价缺失，本次不入应付台账, receivingItemId: {}",
+                            receivingItem.getProductName(), receivingItem.getId());
+                } else {
+                    ledgerSupport.record(LedgerMoveDTO.builder()
+                            .entryType(StatusEnum.LedgerEntryType.PURCHASE_RECEIVING.getValue())
+                            .partyId(supplierId)
+                            .partyName(order.getSupplierName())
+                            .amount(amount)
+                            .bizDate(bizDate)
+                            .dueDate(dueDate)
+                            .orderId(order.getId())
+                            .orderItemId(receivingItem.getOrderItemId())
+                            .productId(receivingItem.getProductId())
+                            .sourceType(LedgerSupport.SRC_RECEIVING_ITEM)
+                            .sourceId(receivingItem.getId())
+                            .sourceNo(order.getOrderNo())
+                            .eventTime(receiveTime)
+                            .operatorId(record.getOperatorId())
+                            .operatorName(record.getOperatorName())
+                            .remark("门店收货确认，按实收减破损计应付")
+                            .build());
+                }
+            }
 
             if (qualified.signum() > 0) {
                 inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
@@ -165,6 +209,15 @@ public class ReceivingInboundSupport {
         log.info("[收货入库] receivingId: {}, inboundNo: {}, totalQty: {}",
                 record.getId(), inbound.getInboundNo(), totalQty.stripTrailingZeros().toPlainString());
         return inbound;
+    }
+
+    /**
+     * 账期取供应商当前配置，现结为 0；0 天与取不到配置都按业务日到期
+     */
+    private int paymentTermDays(Long supplierId) {
+        Supplier supplier = supplierMapper.selectById(supplierId);
+        return supplier == null || supplier.getPaymentTermDays() == null
+                ? DEFAULT_PAYMENT_TERM_DAYS : supplier.getPaymentTermDays();
     }
 
     private BigDecimal nvl(BigDecimal value) {

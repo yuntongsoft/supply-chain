@@ -1,5 +1,10 @@
 import request from './request'
-import type { AiAdoptionMetrics, AiEntrance, AiLogQuery, AiModel, AiSettings, AiTaskLog, AiTaskStatusCount, ReplenishmentPolicy, ReplenishmentQuery, ReplenishmentSuggestion } from '@/types'
+import type {
+  AiAdoptionMetrics, AiEntrance, AiLogQuery, AiModel, AiSettings, AiTaskLog, AiTaskStatusCount,
+  FinanceBill, FinanceBillQuery, FinanceBillSave, LedgerEntry, LedgerEntryQuery,
+  PayableAging, PayableQuery, PayableStatement, PayableStatementQuery, ReplenishmentPolicy, ReplenishmentQuery,
+  ReplenishmentSuggestion, SupplierPayable
+} from '@/types'
 
 // ==================== 通用类型 ====================
 export interface PageParam {
@@ -270,6 +275,8 @@ export const purchaseOrderApi = {
     keyword?: string
     createTimeStart?: string
     createTimeEnd?: string
+    /** 按供应商筛单：结算登记挂采购单时用它把别的供应商的单挡在候选之外 */
+    supplierId?: number
     pageNum?: number
     pageSize?: number
   }) {
@@ -1151,5 +1158,40 @@ export const replenishmentApi = {
   },
   exportSuggestions(params: ReplenishmentQuery) {
     return request.get('/replenishment/export', { params, responseType: 'blob' })
+  },
+}
+
+// ==================== 往来台账与结算 Finance ====================
+export const financeApi = {
+  getBillList(params: FinanceBillQuery & PageParam) {
+    return request.get<PageResult<FinanceBill>>('/finance/bill/list', { params })
+  },
+  getBillDetail(id: number) {
+    return request.get<FinanceBill>(`/finance/bill/${id}`)
+  },
+  createBill(data: FinanceBillSave) {
+    return request.post<number>('/finance/bill/create', data)
+  },
+  auditBill(id: number, data: { pass: boolean; auditRemark?: string }) {
+    return request.post<void>(`/finance/bill/${id}/audit`, data)
+  },
+  cancelBill(id: number) {
+    return request.post<void>(`/finance/bill/${id}/cancel`)
+  },
+  getPayableList(params: PayableQuery & PageParam) {
+    return request.get<PageResult<SupplierPayable>>('/finance/payable/list', { params })
+  },
+  /** 账龄卡片与供应商汇总共用同一次筛选，否则卡片与列表必然对不上 */
+  getPayableAging(params: PayableQuery) {
+    return request.get<PayableAging>('/finance/payable/aging', { params })
+  },
+  getLedgerEntryList(params: LedgerEntryQuery & PageParam) {
+    return request.get<PageResult<LedgerEntry>>('/finance/payable/entry/list', { params })
+  },
+  getStatement(params: PayableStatementQuery) {
+    return request.get<PayableStatement>('/finance/statement/detail', { params })
+  },
+  exportStatement(params: PayableStatementQuery) {
+    return request.get<Blob>('/finance/statement/export', { params, responseType: 'blob' })
   },
 }

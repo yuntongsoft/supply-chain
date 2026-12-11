@@ -9,6 +9,7 @@ import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.DistributedLock;
 import com.supplychain.common.util.LoginUserUtil;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.purchase.dto.ManualPurchaseCandidateDTO;
 import com.supplychain.module.purchase.entity.DemandAggregateItem;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
@@ -95,6 +96,8 @@ class ManualPurchaseSupportTest {
     @Mock
     private PurchaseOrderCreationSupport creationSupport;
     @Mock
+    private LedgerSupport ledgerSupport;
+    @Mock
     private DistributedLock distributedLock;
     @Mock
     private TransactionTemplate transactionTemplate;
@@ -116,7 +119,7 @@ class ManualPurchaseSupportTest {
     void setUp() {
         support = new ManualPurchaseSupport(purchaseOrderMapper, purchaseOrderItemMapper,
                 demandAggregateItemMapper, storeMapper, supplierMapper, sysNotificationService,
-                creationSupport, distributedLock, transactionTemplate);
+                creationSupport, ledgerSupport, distributedLock, transactionTemplate);
     }
 
     @Test

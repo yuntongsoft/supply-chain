@@ -835,4 +835,144 @@ public class StatusEnum {
             return value;
         }
     }
+
+    /**
+     * 往来台账分录类型
+     * 1-6 为正向分录，7-10 是 1/2/3 与 5/6 的作废反向行，金额取反
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum LedgerEntryType {
+        PURCHASE_ORDER("1", "采购下单"),
+        PURCHASE_RECEIVING("2", "采购收货"),
+        PURCHASE_RETURN("3", "采购退供"),
+        ALLOWANCE("4", "折让赔款"),
+        INVOICE("5", "发票登记"),
+        PAYMENT("6", "付款登记"),
+        PURCHASE_ORDER_REVERSE("7", "下单作废回滚"),
+        PURCHASE_RECEIVING_REVERSE("8", "收货作废回滚"),
+        PURCHASE_RETURN_REVERSE("9", "退供作废回滚"),
+        BILL_REVERSE("10", "结算单作废回滚");
+
+        /**
+         * 应付发生额的正向基准：收货建立应付、退供与折让冲减应付。
+         * 读取面的投影列还要带上各自的反向行 8/9（见 finance 模块的台账 XML），
+         * 本集合是「哪些事件产生应付」的枚举，不是 SQL 里那串 IN 的抄本；
+         * 下单承诺是另一条投影，不能并进应付余额，否则未收货的单子会被当成欠款
+         */
+        public static final List<String> PAYABLE_VALUES = List.of(
+                PURCHASE_RECEIVING.getValue(), PURCHASE_RETURN.getValue(), ALLOWANCE.getValue());
+
+        /** 发票与付款对账用的两条投影 */
+        public static final List<String> SETTLEMENT_VALUES = List.of(
+                INVOICE.getValue(), PAYMENT.getValue());
+
+        /**
+         * 金额应为负的分录：退供与折让冲减应付，7/8/10 冲的是正数分录。
+         * 9 冲的是负数退供，取反后为正，不能列进来，否则退供作废会把恢复的应付写成欠款
+         * 写入方按这个集合校验符号，避免一个取反漏写把欠款算成资产
+         */
+        public static final List<String> NEGATIVE_VALUES = List.of(
+                PURCHASE_RETURN.getValue(), ALLOWANCE.getValue(),
+                PURCHASE_ORDER_REVERSE.getValue(), PURCHASE_RECEIVING_REVERSE.getValue(),
+                BILL_REVERSE.getValue());
+
+        /**
+         * 正向分录对应的作废反向行
+         *
+         * @param value 正向分录编码
+         * @return 反向行编码，没有对应反向行时返回 null
+         */
+        public static String reverseOf(String value) {
+            if (PURCHASE_ORDER.getValue().equals(value)) {
+                return PURCHASE_ORDER_REVERSE.getValue();
+            }
+            if (PURCHASE_RECEIVING.getValue().equals(value)) {
+                return PURCHASE_RECEIVING_REVERSE.getValue();
+            }
+            if (PURCHASE_RETURN.getValue().equals(value)) {
+                return PURCHASE_RETURN_REVERSE.getValue();
+            }
+            if (INVOICE.getValue().equals(value) || PAYMENT.getValue().equals(value)) {
+                return BILL_REVERSE.getValue();
+            }
+            return null;
+        }
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (LedgerEntryType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 结算单类型
+     * 1-发票登记 2-付款登记
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum FinanceBillType {
+        INVOICE("1", "发票登记"),
+        PAYMENT("2", "付款登记");
+
+        private final String value;
+        private final String label;
+
+        /**
+         * 结算类型对应的台账分录类型，确认与作废都按这条映射写行
+         *
+         * @param value 结算类型
+         * @return 分录类型编码，未匹配时返回 null
+         */
+        public static String toEntryType(String value) {
+            if (INVOICE.getValue().equals(value)) {
+                return LedgerEntryType.INVOICE.getValue();
+            }
+            if (PAYMENT.getValue().equals(value)) {
+                return LedgerEntryType.PAYMENT.getValue();
+            }
+            return null;
+        }
+
+        public static String getLabel(String value) {
+            for (FinanceBillType type : values()) {
+                if (type.getValue().equals(value)) {
+                    return type.getLabel();
+                }
+            }
+            return value;
+        }
+    }
+
+    /**
+     * 结算单状态
+     * 0-待审核 1-已确认 2-已驳回 3-已作废；只有已确认进台账，作废由已确认单写反向行
+     */
+    @Getter
+    @AllArgsConstructor
+    public enum FinanceBillStatus {
+        PENDING_AUDIT("0", "待审核"),
+        CONFIRMED("1", "已确认"),
+        REJECTED("2", "已驳回"),
+        VOIDED("3", "已作废");
+
+        private final String value;
+        private final String label;
+
+        public static String getLabel(String value) {
+            for (FinanceBillStatus status : values()) {
+                if (status.getValue().equals(value)) {
+                    return status.getLabel();
+                }
+            }
+            return value;
+        }
+    }
 }

@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.store.mapper.StoreMapper;
@@ -88,6 +89,8 @@ class WmsOutboundServiceImplTest {
     private SysNotificationService notificationService;
     @Mock
     private InventoryMovementSupport inventoryMovementSupport;
+    @Mock
+    private LedgerSupport ledgerSupport;
 
     /**
      * 脱离 MyBatis-Plus 容器时 lambda 列缓存不会装填，
@@ -133,6 +136,33 @@ class WmsOutboundServiceImplTest {
         assertTrue(updateCaptor.getValue().getParamNameValuePairs()
                 .containsValue(StatusEnum.WmsOutboundStatus.CANCELLED.getValue()));
         verify(notificationService).notifyOutboundCancelled(STORE_ID, OUTBOUND_NO);
+        // 报损这类出库与往来无关，不能误冲供应商的应付
+        verifyNoInteractions(ledgerSupport);
+    }
+
+    /**
+     * 采购退货出库单作废：库存加回之外还要按行冲回当初的退供分录，
+     * 否则台账里会永久留着一次已经撤销的冲减，应付被凭空压低
+     */
+    @Test
+    void cancelPurchaseReturnShouldReverseLedgerPerItem() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        order.setOutboundType(StatusEnum.WmsOutboundType.PURCHASE_RETURN.getValue());
+        order.setSupplierId(30L);
+        order.setSupplierName("供应商甲");
+        order.setOrderId(900L);
+        List<WmsOutboundItem> items = List.of(item(22L, "2.00"), item(21L, "3.00"));
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(outboundItemMapper.selectList(any())).thenReturn(items);
+        when(outboundOrderMapper.update(any(), any())).thenReturn(1);
+
+        withLogin(() -> service.cancel(ORDER_ID, null));
+
+        verify(ledgerSupport).reverseByKey(StatusEnum.LedgerEntryType.PURCHASE_RETURN.getValue(),
+                LedgerSupport.SRC_OUTBOUND_ITEM, 521L, 7L, "总部管理员", "采购退货出库单作废，恢复应付");
+        verify(ledgerSupport).reverseByKey(StatusEnum.LedgerEntryType.PURCHASE_RETURN.getValue(),
+                LedgerSupport.SRC_OUTBOUND_ITEM, 522L, 7L, "总部管理员", "采购退货出库单作废，恢复应付");
     }
 
     @Test
@@ -208,7 +238,8 @@ class WmsOutboundServiceImplTest {
     private WmsOutboundServiceImpl newService() {
         return new WmsOutboundServiceImpl(outboundOrderMapper, outboundItemMapper, storeMapper,
                 purchaseOrderMapper, purchaseOrderItemMapper, storeWarehouseSupport,
-                new WmsOutboundSupport(outboundItemMapper, inboundItemMapper, inventoryMovementSupport),
+                new WmsOutboundSupport(outboundItemMapper, inboundItemMapper, inventoryMovementSupport,
+                        ledgerSupport),
                 storeNameSupport, productSupport, notificationService);
     }
 
@@ -226,6 +257,7 @@ class WmsOutboundServiceImplTest {
 
     private WmsOutboundItem item(Long productId, String outboundQty) {
         WmsOutboundItem item = new WmsOutboundItem();
+        item.setId(productId + 500);
         item.setOutboundId(ORDER_ID);
         item.setProductId(productId);
         item.setProductCode("P" + productId);

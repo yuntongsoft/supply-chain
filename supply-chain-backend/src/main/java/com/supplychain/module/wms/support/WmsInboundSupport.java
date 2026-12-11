@@ -1,6 +1,7 @@
 package com.supplychain.module.wms.support;
 
 import com.supplychain.common.enums.StatusEnum;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInboundItem;
 import com.supplychain.module.wms.entity.WmsInboundOrder;
@@ -26,9 +27,10 @@ public class WmsInboundSupport {
     public static final String LOG_SOURCE_TYPE_INBOUND = "wms_inbound_order";
 
     private final InventoryMovementSupport inventoryMovementSupport;
+    private final LedgerSupport ledgerSupport;
 
     /**
-     * 反向冲销：按明细的合格入库数量写「入库作废回滚」流水。
+     * 反向冲销：按明细的合格入库数量写「入库作废回滚」流水，并冲回收货时登的应付分录。
      * 商品按 ID 升序逐行锁定，库存不足（已被出库或占用于在途）时整笔回滚
      *
      * @param order        已入库的入库单
@@ -43,24 +45,32 @@ public class WmsInboundSupport {
         items.stream()
                 .filter(item -> nvl(item.getQualifiedQty()).signum() > 0)
                 .sorted(Comparator.comparing(WmsInboundItem::getProductId))
-                .forEach(item -> inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
-                        .warehouseId(order.getWarehouseId())
-                        .storeId(order.getStoreId())
-                        .productId(item.getProductId())
-                        .productCode(item.getProductCode())
-                        .productName(item.getProductName())
-                        .specification(item.getSpecification())
-                        .unit(item.getUnit())
-                        .changeType(changeType)
-                        .changeQty(item.getQualifiedQty().negate())
-                        .sourceType(LOG_SOURCE_TYPE_INBOUND)
-                        .sourceId(order.getId())
-                        .sourceNo(order.getInboundNo())
-                        .operatorId(operatorId)
-                        .operatorName(operatorName)
-                        .operateTime(now)
-                        .remark(StatusEnum.WmsChangeType.getLabel(changeType))
-                        .build()));
+                .forEach(item -> {
+                    inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+                            .warehouseId(order.getWarehouseId())
+                            .storeId(order.getStoreId())
+                            .productId(item.getProductId())
+                            .productCode(item.getProductCode())
+                            .productName(item.getProductName())
+                            .specification(item.getSpecification())
+                            .unit(item.getUnit())
+                            .changeType(changeType)
+                            .changeQty(item.getQualifiedQty().negate())
+                            .sourceType(LOG_SOURCE_TYPE_INBOUND)
+                            .sourceId(order.getId())
+                            .sourceNo(order.getInboundNo())
+                            .operatorId(operatorId)
+                            .operatorName(operatorName)
+                            .operateTime(now)
+                            .remark(StatusEnum.WmsChangeType.getLabel(changeType))
+                            .build());
+                    // 收货生成的入库单才有 receiving_item_id，其他入库类型（盘盈、手工）本就不进应付台账
+                    if (item.getReceivingItemId() != null) {
+                        ledgerSupport.reverseByKey(StatusEnum.LedgerEntryType.PURCHASE_RECEIVING.getValue(),
+                                LedgerSupport.SRC_RECEIVING_ITEM, item.getReceivingItemId(),
+                                operatorId, operatorName, "入库单作废，冲回收货应付");
+                    }
+                });
     }
 
     private BigDecimal nvl(BigDecimal value) {

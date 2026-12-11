@@ -4,6 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
+import com.supplychain.common.util.LoginUserUtil;
+import com.supplychain.module.finance.dto.LedgerMoveDTO;
+import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderAbnormal;
 import com.supplychain.module.purchase.entity.PurchaseOrderItem;
@@ -22,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -73,6 +78,10 @@ public class AbnormalHandleSupport {
      * 采购单收货状态推进器，与门店收货链路共用同一套状态规则
      */
     private final PurchaseOrderReceivingStatusUpdater receivingStatusUpdater;
+    /**
+     * 往来台账写入口，结案时的退款与赔偿要登成折让冲减应付
+     */
+    private final LedgerSupport ledgerSupport;
 
     /**
      * 管理员处理异常：按处理方式（0-线上沟通 1-终止重采 2-部分退款 3-全额退款 4-赔偿）
@@ -137,9 +146,17 @@ public class AbnormalHandleSupport {
         abnormal.setResolveMethod(resolveMethod);
         abnormal.setAdminRemark(vo.getAdminRemark());
         abnormal.setAdminHandleTime(LocalDateTime.now());
-        abnormal.setRefundAmount(vo.getRefundAmount() != null ? vo.getRefundAmount() : BigDecimal.ZERO);
-        abnormal.setCompensationAmount(vo.getCompensationAmount() != null ? vo.getCompensationAmount() : BigDecimal.ZERO);
+        // 金额只在对应的处理方式下成立：换过处理方式后表单里残留的数不能被当成这次的结论，
+        // 否则一次「线上沟通解决」会按那笔残留金额把应付台账冲出一笔没发生过的折让
+        boolean withRefund = handleMethod == 2 || handleMethod == 3;
+        boolean withCompensation = handleMethod == 4;
+        abnormal.setRefundAmount(withRefund && vo.getRefundAmount() != null
+                ? vo.getRefundAmount() : BigDecimal.ZERO);
+        abnormal.setCompensationAmount(withCompensation && vo.getCompensationAmount() != null
+                ? vo.getCompensationAmount() : BigDecimal.ZERO);
         abnormalMapper.updateById(abnormal);
+
+        recordAllowanceEntry(order, abnormal);
 
         // 收货结果落定的处理方式收口门店收货状态；整单终止/整单退款是终态，不做回算
         if (handleMethod == 0 || handleMethod == 2 || handleMethod == 4) {
@@ -154,6 +171,38 @@ public class AbnormalHandleSupport {
         supplierManagementService.recalculateSupplierStats(order.getSupplierId());
 
         log.info("[管理员处理异常] 完成");
+    }
+
+    /**
+     * 结案时的退款与赔偿登成折让分录冲减应付：破损已经按「实收减破损」排除在收货分录之外，
+     * 这里再把供应商赔的钱冲掉，否则索赔金额会被收货与退货的差额吞掉，账面看不出发生过折让
+     */
+    private void recordAllowanceEntry(PurchaseOrder order, PurchaseOrderAbnormal abnormal) {
+        BigDecimal relief = nvl(abnormal.getRefundAmount()).add(nvl(abnormal.getCompensationAmount()));
+        if (relief.signum() <= 0) {
+            return;
+        }
+        if (order.getSupplierId() == null) {
+            log.warn("[异常折让] 采购单{}缺供应商，退款与赔偿 {} 无法入往来台账", order.getId(), relief.toPlainString());
+            return;
+        }
+        LocalDateTime resolveTime = abnormal.getResolveTime() != null
+                ? abnormal.getResolveTime() : abnormal.getAdminHandleTime();
+        ledgerSupport.record(LedgerMoveDTO.builder()
+                .entryType(StatusEnum.LedgerEntryType.ALLOWANCE.getValue())
+                .partyId(order.getSupplierId())
+                .partyName(order.getSupplierName())
+                .amount(DecimalScale.amount(relief).negate())
+                .bizDate(resolveTime == null ? LocalDate.now() : resolveTime.toLocalDate())
+                .orderId(order.getId())
+                .sourceType(LedgerSupport.SRC_ABNORMAL)
+                .sourceId(abnormal.getId())
+                .sourceNo(order.getOrderNo())
+                .eventTime(resolveTime)
+                .operatorId(LoginUserUtil.getOperatorId())
+                .operatorName(LoginUserUtil.getOperatorName())
+                .remark("履约异常结案，退款与赔偿冲减应付")
+                .build());
     }
 
     /**
@@ -288,6 +337,10 @@ public class AbnormalHandleSupport {
         receivingStatusUpdater.update(order.getId());
 
         log.info("[管理员关闭异常] 异常ID: {}, 原因: {}", abnormalId, abnormal.getAdminRemark());
+    }
+
+    private BigDecimal nvl(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     /**

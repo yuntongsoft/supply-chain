@@ -151,6 +151,35 @@ export const AI_NEED_LEVEL_TAGS: Record<string, StatusTagType> = {
   '2': 'warning'
 }
 
+// 往来台账分录类型标签色：形成应付为橙、冲减与结清为绿、开票为蓝，
+// 承诺与作废回滚都是中性档，方向靠金额符号解释
+export const LEDGER_ENTRY_TYPE_TAGS: Record<string, StatusTagType> = {
+  '1': 'info',
+  '2': 'warning',
+  '3': 'success',
+  '4': 'success',
+  '5': 'primary',
+  '6': 'success',
+  '7': 'info',
+  '8': 'info',
+  '9': 'info',
+  '10': 'info'
+}
+
+// 结算单类型标签色（StatusEnum.FinanceBillType）
+export const FINANCE_BILL_TYPE_TAGS: Record<string, StatusTagType> = {
+  '1': 'primary',
+  '2': 'success'
+}
+
+// 结算单状态标签色（StatusEnum.FinanceBillStatus），只有已确认进往来台账
+export const FINANCE_BILL_STATUS_TAGS: Record<string, StatusTagType> = {
+  '0': 'warning',
+  '1': 'success',
+  '2': 'danger',
+  '3': 'info'
+}
+
 /**
  * 按标签色映射取 Element Plus 标签类型，未知状态回落 fallback
  */
