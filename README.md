@@ -152,20 +152,36 @@ MySQL 卷为空时会自动按顺序执行上面那 18 个脚本，不用手工�
 
 ## 架构
 
-```
-      admin (Vue 3)        store app       supplier app
-            \                 |                 /
-             +-------- Sa-Token 按端隔离 --------+
-            /api/admin   /api/store   /api/supplier
-                             |
-                      Spring Boot 3 单体
-      purchase  wms  sales  finance  inquiry  report ...
-            |                             |
-  InventoryMovementSupport          LedgerSupport
-            |                             |
-            +--------- MySQL 8 -----------+     Redis (会话/锁)   文件存储
-                             |
-              common/ai AiGateway -> 脱敏/分级 -> 模型 (可选依赖)
+```mermaid
+flowchart TB
+    admin["管理后台 Vue 3"]
+    store["门店端小程序"]
+    supplier["供应商端小程序"]
+    auth(["Sa-Token：前缀决定账号来源"])
+
+    subgraph backend["Spring Boot 3 单体 · 13 个业务模块"]
+        direction TB
+        biz["purchase · inquiry · wms · sales<br/>finance · report · product · store …"]
+        inv["InventoryMovementSupport"]
+        led["LedgerSupport"]
+        biz --> inv
+        biz --> led
+    end
+
+    db[("MySQL 8<br/>库存 + 库存流水 + 往来台账")]
+    cache[("Redis<br/>会话 · 分布式锁")]
+    aigw["common/ai 网关<br/>脱敏分级 · 独立线程池"]
+    model["模型（可选）"]
+
+    admin -->|"/api/admin"| auth
+    store -->|"/api/store"| auth
+    supplier -->|"/api/supplier"| auth
+    auth --> biz
+    biz --> db
+    inv --> db
+    led --> db
+    auth -.-> cache
+    biz -.-> aigw -.-> model
 ```
 
 三类客户端共用一个后端，前缀决定账号来源，门店与供应商的 Token 调不动 `/api/admin/**`。业务 Service 不直接改库存表、不直接写台账行，两边各只有一个写入口。AI 那一层是可选的：出网只收在 `common/ai`，没有可用模型或开关关闭时不发起任何调用，业务链路照常走完。
