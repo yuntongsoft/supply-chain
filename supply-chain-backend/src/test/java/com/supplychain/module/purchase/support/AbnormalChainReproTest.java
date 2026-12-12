@@ -89,6 +89,8 @@ class AbnormalChainReproTest {
     private QuoteMapper quoteMapper;
     @Mock
     private LedgerSupport ledgerSupport;
+    @Mock
+    private PurchaseOrderCompletionSupport purchaseOrderCompletionSupport;
 
     /**
      * 脱离 MyBatis-Plus 容器时 lambda 列缓存不会装填，
@@ -151,7 +153,7 @@ class AbnormalChainReproTest {
             stpUtil.when(StpUtil::getTokenSession).thenReturn(session);
             SupplierFulfillmentServiceImpl fulfillmentService = new SupplierFulfillmentServiceImpl(
                     purchaseOrderMapper, purchaseOrderItemMapper, fulfillmentMapper,
-                    supplierAccountMapper, quoteMapper, sysNotificationService);
+                    supplierAccountMapper, quoteMapper, sysNotificationService, purchaseOrderCompletionSupport);
 
             BusinessException exception = assertThrows(BusinessException.class,
                     () -> fulfillmentService.picking(900L, new SupplierPickingVO()));

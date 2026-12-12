@@ -29,8 +29,8 @@ MySQL 8.0.13+（迁移脚本使用函数索引）、InnoDB、utf8mb4。基线为
 
 - 代码里没有 `MetaObjectHandler`，也没有 `@TableField(fill = ...)`，`create_time` / `update_time` 全部由数据库写；唯一的显式写入是 `sys_log`。因此补录单据的 `create_time` 是录入日，不是业务发生日，不能拿它归期。
 - 采购单、入库单、出库单、调拨单没有业务日期列，归期只能落在事件时间上，而未生效的单据事件时间是 NULL。入库、出库、调拨三个列表因此按 `IFNULL(inbound_time, create_time)`、`IFNULL(outbound_time, create_time)`、`IFNULL(transfer_time, create_time)` 过滤，否则这些单子在任意区间里都查不出来；采购单列表不提供时间区间，要货单列表按 `create_time` 筛。
-- 盘点单例外：它有业务日期 `check_date`，列表却按 `IFNULL(effective_time, create_time)` 筛（`WmsStocktakeServiceImpl` 的 `pageStocktake`），而列表那一列显示的是清点日期，于是筛选列与展示列不同源——12 月清点、1 月审核生效的单子落在 1 月的区间里。`check_date` 是 `date`，与入参的 `datetime` 区间比较要按整天粒度核对边界，改之前必须连盘点列表页一起回归。
-- 已知的例外有两处口径不同源，都记在这里而不是留给下一个人踩：`ReportServiceImpl` 的采购与供应商统计按 `purchase_order.create_time` 归期（稳定，但补录单会算进录入当月）；`SupplierFulfillmentServiceImpl` 的供应商「本月完结额」按 `purchase_order.update_time` 归期，而采购单没有完结时间列，改备注或走异常都会刷新 `update_time`，把上月业绩挪进本月。两处都要等流转台账给出「进入已收货」的那一笔才换成事件时间。
+- 盘点单有业务日期 `check_date`，列表筛选与展示列同源，都取清点日期并按整天粒度比较（`pageStocktake` 的起止入参是日期，不是时刻）；未生效的单子也有清点日期，不会漏在区间外。`effective_time` 只是审核生效事件，不作区间筛选。
+- 采购单没有业务日期，报表的归期全部落在事件上，不再按录入日或会被改单刷新的 `update_time` 归集：「已完结金额与单量」「供应商本月完结额」取完结事件——该单最后一笔非占位收货的 `receiving_time` 与已解除异常的 `resolve_time` 中较晚者（`PurchaseOrderCompletionSupport`）；履约率、异常率与准时交付率的分子分母取同一批「按承诺归期进入窗口」的订单，跨月完成也不会超过 100%；供应商成交金额按承诺归期进窗，定标建单没有审核时间时以建单时刻充当承诺时刻（`COALESCE(audit_time, create_time)`，与台账下单承诺同源）；报价统计按 `quote_submit_time` 归期。
 - 台账流水不另设业务日期录入：`ledger_entry.biz_date` 由写入方从来源单据取（下单取审核通过日、收货取收货日、退供取出库日、折让取结案日、结算单取开票日或付款日），`period_key` 是它的生成列且只用于分组——没有期间关闭与锁期机制，补录旧单照样入账；`event_time` 记录实际时刻，不参与分桶。
 - 作废窗口是业务日期与服务器时钟的双条件：`requireWithinVoidWindow` 判业务日期是否落在当日或次日，回填更早的单据照样能登记，只是落库后不能再作废，跨期只能走退货。
 - 时钟只有一个来源：应用服务器本地时区，不做跨时区换算。日期判定用 `LocalDate`，截止与逾期判定用 `LocalDateTime`；同一方法内既比日期又比时刻时只取一次当前时间再派生，避免跨午夜时两次取值差一天。

@@ -83,9 +83,9 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
                 .eq(query.getStoreId() != null, WmsStocktakeOrder::getStoreId, query.getStoreId())
                 .eq(hasText(query.getStocktakeType()), WmsStocktakeOrder::getStocktakeType, query.getStocktakeType())
                 .eq(hasText(query.getStatus()), WmsStocktakeOrder::getStatus, query.getStatus())
-                // 未生效的单据没有生效时间，时间筛选落到创建时间，否则这些单子在任何时间区间里都查不出来
-                .apply(query.getStartTime() != null, "IFNULL(effective_time, create_time) >= {0}", query.getStartTime())
-                .apply(query.getEndTime() != null, "IFNULL(effective_time, create_time) <= {0}", query.getEndTime())
+                // 与列表展示的「清点日期」同源；未生效的单子也有清点日期，不会漏在时间区间外
+                .ge(query.getStartTime() != null, WmsStocktakeOrder::getCheckDate, query.getStartTime())
+                .le(query.getEndTime() != null, WmsStocktakeOrder::getCheckDate, query.getEndTime())
                 .orderByDesc(WmsStocktakeOrder::getCreateTime)
                 .orderByDesc(WmsStocktakeOrder::getId);
         if (hasText(query.getKeyword())) {

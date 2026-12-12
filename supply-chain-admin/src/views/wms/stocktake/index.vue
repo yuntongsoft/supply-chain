@@ -32,13 +32,13 @@
         </el-select>
         <el-date-picker
           v-model="filter.dateRange"
-          type="datetimerange"
+          type="daterange"
           range-separator="至"
-          start-placeholder="开始时间"
-          end-placeholder="结束时间"
-          style="max-width: 320px"
-          format="YYYY-MM-DD HH:mm"
-          value-format="YYYY-MM-DD HH:mm:ss"
+          start-placeholder="清点日期起"
+          end-placeholder="清点日期止"
+          style="max-width: 280px"
+          format="YYYY-MM-DD"
+          value-format="YYYY-MM-DD"
         />
         <template #extra>
           <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>

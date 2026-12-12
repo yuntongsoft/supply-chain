@@ -18,6 +18,7 @@ import com.supplychain.module.inquiry.entity.Quote;
 import com.supplychain.module.purchase.mapper.PurchaseOrderFulfillmentMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
+import com.supplychain.module.purchase.support.PurchaseOrderCompletionSupport;
 import com.supplychain.module.supplier.entity.SupplierAccount;
 import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
 import com.supplychain.module.system.service.SysNotificationService;
@@ -62,6 +63,8 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
     private final QuoteMapper quoteMapper;
     /** 系统通知服务，发货后通知对应门店 */
     private final SysNotificationService sysNotificationService;
+    /** 采购单完结事件，供应商业绩按完结时刻归月而不是按最后一次改动 */
+    private final PurchaseOrderCompletionSupport purchaseOrderCompletionSupport;
 
     /**
      * 分页查询当前供应商的履约单列表，按创建时间倒序，并批量带出明细生成门店与商品摘要
@@ -405,11 +408,17 @@ public class SupplierFulfillmentServiceImpl implements SupplierFulfillmentServic
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 本月销售额：以订单完结（最后一次状态更新）时间归属月份
+        // 本月销售额：按订单进入已收货的时刻归月，改备注、走异常都不会把上月业绩挪进本月
         LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        List<Long> completedOrderIds = orders.stream()
+                .filter(o -> StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(o.getStatus()))
+                .map(PurchaseOrder::getId)
+                .collect(Collectors.toList());
+        Map<Long, LocalDateTime> completionTimes = purchaseOrderCompletionSupport.completionTimes(completedOrderIds);
         BigDecimal monthlySalesAmount = orders.stream()
                 .filter(o -> StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(o.getStatus()))
-                .filter(o -> o.getUpdateTime() != null && !o.getUpdateTime().isBefore(monthStart))
+                .filter(o -> completionTimes.get(o.getId()) != null
+                        && !completionTimes.get(o.getId()).isBefore(monthStart))
                 .map(PurchaseOrder::getTotalAmount)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

@@ -15,6 +15,7 @@ import com.supplychain.module.purchase.entity.PurchaseRequest;
 import com.supplychain.module.purchase.mapper.PurchaseOrderItemMapper;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.purchase.mapper.PurchaseRequestMapper;
+import com.supplychain.module.purchase.support.PurchaseOrderCompletionSupport;
 import com.supplychain.module.report.dto.PurchaseStatsDTO;
 import com.supplychain.module.report.dto.StoreStatsDTO;
 import com.supplychain.module.report.dto.SupplierStatsDTO;
@@ -66,6 +67,8 @@ public class ReportServiceImpl implements ReportService {
     private final ProductCategoryMapper productCategoryMapper;
     /** 商品 Mapper，用于采购品类与商品维度统计 */
     private final ProductMapper productMapper;
+    /** 采购单完结事件：已完结金额与单量的归期依据 */
+    private final PurchaseOrderCompletionSupport purchaseOrderCompletionSupport;
 
     /**
      * 统计门店维度数据
@@ -89,24 +92,20 @@ public class ReportServiceImpl implements ReportService {
                 new LambdaQueryWrapper<PurchaseRequest>()
                         .between(PurchaseRequest::getCreateTime, start, end));
 
-        // 只统计已完结(状态5)的订单
-        List<PurchaseOrder> orders = purchaseOrderMapper.selectList(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue())
-                        .between(PurchaseOrder::getCreateTime, start, end));
+        // 已完结金额按完结事件归期：最后一笔收货或异常解除落在窗口内才算本期
+        Map<Long, LocalDateTime> completionTimes = purchaseOrderCompletionSupport.completionTimesBetween(start, end);
+        List<PurchaseOrder> orders = completedOrders(completionTimes.keySet());
         BigDecimal totalAmount = orders.stream()
                 .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 计算门店订单履约率，仅统计数量，避免把整表订单加载进内存
-        // 待审核/已驳回/已作废的单据没进入履约，放进分母会把履约率算低
-        Long allOrderCount = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
-                        .between(PurchaseOrder::getCreateTime, start, end));
+        // 履约率的分母是窗口内进入履约的订单，分子是其中后来已完结的；两者同一批订单，跨月完成才不会超过 100%
+        Long allOrderCount = purchaseOrderMapper.selectCount(enteredFulfillment(start, end));
+        Long completedCount = purchaseOrderMapper.selectCount(enteredFulfillment(start, end)
+                .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue()));
         double fulfillmentRate = 0;
         if (allOrderCount > 0) {
-            fulfillmentRate = Math.round((double) orders.size() / allOrderCount * 1000.0) / 10.0;
+            fulfillmentRate = Math.round(completedCount * 1000.0 / allOrderCount) / 10.0;
         }
 
         StoreStatsDTO.Stats stats = StoreStatsDTO.Stats.builder()
@@ -145,23 +144,14 @@ public class ReportServiceImpl implements ReportService {
                             PurchaseOrderItem::getStoreId,
                             Collectors.mapping(PurchaseOrderItem::getOrderId, Collectors.toSet())));
 
-            // 汇总所有门店的orderIds，一次批量查询采购单
-            Set<Long> allOrderIds = allStoreItems.stream()
-                    .map(PurchaseOrderItem::getOrderId).collect(Collectors.toSet());
-            Map<Long, PurchaseOrder> orderMap = new HashMap<>();
-            if (!allOrderIds.isEmpty()) {
-                purchaseOrderMapper.selectList(
-                        new LambdaQueryWrapper<PurchaseOrder>()
-                                .in(PurchaseOrder::getId, allOrderIds)
-                                .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue())
-                                .between(PurchaseOrder::getCreateTime, start, end))
-                        .forEach(o -> orderMap.put(o.getId(), o));
-            }
+            // 窗口内完结的订单已在上面按完结事件取好，门店明细只认这批订单
+            Set<Long> completedOrderIds = orders.stream()
+                    .map(PurchaseOrder::getId).collect(Collectors.toSet());
 
             // 单张采购单可能拆给多个门店，门店金额只能按明细小计汇总，不能重复累加整单金额
             Map<Long, BigDecimal> amountByStore = new HashMap<>();
             for (PurchaseOrderItem item : allStoreItems) {
-                if (!orderMap.containsKey(item.getOrderId())) {
+                if (!completedOrderIds.contains(item.getOrderId())) {
                     continue;
                 }
                 amountByStore.merge(item.getStoreId(),
@@ -173,12 +163,7 @@ public class ReportServiceImpl implements ReportService {
                 Set<Long> storeOrderIds = orderIdsByStore.getOrDefault(store.getId(), Collections.emptySet());
 
                 BigDecimal storeAmount = amountByStore.getOrDefault(store.getId(), BigDecimal.ZERO);
-                int orderCount = 0;
-                for (Long oid : storeOrderIds) {
-                    if (orderMap.containsKey(oid)) {
-                        orderCount++;
-                    }
-                }
+                int orderCount = (int) storeOrderIds.stream().filter(completedOrderIds::contains).count();
 
                 records.add(StoreStatsDTO.StoreRecord.builder()
                         .name(store.getStoreName())
@@ -212,11 +197,9 @@ public class ReportServiceImpl implements ReportService {
         LocalDateTime start = startDate != null ? startDate.atStartOfDay() : LocalDate.now().minusMonths(6).atStartOfDay();
         LocalDateTime end = endDate != null ? endDate.atTime(LocalTime.MAX) : LocalDateTime.now();
 
-        // 只统计已完结(状态5)的订单
-        List<PurchaseOrder> orders = purchaseOrderMapper.selectList(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue())
-                        .between(PurchaseOrder::getCreateTime, start, end));
+        // 已完结金额按完结事件归期：最后一笔收货或异常解除落在窗口内才算本期
+        Map<Long, LocalDateTime> completionTimes = purchaseOrderCompletionSupport.completionTimesBetween(start, end);
+        List<PurchaseOrder> orders = completedOrders(completionTimes.keySet());
         BigDecimal totalAmount = orders.stream()
                 .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -225,16 +208,10 @@ public class ReportServiceImpl implements ReportService {
                 new LambdaQueryWrapper<ProductCategory>()
                         .eq(ProductCategory::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
 
-        // 异常率计算，仅统计数量，避免把整表订单加载进内存
-        // 没生效或已终止的单据不参与履约，留在分母里会把异常率摊薄
-        Long allOrderCount = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
-                        .between(PurchaseOrder::getCreateTime, start, end));
-        Long abnormalCount = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue())
-                        .between(PurchaseOrder::getCreateTime, start, end));
+        // 异常率的分母是窗口内进入履约的订单，分子是其中当前处于异常态的，两者同一批订单
+        Long allOrderCount = purchaseOrderMapper.selectCount(enteredFulfillment(start, end));
+        Long abnormalCount = purchaseOrderMapper.selectCount(enteredFulfillment(start, end)
+                .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()));
         double abnormalRate = allOrderCount > 0 ? (abnormalCount * 100.0 / allOrderCount) : 0.0;
 
         PurchaseStatsDTO.Stats stats = PurchaseStatsDTO.Stats.builder()
@@ -384,7 +361,7 @@ public class ReportServiceImpl implements ReportService {
                 .orElse(4.8);
 
         Long totalQuotes = quoteMapper.selectCount(
-                new LambdaQueryWrapper<Quote>().between(Quote::getCreateTime, start, end));
+                new LambdaQueryWrapper<Quote>().between(Quote::getQuoteSubmitTime, start, end));
 
         // 批量查询所有供应商的报价单和采购单
         List<Supplier> suppliers = supplierMapper.selectList(
@@ -408,23 +385,24 @@ public class ReportServiceImpl implements ReportService {
                     .build();
         }
 
-        // 批量查询所有报价单（含状态与提交时间，报价次数/中标次数按报价单口径统计）
+        // 批量查询所有报价单（含状态与提交时间，报价次数/中标次数按报价单口径统计）；归期用提交时间而不是录入时间
         List<Quote> allQuotes = quoteMapper.selectList(
                 new LambdaQueryWrapper<Quote>()
                         .select(Quote::getId, Quote::getSupplierId, Quote::getStatus, Quote::getQuoteSubmitTime)
                         .in(Quote::getSupplierId, supplierIds)
-                        .between(Quote::getCreateTime, start, end));
+                        .between(Quote::getQuoteSubmitTime, start, end));
 
         Map<Long, List<Quote>> quotesBySupplier = allQuotes.stream()
                 .collect(Collectors.groupingBy(Quote::getSupplierId));
 
-        // 批量查询所有采购单（未生效与已终止的不计入供应商累计采购金额）
+        // 成交金额按「进入履约」归期：审核通过优先，定标建单没有审核时间时就是建单时刻
         List<PurchaseOrder> allOrders = purchaseOrderMapper.selectList(
                 new LambdaQueryWrapper<PurchaseOrder>()
                         .select(PurchaseOrder::getSupplierId, PurchaseOrder::getTotalAmount)
                         .in(PurchaseOrder::getSupplierId, supplierIds)
                         .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
-                        .between(PurchaseOrder::getCreateTime, start, end));
+                        .apply("COALESCE(audit_time, create_time) >= {0}", start)
+                        .apply("COALESCE(audit_time, create_time) <= {0}", end));
 
         Map<Long, List<PurchaseOrder>> ordersBySupplier = allOrders.stream()
                 .collect(Collectors.groupingBy(PurchaseOrder::getSupplierId));
@@ -432,9 +410,7 @@ public class ReportServiceImpl implements ReportService {
         List<SupplierStatsDTO.SupplierRecord> records = new ArrayList<>();
         for (Supplier supplier : suppliers) {
             // 报价次数只统计已提交的报价单，中标次数按报价单状态计（与供应商评分重算口径一致）
-            List<Quote> supplierQuotes = quotesBySupplier.getOrDefault(supplier.getId(), new ArrayList<>()).stream()
-                    .filter(quote -> quote.getQuoteSubmitTime() != null)
-                    .collect(Collectors.toList());
+            List<Quote> supplierQuotes = quotesBySupplier.getOrDefault(supplier.getId(), new ArrayList<>());
             long quoteCount = supplierQuotes.size();
             long winCount = supplierQuotes.stream()
                     .filter(quote -> StatusEnum.QuoteStatus.WON.getValue().equals(quote.getStatus())
@@ -460,15 +436,11 @@ public class ReportServiceImpl implements ReportService {
 
         records.sort((a, b) -> Integer.compare(b.getWinRate(), a.getWinRate()));
 
-        // 准时交付率计算
-        Long completedOrders = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue())
-                        .between(PurchaseOrder::getCreateTime, start, end));
-        Long abnormalOrders = purchaseOrderMapper.selectCount(
-                new LambdaQueryWrapper<PurchaseOrder>()
-                        .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue())
-                        .between(PurchaseOrder::getCreateTime, start, end));
+        // 准时交付率只看窗口内进入履约、且已经走到终态的订单：已完结与异常，仍在途的不进分母
+        Long completedOrders = purchaseOrderMapper.selectCount(enteredFulfillment(start, end)
+                .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.RECEIVED.getValue()));
+        Long abnormalOrders = purchaseOrderMapper.selectCount(enteredFulfillment(start, end)
+                .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue()));
         long totalTerminal = completedOrders + abnormalOrders;
         double deliveryRate = totalTerminal > 0 ? Math.round(completedOrders * 1000.0 / totalTerminal) / 10.0 : 100.0;
 
@@ -484,6 +456,29 @@ public class ReportServiceImpl implements ReportService {
                 .stats(stats)
                 .records(records)
                 .build();
+    }
+
+    /**
+     * 按完结事件圈定窗口后再按状态过滤：事件落在窗口内、但当前已不在完结态的订单不计入
+     */
+    private List<PurchaseOrder> completedOrders(Collection<Long> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return purchaseOrderMapper.selectBatchIds(orderIds).stream()
+                .filter(order -> StatusEnum.PurchaseOrderStatus.RECEIVED.getValue().equals(order.getStatus()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 窗口内进入履约的订单：直接采购看审核通过时间，定标建单没有审核时间就看建单时刻，
+     * 与台账下单承诺的归期同源；待审核/已驳回/已作废没进入履约，不参与比例分母
+     */
+    private LambdaQueryWrapper<PurchaseOrder> enteredFulfillment(LocalDateTime start, LocalDateTime end) {
+        return new LambdaQueryWrapper<PurchaseOrder>()
+                .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
+                .apply("COALESCE(audit_time, create_time) >= {0}", start)
+                .apply("COALESCE(audit_time, create_time) <= {0}", end);
     }
 
     /**

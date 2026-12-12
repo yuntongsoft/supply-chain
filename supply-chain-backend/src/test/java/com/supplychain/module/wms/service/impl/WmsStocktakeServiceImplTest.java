@@ -3,10 +3,13 @@ package com.supplychain.module.wms.service.impl;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
+import com.supplychain.common.dto.PageParam;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.module.product.entity.Product;
@@ -19,6 +22,7 @@ import com.supplychain.module.wms.dto.WmsProductLastOutboundDTO;
 import com.supplychain.module.wms.dto.WmsStocktakeOrderDTO;
 import com.supplychain.module.wms.vo.WmsStocktakeAuditVO;
 import com.supplychain.module.wms.vo.WmsStocktakeCountVO;
+import com.supplychain.module.wms.vo.WmsStocktakeQueryVO;
 import com.supplychain.module.wms.vo.WmsStocktakeSaveVO;
 import com.supplychain.module.wms.vo.WmsStocktakeSubmitVO;
 import com.supplychain.module.wms.entity.WmsInventory;
@@ -53,6 +57,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -423,6 +428,30 @@ class WmsStocktakeServiceImplTest {
         assertEquals(0, new BigDecimal("3.00").compareTo(order.getProfitAmount()));
         assertEquals(0, BigDecimal.ZERO.compareTo(order.getLossAmount()));
         verify(notificationService).notifyStocktakeApproved(STORE_ID, "PD-1");
+    }
+
+    @Test
+    void pageShouldFilterByCheckDateNotEffectiveTime() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeQueryVO query = new WmsStocktakeQueryVO();
+        query.setStartTime(LocalDate.of(2026, 12, 1));
+        query.setEndTime(LocalDate.of(2026, 12, 10));
+        when(stocktakeOrderMapper.selectPage(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(storeNameSupport.loadStoreNames(any())).thenReturn(Map.of());
+
+        service.pageStocktake(new PageParam(), query);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Wrapper<WmsStocktakeOrder>> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(stocktakeOrderMapper).selectPage(any(), captor.capture());
+        Wrapper<WmsStocktakeOrder> wrapper = captor.getValue();
+        // 列表展示的是清点日期，筛选也必须在同一列上，否则 12 月清点、1 月生效的单子会落错区间
+        assertTrue(wrapper.getSqlSegment().contains("check_date"));
+        assertFalse(wrapper.getSqlSegment().contains("effective_time"));
+        assertTrue(((AbstractWrapper<?, ?, ?>) wrapper).getParamNameValuePairs()
+                .containsValue(LocalDate.of(2026, 12, 1)));
+        assertTrue(((AbstractWrapper<?, ?, ?>) wrapper).getParamNameValuePairs()
+                .containsValue(LocalDate.of(2026, 12, 10)));
     }
 
     @Test

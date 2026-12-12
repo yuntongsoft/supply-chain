@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 /**
  * 盘点单查询参数
@@ -28,11 +28,11 @@ public class WmsStocktakeQueryVO {
     @Schema(description = "关键字，按盘点单号模糊匹配")
     private String keyword;
 
-    @Schema(description = "生效时间起（含），格式 yyyy-MM-dd HH:mm:ss；待审核单无生效时间，按创建时间兜底")
-    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    private LocalDateTime startTime;
+    @Schema(description = "清点日期起（含），格式 yyyy-MM-dd，按日粒度比较")
+    @DateTimeFormat(pattern = "yyyy-MM-dd")
+    private LocalDate startTime;
 
-    @Schema(description = "生效时间止（含），格式 yyyy-MM-dd HH:mm:ss")
-    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    private LocalDateTime endTime;
+    @Schema(description = "清点日期止（含），格式 yyyy-MM-dd")
+    @DateTimeFormat(pattern = "yyyy-MM-dd")
+    private LocalDate endTime;
 }
