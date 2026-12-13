@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.math.BigDecimal;
 
@@ -37,4 +38,12 @@ public interface WmsStockRestoreActionMapper extends BaseMapper<WmsStockRestoreA
      */
     @Select("SELECT * FROM wms_stock_restore_action WHERE action_key = #{actionKey}")
     WmsStockRestoreAction selectByActionKey(@Param("actionKey") String actionKey);
+
+    /**
+     * 回填实际恢复数量；0 表示确无原出库可回，由调用方按旧口径补登
+     *
+     * @return 实际更新行数
+     */
+    @Update("UPDATE wms_stock_restore_action SET restored_qty = #{restoredQty} WHERE action_key = #{actionKey}")
+    int complete(@Param("actionKey") String actionKey, @Param("restoredQty") BigDecimal restoredQty);
 }

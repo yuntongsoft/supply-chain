@@ -167,6 +167,38 @@ class InventoryMovementSupportTest {
     }
 
     @Test
+    void availableQtyShouldSumOnlyRequestedBatch() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory late = inventory(1L, "B-LATE", "10", "10", LocalDate.of(2027, 1, 1));
+        WmsInventory early = inventory(2L, "B-EARLY", "3", "12", LocalDate.of(2026, 12, 31));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(late, early));
+
+        assertDecimal("3", support.availableQty(WAREHOUSE_ID, PRODUCT_ID, "B-EARLY"));
+
+        verify(inventoryMapper, never()).deductAvailableById(any(), any());
+    }
+
+    @Test
+    void availableQtyShouldMatchUnbatchedRowAndIgnoreEmptyStock() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory blank = inventory(1L, null, "4", "9", null);
+        WmsInventory empty = inventory(2L, null, "0", "9", null);
+        WmsInventory batched = inventory(3L, "B1", "6", "9", null);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(blank, empty, batched));
+
+        assertDecimal("4", support.availableQty(WAREHOUSE_ID, PRODUCT_ID, null));
+        assertDecimal("4", support.availableQty(WAREHOUSE_ID, PRODUCT_ID, ""));
+    }
+
+    @Test
+    void availableQtyShouldReturnZeroWhenNoRowMatches() {
+        InventoryMovementSupport support = newSupport();
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of());
+
+        assertDecimal("0", support.availableQty(WAREHOUSE_ID, PRODUCT_ID, "B-GONE"));
+    }
+
+    @Test
     void realOutboundLogShouldRegisterRestoreQuota() {
         InventoryMovementSupport support = newSupport();
         WmsInventory row = inventory(1L, "B1", "10", "9", null);

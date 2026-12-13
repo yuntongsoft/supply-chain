@@ -17,6 +17,7 @@ import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.wms.dto.InventoryMoveLine;
 import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
+import com.supplychain.module.wms.dto.WmsStockRestoreDTO;
 import com.supplychain.module.wms.entity.WmsOutboundItem;
 import com.supplychain.module.wms.entity.WmsOutboundOrder;
 import com.supplychain.module.wms.mapper.WmsInboundItemMapper;
@@ -27,6 +28,7 @@ import com.supplychain.module.wms.support.StoreWarehouseSupport;
 import com.supplychain.module.wms.support.WmsOutboundSupport;
 import com.supplychain.module.wms.support.WmsProductSupport;
 import com.supplychain.module.wms.support.WmsSourceType;
+import com.supplychain.module.wms.support.WmsStockRestoreSupport;
 import com.supplychain.module.wms.support.WmsStoreNameSupport;
 import com.supplychain.module.wms.vo.WmsOutboundAuditVO;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -43,6 +45,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -93,6 +96,8 @@ class WmsOutboundServiceImplTest {
     private SysNotificationService notificationService;
     @Mock
     private InventoryMovementSupport inventoryMovementSupport;
+    @Mock
+    private WmsStockRestoreSupport stockRestoreSupport;
     @Mock
     private LedgerSupport ledgerSupport;
 
@@ -167,18 +172,19 @@ class WmsOutboundServiceImplTest {
 
         withLogin(() -> service.cancel(ORDER_ID, null));
 
-        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
-        verify(inventoryMovementSupport, times(2)).move(moveCaptor.capture());
-        List<WmsInventoryMoveDTO> moves = moveCaptor.getAllValues();
-        assertMove(moves.get(0), 21L, "3");
-        assertMove(moves.get(1), 22L, "2");
-        for (WmsInventoryMoveDTO move : moves) {
-            assertEquals(ORDER_ID, move.getSourceId());
-            assertEquals(OUTBOUND_NO, move.getSourceNo());
-            assertEquals(7L, move.getOperatorId());
-            assertEquals("总部管理员", move.getOperatorName());
-            assertEquals("出库作废回滚", move.getRemark());
+        ArgumentCaptor<WmsStockRestoreDTO> restoreCaptor = ArgumentCaptor.forClass(WmsStockRestoreDTO.class);
+        verify(stockRestoreSupport, times(2)).restore(restoreCaptor.capture());
+        List<WmsStockRestoreDTO> restores = restoreCaptor.getAllValues();
+        // 明细没有批次快照，按原单 + 商品回补，不额外按批次过滤
+        assertRestore(restores.get(0), 21L, "3.00", 521L);
+        assertRestore(restores.get(1), 22L, "2.00", 522L);
+        for (WmsStockRestoreDTO restore : restores) {
+            assertEquals(ORDER_ID, restore.getOriginSourceId());
+            assertEquals(OUTBOUND_NO, restore.getRestoreSourceNo());
+            assertEquals(7L, restore.getOperatorId());
+            assertEquals("总部管理员", restore.getOperatorName());
         }
+        verifyNoInteractions(inventoryMovementSupport);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<LambdaUpdateWrapper<WmsOutboundOrder>> updateCaptor =
@@ -190,6 +196,36 @@ class WmsOutboundServiceImplTest {
         verify(notificationService).notifyOutboundCancelled(STORE_ID, OUTBOUND_NO);
         // 报损这类出库与往来无关，不能误冲供应商的应付
         verifyNoInteractions(ledgerSupport);
+    }
+
+    /**
+     * 同一商品跨批次出库后明细被拆成两行，作废要按各自批次分别回补，
+     * 不能按商品一次性加回未分批库存行
+     */
+    @Test
+    void cancelShouldRestoreEachSplitBatchOfSameProduct() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        WmsOutboundItem first = item(21L, "2.00");
+        first.setBatchNo("B1");
+        WmsOutboundItem second = item(21L, "1.00");
+        second.setId(523L);
+        second.setBatchNo("B2");
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(outboundItemMapper.selectList(any())).thenReturn(List.of(first, second));
+        when(outboundOrderMapper.update(any(), any())).thenReturn(1);
+
+        withLogin(() -> service.cancel(ORDER_ID, null));
+
+        ArgumentCaptor<WmsStockRestoreDTO> restoreCaptor = ArgumentCaptor.forClass(WmsStockRestoreDTO.class);
+        verify(stockRestoreSupport, times(2)).restore(restoreCaptor.capture());
+        WmsStockRestoreDTO firstRestore = restoreCaptor.getAllValues().get(0);
+        assertEquals("B1", firstRestore.getOriginBatchNo());
+        assertEquals(521L, firstRestore.getRestoreSourceItemId());
+        WmsStockRestoreDTO secondRestore = restoreCaptor.getAllValues().get(1);
+        assertEquals("B2", secondRestore.getOriginBatchNo());
+        assertEquals(523L, secondRestore.getRestoreSourceItemId());
+        assertEquals("wms_outbound_order:" + ORDER_ID + ":523:cancel", secondRestore.getActionKey());
     }
 
     /**
@@ -228,6 +264,7 @@ class WmsOutboundServiceImplTest {
         withLogin(() -> service.cancel(ORDER_ID, null));
 
         verifyNoInteractions(inventoryMovementSupport);
+        verifyNoInteractions(stockRestoreSupport);
         verify(outboundItemMapper, never()).selectList(any());
         verify(notificationService).notifyOutboundCancelled(STORE_ID, OUTBOUND_NO);
     }
@@ -242,6 +279,7 @@ class WmsOutboundServiceImplTest {
                 () -> withLogin(() -> service.cancel(ORDER_ID, STORE_ID)));
         assertEquals("FORBIDDEN", exception.getErrorCode());
         verifyNoInteractions(inventoryMovementSupport);
+        verifyNoInteractions(stockRestoreSupport);
         verify(outboundOrderMapper, never()).update(any(), any());
     }
 
@@ -256,6 +294,7 @@ class WmsOutboundServiceImplTest {
                 () -> service.cancel(ORDER_ID, null));
         assertEquals("OUTBOUND_TRANSFER_LOCKED", exception.getErrorCode());
         verifyNoInteractions(inventoryMovementSupport);
+        verifyNoInteractions(stockRestoreSupport);
         verify(outboundOrderMapper, never()).update(any(), any());
     }
 
@@ -271,6 +310,7 @@ class WmsOutboundServiceImplTest {
                 () -> service.cancel(ORDER_ID, null));
         assertEquals("OUTBOUND_TRANSFER_LOCKED", exception.getErrorCode());
         verifyNoInteractions(inventoryMovementSupport);
+        verifyNoInteractions(stockRestoreSupport);
         verify(outboundOrderMapper, never()).update(any(), any());
     }
 
@@ -285,13 +325,14 @@ class WmsOutboundServiceImplTest {
                 () -> service.cancel(ORDER_ID, null));
         assertEquals("INVALID_STATUS", exception.getErrorCode());
         verifyNoInteractions(inventoryMovementSupport);
+        verifyNoInteractions(stockRestoreSupport);
     }
 
     private WmsOutboundServiceImpl newService() {
         return new WmsOutboundServiceImpl(outboundOrderMapper, outboundItemMapper, storeMapper,
                 purchaseOrderMapper, purchaseOrderItemMapper, storeWarehouseSupport,
                 new WmsOutboundSupport(outboundItemMapper, inboundItemMapper, inventoryMovementSupport,
-                        ledgerSupport),
+                        stockRestoreSupport, ledgerSupport),
                 storeNameSupport, productSupport, notificationService);
     }
 
@@ -334,12 +375,19 @@ class WmsOutboundServiceImplTest {
         return audit;
     }
 
-    private void assertMove(WmsInventoryMoveDTO move, Long productId, String changeQty) {
-        assertEquals(productId, move.getProductId());
-        assertEquals(WAREHOUSE_ID, move.getWarehouseId());
-        assertEquals(STORE_ID, move.getStoreId());
-        assertEquals(StatusEnum.WmsChangeType.OUTBOUND_CANCEL_IN.getValue(), move.getChangeType());
-        assertEquals(0, new BigDecimal(changeQty).compareTo(move.getChangeQty()));
+    private void assertRestore(WmsStockRestoreDTO restore, Long productId, String qty, Long itemId) {
+        assertEquals(productId, restore.getProductId());
+        assertEquals(WAREHOUSE_ID, restore.getWarehouseId());
+        assertEquals(STORE_ID, restore.getStoreId());
+        assertEquals(StatusEnum.WmsChangeType.OUTBOUND_CANCEL_IN.getValue(), restore.getChangeType());
+        assertEquals("wms_outbound_order", restore.getOriginSourceType());
+        assertEquals(ORDER_ID, restore.getOriginSourceId());
+        assertNull(restore.getOriginBatchNo());
+        assertEquals("wms_outbound_order", restore.getRestoreSourceType());
+        assertEquals(ORDER_ID, restore.getRestoreSourceId());
+        assertEquals(itemId, restore.getRestoreSourceItemId());
+        assertEquals("wms_outbound_order:" + ORDER_ID + ":" + itemId + ":cancel", restore.getActionKey());
+        assertEquals(0, new BigDecimal(qty).compareTo(restore.getRequestedQty()));
     }
 
     private void withLogin(Runnable action) {

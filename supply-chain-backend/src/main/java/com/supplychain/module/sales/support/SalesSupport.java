@@ -9,7 +9,9 @@ import com.supplychain.module.sales.entity.SaleReturnItem;
 import com.supplychain.module.sales.entity.SaleReturnOrder;
 import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
+import com.supplychain.module.wms.dto.WmsStockRestoreDTO;
 import com.supplychain.module.wms.support.InventoryMovementSupport;
+import com.supplychain.module.wms.support.WmsStockRestoreSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -29,6 +31,7 @@ import java.util.List;
 public class SalesSupport {
 
     private final InventoryMovementSupport inventoryMovementSupport;
+    private final WmsStockRestoreSupport stockRestoreSupport;
 
     /**
      * 销售出库：扣减门店仓并返回本次出库成本，成本直接落到销售明细
@@ -58,12 +61,12 @@ public class SalesSupport {
     }
 
     /**
-     * 销售退货入库：按原销售明细的成本单价回补库存
+     * 销售退货入库：按原销售明细当初消耗的批次回补，成本取各批次出库时的均价；
+     * 存量流水额度未核实时剩余数量按原明细成本单价补进未分批库存行
      */
     public void moveSaleReturn(Long warehouseId, SaleReturnOrder order, SaleReturnItem item,
                                Long operatorId, String operatorName) {
-        String changeType = StatusEnum.WmsChangeType.SALES_RETURN_IN.getValue();
-        inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+        stockRestoreSupport.restore(WmsStockRestoreDTO.builder()
                 .warehouseId(warehouseId)
                 .storeId(order.getStoreId())
                 .productId(item.getProductId())
@@ -71,25 +74,28 @@ public class SalesSupport {
                 .productName(item.getProductName())
                 .specification(item.getSpecification())
                 .unit(item.getUnit())
-                .changeType(changeType)
-                .changeQty(item.getQty())
+                .changeType(StatusEnum.WmsChangeType.SALES_RETURN_IN.getValue())
                 .unitCost(item.getCostUnit())
-                .sourceType(SaleConstants.LOG_SOURCE_RETURN)
-                .sourceId(order.getId())
-                .sourceNo(order.getReturnNo())
+                .originSourceType(SaleConstants.LOG_SOURCE_ORDER)
+                .originSourceId(order.getSaleOrderId())
+                .originSourceItemId(item.getSaleItemId())
+                .restoreSourceType(SaleConstants.LOG_SOURCE_RETURN)
+                .restoreSourceId(order.getId())
+                .restoreSourceNo(order.getReturnNo())
+                .restoreSourceItemId(item.getId())
+                .actionKey(returnActionKey(order, item))
+                .requestedQty(item.getQty())
                 .operatorId(operatorId)
                 .operatorName(operatorName)
                 .operateTime(LocalDateTime.now())
-                .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                 .build());
     }
 
     /**
-     * 销售单作废：按原销售数量写「出库作废回滚」，成本取作废时点的移动加权均价
+     * 销售单作废：把原销售明细消耗过的批次逐条加回，成本取原流水快照
      */
     public void reverseSale(SaleOrder order, SaleOrderItem item, Long operatorId, String operatorName) {
-        String changeType = StatusEnum.WmsChangeType.OUTBOUND_CANCEL_IN.getValue();
-        inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+        stockRestoreSupport.restore(WmsStockRestoreDTO.builder()
                 .warehouseId(order.getWarehouseId())
                 .storeId(order.getStoreId())
                 .productId(item.getProductId())
@@ -97,16 +103,27 @@ public class SalesSupport {
                 .productName(item.getProductName())
                 .specification(item.getSpecification())
                 .unit(item.getUnit())
-                .changeType(changeType)
-                .changeQty(item.getQty())
-                .sourceType(SaleConstants.LOG_SOURCE_ORDER)
-                .sourceId(order.getId())
-                .sourceNo(order.getSaleNo())
+                .changeType(StatusEnum.WmsChangeType.OUTBOUND_CANCEL_IN.getValue())
+                .originSourceType(SaleConstants.LOG_SOURCE_ORDER)
+                .originSourceId(order.getId())
+                .originSourceItemId(item.getId())
+                .restoreSourceType(SaleConstants.LOG_SOURCE_ORDER)
+                .restoreSourceId(order.getId())
+                .restoreSourceNo(order.getSaleNo())
+                .restoreSourceItemId(item.getId())
+                .actionKey(SaleConstants.LOG_SOURCE_ORDER + ":" + order.getId() + ":" + item.getId() + ":cancel")
+                .requestedQty(item.getQty())
                 .operatorId(operatorId)
                 .operatorName(operatorName)
                 .operateTime(LocalDateTime.now())
-                .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                 .build());
+    }
+
+    /**
+     * 退货与退货作废共用同一动作键：作废时凭它找回当初登记的恢复动作
+     */
+    private String returnActionKey(SaleReturnOrder order, SaleReturnItem item) {
+        return SaleConstants.LOG_SOURCE_RETURN + ":" + order.getId() + ":" + item.getId() + ":return";
     }
 
     /**
@@ -151,12 +168,12 @@ public class SalesSupport {
     }
 
     /**
-     * 销售退货单作废：把退回的货再出库，按当前移动加权均价计价
+     * 退货作废：把当初补回的原批次按同一批次再出库，并归还原出库流水额度。
+     * 额度不归还的话，之后作废原销售单会少补回这部分库存；批次在期间已被卖掉时按可用量兜底
      */
     public void reverseReturn(Long warehouseId, SaleReturnOrder order, SaleReturnItem item,
                               Long operatorId, String operatorName) {
-        String changeType = StatusEnum.WmsChangeType.INBOUND_CANCEL_OUT.getValue();
-        inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+        stockRestoreSupport.reverseRestore(WmsStockRestoreDTO.builder()
                 .warehouseId(warehouseId)
                 .storeId(order.getStoreId())
                 .productId(item.getProductId())
@@ -164,15 +181,16 @@ public class SalesSupport {
                 .productName(item.getProductName())
                 .specification(item.getSpecification())
                 .unit(item.getUnit())
-                .changeType(changeType)
-                .changeQty(item.getQty().negate())
-                .sourceType(SaleConstants.LOG_SOURCE_RETURN)
-                .sourceId(order.getId())
-                .sourceNo(order.getReturnNo())
+                .changeType(StatusEnum.WmsChangeType.INBOUND_CANCEL_OUT.getValue())
+                .restoreSourceType(SaleConstants.LOG_SOURCE_RETURN)
+                .restoreSourceId(order.getId())
+                .restoreSourceNo(order.getReturnNo())
+                .restoreSourceItemId(item.getId())
+                .actionKey(returnActionKey(order, item))
+                .requestedQty(item.getQty())
                 .operatorId(operatorId)
                 .operatorName(operatorName)
                 .operateTime(LocalDateTime.now())
-                .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                 .build());
     }
 }

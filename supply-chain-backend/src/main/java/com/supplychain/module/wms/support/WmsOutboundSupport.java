@@ -8,6 +8,7 @@ import com.supplychain.module.finance.support.LedgerSupport;
 import com.supplychain.module.wms.dto.InventoryMoveLine;
 import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
+import com.supplychain.module.wms.dto.WmsStockRestoreDTO;
 import com.supplychain.module.wms.entity.WmsOutboundItem;
 import com.supplychain.module.wms.entity.WmsOutboundOrder;
 import com.supplychain.module.wms.mapper.WmsInboundItemMapper;
@@ -47,6 +48,7 @@ public class WmsOutboundSupport {
     private final WmsOutboundItemMapper outboundItemMapper;
     private final WmsInboundItemMapper inboundItemMapper;
     private final InventoryMovementSupport inventoryMovementSupport;
+    private final WmsStockRestoreSupport stockRestoreSupport;
     private final LedgerSupport ledgerSupport;
 
     /**
@@ -228,7 +230,7 @@ public class WmsOutboundSupport {
     }
 
     /**
-     * 已出库单据作废：按明细数量写「出库作废回滚」流水把库存加回，退供单同步冲回应付方向。
+     * 已出库单据作废：按明细当初消耗的批次逐条把库存加回，退供单同步冲回应付方向。
      * 商品按 ID 升序逐行锁定，与扣减保持同一加锁顺序
      *
      * @param order        已出库的出库单
@@ -245,7 +247,7 @@ public class WmsOutboundSupport {
                 .filter(item -> nvl(item.getOutboundQty()).signum() > 0)
                 .sorted(Comparator.comparing(WmsOutboundItem::getProductId))
                 .forEach(item -> {
-                    inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+                    stockRestoreSupport.restore(WmsStockRestoreDTO.builder()
                             .warehouseId(order.getWarehouseId())
                             .storeId(order.getStoreId())
                             .productId(item.getProductId())
@@ -254,16 +256,23 @@ public class WmsOutboundSupport {
                             .specification(item.getSpecification())
                             .unit(item.getUnit())
                             .changeType(changeType)
-                            .changeQty(item.getOutboundQty())
-                            .sourceType(LOG_SOURCE_TYPE_OUTBOUND)
-                            .sourceId(order.getId())
-                            .sourceNo(order.getOutboundNo())
+                            // 同单同商品的逐批次流水共用原始明细ID，拆出的子行按商品+批次定位；
+                            // 批次为空说明是拆行前的存量单据，不按批次过滤，交给原流水逐条归位
+                            .originSourceType(LOG_SOURCE_TYPE_OUTBOUND)
+                            .originSourceId(order.getId())
+                            .originBatchNo(item.getBatchNo())
+                            .restoreSourceType(LOG_SOURCE_TYPE_OUTBOUND)
+                            .restoreSourceId(order.getId())
+                            .restoreSourceNo(order.getOutboundNo())
+                            .restoreSourceItemId(item.getId())
+                            .actionKey(LOG_SOURCE_TYPE_OUTBOUND + ":" + order.getId() + ":" + item.getId() + ":cancel")
+                            .requestedQty(item.getOutboundQty())
                             .operatorId(operatorId)
                             .operatorName(operatorName)
                             .operateTime(now)
-                            .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                             .build());
                     if (purchaseReturn) {
+                        // 退供分录按拆行前的原明细登记，拆出的子行反查不到分录，这里是无害的空操作
                         ledgerSupport.reverseByKey(StatusEnum.LedgerEntryType.PURCHASE_RETURN.getValue(),
                                 LedgerSupport.SRC_OUTBOUND_ITEM, item.getId(),
                                 operatorId, operatorName, "采购退货出库单作废，恢复应付");

@@ -51,6 +51,23 @@ public class InventoryMovementSupport {
     private final WmsInventoryLogMapper inventoryLogMapper;
 
     /**
+     * 指定批次当前的可用量；批次为空表示未分批库存行。
+     * 供退货作废按原批次回冲前判断该批次还剩多少，实际扣减仍由 move 的条件更新兜底并发
+     *
+     * @param warehouseId 仓库ID
+     * @param productId   商品ID
+     * @param batchNo     批次号，为空匹配未分批行
+     * @return 该批次可用量合计，无可用行时返回 0
+     */
+    public BigDecimal availableQty(Long warehouseId, Long productId, String batchNo) {
+        return inventoryMapper.selectAllForUpdate(warehouseId, productId).stream()
+                .filter(row -> sameBatch(row.getBatchNo(), batchNo))
+                .map(this::availableOf)
+                .filter(qty -> qty.signum() > 0)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
      * 执行一次库存变动
      *
      * @param cmd 变动参数，changeQty 带符号

@@ -53,7 +53,8 @@ public class WmsStockRestoreAction {
     private BigDecimal requestedQty;
 
     /**
-     * 实际恢复数量；为空表示未完成，0 表示确无出库可恢复
+     * 由原出库流水补回的数量，不含无流水可回时按未分批补登的部分；
+     * 为空表示未完成，0 表示确无出库可恢复
      */
     private BigDecimal restoredQty;
 

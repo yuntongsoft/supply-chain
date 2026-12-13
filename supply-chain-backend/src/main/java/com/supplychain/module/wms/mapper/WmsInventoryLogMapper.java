@@ -7,7 +7,9 @@ import com.supplychain.module.wms.entity.WmsInventoryLog;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -76,4 +78,72 @@ public interface WmsInventoryLogMapper extends BaseMapper<WmsInventoryLog> {
             "</script>"})
     List<WmsProductLastOutboundDTO> selectLastOutboundByProducts(@Param("warehouseId") Long warehouseId,
                                                                  @Param("productIds") Collection<Long> productIds);
+
+    /**
+     * 锁定可恢复的原出库流水：只取真实出库、额度已核实（restored_qty 非空）且仍有剩余额度的行。
+     * 按主键升序取锁，先恢复最早消耗的批次；存量未回填额度的行不参与，由调用方按旧口径补登
+     *
+     * @param sourceType     原出库单据类型
+     * @param sourceId       原出库单据ID
+     * @param sourceItemId   原出库明细ID，为空不按明细过滤
+     * @param productId      商品ID，为空不按商品过滤
+     * @param batchKey       批次归一键（NULL→空串），为空不按批次过滤
+     * @return 待恢复流水，按主键升序
+     */
+    @Select({"<script>",
+            "SELECT * FROM wms_inventory_log",
+            "WHERE deleted = 0 AND change_qty &lt; 0 AND original_log_id IS NULL",
+            "AND restored_qty IS NOT NULL AND ABS(change_qty) &gt; restored_qty",
+            "AND source_type = #{sourceType} AND source_id = #{sourceId}",
+            "<if test='sourceItemId != null'>AND source_item_id = #{sourceItemId}</if>",
+            "<if test='productId != null'>AND product_id = #{productId}</if>",
+            "<if test='batchKey != null'>AND batch_key = #{batchKey}</if>",
+            "ORDER BY id",
+            "FOR UPDATE",
+            "</script>"})
+    List<WmsInventoryLog> selectRestorableLogsForUpdate(@Param("sourceType") String sourceType,
+                                                        @Param("sourceId") Long sourceId,
+                                                        @Param("sourceItemId") Long sourceItemId,
+                                                        @Param("productId") Long productId,
+                                                        @Param("batchKey") String batchKey);
+
+    /**
+     * 累加恢复额度：条件里带剩余额度校验，并发恢复或重复恢复都不会把额度记超
+     *
+     * @return 实际更新行数，0 表示额度已变化
+     */
+    @Update("UPDATE wms_inventory_log SET restored_qty = restored_qty + #{qty} "
+            + "WHERE id = #{id} AND deleted = 0 AND change_qty < 0 AND original_log_id IS NULL "
+            + "AND restored_qty IS NOT NULL AND ABS(change_qty) - restored_qty >= #{qty}")
+    int increaseRestoredQty(@Param("id") Long id, @Param("qty") BigDecimal qty);
+
+    /**
+     * 锁定一次恢复动作产生的补货流水：退货作废时据此释放原流水额度，
+     * 并把补回的原批次按同一批次重新出库。
+     * 同时按来源三元组过滤，是为了走 idx_restore_source 把加锁范围收窄到本明细；
+     * 只按 restore_action_id 过滤没有可用索引，FOR UPDATE 会沿原流水索引整段加锁
+     *
+     * @param actionId     恢复动作ID
+     * @param sourceType   本次恢复来源单据类型
+     * @param sourceId     本次恢复来源单据ID
+     * @param sourceItemId 本次恢复来源单据明细ID
+     * @return 该动作写下的补货流水，按原流水ID升序
+     */
+    @Select("SELECT * FROM wms_inventory_log WHERE deleted = 0 AND original_log_id IS NOT NULL "
+            + "AND restore_action_id = #{actionId} AND source_type = #{sourceType} "
+            + "AND source_id = #{sourceId} AND source_item_id = #{sourceItemId} "
+            + "ORDER BY original_log_id FOR UPDATE")
+    List<WmsInventoryLog> selectRestoreLogsForUpdate(@Param("actionId") Long actionId,
+                                                     @Param("sourceType") String sourceType,
+                                                     @Param("sourceId") Long sourceId,
+                                                     @Param("sourceItemId") Long sourceItemId);
+
+    /**
+     * 释放恢复额度：退货作废后货已重新出库，额度要让回给后续作废动作
+     *
+     * @return 实际更新行数，0 表示额度已变化
+     */
+    @Update("UPDATE wms_inventory_log SET restored_qty = restored_qty - #{qty} "
+            + "WHERE id = #{id} AND deleted = 0 AND restored_qty >= #{qty}")
+    int decreaseRestoredQty(@Param("id") Long id, @Param("qty") BigDecimal qty);
 }
