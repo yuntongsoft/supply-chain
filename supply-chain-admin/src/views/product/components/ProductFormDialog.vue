@@ -57,17 +57,19 @@
         </el-col>
       </el-row>
       <el-row :gutter="20">
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="参考价(元)" prop="referencePrice">
             <el-input-number v-model="form.referencePrice" :min="0" :precision="4" :step="0.1" style="width:100%" controls-position="right" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col :span="12">
           <el-form-item label="保质期(天)">
             <el-input-number v-model="form.validDays" :min="1" :precision="0" :step="1" style="width:100%" controls-position="right" placeholder="不填不推算" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+      </el-row>
+      <el-row :gutter="20">
+        <el-col :span="12">
           <el-form-item label="状态">
             <el-switch v-model="form.status" active-value="0" inactive-value="1" active-text="启用" inactive-text="禁用" />
           </el-form-item>
