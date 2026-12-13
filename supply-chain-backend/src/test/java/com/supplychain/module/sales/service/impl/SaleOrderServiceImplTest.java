@@ -36,6 +36,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -60,6 +61,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -324,6 +326,37 @@ class SaleOrderServiceImplTest {
         assertEquals(1, result.getImportedOrders());
         assertEquals(2, result.getImportedRows());
         verify(saleOrderItemMapper, times(2)).insert(any(SaleOrderItem.class));
+    }
+
+    /**
+     * 出库流水要挂销售明细键，明细没落库前拿不到 ID；
+     * 成本又是出库时才算出来的，只能出库后回填
+     */
+    @Test
+    void createShouldPersistItemsBeforeMovingStockAndBackfillCostAfter() {
+        SaleOrderServiceImpl service = newService();
+        when(storeMapper.selectById(STORE_ID)).thenReturn(new Store());
+        when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
+        when(productSupport.requireProducts(anyList(), anyString()))
+                .thenReturn(Map.of(21L, product(21L, "P21", "商品21")));
+        when(salesSupport.moveSaleOut(any(), any(), any(), any())).thenReturn(moveResult("2.5000", "-5.00"));
+        when(saleOrderMapper.insert(any(SaleOrder.class))).thenAnswer(invocation -> {
+            ((SaleOrder) invocation.getArgument(0)).setId(ORDER_ID);
+            return 1;
+        });
+        when(saleOrderItemMapper.insert(any(SaleOrderItem.class))).thenReturn(1);
+
+        SaleOrderSaveVO vo = new SaleOrderSaveVO();
+        vo.setItems(List.of(saveItem(21L, "2", "10", null)));
+
+        try (MockedStatic<LoginUserUtil> login = operatorSession()) {
+            service.create(vo, STORE_ID);
+        }
+
+        InOrder inOrder = inOrder(saleOrderItemMapper, salesSupport);
+        inOrder.verify(saleOrderItemMapper).insert(any(SaleOrderItem.class));
+        inOrder.verify(salesSupport).moveSaleOut(any(), any(), any(), any());
+        inOrder.verify(saleOrderItemMapper).updateById(any(SaleOrderItem.class));
     }
 
     @Test

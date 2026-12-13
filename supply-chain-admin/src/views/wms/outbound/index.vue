@@ -320,6 +320,15 @@
         <el-table-column label="单位" width="70" align="center">
           <template #default="{ row }">{{ getDictLabel('product_unit', row.unit) }}</template>
         </el-table-column>
+        <!-- 审核时按先到期先出消耗批次，跨批次会拆成多行，这里给出实际出库的批次与效期 -->
+        <el-table-column label="批次 / 有效期" min-width="170" show-overflow-tooltip>
+          <template #default="{ row }">
+            <template v-if="row.batchNo || row.expiryDate">
+              {{ row.batchNo || '-' }}<span v-if="row.expiryDate"> · 效期至 {{ row.expiryDate }}</span>
+            </template>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="出库数量" width="100" align="right">
           <template #default="{ row }">{{ formatQty(row.outboundQty) }}</template>
         </el-table-column>
@@ -379,6 +388,8 @@ interface OutboundItem {
   productName?: string
   specification?: string
   unit?: string
+  batchNo?: string
+  expiryDate?: string
   outboundQty?: number
   unitPrice?: number
   amount?: number

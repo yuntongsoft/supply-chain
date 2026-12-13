@@ -113,6 +113,8 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
         }
         List<WmsOutboundItem> items = outboundItemMapper.selectList(new LambdaQueryWrapper<WmsOutboundItem>()
                 .eq(WmsOutboundItem::getOutboundId, id)
+                // 拆分出的批次行是新插入的主键，按 id 排会被其他商品隔开，按商品分组才能让同一明细的批次相邻
+                .orderByAsc(WmsOutboundItem::getProductId)
                 .orderByAsc(WmsOutboundItem::getId));
         Map<Long, String> storeNames = storeNameSupport.loadStoreNames(Collections.singletonList(order.getStoreId()));
         return toDTO(order, storeNames, items);
@@ -457,6 +459,8 @@ public class WmsOutboundServiceImpl implements WmsOutboundService {
         dto.setProductName(source.getProductName());
         dto.setSpecification(source.getSpecification());
         dto.setUnit(source.getUnit());
+        dto.setBatchNo(source.getBatchNo());
+        dto.setExpiryDate(source.getExpiryDate());
         dto.setOutboundQty(source.getOutboundQty());
         dto.setUnitPrice(source.getUnitPrice());
         dto.setAmount(source.getAmount());

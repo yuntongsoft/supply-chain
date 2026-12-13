@@ -14,6 +14,8 @@ import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
+import com.supplychain.module.wms.dto.InventoryMoveLine;
+import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsOutboundItem;
 import com.supplychain.module.wms.entity.WmsOutboundOrder;
@@ -26,6 +28,7 @@ import com.supplychain.module.wms.support.WmsOutboundSupport;
 import com.supplychain.module.wms.support.WmsProductSupport;
 import com.supplychain.module.wms.support.WmsSourceType;
 import com.supplychain.module.wms.support.WmsStoreNameSupport;
+import com.supplychain.module.wms.vo.WmsOutboundAuditVO;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -36,6 +39,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,6 +105,54 @@ class WmsOutboundServiceImplTest {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
         LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, WmsOutboundOrder.class));
         LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, WmsOutboundItem.class));
+    }
+
+    /**
+     * 审核通过按实际消耗批次拆明细：首行沿用原行，其余批次追加新行，
+     * 拆分后各行数量与金额合计必须与登记时一致
+     */
+    @Test
+    void auditShouldSplitOutboundItemByConsumedBatches() {
+        WmsOutboundServiceImpl service = newService();
+        WmsOutboundOrder order = outboundOrder();
+        order.setStatus(StatusEnum.WmsOutboundStatus.PENDING_AUDIT.getValue());
+        WmsOutboundItem item = item(21L, "3.00");
+        item.setUnitPrice(new BigDecimal("10"));
+        item.setAmount(new BigDecimal("30.00"));
+        when(outboundOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(outboundItemMapper.selectList(any())).thenReturn(List.of(item));
+        when(inventoryMovementSupport.moveWithCost(any())).thenReturn(InventoryMoveResult.builder()
+                .afterQty(BigDecimal.ZERO)
+                .unitCost(new BigDecimal("4.0000"))
+                .costAmount(new BigDecimal("-12.00"))
+                .lines(List.of(
+                        moveLine("B1", "2027-01-01", "2.00"),
+                        moveLine("B2", "2027-06-01", "1.00")))
+                .build());
+        when(outboundOrderMapper.update(any(), any())).thenReturn(1);
+
+        withLogin(() -> service.audit(ORDER_ID, passAudit()));
+
+        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport).moveWithCost(moveCaptor.capture());
+        // 流水要能挂回明细，退货与作废才查得到原出库
+        assertEquals(item.getId(), moveCaptor.getValue().getSourceItemId());
+        assertEquals(StatusEnum.WmsChangeType.LOSS_OUT.getValue(), moveCaptor.getValue().getChangeType());
+
+        assertEquals("B1", item.getBatchNo());
+        assertEquals(LocalDate.of(2027, 1, 1), item.getExpiryDate());
+        assertEquals(0, new BigDecimal("2.00").compareTo(item.getOutboundQty()));
+        verify(outboundItemMapper).updateById(item);
+
+        ArgumentCaptor<WmsOutboundItem> childCaptor = ArgumentCaptor.forClass(WmsOutboundItem.class);
+        verify(outboundItemMapper).insert(childCaptor.capture());
+        WmsOutboundItem child = childCaptor.getValue();
+        assertEquals("B2", child.getBatchNo());
+        assertEquals(LocalDate.of(2027, 6, 1), child.getExpiryDate());
+        assertEquals(0, new BigDecimal("1.00").compareTo(child.getOutboundQty()));
+        assertEquals(0, new BigDecimal("10.00").compareTo(child.getAmount()));
+        // 拆行不改变整单金额：30 = 20 + 10
+        assertEquals(0, new BigDecimal("30.00").compareTo(item.getAmount().add(child.getAmount())));
     }
 
     @Test
@@ -266,6 +318,20 @@ class WmsOutboundServiceImplTest {
         item.setUnit("斤");
         item.setOutboundQty(new BigDecimal(outboundQty));
         return item;
+    }
+
+    private InventoryMoveLine moveLine(String batchNo, String expiryDate, String qty) {
+        return InventoryMoveLine.builder()
+                .batchNo(batchNo)
+                .expiryDate(LocalDate.parse(expiryDate))
+                .changeQty(new BigDecimal(qty).negate())
+                .build();
+    }
+
+    private WmsOutboundAuditVO passAudit() {
+        WmsOutboundAuditVO audit = new WmsOutboundAuditVO();
+        audit.setPass(true);
+        return audit;
     }
 
     private void assertMove(WmsInventoryMoveDTO move, Long productId, String changeQty) {

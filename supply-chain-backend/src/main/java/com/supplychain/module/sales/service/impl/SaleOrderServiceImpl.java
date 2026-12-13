@@ -588,7 +588,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
     }
 
     /**
-     * 落库一张销售单：校验门店与商品、分摊折扣、先出库后写明细，成本取本次出库成本
+     * 落库一张销售单：校验门店与商品、分摊折扣、先写明细再按批次出库，出库后把成本回填到明细
      */
     private SaleOrder persist(SaleOrderSaveVO saveVO, Long storeId, String sourceType, String externalNo) {
         if (saveVO == null || saveVO.getItems() == null || saveVO.getItems().isEmpty()) {
@@ -636,9 +636,14 @@ public class SaleOrderServiceImpl implements SaleOrderService {
         order.setRemark(nullToEmpty(saveVO.getRemark()));
         saleOrderMapper.insert(order);
 
+        // 明细先落库拿到 ID：出库流水要挂 source_item_id，退货与作废才能按明细回补原批次
+        for (SaleOrderItem item : items) {
+            item.setOrderId(order.getId());
+            saleOrderItemMapper.insert(item);
+        }
         Long operatorId = LoginUserUtil.getOperatorId();
         String operatorName = LoginUserUtil.getOperatorName();
-        // 按商品ID升序出库，与其它单据保持同一加锁顺序；明细仍按录入顺序落库
+        // 按商品ID升序出库，与其它单据保持同一加锁顺序；成本在出库后回填到已落库的明细
         List<SaleOrderItem> moveOrder = new ArrayList<>(items);
         moveOrder.sort(Comparator.comparing(SaleOrderItem::getProductId));
         for (SaleOrderItem item : moveOrder) {
@@ -646,10 +651,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
             item.setCostUnit(DecimalScale.price(move.getUnitCost()));
             item.setCostAmount(DecimalScale.amount(move.getCostAmount().abs()));
             totalCostAmount = totalCostAmount.add(item.getCostAmount());
-        }
-        for (SaleOrderItem item : items) {
-            item.setOrderId(order.getId());
-            saleOrderItemMapper.insert(item);
+            saleOrderItemMapper.updateById(item);
         }
         saleOrderMapper.update(null, new LambdaUpdateWrapper<SaleOrder>()
                 .eq(SaleOrder::getId, order.getId())

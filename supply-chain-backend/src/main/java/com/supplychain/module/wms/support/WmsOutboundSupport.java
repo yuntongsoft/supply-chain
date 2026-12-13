@@ -5,6 +5,8 @@ import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.DecimalScale;
 import com.supplychain.module.finance.dto.LedgerMoveDTO;
 import com.supplychain.module.finance.support.LedgerSupport;
+import com.supplychain.module.wms.dto.InventoryMoveLine;
+import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsOutboundItem;
 import com.supplychain.module.wms.entity.WmsOutboundOrder;
@@ -108,6 +110,7 @@ public class WmsOutboundSupport {
 
     /**
      * 按明细扣减库存并写流水；采购退货同时按行冲减应付，其他出库类型不涉及往来
+     * 跨批次扣减时按实际消耗批次把明细拆成多行，退供金额仍按拆分前整行登记
      * 商品按 ID 升序逐行锁定，避免多明细单据交叉审核时互相等待形成死锁
      *
      * @param order        已审核通过的出库单
@@ -127,7 +130,10 @@ public class WmsOutboundSupport {
                 .filter(item -> nvl(item.getOutboundQty()).signum() > 0)
                 .sorted(Comparator.comparing(WmsOutboundItem::getProductId))
                 .forEach(item -> {
-                    inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
+                    // 退供金额按拆分前的整行算，拆批次后单行金额只代表一个批次，不再是该明细的退供总额
+                    BigDecimal returnTotal = purchaseReturn ? returnAmount(item) : null;
+                    // 逐批次结果用于拆行；sourceItemId 把流水挂回明细，后续退货与作废据此按批次回补
+                    InventoryMoveResult result = inventoryMovementSupport.moveWithCost(WmsInventoryMoveDTO.builder()
                             .warehouseId(order.getWarehouseId())
                             .storeId(order.getStoreId())
                             .productId(item.getProductId())
@@ -140,13 +146,14 @@ public class WmsOutboundSupport {
                             .sourceType(LOG_SOURCE_TYPE_OUTBOUND)
                             .sourceId(order.getId())
                             .sourceNo(order.getOutboundNo())
+                            .sourceItemId(item.getId())
                             .operatorId(operatorId)
                             .operatorName(operatorName)
                             .operateTime(outboundTime)
                             .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                             .build());
                     if (purchaseReturn && order.getSupplierId() != null) {
-                        BigDecimal amount = DecimalScale.amount(returnAmount(item));
+                        BigDecimal amount = DecimalScale.amount(returnTotal);
                         if (amount == null || amount.signum() == 0) {
                             // 四级取价全空的退供行没有金额可入：库存照常扣，只把这一行记进日志，
                             // 与迁移 5.3 的「算出来为 0 不落行」同口径，不能让一整单审核被一行崩掉
@@ -172,7 +179,52 @@ public class WmsOutboundSupport {
                                     .build());
                         }
                     }
+                    splitByBatch(item, result.getLines());
                 });
+    }
+
+    /**
+     * 把明细按实际消耗批次拆行：首行沿用原明细，其余批次追加新行。
+     * 金额随数量分摊且末行承接舍分差额，拆完各行合计仍等于原行金额
+     */
+    private void splitByBatch(WmsOutboundItem item, List<InventoryMoveLine> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        BigDecimal totalAmount = nvl(item.getAmount());
+        BigDecimal allocated = BigDecimal.ZERO;
+        for (int i = 0; i < lines.size(); i++) {
+            InventoryMoveLine line = lines.get(i);
+            BigDecimal qty = nvl(line.getChangeQty()).abs();
+            BigDecimal amount = i == lines.size() - 1
+                    ? totalAmount.subtract(allocated)
+                    : nvl(DecimalScale.subtotal(item.getUnitPrice(), qty));
+            allocated = allocated.add(amount);
+            if (i == 0) {
+                fillBatchLine(item, line, qty, amount);
+                outboundItemMapper.updateById(item);
+            } else {
+                WmsOutboundItem child = new WmsOutboundItem();
+                child.setOutboundId(item.getOutboundId());
+                child.setOrderItemId(item.getOrderItemId());
+                child.setProductId(item.getProductId());
+                child.setProductCode(item.getProductCode());
+                child.setProductName(item.getProductName());
+                child.setSpecification(item.getSpecification());
+                child.setUnit(item.getUnit());
+                child.setUnitPrice(item.getUnitPrice());
+                child.setRemark(item.getRemark());
+                fillBatchLine(child, line, qty, amount);
+                outboundItemMapper.insert(child);
+            }
+        }
+    }
+
+    private void fillBatchLine(WmsOutboundItem target, InventoryMoveLine line, BigDecimal qty, BigDecimal amount) {
+        target.setBatchNo(line.getBatchNo() == null ? "" : line.getBatchNo());
+        target.setExpiryDate(line.getExpiryDate());
+        target.setOutboundQty(qty);
+        target.setAmount(amount);
     }
 
     /**

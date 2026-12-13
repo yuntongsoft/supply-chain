@@ -48,6 +48,8 @@ public class SalesSupport {
                 .sourceType(SaleConstants.LOG_SOURCE_ORDER)
                 .sourceId(order.getId())
                 .sourceNo(order.getSaleNo())
+                // 出库流水要挂到销售明细，退货与作废才能按原批次逐条回补
+                .sourceItemId(item.getId())
                 .operatorId(operatorId)
                 .operatorName(operatorName)
                 .operateTime(LocalDateTime.now())

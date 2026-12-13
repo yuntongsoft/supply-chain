@@ -28,7 +28,7 @@
           <view class="meta-block">
             <view class="meta-row">
               <text class="meta-label">商品种类</text>
-              <text class="meta-value">{{ (detail.items || []).length }} 种</text>
+              <text class="meta-value">{{ productCount }} 种</text>
             </view>
             <view v-if="detail.supplierName" class="meta-row">
               <text class="meta-label">供应商</text>
@@ -61,12 +61,15 @@
         <view class="card">
           <view class="section-title">
             <text>出库明细</text>
-            <text class="section-count">共 {{ (detail.items || []).length }} 种</text>
+            <text class="section-count">共 {{ productCount }} 种</text>
           </view>
           <view v-for="(item, index) in detail.items" :key="item.id || index" class="goods-item">
             <view class="goods-info">
               <text class="goods-name">{{ item.productName }}</text>
               <text v-if="item.specification" class="goods-spec">{{ item.specification }}</text>
+              <text v-if="item.batchNo || item.expiryDate" class="goods-batch">
+                批次 {{ item.batchNo || '-' }}<text v-if="item.expiryDate"> · 效期至 {{ item.expiryDate }}</text>
+              </text>
             </view>
             <view class="qty-line">
               <text class="qty-pill qty-pill-out">出库 {{ formatQty(item.outboundQty) }}{{ getUnitLabel(item.unit) }}</text>
@@ -124,6 +127,9 @@ const detail = ref({})
 const imageUrls = ref([])
 
 const statusClass = computed(() => STATUS_CLASS[detail.value.status] || 'sc-tag-gray')
+
+/** 跨批次出库会按批次拆成多行，「商品种类」按商品去重，不能直接用行数 */
+const productCount = computed(() => new Set((detail.value.items || []).map((item) => item.productId)).size)
 
 function formatTime(timeStr, withYear = false) {
   if (!timeStr) return ''
@@ -384,6 +390,13 @@ onLoad((options) => {
   margin-top: 4rpx;
   font-size: 22rpx;
   color: #9aa3b2;
+}
+
+.goods-batch {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #8a94a6;
 }
 
 .qty-line {
