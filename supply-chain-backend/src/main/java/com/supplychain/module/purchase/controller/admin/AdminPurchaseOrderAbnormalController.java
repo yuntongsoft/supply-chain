@@ -31,7 +31,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/purchase-order-abnormal")
 @SaCheckPermission("purchaseOrder:abnormal:view")
-@Tag(name = "AdminPurchaseOrderAbnormalController", description = "管理端-采购单异常管理")
+@Tag(name = "管理端-采购单异常管理")
 @RequiredArgsConstructor
 public class AdminPurchaseOrderAbnormalController {
 

@@ -25,7 +25,7 @@ import java.time.LocalDate;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/dashboard")
-@Tag(name = "DashboardController", description = "首页看板")
+@Tag(name = "首页看板")
 @RequiredArgsConstructor
 public class DashboardController {
 

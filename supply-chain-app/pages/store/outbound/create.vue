@@ -120,6 +120,7 @@ import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { createStoreOutbound, getStoreInventoryList, uploadOutboundImage } from '@/utils/store-api.js'
 import { formatQty, getUnitLabel } from '@/utils/dict'
+import { appendInventoryRows, mergeInventoryByProduct } from '@/utils/inventory'
 import { STORE_OUTBOUND_TYPES } from '@/utils/status.js'
 import ScIcon from '@/components/ScIcon.vue'
 
@@ -162,10 +163,10 @@ async function fetchStock(isLoadMore) {
     if (pickerKeyword.value) params.keyword = pickerKeyword.value.trim()
     const res = await getStoreInventoryList(params)
     if (res.code === 200 && res.data) {
-      const records = res.data.records || []
-      stockRows.value = isLoadMore ? [...stockRows.value, ...records] : records
+      const records = mergeInventoryByProduct(res.data.records || [])
+      stockRows.value = appendInventoryRows(isLoadMore ? stockRows.value : [], records)
       stockPage.value = requestPage
-      stockHasMore.value = stockRows.value.length < (res.data.total || 0)
+      stockHasMore.value = requestPage * pageSize < (res.data.total || 0)
     }
   } catch (e) {
     if (!e || !e.code) uni.showToast({ title: '加载失败，请重试', icon: 'none' })

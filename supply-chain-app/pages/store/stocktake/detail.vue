@@ -18,7 +18,7 @@
 
         <!-- 状态说明：待审核可撤回，盘点中可继续录入，驳回展示审核意见 -->
         <view v-if="detail.status === '4'" class="notice notice-blue">
-          全盘清点中，可分批录入实盘数量后提交；未盘商品提交时按账面保留、不改账
+          全盘清点中，可分多次录入实盘数量后提交；未盘的项提交时按账面保留、不改账
         </view>
         <view v-else-if="detail.status === '0'" class="notice notice-blue">
           总部审核通过才会按差异调整账面数量，审核时以当时库存重算差异，可先撤回再重新登记
@@ -36,8 +36,8 @@
               <text class="meta-value">{{ detail.checkDate || '-' }}</text>
             </view>
             <view class="meta-row">
-              <text class="meta-label">商品种类</text>
-              <text class="meta-value">{{ detail.totalItems ?? (detail.items || []).length }} 种</text>
+              <text class="meta-label">盘点项数</text>
+              <text class="meta-value">{{ detail.totalItems ?? (detail.items || []).length }} 项</text>
             </view>
             <view v-if="detail.missedItems > 0" class="meta-row">
               <text class="meta-label">未盘项数</text>
@@ -70,7 +70,7 @@
         <view class="card">
           <view class="section-title">
             <text>盘点明细</text>
-            <text class="section-count">共 {{ (detail.items || []).length }} 种</text>
+            <text class="section-count">共 {{ (detail.items || []).length }} 项</text>
           </view>
           <view v-if="hintTotal > 0" class="hint-bar">
             <text class="hint-bar-text">{{ hintTotal }} 条核对提示，仅供核对</text>
@@ -80,6 +80,9 @@
             <view class="goods-info">
               <text class="goods-name">{{ item.productName }}</text>
               <text v-if="item.specification" class="goods-spec">{{ item.specification }}</text>
+              <text v-if="(item.batchNo !== null && item.batchNo !== undefined) || item.expiryDate" class="goods-spec">
+                批次 {{ item.batchNo === '' ? '未分批' : (item.batchNo || '-') }}<text v-if="item.expiryDate"> · 效期至 {{ item.expiryDate }}</text>
+              </text>
             </view>
             <view class="qty-line">
               <text class="qty-pill">账面 {{ formatQty(item.bookQty) }}{{ getUnitLabel(item.unit) }}</text>

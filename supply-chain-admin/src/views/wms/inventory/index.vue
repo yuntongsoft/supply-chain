@@ -1,6 +1,6 @@
 <template>
   <div class="wms-inventory-page">
-    <PageHeader title="门店库存" description="门店仓账面数量，调拨在途计入占用，可用数量 = 账面 - 占用" />
+    <PageHeader title="门店库存" description="门店仓账面数量按批次逐行展示，调拨在途计入占用，可用数量 = 账面 - 占用" />
 
     <ContentCard>
       <FilterBar>
@@ -12,6 +12,13 @@
           placeholder="商品名称或编码"
           clearable
           style="width: 200px"
+          @keyup.enter="handleSearch"
+        />
+        <el-input
+          v-model="filter.batchNo"
+          placeholder="批次号"
+          clearable
+          style="width: 160px"
           @keyup.enter="handleSearch"
         />
         <template #extra>
@@ -28,6 +35,21 @@
         <el-table-column prop="specification" label="规格" min-width="120" show-overflow-tooltip />
         <el-table-column label="单位" width="80" align="center">
           <template #default="{ row }">{{ getDictLabel('product_unit', row.unit) }}</template>
+        </el-table-column>
+        <el-table-column label="批次号" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.batchNo || '未分批' }}</template>
+        </el-table-column>
+        <el-table-column label="有效期至" min-width="110" align="center">
+          <template #default="{ row }">{{ row.expiryDate || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="临期" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.expiryStatus === 'expired'" type="danger" size="small">已过期</el-tag>
+            <el-tag v-else-if="row.expiryStatus === 'expiring'" type="warning" size="small">
+              {{ expiryLabel(row) }}
+            </el-tag>
+            <span v-else>-</span>
+          </template>
         </el-table-column>
         <!-- 商品单位不统一（斤/箱/罐），列表只逐行给数量，跨行不做合计 -->
         <el-table-column label="库存数量" min-width="110" align="right">
@@ -99,6 +121,10 @@ interface WmsInventory {
   productName?: string
   specification?: string
   unit?: string
+  batchNo?: string
+  expiryDate?: string
+  daysToExpiry?: number
+  expiryStatus?: 'expired' | 'expiring' | 'normal'
   quantity?: number
   lockedQty?: number
   availableQty?: number
@@ -113,6 +139,7 @@ interface InventoryQuery {
   pageSize: number
   storeId?: number
   keyword?: string
+  batchNo?: string
 }
 
 const { getDictLabel } = useDict()
@@ -124,10 +151,16 @@ const tableData = ref<WmsInventory[]>([])
 const storeList = ref<Array<{ id: number; storeName: string }>>([])
 
 const pageParam = reactive({ pageNum: 1, pageSize: 10 })
-const filter = reactive<{ storeId?: number; keyword: string }>({ storeId: undefined, keyword: '' })
+const filter = reactive<{ storeId?: number; keyword: string; batchNo: string }>({
+  storeId: undefined,
+  keyword: '',
+  batchNo: ''
+})
 
 /** 请求序号：连续筛选/翻页时只采用最后一次请求的结果，避免旧响应覆盖新条件 */
 let fetchSeq = 0
+
+const expiryLabel = (row: WmsInventory) => (row.daysToExpiry === 0 ? '今日到期' : `剩 ${row.daysToExpiry} 天`)
 
 const fetchData = async () => {
   const seq = ++fetchSeq
@@ -136,6 +169,7 @@ const fetchData = async () => {
     const params: InventoryQuery = { ...pageParam }
     if (filter.storeId) params.storeId = filter.storeId
     if (filter.keyword) params.keyword = filter.keyword.trim()
+    if (filter.batchNo) params.batchNo = filter.batchNo.trim()
     const res = await wmsApi.getInventoryList(params) as { records?: WmsInventory[]; total?: number } | null
     if (seq !== fetchSeq) return
     tableData.value = res?.records || []
@@ -174,7 +208,7 @@ const handleSizeChange = (size: number) => {
 }
 
 const resetFilter = () => {
-  Object.assign(filter, { storeId: undefined, keyword: '' })
+  Object.assign(filter, { storeId: undefined, keyword: '', batchNo: '' })
   pageParam.pageNum = 1
   fetchData()
 }

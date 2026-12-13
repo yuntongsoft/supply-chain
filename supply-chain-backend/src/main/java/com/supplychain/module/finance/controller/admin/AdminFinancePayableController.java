@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/finance/payable")
-@Tag(name = "AdminFinancePayableController", description = "应付台账与账龄")
+@Tag(name = "应付台账与账龄")
 @SaCheckPermission("finance:payable:view")
 @RequiredArgsConstructor
 public class AdminFinancePayableController {

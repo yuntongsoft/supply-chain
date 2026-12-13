@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/ai/log")
 @SaCheckPermission("system:ai:view")
-@Tag(name = "AiLogController", description = "AI 调用记录")
+@Tag(name = "AI 调用记录")
 @RequiredArgsConstructor
 public class AiLogController {
 

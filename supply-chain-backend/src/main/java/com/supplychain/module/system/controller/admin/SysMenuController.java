@@ -28,7 +28,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/system/menu")
-@Tag(name = "SysMenuController", description = "系统菜单管理")
+@Tag(name = "系统菜单管理")
 @RequiredArgsConstructor
 public class SysMenuController {
 

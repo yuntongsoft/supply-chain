@@ -46,7 +46,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -117,8 +116,7 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
                 .orderByAsc(WmsStocktakeItem::getProductCode)
                 .orderByAsc(WmsStocktakeItem::getId));
         Map<Long, String> storeNames = storeNameSupport.loadStoreNames(Collections.singletonList(order.getStoreId()));
-        Map<Long, BigDecimal> lockedQtyMap = stocktakeSupport.lockedQtyMap(order.getWarehouseId(),
-                items.stream().map(WmsStocktakeItem::getProductId).collect(Collectors.toList()));
+        Map<Long, BigDecimal> lockedQtyMap = stocktakeSupport.lockedQtyMap(order.getWarehouseId(), items);
         Map<Long, LocalDateTime> lastOutboundMap = lastOutboundMap(order.getWarehouseId(), items);
         return toDTO(order, storeNames, items, lockedQtyMap, lastOutboundMap);
     }
@@ -433,47 +431,59 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
     }
 
     /**
-     * 全盘明细：按在库商品生成账面快照，实盘留空等门店清点。
-     * 库存行按批次拆分，账面量按商品汇总后出一行
+     * 全盘明细：逐个库存批次生成一行，账面快照取该批次可用量，实盘留空等门店清点。
+     * 未分批库存行用空串标记，审核时按「未分批」这一桶精确改账，不会被先到期先出挪到别的批次
      */
     private List<WmsStocktakeItem> buildFullItems(WmsWarehouse warehouse) {
         List<WmsInventory> inventories = stocktakeSupport.listInStock(warehouse.getId());
         if (inventories.isEmpty()) {
             throw new BusinessException("STOCKTAKE_EMPTY", "该门店当前没有在库商品，无需全盘");
         }
-        Map<Long, List<WmsInventory>> byProduct = inventories.stream()
-                .collect(Collectors.groupingBy(WmsInventory::getProductId, LinkedHashMap::new, Collectors.toList()));
-        Map<Long, Product> productMap = productSupport.loadProducts(new ArrayList<>(byProduct.keySet()));
+        Map<Long, Product> productMap = productSupport.loadProducts(inventories.stream()
+                .map(WmsInventory::getProductId).distinct().collect(Collectors.toList()));
 
-        List<WmsStocktakeItem> items = new ArrayList<>(byProduct.size());
-        byProduct.forEach((productId, group) -> {
-            WmsInventory head = group.get(0);
+        List<WmsStocktakeItem> items = new ArrayList<>(inventories.size());
+        for (WmsInventory inventory : inventories) {
             WmsStocktakeItem item = new WmsStocktakeItem();
-            item.setProductId(productId);
-            item.setProductCode(nullToEmpty(head.getProductCode()));
-            item.setProductName(nullToEmpty(head.getProductName()));
-            item.setSpecification(nullToEmpty(head.getSpecification()));
-            item.setUnit(nullToEmpty(head.getUnit()));
+            item.setProductId(inventory.getProductId());
+            item.setProductCode(nullToEmpty(inventory.getProductCode()));
+            item.setProductName(nullToEmpty(inventory.getProductName()));
+            item.setSpecification(nullToEmpty(inventory.getSpecification()));
+            item.setUnit(nullToEmpty(inventory.getUnit()));
+            item.setBatchNo(batchKey(inventory.getBatchNo()));
+            item.setExpiryDate(inventory.getExpiryDate());
             // 盘点基准取可用量，调拨在途占用不算门店货架上的实物
-            BigDecimal bookQty = group.stream()
-                    .map(inventory -> inventory.getAvailableQty() != null ? inventory.getAvailableQty()
-                            : nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty())))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-            item.setBookQty(bookQty);
-            item.setUnitPrice(fullItemUnitPrice(warehouse.getId(), productId, productMap));
+            item.setBookQty(availableQty(inventory));
+            item.setUnitPrice(fullItemUnitPrice(warehouse.getId(), inventory, productMap));
             item.setRemark("");
             items.add(item);
-        });
+        }
         return items;
     }
 
-    private BigDecimal fullItemUnitPrice(Long warehouseId, Long productId, Map<Long, Product> productMap) {
-        BigDecimal unitPrice = productSupport.latestUnitPrice(warehouseId, productId);
+    /**
+     * 批次行估价优先用该批次的在库成本，未分批的历史行没有成本时再退回商品最近价与参考成本
+     */
+    private BigDecimal fullItemUnitPrice(Long warehouseId, WmsInventory inventory, Map<Long, Product> productMap) {
+        BigDecimal unitCost = inventory.getUnitCost();
+        if (unitCost != null && unitCost.signum() > 0) {
+            return unitCost;
+        }
+        BigDecimal unitPrice = productSupport.latestUnitPrice(warehouseId, inventory.getProductId());
         if (unitPrice != null) {
             return unitPrice;
         }
-        Product product = productMap.get(productId);
+        Product product = productMap.get(inventory.getProductId());
         return product == null ? null : product.getReferencePrice();
+    }
+
+    private String batchKey(String batchNo) {
+        return batchNo == null || batchNo.isBlank() ? "" : batchNo.trim();
+    }
+
+    private BigDecimal availableQty(WmsInventory inventory) {
+        return inventory.getAvailableQty() != null ? inventory.getAvailableQty()
+                : nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty()));
     }
 
     private void validateActualQty(BigDecimal actualQty, boolean required) {
@@ -655,9 +665,11 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
         dto.setProductName(source.getProductName());
         dto.setSpecification(source.getSpecification());
         dto.setUnit(source.getUnit());
+        dto.setBatchNo(source.getBatchNo());
+        dto.setExpiryDate(source.getExpiryDate());
         dto.setBookQty(source.getBookQty());
         dto.setActualQty(source.getActualQty());
-        dto.setLockedQty(lockedQtyMap.get(source.getProductId()));
+        dto.setLockedQty(lockedQtyMap.get(source.getId()));
         dto.setLastOutboundTime(lastOutboundMap.get(source.getProductId()));
         dto.setDiffQty(source.getDiffQty());
         dto.setUnitPrice(source.getUnitPrice());

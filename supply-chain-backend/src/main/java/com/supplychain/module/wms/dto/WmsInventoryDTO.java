@@ -41,6 +41,12 @@ public class WmsInventoryDTO {
     @Schema(description = "有效期至")
     private LocalDate expiryDate;
 
+    @Schema(description = "距有效期天数，负数表示已过期，空表示未登记效期")
+    private Integer daysToExpiry;
+
+    @Schema(description = "效期状态：expired 已过期、expiring 临期、normal 正常，未登记效期为空")
+    private String expiryStatus;
+
     @Schema(description = "入库来源供应商ID")
     private Long supplierId;
 

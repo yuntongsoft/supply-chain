@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/receiving")
-@Tag(name = "StoreReceivingController", description = "门店端收货确认管理")
+@Tag(name = "门店端收货确认管理")
 @RequiredArgsConstructor
 public class StoreReceivingController {
 

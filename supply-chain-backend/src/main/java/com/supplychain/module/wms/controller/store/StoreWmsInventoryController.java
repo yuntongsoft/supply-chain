@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/wms/inventory")
-@Tag(name = "StoreWmsInventoryController", description = "门店端库存查询")
+@Tag(name = "门店端库存查询")
 @RequiredArgsConstructor
 public class StoreWmsInventoryController {
 
@@ -40,7 +40,7 @@ public class StoreWmsInventoryController {
     @Operation(summary = "门店库存列表")
     public Result<PageResult<WmsInventoryDTO>> list(@Valid PageParam param,
                                                     @RequestParam(required = false) String keyword) {
-        PageResult<WmsInventoryDTO> page = wmsInventoryService.pageInventory(param, getCurrentStoreId(), keyword);
+        PageResult<WmsInventoryDTO> page = wmsInventoryService.pageInventory(param, getCurrentStoreId(), keyword, null);
         page.getRecords().forEach(row -> {
             row.setUnitCost(null);
             row.setAmount(null);

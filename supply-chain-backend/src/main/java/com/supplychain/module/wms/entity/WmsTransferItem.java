@@ -7,10 +7,12 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 调拨明细实体类，对应 wms_transfer_item 表
- * 一行对应一个商品的调拨数量，账面快照仅用于展示，审核按实时可用量校验
+ * 一行对应一个商品的一条实际调拨批次：审核时跨批次会在同一单下拆成多行，
+ * 账面快照仅用于展示，审核按实时可用量校验
  *
  * @author supply-chain
  * @since 2026-11-23
@@ -55,6 +57,30 @@ public class WmsTransferItem extends BaseEntity {
      */
     @TableField("unit")
     private String unit;
+
+    /**
+     * 实际调拨批次，空为未分批或拆行前单据
+     */
+    @TableField("batch_no")
+    private String batchNo;
+
+    /**
+     * 批次生产日期快照
+     */
+    @TableField("production_date")
+    private LocalDate productionDate;
+
+    /**
+     * 批次有效期快照，调入仓按同一效期落账
+     */
+    @TableField("expiry_date")
+    private LocalDate expiryDate;
+
+    /**
+     * 批次原供应商快照
+     */
+    @TableField("supplier_id")
+    private Long supplierId;
 
     /**
      * 登记时调出仓库的账面可用量快照

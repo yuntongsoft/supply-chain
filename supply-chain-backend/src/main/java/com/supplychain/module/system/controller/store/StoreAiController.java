@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/ai")
-@Tag(name = "StoreAiController", description = "门店端 AI 入口")
+@Tag(name = "门店端 AI 入口")
 @RequiredArgsConstructor
 public class StoreAiController {
 

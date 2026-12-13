@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/wms/inventory")
-@Tag(name = "WmsInventoryAdminController", description = "门店库存查询")
+@Tag(name = "门店库存查询")
 @RequiredArgsConstructor
 public class WmsInventoryAdminController {
 
@@ -38,8 +38,9 @@ public class WmsInventoryAdminController {
     @SaCheckPermission("wmsInventory:view")
     public Result<PageResult<WmsInventoryDTO>> list(@Valid PageParam param,
                                                     @RequestParam(required = false) Long storeId,
-                                                    @RequestParam(required = false) String keyword) {
-        return Result.success(wmsInventoryService.pageInventory(param, storeId, keyword));
+                                                    @RequestParam(required = false) String keyword,
+                                                    @RequestParam(required = false) String batchNo) {
+        return Result.success(wmsInventoryService.pageInventory(param, storeId, keyword, batchNo));
     }
 
     @GetMapping("/cost-report")

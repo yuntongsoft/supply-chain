@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/system/user")
 @SaCheckPermission("system:user:view")
-@Tag(name = "SysUserController", description = "系统用户管理")
+@Tag(name = "系统用户管理")
 @RequiredArgsConstructor
 public class SysUserController {
 

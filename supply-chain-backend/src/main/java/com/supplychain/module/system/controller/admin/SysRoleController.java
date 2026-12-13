@@ -32,7 +32,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/system/role")
 @SaCheckPermission("system:role:view")
-@Tag(name = "SysRoleController", description = "系统角色管理")
+@Tag(name = "系统角色管理")
 @RequiredArgsConstructor
 public class SysRoleController {
 

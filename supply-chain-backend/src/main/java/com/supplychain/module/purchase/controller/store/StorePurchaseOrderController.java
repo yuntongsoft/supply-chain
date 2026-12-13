@@ -26,7 +26,7 @@ import java.util.ArrayList;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/purchase-order")
-@Tag(name = "StorePurchaseOrderController", description = "门店端采购单管理")
+@Tag(name = "门店端采购单管理")
 @RequiredArgsConstructor
 public class StorePurchaseOrderController {
 

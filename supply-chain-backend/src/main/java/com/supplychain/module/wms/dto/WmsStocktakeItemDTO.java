@@ -35,7 +35,7 @@ public class WmsStocktakeItemDTO {
     @Schema(description = "计量单位，字典 product_unit")
     private String unit;
 
-    @Schema(description = "批次号，空为未分批")
+    @Schema(description = "批次号；null 为商品级盘点（抽盘/追加），空串为未分批库存，其余为实际批次")
     private String batchNo;
 
     @Schema(description = "有效期至")

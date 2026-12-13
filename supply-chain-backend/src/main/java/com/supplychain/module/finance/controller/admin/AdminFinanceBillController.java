@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/finance/bill")
-@Tag(name = "AdminFinanceBillController", description = "结算单登记与审核")
+@Tag(name = "结算单登记与审核")
 @SaCheckPermission("finance:bill:view")
 @RequiredArgsConstructor
 public class AdminFinanceBillController {

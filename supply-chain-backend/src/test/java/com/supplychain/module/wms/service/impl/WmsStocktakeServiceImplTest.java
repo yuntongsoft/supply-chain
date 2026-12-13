@@ -19,6 +19,7 @@ import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.dto.WmsProductLastOutboundDTO;
+import com.supplychain.module.wms.dto.WmsStocktakeItemDTO;
 import com.supplychain.module.wms.dto.WmsStocktakeOrderDTO;
 import com.supplychain.module.wms.vo.WmsStocktakeAuditVO;
 import com.supplychain.module.wms.vo.WmsStocktakeCountVO;
@@ -224,14 +225,16 @@ class WmsStocktakeServiceImplTest {
     }
 
     @Test
-    void createFullShouldSnapshotInStockRowsAsCountingWithoutTouchingStock() {
+    void createFullShouldSnapshotOneRowPerBatchAsCountingWithoutTouchingStock() {
         WmsStocktakeServiceImpl service = newService();
         when(storeMapper.selectOne(any())).thenReturn(store());
         when(storeWarehouseSupport.ensureWarehouse(STORE_ID)).thenReturn(warehouse());
         when(stocktakeOrderMapper.selectCount(any())).thenReturn(0L);
-        // 21 号商品在途占用 2，盘点基准取可用量 8；22 号无占用，基准 5
+        // 21 号商品两个批次，B1 在途占用 2、有批次成本；B2 无成本；22 号是未分批历史行
         when(inventoryMapper.selectList(any())).thenReturn(List.of(
-                inventory(21L, "10", "2"), inventory(22L, "5")));
+                batchedInventory(21L, "B1", "10", "2", "2.80"),
+                batchedInventory(21L, "B2", "4", null, null),
+                inventory(22L, "5")));
         when(productSupport.loadProducts(any())).thenReturn(Map.of(
                 21L, product(21L, "3.00"), 22L, product(22L, "4.00")));
         when(productSupport.latestUnitPrice(WAREHOUSE_ID, 21L)).thenReturn(new BigDecimal("3.00"));
@@ -250,22 +253,30 @@ class WmsStocktakeServiceImplTest {
         WmsStocktakeOrder saved = orderCaptor.getValue();
         assertEquals(StatusEnum.WmsStocktakeStatus.COUNTING.getValue(), saved.getStatus());
         assertEquals(WmsSourceType.STORE_SUBMIT, saved.getSourceType());
-        assertEquals(Integer.valueOf(2), saved.getTotalItems());
+        assertEquals(Integer.valueOf(3), saved.getTotalItems());
         // 全盘生成后全部行都未盘，漏盘项数等于明细数
-        assertEquals(Integer.valueOf(2), saved.getMissedItems());
+        assertEquals(Integer.valueOf(3), saved.getMissedItems());
         assertEquals(Integer.valueOf(0), saved.getDiffItems());
         assertNotNull(saved.getCheckDate());
 
         ArgumentCaptor<WmsStocktakeItem> itemCaptor = ArgumentCaptor.forClass(WmsStocktakeItem.class);
-        verify(stocktakeItemMapper, times(2)).insert(itemCaptor.capture());
-        Map<Long, WmsStocktakeItem> inserted = itemCaptor.getAllValues().stream()
-                .collect(Collectors.toMap(WmsStocktakeItem::getProductId, item -> item));
-        assertNull(inserted.get(21L).getActualQty());
-        assertEquals(0, new BigDecimal("8").compareTo(inserted.get(21L).getBookQty()));
-        assertEquals(0, new BigDecimal("3.00").compareTo(inserted.get(21L).getUnitPrice()));
-        assertEquals(0, new BigDecimal("5").compareTo(inserted.get(22L).getBookQty()));
+        verify(stocktakeItemMapper, times(3)).insert(itemCaptor.capture());
+        List<WmsStocktakeItem> inserted = itemCaptor.getAllValues();
+        WmsStocktakeItem b1 = inserted.get(0);
+        assertEquals("B1", b1.getBatchNo());
+        assertNull(b1.getActualQty());
+        assertEquals(0, new BigDecimal("8").compareTo(b1.getBookQty()));
+        // 批次行优先用该批次在库成本估价
+        assertEquals(0, new BigDecimal("2.80").compareTo(b1.getUnitPrice()));
+        assertEquals("B2", inserted.get(1).getBatchNo());
+        assertEquals(0, new BigDecimal("4").compareTo(inserted.get(1).getBookQty()));
+        // 无批次成本时退回最近合格入库价
+        assertEquals(0, new BigDecimal("3.00").compareTo(inserted.get(1).getUnitPrice()));
+        // 未分批库存行用空串标记，审核时按该桶精确改账
+        assertEquals("", inserted.get(2).getBatchNo());
+        assertEquals(0, new BigDecimal("5").compareTo(inserted.get(2).getBookQty()));
         // 没有合格入库价时退回商品参考成本
-        assertEquals(0, new BigDecimal("4.00").compareTo(inserted.get(22L).getUnitPrice()));
+        assertEquals(0, new BigDecimal("4.00").compareTo(inserted.get(2).getUnitPrice()));
         verifyNoInteractions(notificationService);
     }
 
@@ -428,6 +439,134 @@ class WmsStocktakeServiceImplTest {
         assertEquals(0, new BigDecimal("3.00").compareTo(order.getProfitAmount()));
         assertEquals(0, BigDecimal.ZERO.compareTo(order.getLossAmount()));
         verify(notificationService).notifyStocktakeApproved(STORE_ID, "PD-1");
+    }
+
+    @Test
+    void auditShouldComputeDifferencePerBatchAndForceMoveOnThatBatch() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeOrder order = pendingFullOrder();
+        // B1 登记时快照 5，审核时 B1 仍是 5、B2 有 3，差异只能与本批次比
+        WmsStocktakeItem b1 = item(1L, 21L, "4", "5", "3.00");
+        b1.setBatchNo("B1");
+        List<WmsStocktakeItem> items = new ArrayList<>(List.of(b1));
+
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(stocktakeItemMapper.selectList(any())).thenReturn(items);
+        when(inventoryMapper.selectCount(any())).thenReturn(1L);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 21L)).thenReturn(List.of(
+                batchedInventory(21L, "B1", "5", null, null),
+                batchedInventory(21L, "B2", "3", null, null)));
+        when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
+
+        auditWithLogin(service, passAudit());
+
+        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport).move(moveCaptor.capture());
+        WmsInventoryMoveDTO move = moveCaptor.getValue();
+        // 盘亏只扣 B1，且严格按批次扣减，不能被先到期先出挪去 B2
+        assertEquals("B1", move.getBatchNo());
+        assertTrue(move.getForceBatch());
+        assertEquals(0, new BigDecimal("-1").compareTo(move.getChangeQty()));
+
+        ArgumentCaptor<WmsStocktakeItem> patchCaptor = ArgumentCaptor.forClass(WmsStocktakeItem.class);
+        verify(stocktakeItemMapper).updateById(patchCaptor.capture());
+        WmsStocktakeItem patch = patchCaptor.getValue();
+        // 账面只取 B1 的可用量 5，不叠加同为 21 号的 B2
+        assertEquals(0, new BigDecimal("5").compareTo(patch.getBookQty()));
+        assertEquals(0, new BigDecimal("-1").compareTo(patch.getDiffQty()));
+        assertEquals(0, new BigDecimal("3.00").compareTo(order.getLossAmount()));
+        assertEquals(0, new BigDecimal("-3.00").compareTo(order.getDiffAmount()));
+    }
+
+    @Test
+    void auditShouldForceMoveOnUnbatchedBucketForLegacyRow() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeOrder order = pendingFullOrder();
+        WmsStocktakeItem legacy = item(1L, 21L, "3", "8", "3.00");
+        legacy.setBatchNo("");
+        List<WmsStocktakeItem> items = new ArrayList<>(List.of(legacy));
+
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(stocktakeItemMapper.selectList(any())).thenReturn(items);
+        when(inventoryMapper.selectCount(any())).thenReturn(1L);
+        // 未分批历史行与同商品的批次行并存时，空桶只能与空桶比，不能被先到期先出扣到 B1
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 21L)).thenReturn(List.of(
+                batchedInventory(21L, "B1", "10", null, null),
+                inventory(21L, "8")));
+        when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
+
+        auditWithLogin(service, passAudit());
+
+        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport).move(moveCaptor.capture());
+        WmsInventoryMoveDTO move = moveCaptor.getValue();
+        assertEquals("", move.getBatchNo());
+        assertTrue(move.getForceBatch());
+        assertEquals(0, new BigDecimal("-5").compareTo(move.getChangeQty()));
+
+        ArgumentCaptor<WmsStocktakeItem> patchCaptor = ArgumentCaptor.forClass(WmsStocktakeItem.class);
+        verify(stocktakeItemMapper).updateById(patchCaptor.capture());
+        assertEquals(0, new BigDecimal("8").compareTo(patchCaptor.getValue().getBookQty()));
+        assertEquals(0, new BigDecimal("-5").compareTo(patchCaptor.getValue().getDiffQty()));
+        assertEquals(0, new BigDecimal("15.00").compareTo(order.getLossAmount()));
+    }
+
+    @Test
+    void auditShouldRefreshMissedBatchRowWithOnlyThatBatchAvailable() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeOrder order = pendingFullOrder();
+        WmsStocktakeItem missed = nullActualItem(2L, 21L, "9", "3.00");
+        missed.setBatchNo("B1");
+        List<WmsStocktakeItem> items = new ArrayList<>(List.of(missed));
+
+        when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(stocktakeItemMapper.selectList(any())).thenReturn(items);
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(
+                batchedInventory(21L, "B1", "5", null, null),
+                batchedInventory(21L, "B2", "3", null, null)));
+        when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
+
+        auditWithLogin(service, passAudit());
+
+        // 漏盘批次行不改账，账面只刷新为该批次的实时可用量
+        verifyNoInteractions(inventoryMovementSupport);
+        ArgumentCaptor<WmsStocktakeItem> patchCaptor = ArgumentCaptor.forClass(WmsStocktakeItem.class);
+        verify(stocktakeItemMapper).updateById(patchCaptor.capture());
+        assertEquals(0, new BigDecimal("5").compareTo(patchCaptor.getValue().getBookQty()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(patchCaptor.getValue().getDiffQty()));
+        assertEquals(Integer.valueOf(0), order.getDiffItems());
+        verify(notificationService).notifyStocktakeApproved(STORE_ID, "PD-1");
+    }
+
+    @Test
+    void detailShouldCarryBatchExpiryAndPerBatchLockedQty() {
+        WmsStocktakeServiceImpl service = newService();
+        WmsStocktakeItem b1 = nullActualItem(1L, 21L, "8", "3.00");
+        b1.setBatchNo("B1");
+        b1.setExpiryDate(LocalDate.of(2026, 12, 31));
+        WmsStocktakeItem b2 = nullActualItem(2L, 21L, "4", "3.00");
+        b2.setBatchNo("B2");
+        b2.setExpiryDate(LocalDate.of(2027, 1, 15));
+
+        when(stocktakeOrderMapper.selectById(ORDER_ID)).thenReturn(pendingFullOrder());
+        when(stocktakeItemMapper.selectList(any())).thenReturn(List.of(b1, b2));
+        when(storeNameSupport.loadStoreNames(any())).thenReturn(Map.of(STORE_ID, "一号店"));
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(
+                batchedInventory(21L, "B1", "10", "2", null),
+                batchedInventory(21L, "B2", "4", "1", null)));
+        when(inventoryLogMapper.selectLastOutboundByProducts(any(), any())).thenReturn(List.of());
+
+        WmsStocktakeOrderDTO detail = service.detail(ORDER_ID, null);
+
+        WmsStocktakeItemDTO first = detail.getItems().get(0);
+        assertEquals("B1", first.getBatchNo());
+        assertEquals(LocalDate.of(2026, 12, 31), first.getExpiryDate());
+        // 在途占用按行所属批次取，不能把另一批次的占用算到本行
+        assertEquals(0, new BigDecimal("2").compareTo(first.getLockedQty()));
+        WmsStocktakeItemDTO second = detail.getItems().get(1);
+        assertEquals("B2", second.getBatchNo());
+        assertEquals(LocalDate.of(2027, 1, 15), second.getExpiryDate());
+        assertEquals(0, new BigDecimal("1").compareTo(second.getLockedQty()));
     }
 
     @Test
@@ -615,6 +754,16 @@ class WmsStocktakeServiceImplTest {
         inventory.setQuantity(new BigDecimal(quantity));
         if (lockedQty != null) {
             inventory.setLockedQty(new BigDecimal(lockedQty));
+        }
+        return inventory;
+    }
+
+    private WmsInventory batchedInventory(Long productId, String batchNo, String quantity,
+                                          String lockedQty, String unitCost) {
+        WmsInventory inventory = inventory(productId, quantity, lockedQty);
+        inventory.setBatchNo(batchNo);
+        if (unitCost != null) {
+            inventory.setUnitCost(new BigDecimal(unitCost));
         }
         return inventory;
     }

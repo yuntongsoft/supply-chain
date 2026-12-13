@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/supplier/auth")
-@Tag(name = "SupplierAuthController", description = "供应商端认证管理")
+@Tag(name = "供应商端认证管理")
 @RequiredArgsConstructor
 public class SupplierAuthController {
 

@@ -36,7 +36,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/purchase-request")
-@Tag(name = "StorePurchaseRequestController", description = "门店端要货单管理")
+@Tag(name = "门店端要货单管理")
 @RequiredArgsConstructor
 public class StorePurchaseRequestController {
 

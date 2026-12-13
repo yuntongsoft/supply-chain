@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/store")
 @SaCheckPermission("store:view")
-@Tag(name = "StoreController", description = "门店管理")
+@Tag(name = "门店管理")
 @RequiredArgsConstructor
 public class StoreController {
 

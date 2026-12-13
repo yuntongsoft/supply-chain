@@ -33,7 +33,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/supplier")
 @SaCheckPermission("supplier:view")
-@Tag(name = "SupplierController", description = "供应商管理")
+@Tag(name = "供应商管理")
 @RequiredArgsConstructor
 public class SupplierController {
 

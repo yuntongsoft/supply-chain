@@ -28,7 +28,7 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/dict")
-@Tag(name = "DictController", description = "数据字典管理")
+@Tag(name = "数据字典管理")
 @RequiredArgsConstructor
 public class DictController {
 

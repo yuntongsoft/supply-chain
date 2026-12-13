@@ -26,7 +26,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/supplier/purchase-order-abnormal")
-@Tag(name = "SupplierPurchaseOrderAbnormalController", description = "供应商小程序-采购单异常管理")
+@Tag(name = "供应商小程序-采购单异常管理")
 @RequiredArgsConstructor
 public class SupplierPurchaseOrderAbnormalController {
 

@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/sales/report")
-@Tag(name = "SaleMarginAdminController", description = "毛利报表")
+@Tag(name = "毛利报表")
 @RequiredArgsConstructor
 public class SaleMarginAdminController {
 

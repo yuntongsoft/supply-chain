@@ -115,6 +115,7 @@ import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { createStoreTransfer, getStoreInventoryList, getStoreTransferStores } from '@/utils/store-api.js'
 import { formatQty, getUnitLabel } from '@/utils/dict'
+import { appendInventoryRows, mergeInventoryByProduct } from '@/utils/inventory'
 import { WMS_TRANSFER_TYPE } from '@/utils/status.js'
 
 const transferTypes = Object.keys(WMS_TRANSFER_TYPE).map(value => ({
@@ -178,10 +179,10 @@ async function fetchStock(isLoadMore) {
     if (pickerKeyword.value) params.keyword = pickerKeyword.value.trim()
     const res = await getStoreInventoryList(params)
     if (res.code === 200 && res.data) {
-      const records = res.data.records || []
-      stockRows.value = isLoadMore ? [...stockRows.value, ...records] : records
+      const records = mergeInventoryByProduct(res.data.records || [])
+      stockRows.value = appendInventoryRows(isLoadMore ? stockRows.value : [], records)
       stockPage.value = requestPage
-      stockHasMore.value = stockRows.value.length < (res.data.total || 0)
+      stockHasMore.value = requestPage * pageSize < (res.data.total || 0)
     }
   } catch (e) {
     if (!e || !e.code) uni.showToast({ title: '加载失败，请重试', icon: 'none' })

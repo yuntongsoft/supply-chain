@@ -242,7 +242,7 @@
         <el-descriptions-item label="调出门店">{{ current.fromStoreName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="调入门店">{{ current.toStoreName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="来源">{{ sourceLabel(current.sourceType) }}</el-descriptions-item>
-        <el-descriptions-item label="调拨项数">{{ current.items?.length ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="调拨项数">{{ current.totalItems ?? '-' }}</el-descriptions-item>
         <el-descriptions-item label="调拨金额">{{ formatMoney(current.totalAmount) }}</el-descriptions-item>
         <el-descriptions-item label="登记时间">{{ formatDateTimeMinute(current.createTime) || '-' }}</el-descriptions-item>
         <el-descriptions-item label="审核人">{{ current.auditName || '-' }}</el-descriptions-item>
@@ -263,8 +263,16 @@
         <el-table-column label="单位" width="70" align="center">
           <template #default="{ row }">{{ getDictLabel('product_unit', row.unit) }}</template>
         </el-table-column>
+        <el-table-column label="批次 / 有效期" min-width="170" show-overflow-tooltip>
+          <template #default="{ row }">
+            <template v-if="row.batchNo || row.expiryDate">
+              {{ row.batchNo || '-' }}<span v-if="row.expiryDate"> · 效期至 {{ row.expiryDate }}</span>
+            </template>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="账面可用" width="100" align="right">
-          <template #default="{ row }">{{ formatQty(row.bookQty) }}</template>
+          <template #default="{ row }">{{ row.bookQty ? formatQty(row.bookQty) : '-' }}</template>
         </el-table-column>
         <el-table-column label="调拨数量" width="100" align="right">
           <template #default="{ row }">{{ formatQty(row.transferQty) }}</template>
@@ -316,6 +324,8 @@ interface TransferItem {
   productName?: string
   specification?: string
   unit?: string
+  batchNo?: string
+  expiryDate?: string
   bookQty?: number
   transferQty?: number
   unitPrice?: number

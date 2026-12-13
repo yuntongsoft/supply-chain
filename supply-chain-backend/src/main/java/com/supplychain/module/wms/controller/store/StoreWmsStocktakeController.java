@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/wms/stocktake")
-@Tag(name = "StoreWmsStocktakeController", description = "门店端盘点")
+@Tag(name = "门店端盘点")
 @RequiredArgsConstructor
 public class StoreWmsStocktakeController {
 

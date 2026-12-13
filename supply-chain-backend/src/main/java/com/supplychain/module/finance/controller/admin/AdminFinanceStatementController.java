@@ -30,7 +30,7 @@ import java.time.LocalDate;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/finance/statement")
-@Tag(name = "AdminFinanceStatementController", description = "供应商对账单")
+@Tag(name = "供应商对账单")
 @SaCheckPermission("finance:statement:view")
 @RequiredArgsConstructor
 public class AdminFinanceStatementController {

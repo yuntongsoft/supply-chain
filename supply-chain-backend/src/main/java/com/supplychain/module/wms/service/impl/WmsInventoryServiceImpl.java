@@ -14,9 +14,12 @@ import com.supplychain.module.wms.dto.WmsInventoryLogDTO;
 import com.supplychain.module.wms.dto.WmsInventorySummaryDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsInventoryLog;
+import com.supplychain.module.wms.entity.WmsWarehouse;
 import com.supplychain.module.wms.mapper.WmsInventoryLogMapper;
 import com.supplychain.module.wms.mapper.WmsInventoryMapper;
+import com.supplychain.module.wms.mapper.WmsWarehouseMapper;
 import com.supplychain.module.wms.service.WmsInventoryService;
+import com.supplychain.module.wms.support.WmsExpirySupport;
 import com.supplychain.module.wms.support.WmsStoreNameSupport;
 import com.supplychain.module.wms.vo.WmsCostReportQueryVO;
 import com.supplychain.module.wms.vo.WmsInventoryLogQueryVO;
@@ -26,6 +29,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -34,6 +38,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -51,10 +56,11 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
 
     private final WmsInventoryMapper inventoryMapper;
     private final WmsInventoryLogMapper inventoryLogMapper;
+    private final WmsWarehouseMapper warehouseMapper;
     private final WmsStoreNameSupport storeNameSupport;
 
     @Override
-    public PageResult<WmsInventoryDTO> pageInventory(PageParam param, Long storeId, String keyword) {
+    public PageResult<WmsInventoryDTO> pageInventory(PageParam param, Long storeId, String keyword, String batchNo) {
         Page<WmsInventory> page = new Page<>(param.getPageNum(), param.getPageSize());
         LambdaQueryWrapper<WmsInventory> wrapper = new LambdaQueryWrapper<WmsInventory>()
                 .eq(storeId != null, WmsInventory::getStoreId, storeId)
@@ -64,14 +70,34 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
             wrapper.and(q -> q.like(WmsInventory::getProductName, keyword)
                     .or().like(WmsInventory::getProductCode, keyword));
         }
+        if (batchNo != null && !batchNo.isBlank()) {
+            wrapper.like(WmsInventory::getBatchNo, batchNo.trim());
+        }
 
         Page<WmsInventory> result = inventoryMapper.selectPage(page, wrapper);
         Map<Long, String> storeNames = storeNameSupport.loadStoreNames(result.getRecords().stream()
                 .map(WmsInventory::getStoreId).distinct().collect(Collectors.toList()));
+        Map<Long, Integer> warnDays = loadExpiryWarnDays(result.getRecords());
+        LocalDate today = LocalDate.now();
         List<WmsInventoryDTO> records = result.getRecords().stream()
-                .map(item -> toInventoryDTO(item, storeNames))
+                .map(item -> toInventoryDTO(item, storeNames, warnDays, today))
                 .collect(Collectors.toList());
         return PageResult.of(records, result.getTotal(), param.getPageNum(), param.getPageSize());
+    }
+
+    /**
+     * 临期窗口按仓库配置，一次取整页涉及的仓库，避免逐行回查
+     */
+    private Map<Long, Integer> loadExpiryWarnDays(List<WmsInventory> rows) {
+        List<Long> warehouseIds = rows.stream().map(WmsInventory::getWarehouseId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        if (warehouseIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return warehouseMapper.selectBatchIds(warehouseIds).stream()
+                .collect(Collectors.toMap(WmsWarehouse::getId,
+                        item -> item.getExpiryWarnDays() == null ? 0 : item.getExpiryWarnDays(),
+                        (a, b) -> a));
     }
 
     @Override
@@ -241,7 +267,8 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    private WmsInventoryDTO toInventoryDTO(WmsInventory source, Map<Long, String> storeNames) {
+    private WmsInventoryDTO toInventoryDTO(WmsInventory source, Map<Long, String> storeNames,
+                                           Map<Long, Integer> warnDays, LocalDate today) {
         WmsInventoryDTO dto = new WmsInventoryDTO();
         dto.setId(source.getId());
         dto.setWarehouseId(source.getWarehouseId());
@@ -255,6 +282,9 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
         dto.setBatchNo(source.getBatchNo());
         dto.setProductionDate(source.getProductionDate());
         dto.setExpiryDate(source.getExpiryDate());
+        Integer daysToExpiry = WmsExpirySupport.daysToExpiry(source.getExpiryDate(), today);
+        dto.setDaysToExpiry(daysToExpiry);
+        dto.setExpiryStatus(WmsExpirySupport.status(daysToExpiry, warnDays.get(source.getWarehouseId())));
         dto.setSupplierId(source.getSupplierId());
         dto.setQuantity(source.getQuantity());
         dto.setLockedQty(source.getLockedQty());

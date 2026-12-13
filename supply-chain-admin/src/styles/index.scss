@@ -155,17 +155,21 @@ a {
 // Button
 // ============================================================
 .el-button {
-  --el-button-border-color: #{$border-color};
-  --el-button-hover-border-color: #{$brand-400};
-  --el-button-hover-text-color: #{$brand-600};
-  --el-button-hover-bg-color: #{$brand-25};
-  --el-button-active-border-color: #{$brand-600};
-
   height: 34px;
   padding: 0 15px;
   font-weight: 400;
   border-radius: $radius-md;
   transition: all $duration-fast $ease-standard;
+
+  // 悬停变量只作用于默认按钮；带 type 的按钮沿用 Element Plus 的白色前景色，
+  // 否则主色按钮悬停会变成深蓝字压在蓝底上
+  &:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info) {
+    --el-button-border-color: #{$border-color};
+    --el-button-hover-border-color: #{$brand-400};
+    --el-button-hover-text-color: #{$brand-600};
+    --el-button-hover-bg-color: #{$brand-25};
+    --el-button-active-border-color: #{$brand-600};
+  }
 
   &.is-round {
     border-radius: 999px;

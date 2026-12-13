@@ -27,7 +27,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/system/notification")
-@Tag(name = "SysNotificationController", description = "系统消息管理")
+@Tag(name = "系统消息管理")
 @RequiredArgsConstructor
 public class SysNotificationController {
 

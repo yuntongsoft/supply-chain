@@ -37,7 +37,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/sales/order")
-@Tag(name = "SaleOrderAdminController", description = "销售单登记、导入与作废")
+@Tag(name = "销售单登记、导入与作废")
 @SaCheckPermission("saleOrder:view")
 @RequiredArgsConstructor
 public class SaleOrderAdminController {

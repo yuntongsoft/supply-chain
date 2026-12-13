@@ -32,7 +32,7 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/supplier/inquiry")
-@Tag(name = "SupplierInquiryController", description = "供应商端询价单管理")
+@Tag(name = "供应商端询价单管理")
 @RequiredArgsConstructor
 public class SupplierInquiryController {
 

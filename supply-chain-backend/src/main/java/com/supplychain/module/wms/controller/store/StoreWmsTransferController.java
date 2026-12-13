@@ -38,7 +38,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/wms/transfer")
-@Tag(name = "StoreWmsTransferController", description = "门店端调拨")
+@Tag(name = "门店端调拨")
 @RequiredArgsConstructor
 public class StoreWmsTransferController {
 

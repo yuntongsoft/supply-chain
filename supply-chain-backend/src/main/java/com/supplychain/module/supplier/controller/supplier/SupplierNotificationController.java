@@ -31,7 +31,7 @@ import com.supplychain.module.supplier.mapper.SupplierAccountMapper;
 @Slf4j
 @RestController
 @RequestMapping("/api/supplier/notification")
-@Tag(name = "SupplierNotificationController", description = "供应商端消息通知")
+@Tag(name = "供应商端消息通知")
 @RequiredArgsConstructor
 public class SupplierNotificationController {
 

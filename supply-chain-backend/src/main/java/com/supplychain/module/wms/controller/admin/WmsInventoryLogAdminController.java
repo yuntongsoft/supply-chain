@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/wms/inventory/log")
-@Tag(name = "WmsInventoryLogAdminController", description = "库存流水查询")
+@Tag(name = "库存流水查询")
 @RequiredArgsConstructor
 public class WmsInventoryLogAdminController {
 

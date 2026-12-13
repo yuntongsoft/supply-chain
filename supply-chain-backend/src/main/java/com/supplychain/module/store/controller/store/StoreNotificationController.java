@@ -31,7 +31,7 @@ import com.supplychain.module.store.mapper.StoreAccountMapper;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/notification")
-@Tag(name = "StoreNotificationController", description = "门店端消息通知")
+@Tag(name = "门店端消息通知")
 @RequiredArgsConstructor
 public class StoreNotificationController {
 

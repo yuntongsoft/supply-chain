@@ -40,6 +40,10 @@
             <text v-if="item.specification" class="goods-spec">{{ item.specification }}</text>
             <text class="goods-code">{{ item.productCode }}</text>
           </view>
+          <view v-if="item.batchNo || item.expiryDate" class="goods-batch-row">
+            <text v-if="item.batchNo" class="goods-batch">批次 {{ item.batchNo }}</text>
+            <text v-if="item.expiryDate" class="goods-expiry" :class="expiryClass(item)">效期至 {{ item.expiryDate }}</text>
+          </view>
           <text class="goods-time">{{ formatTime(item.updateTime) }} 更新</text>
         </view>
         <view class="card-side">
@@ -79,6 +83,12 @@ const pageNum = ref(1)
 const pageSize = 10
 const hasMore = ref(true)
 let listSeq = 0
+
+function expiryClass(item) {
+  if (item.expiryStatus === 'expired') return 'is-expired'
+  if (item.expiryStatus === 'expiring') return 'is-expiring'
+  return ''
+}
 
 function formatTime(timeStr, withYear = false) {
   if (!timeStr) return ''
@@ -297,6 +307,29 @@ onShow(() => {
 .goods-code {
   font-size: 22rpx;
   color: #9aa3b2;
+}
+
+.goods-batch-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 6rpx;
+}
+
+.goods-batch,
+.goods-expiry {
+  font-size: 21rpx;
+  color: #8a94a6;
+}
+
+.goods-expiry.is-expiring {
+  color: #b45309;
+}
+
+.goods-expiry.is-expired {
+  color: #dc2626;
+  font-weight: 600;
 }
 
 .goods-time {

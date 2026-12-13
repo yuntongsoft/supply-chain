@@ -42,7 +42,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/replenishment")
 @SaCheckPermission("replenishment:view")
-@Tag(name = "ReplenishmentController", description = "补货建议")
+@Tag(name = "补货建议")
 @RequiredArgsConstructor
 public class ReplenishmentController {
 

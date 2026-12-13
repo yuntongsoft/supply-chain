@@ -41,7 +41,7 @@ import java.io.IOException;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/wms/outbound")
-@Tag(name = "StoreWmsOutboundController", description = "门店端出库申请")
+@Tag(name = "门店端出库申请")
 @RequiredArgsConstructor
 public class StoreWmsOutboundController {
 

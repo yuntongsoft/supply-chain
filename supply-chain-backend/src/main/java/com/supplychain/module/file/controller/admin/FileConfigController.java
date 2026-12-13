@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/file/config")
 @SaCheckPermission("file:config:view")
-@Tag(name = "FileConfigController", description = "文件存储配置")
+@Tag(name = "文件存储配置")
 @RequiredArgsConstructor
 public class FileConfigController {
 

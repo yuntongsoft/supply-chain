@@ -27,7 +27,7 @@ import java.time.format.DateTimeFormatter;
 @RestController
 @RequestMapping("/api/admin/log")
 @SaCheckPermission("system:logs:view")
-@Tag(name = "LogController", description = "系统日志管理")
+@Tag(name = "系统日志管理")
 @RequiredArgsConstructor
 public class LogController {
 

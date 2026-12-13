@@ -58,7 +58,7 @@ public class WmsStocktakeItem extends BaseEntity {
     private String unit;
 
     /**
-     * 批次号快照；批次盘点按行清点，商品级盘点为空
+     * 批次号快照；null 为商品级盘点（抽盘/追加），空串为未分批库存行，其余为实际批次
      */
     @TableField("batch_no")
     private String batchNo;

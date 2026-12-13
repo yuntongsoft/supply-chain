@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/system/config")
 @SaCheckPermission("system:config:view")
-@Tag(name = "SysConfigController", description = "系统参数配置")
+@Tag(name = "系统参数配置")
 @RequiredArgsConstructor
 public class SysConfigController {
 

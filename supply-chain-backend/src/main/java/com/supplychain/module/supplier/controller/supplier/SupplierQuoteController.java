@@ -39,7 +39,7 @@ import java.io.IOException;
 @Slf4j
 @RestController
 @RequestMapping("/api/supplier/quote")
-@Tag(name = "SupplierQuoteController", description = "供应商端报价管理")
+@Tag(name = "供应商端报价管理")
 @RequiredArgsConstructor
 public class SupplierQuoteController {
 

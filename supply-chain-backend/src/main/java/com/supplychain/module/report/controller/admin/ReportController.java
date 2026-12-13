@@ -37,7 +37,7 @@ import java.time.LocalDate;
 @RestController
 @RequestMapping("/api/admin/report")
 @SaCheckPermission("report:view")
-@Tag(name = "ReportController", description = "数据统计报表")
+@Tag(name = "数据统计报表")
 @RequiredArgsConstructor
 public class ReportController {
 

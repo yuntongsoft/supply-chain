@@ -55,10 +55,13 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 - `2026-12-09-money-precision.sql`（单价列收敛到 4 位、金额列收敛到 2 位，最后只读核对存量单据是否仍不自洽）
 - `2026-12-10-ledger-payable.sql`（往来台账流水表、结算单表与财务菜单，并回填存量采购/收货/退供/赔款单据；须在精度收敛之后执行）
 - `2026-12-12-wms-batch.sql`（库存批次维度与 batch_key 唯一索引、available_qty 列、原批次恢复凭证表、单据明细批次列、商品保质期与仓库临期预警窗口、临期预警菜单；须在十一期 WMS 各期次之后执行）
+- `2026-12-13-wms-transfer-batch.sql`（调拨明细记录实际搬运批次：batch_no/production_date/expiry_date/supplier_id；审核时调出仓同商品多批次会拆行；须在 `2026-12-12-wms-batch.sql` 之后执行）
 
 旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。
 
 每个脚本都可重复执行，头部写了依赖自检和执行说明，执行前先看头部注释。新增表或列时先跑迁移再启动新版本后端，否则接口会因缺表缺列报错。
+
+批次口径上线后可用 `supply-chain-backend/sql/2026-12-13-wms-batch-reconcile.sql` 对账：只有 SELECT，不建对象、不挂 compose，核对按批次的账实相等、恢复额度、空批次存量与临期分布。
 
 ### Redis
 
@@ -138,8 +141,14 @@ module/<模块>/
 ### 业务不变量
 
 - 所有库存变动必须走 `InventoryMovementSupport`，禁止直接更新 `wms_inventory`。
-- 库存行 `quantity` 必须等于该仓库该商品全部 `wms_inventory_log.change_qty` 之和。
+- 库存行 `quantity` 必须等于该仓库该商品该批次全部 `wms_inventory_log.change_qty` 之和。
 - `wms_inventory.locked_qty` 只承载调拨在途占用；可用量 = `quantity - locked_qty`，出库、调拨、盘点都按可用量校验。
+- 批次是库存行的维度：唯一键为 `(warehouse_id, product_id, batch_key)`，`batch_key` 是 `batch_no` 的空值归一键，历史行与不分批的入库落在空批次上；批次号由系统在入库时生成，不支持手工维护、拆批或并批。
+- 批次拆行后同一商品在库存里有多行，读取聚合与流水扣减都按批次行，不要退回按商品现算。
+- 出库与销售按 FEFO（先到期先出，无有效期排最后）消费，跨批次时按批次拆明细行并逐行写流水；单据明细存批次快照，出入库与盘点记 `batch_no` 与 `expiry_date`，入库另记生产日期，调拨另记生产日期与供应商。
+- 成本按批次移动加权，各批次独立均价，跨批次出库按批次逐行记成本金额。
+- 退货与作废回到原出库批次：流水 `source_item_id` 指回原单据明细，`restored_qty` 记该行已恢复额度（`NULL` 为未核实的历史行、`0` 为有明细但尚未恢复），`wms_stock_restore_action.action_key` 与流水 `uk_restore_log_action` 保证同一恢复动作重放不二次回补；不能按商品随便挑个批次补回。
+- 临期口径：有效期当天仍算可售，只有 `daysToExpiry < 0` 才是已过期；库存徽标的窗口取仓库 `wms_warehouse.expiry_warn_days`（`0` 表示不预警），临期预警页另用页面选择的提前天数（默认 30，后端夹到 1~365），已过期批次不受窗口限制；两处都按「已过期 / 7 天内 / 预警期内」分桶，第 7 天算 7 天内。
 - 作废与冲销通过写反向流水完成，不删除历史流水。
 - 门店端 WMS 响应通过 `WmsStoreViewSupport` 抹掉成本、单价、毛利；销售门店端接口不下发成本与毛利，页面也不得展示这些字段。
 - 销售提交与成本快照在同一事务内完成；退货按累计可退量校验；销售与退货作废仅限业务时间为当日或次日。

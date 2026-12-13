@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/ai")
-@Tag(name = "AiAdminController", description = "AI 状态与入口")
+@Tag(name = "AI 状态与入口")
 @RequiredArgsConstructor
 public class AiAdminController {
 

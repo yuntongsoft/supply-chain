@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 库存变动唯一入口：锁行、校验、改数量、写流水
@@ -65,6 +66,61 @@ public class InventoryMovementSupport {
                 .map(this::availableOf)
                 .filter(qty -> qty.signum() > 0)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * 只读预排先到期先出的扣减批次：调拨在「先入后出」的加锁顺序下需要提前知道要搬哪些批次，
+     * 实际扣减仍逐批严格校验，预排后批次被卖空会让整笔调拨回滚重试
+     *
+     * @param warehouseId 调出仓库
+     * @param productId   商品ID
+     * @param productName 商品名称，仅用于异常文案
+     * @param qty         需要扣减的数量
+     * @return 逐批次扣减计划，changeQty 为负；数量非正时返回空列表
+     */
+    public List<InventoryMoveLine> planFefo(Long warehouseId, Long productId, String productName, BigDecimal qty) {
+        BigDecimal remaining = DecimalScale.quantity(nvl(qty));
+        if (remaining.signum() <= 0) {
+            return Collections.emptyList();
+        }
+        List<WmsInventory> candidates = inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
+                        .eq(WmsInventory::getWarehouseId, warehouseId)
+                        .eq(WmsInventory::getProductId, productId))
+                .stream()
+                .filter(row -> availableOf(row).signum() > 0)
+                .sorted(FEFO)
+                .collect(Collectors.toList());
+        BigDecimal availableSum = candidates.stream().map(this::availableOf)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (availableSum.compareTo(remaining) < 0) {
+            throw new BusinessException("INSUFFICIENT_STOCK",
+                    String.format("商品[%s]可用库存不足，当前可用 %s，本次需扣减 %s",
+                            productName, plain(availableSum), plain(remaining)));
+        }
+        List<InventoryMoveLine> lines = new ArrayList<>();
+        for (WmsInventory row : candidates) {
+            if (remaining.signum() == 0) {
+                break;
+            }
+            BigDecimal take = DecimalScale.quantity(availableOf(row).min(remaining));
+            if (take.signum() <= 0) {
+                continue;
+            }
+            BigDecimal unitCost = nvlCost(row.getUnitCost());
+            lines.add(InventoryMoveLine.builder()
+                    .batchNo(normalizeBatchNo(row.getBatchNo()))
+                    .productionDate(row.getProductionDate())
+                    .expiryDate(row.getExpiryDate())
+                    .supplierId(row.getSupplierId())
+                    .changeQty(take.negate())
+                    .beforeQty(nvl(row.getQuantity()))
+                    .afterQty(nvl(row.getQuantity()).subtract(take))
+                    .unitCost(unitCost)
+                    .costAmount(DecimalScale.subtotal(unitCost, take.negate()))
+                    .build());
+            remaining = remaining.subtract(take);
+        }
+        return lines;
     }
 
     /**
@@ -216,6 +272,7 @@ public class InventoryMovementSupport {
                     .batchNo(normalizeBatchNo(row.getBatchNo()))
                     .productionDate(row.getProductionDate())
                     .expiryDate(row.getExpiryDate())
+                    .supplierId(row.getSupplierId())
                     .changeQty(changeQty)
                     .beforeQty(beforeQty)
                     .afterQty(beforeQty.subtract(take))

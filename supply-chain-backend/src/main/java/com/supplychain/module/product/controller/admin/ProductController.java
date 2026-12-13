@@ -31,7 +31,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/product")
-@Tag(name = "ProductController", description = "商品管理")
+@Tag(name = "商品管理")
 @RequiredArgsConstructor
 public class ProductController {
 

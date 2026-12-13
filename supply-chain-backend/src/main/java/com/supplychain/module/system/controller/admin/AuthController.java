@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/auth")
-@Tag(name = "AuthController", description = "认证管理")
+@Tag(name = "认证管理")
 @RequiredArgsConstructor
 public class AuthController {
 

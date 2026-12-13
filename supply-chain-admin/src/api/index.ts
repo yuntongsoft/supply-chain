@@ -691,7 +691,7 @@ export const logApi = {
 
 // ==================== 门店仓储 WMS ====================
 export const wmsApi = {
-  getInventoryList(params?: PageParam & { storeId?: number; keyword?: string }) {
+  getInventoryList(params?: PageParam & { storeId?: number; keyword?: string; batchNo?: string }) {
     return request.get('/wms/inventory/list', { params })
   },
   getInventoryLogList(params?: PageParam & {
@@ -705,6 +705,12 @@ export const wmsApi = {
   },
   getCostReport(params?: { storeId?: number; startTime?: string; endTime?: string }) {
     return request.get('/wms/inventory/cost-report', { params })
+  },
+  getExpiryWarningList(params?: PageParam & { warnDays?: number }) {
+    return request.get('/wms/expiry-warning/list', { params })
+  },
+  getExpiryWarningSummary(params?: { warnDays?: number }) {
+    return request.get('/wms/expiry-warning/summary', { params })
   },
   getInboundList(params?: PageParam & {
     storeId?: number

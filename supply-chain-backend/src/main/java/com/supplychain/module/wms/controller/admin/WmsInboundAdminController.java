@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/wms/inbound")
-@Tag(name = "WmsInboundAdminController", description = "门店入库单查询与作废")
+@Tag(name = "门店入库单查询与作废")
 @SaCheckPermission("wmsInbound:view")
 @RequiredArgsConstructor
 public class WmsInboundAdminController {

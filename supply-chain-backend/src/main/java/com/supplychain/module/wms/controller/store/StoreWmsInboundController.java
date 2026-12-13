@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/store/wms/inbound")
-@Tag(name = "StoreWmsInboundController", description = "门店端入库单查询")
+@Tag(name = "门店端入库单查询")
 @RequiredArgsConstructor
 public class StoreWmsInboundController {
 

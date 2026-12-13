@@ -378,15 +378,22 @@ erDiagram
         varchar warehouse_code UK
         bigint store_id FK, UK "一店一仓"
         varchar warehouse_type
+        int expiry_warn_days "临期预警窗口，0 不预警"
     }
     WMS_INVENTORY {
         bigint id PK
         bigint warehouse_id FK, UK
         bigint store_id FK
         bigint product_id FK, UK
+        varchar batch_no UK "系统生成，空为历史未分批"
+        varchar batch_key UK "batch_no 空值归一键"
         decimal quantity "账面数量"
         decimal locked_qty "调拨在途占用"
-        decimal unit_cost "移动加权均价"
+        decimal available_qty "可用量 = 数量 − 在途占用"
+        decimal unit_cost "该批次移动加权均价"
+        date production_date
+        date expiry_date "FEFO 按此升序，空排最后"
+        bigint supplier_id "入库来源供应商"
         int version
     }
     WMS_INVENTORY_LOG {
@@ -394,12 +401,18 @@ erDiagram
         bigint warehouse_id FK
         bigint store_id FK
         bigint product_id FK
+        varchar batch_no "批次快照"
+        date production_date
+        date expiry_date
+        bigint supplier_id
         varchar change_type "1-16"
         decimal change_qty
         decimal before_qty
         decimal after_qty
         varchar source_type
         bigint source_id
+        bigint source_item_id "原单据明细，退货按此回原批次"
+        decimal restored_qty "已恢复额度；NULL 未核实的旧行"
         decimal unit_cost "成本快照"
         decimal cost_amount
     }
@@ -426,6 +439,9 @@ erDiagram
         decimal qualified_qty
         decimal damaged_qty
         decimal unit_price
+        varchar batch_no "批次快照"
+        date production_date
+        date expiry_date
     }
     WMS_OUTBOUND_ORDER {
         bigint id PK
@@ -444,6 +460,8 @@ erDiagram
         bigint order_item_id FK
         decimal outbound_qty
         decimal unit_price
+        varchar batch_no "批次快照；跨批次出库按批次拆行"
+        date expiry_date
     }
     WMS_STOCKTAKE_ORDER {
         bigint id PK
@@ -463,6 +481,8 @@ erDiagram
         decimal book_qty
         decimal actual_qty
         decimal diff_qty
+        varchar batch_no "批次快照；批次按行盘点"
+        date expiry_date
     }
     WMS_TRANSFER_ORDER {
         bigint id PK
@@ -481,6 +501,19 @@ erDiagram
         bigint product_id FK
         decimal book_qty
         decimal transfer_qty
+        varchar batch_no "实际调拨批次；审核时跨批次拆行"
+        date production_date
+        date expiry_date
+        bigint supplier_id "原供应商快照"
+    }
+    WMS_STOCK_RESTORE_ACTION {
+        bigint id PK
+        varchar action_key UK "来源类型:来源ID:明细ID:动作类型"
+        varchar source_type "wms_outbound_order / sale_order"
+        bigint source_id
+        bigint source_item_id
+        decimal requested_qty "NULL 表示恢复该明细全部剩余额度"
+        decimal restored_qty "NULL 未完成 / 0 确无可恢复"
     }
     STORE {
         bigint id PK
@@ -491,6 +524,7 @@ erDiagram
         bigint id PK
         varchar product_code UK
         varchar product_name
+        int valid_days "保质期天数，空表示不按批次管效期"
     }
     RECEIVING_RECORD {
         bigint id PK
@@ -516,7 +550,7 @@ erDiagram
     }
 ```
 
-仓储只到「门店仓 + 商品」粒度，不含批次与库位。几处由代码保证的关联没有外键：
+仓储记到「门店仓 + 商品 + 批次」粒度，不含库位。批次号由系统在入库时按入库单生成，用户不维护、也不拆批并批；历史库存在批次号为空的行上，卖出即止，不做期初重算。几处由代码保证的关联没有外键：
 
 - 收货确认生成入库单：`wms_inbound_order.source_type = 'receiving_record'`、`source_id` 指向 `receiving_record.id`，唯一索引 `(source_type, source_id)` 保证一张收货记录只生成一次入库单。
 - 调拨审核生成成对凭证：出库单与入库单的 `source_type = 'wms_transfer_order'`，入库单 `source_id` 指向调拨单；调拨单回写 `outbound_id`、`inbound_id`。
@@ -525,11 +559,14 @@ erDiagram
 
 ### 库存台账不变式
 
-- `wms_inventory.quantity` 必须等于该仓库该商品全部 `wms_inventory_log.change_qty` 之和；所有库存变动只能走 `InventoryMovementSupport`，禁止直接更新 `wms_inventory`。
-- 可用量 = `quantity - locked_qty`；`locked_qty` 只承载调拨在途占用，出库、调拨、盘点都按可用量校验。
-- `wms_inventory` 唯一键 `(warehouse_id, product_id)`，一个仓库一个商品只有一行。
-- 成本按入库单价做移动加权平均更新 `unit_cost`，出库不改变均价；流水逐笔记录 `unit_cost` 与 `cost_amount` 快照，历史流水不回算。
+- `wms_inventory.quantity` 必须等于该仓库该商品该批次全部 `wms_inventory_log.change_qty` 之和；所有库存变动只能走 `InventoryMovementSupport`，禁止直接更新 `wms_inventory`。
+- 可用量 = `quantity - locked_qty`，落成 `available_qty` 列；`locked_qty` 只承载调拨在途占用，出库、调拨、盘点都按可用量校验，批次拆行后同一商品多行，聚合与扣减都看列上的值。
+- `wms_inventory` 唯一键 `(warehouse_id, product_id, batch_key)`，`batch_key` 是 `batch_no` 的生成列（`NULL` 归为空串），一个仓库一个商品一个批次只有一行；批次为空的行承载历史库存与不分批入库。
+- 出库与销售按 FEFO 消费：有效期早的先出，无有效期排最后；跨批次时按批次拆明细行、逐行写流水，出库明细存 `batch_no` 与 `expiry_date` 快照，调拨明细另存生产日期与供应商。
+- 成本按批次移动加权，各批次独立均价；入库更新该批次的 `unit_cost`，出库取该批次出库前均价且不改均价，流水逐笔记录 `unit_cost` 与 `cost_amount` 快照，历史流水不回算。
+- 退货与作废回到原出库批次：流水 `source_item_id` 指回原单据明细，`restored_qty` 记该行已恢复额度（`NULL` 为未核实的旧行，`0` 为有明细但尚未恢复）；`wms_stock_restore_action.action_key` 唯一，以及流水 `uk_restore_log_action` 的 `(original_log_id, restore_action_id)` 唯一，保证同一恢复动作重放不二次回补。
 - 作废与冲销只写反向流水，不删除历史流水：入库作废写类型 `13`，出库作废写类型 `14`。
+- 临期口径：有效期当天仍算可售，只有 `daysToExpiry < 0` 才是已过期；库存徽标的窗口取仓库 `expiry_warn_days`（`0` 表示不预警），临期预警页另用页面选择的提前天数（默认 30，后端夹到 1~365），已过期批次不受窗口限制，两处都按「已过期 / 7 天内 / 预警期内」三档分桶，第 7 天算 7 天内。
 
 库存流水变动类型（`wms_inventory_log.change_type`）：
 

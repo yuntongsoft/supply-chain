@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/wms/outbound")
-@Tag(name = "WmsOutboundAdminController", description = "出库单登记与审核")
+@Tag(name = "出库单登记与审核")
 @SaCheckPermission("wmsOutbound:view")
 @RequiredArgsConstructor
 public class WmsOutboundAdminController {

@@ -73,16 +73,19 @@
         <view class="card">
           <view class="section-title">
             <text>调拨明细</text>
-            <text class="section-count">共 {{ (detail.items || []).length }} 种</text>
+            <text class="section-count">共 {{ detail.totalItems ?? (detail.items || []).length }} 项</text>
           </view>
           <view v-for="(item, index) in detail.items" :key="item.id || index" class="goods-item">
             <view class="goods-info">
               <text class="goods-name">{{ item.productName }}</text>
               <text v-if="item.specification" class="goods-spec">{{ item.specification }}</text>
+              <text v-if="item.batchNo || item.expiryDate" class="goods-spec">
+                批次 {{ item.batchNo || '-' }}<text v-if="item.expiryDate"> · 效期至 {{ item.expiryDate }}</text>
+              </text>
             </view>
             <view class="qty-line">
               <text class="qty-pill qty-pill-main">调拨 {{ formatQty(item.transferQty) }}{{ getUnitLabel(item.unit) }}</text>
-              <text class="qty-pill">登记时可用 {{ formatQty(item.bookQty) }}{{ getUnitLabel(item.unit) }}</text>
+              <text v-if="item.bookQty" class="qty-pill">登记时可用 {{ formatQty(item.bookQty) }}{{ getUnitLabel(item.unit) }}</text>
             </view>
           </view>
           <view v-if="(detail.items || []).length === 0" class="empty-tip">暂无明细</view>

@@ -15,7 +15,7 @@
           <view class="progress-track">
             <view class="progress-fill" :style="{ width: progressPercent + '%' }"></view>
           </view>
-          <text class="type-tip">实盘 0 表示已清点为无货；未填写的商品提交时按账面保留、不改账。可分批保存，下次进入继续录。</text>
+          <text class="type-tip">实盘 0 表示已清点为无货；未填写的项提交时按账面保留、不改账。可随时保存，下次进入继续录。</text>
         </view>
 
         <!-- 清点清单 -->
@@ -40,6 +40,9 @@
                 账面 {{ formatQty(row.bookQty) }}{{ getUnitLabel(row.unit) }}
                 <text v-if="Number(row.lockedQty) > 0"> · 在途占用 {{ formatQty(row.lockedQty) }}{{ getUnitLabel(row.unit) }}</text>
                 <text v-if="row.specification"> · {{ row.specification }}</text>
+              </text>
+              <text v-if="row.batchNo !== null || row.expiryDate" class="goods-meta">
+                批次 {{ row.batchNo === '' ? '未分批' : (row.batchNo || '-') }}<text v-if="row.expiryDate"> · 效期至 {{ row.expiryDate }}</text>
               </text>
               <text v-if="rowDiffText(row)" class="goods-diff" :class="rowDiffClass(row)">差异 {{ rowDiffText(row) }}</text>
               <template v-if="hintsVisible">
@@ -231,6 +234,8 @@ function buildRows(items) {
     productName: item.productName,
     specification: item.specification,
     unit: item.unit,
+    batchNo: item.batchNo ?? null,
+    expiryDate: item.expiryDate || null,
     bookQty: item.bookQty,
     lockedQty: item.lockedQty,
     lastOutboundTime: item.lastOutboundTime || null,
@@ -389,6 +394,8 @@ function pickProduct(row) {
     productName: row.productName,
     specification: row.specification,
     unit: row.unit,
+    batchNo: null,
+    expiryDate: null,
     bookQty: 0,
     lockedQty: 0,
     lastOutboundTime: null,

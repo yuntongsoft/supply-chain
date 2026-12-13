@@ -13,6 +13,8 @@ import com.supplychain.module.store.entity.Store;
 import com.supplychain.module.store.mapper.StoreMapper;
 import com.supplychain.module.system.entity.SysUser;
 import com.supplychain.module.system.service.SysNotificationService;
+import com.supplychain.module.wms.dto.InventoryMoveLine;
+import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInboundItem;
 import com.supplychain.module.wms.entity.WmsInboundOrder;
@@ -48,6 +50,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -150,29 +153,43 @@ class WmsTransferServiceImplTest {
         });
         when(storeNameSupport.loadStoreNames(any()))
                 .thenReturn(Map.of(FROM_STORE_ID, "调出门店", TO_STORE_ID, "调入门店"));
+        when(inventoryMovementSupport.moveWithCost(any(WmsInventoryMoveDTO.class))).thenAnswer(invocation -> {
+            WmsInventoryMoveDTO cmd = invocation.getArgument(0);
+            return moveResult("B" + cmd.getProductId(), cmd.getChangeQty(), "3.0000", null, null, null);
+        });
 
         withLogin(() -> service.audit(ORDER_ID, passAudit()));
 
-        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
-        verify(inventoryMovementSupport, times(4)).move(moveCaptor.capture());
-        List<WmsInventoryMoveDTO> moves = moveCaptor.getAllValues();
-
-        // 单行商品先出后入，两行合计 4 条流水，顺序按商品 ID 升序
-        assertMove(moves.get(0), 21L, FROM_WAREHOUSE_ID, FROM_STORE_ID,
+        ArgumentCaptor<WmsInventoryMoveDTO> outCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport, times(2)).moveWithCost(outCaptor.capture());
+        List<WmsInventoryMoveDTO> outMoves = outCaptor.getAllValues();
+        assertMove(outMoves.get(0), 21L, FROM_WAREHOUSE_ID, FROM_STORE_ID,
                 StatusEnum.WmsChangeType.TRANSFER_OUT.getValue(), "-3");
-        assertMove(moves.get(1), 21L, TO_WAREHOUSE_ID, TO_STORE_ID,
-                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "3");
-        assertMove(moves.get(2), 22L, FROM_WAREHOUSE_ID, FROM_STORE_ID,
+        assertMove(outMoves.get(1), 22L, FROM_WAREHOUSE_ID, FROM_STORE_ID,
                 StatusEnum.WmsChangeType.TRANSFER_OUT.getValue(), "-2");
-        assertMove(moves.get(3), 22L, TO_WAREHOUSE_ID, TO_STORE_ID,
-                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "2");
-        for (WmsInventoryMoveDTO move : moves) {
+        for (WmsInventoryMoveDTO move : outMoves) {
             assertNotNull(move.getOperateTime());
             assertEquals(order.getTransferTime(), move.getOperateTime());
         }
 
-        verify(inventoryMovementSupport).lockInTransit(TO_WAREHOUSE_ID, 21L, "商品21", new BigDecimal("3"));
-        verify(inventoryMovementSupport).lockInTransit(TO_WAREHOUSE_ID, 22L, "商品22", new BigDecimal("2"));
+        // 调入逐批次单独落账，批次号随扣减结果带回
+        ArgumentCaptor<WmsInventoryMoveDTO> inCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport, times(2)).move(inCaptor.capture());
+        List<WmsInventoryMoveDTO> inMoves = inCaptor.getAllValues();
+        assertMove(inMoves.get(0), 21L, TO_WAREHOUSE_ID, TO_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "3");
+        assertEquals("B21", inMoves.get(0).getBatchNo());
+        assertMove(inMoves.get(1), 22L, TO_WAREHOUSE_ID, TO_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "2");
+        assertEquals("B22", inMoves.get(1).getBatchNo());
+
+        verify(inventoryMovementSupport).lockInTransit(TO_WAREHOUSE_ID, 21L, "商品21",
+                new BigDecimal("3"), "B21");
+        verify(inventoryMovementSupport).lockInTransit(TO_WAREHOUSE_ID, 22L, "商品22",
+                new BigDecimal("2"), "B22");
+        // 单批次商品不拆行：原地回写首行，没有子行
+        verify(transferItemMapper, times(2)).updateById(any(WmsTransferItem.class));
+        verify(transferItemMapper, never()).insert(any(WmsTransferItem.class));
 
         ArgumentCaptor<WmsOutboundOrder> outboundCaptor = ArgumentCaptor.forClass(WmsOutboundOrder.class);
         verify(outboundOrderMapper).insert(outboundCaptor.capture());
@@ -206,6 +223,158 @@ class WmsTransferServiceImplTest {
     }
 
     @Test
+    void auditShouldSplitAcrossBatchesAndCarryBatchCostToTarget() {
+        WmsTransferServiceImpl service = newService();
+        WmsTransferOrder order = pendingOrder();
+        order.setTotalItems(1);
+        order.setTotalQty(new BigDecimal("3"));
+        order.setTotalAmount(new BigDecimal("6.00"));
+        WmsTransferItem origin = item(21L, "3", "2.00");
+        origin.setId(301L);
+        List<WmsTransferItem> items = new ArrayList<>(List.of(origin));
+
+        when(transferOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(transferItemMapper.selectList(any())).thenReturn(items);
+        when(transferOrderMapper.update(any(), any())).thenReturn(1);
+        when(outboundOrderMapper.insert(any(WmsOutboundOrder.class))).thenAnswer(invocation -> {
+            ((WmsOutboundOrder) invocation.getArgument(0)).setId(501L);
+            return 1;
+        });
+        when(inboundOrderMapper.insert(any(WmsInboundOrder.class))).thenAnswer(invocation -> {
+            ((WmsInboundOrder) invocation.getArgument(0)).setId(601L);
+            return 1;
+        });
+        when(storeNameSupport.loadStoreNames(any()))
+                .thenReturn(Map.of(FROM_STORE_ID, "调出门店", TO_STORE_ID, "调入门店"));
+        LocalDate production = LocalDate.of(2026, 9, 1);
+        LocalDate earlyExpiry = LocalDate.of(2027, 3, 1);
+        LocalDate lateExpiry = LocalDate.of(2027, 9, 1);
+        when(inventoryMovementSupport.moveWithCost(any(WmsInventoryMoveDTO.class))).thenReturn(
+                moveResult(
+                        moveLine("B-EARLY", "-2.00", "2.0000", production, earlyExpiry, 88L),
+                        moveLine("B-LATE", "-1.00", "2.5000", production, lateExpiry, 88L)));
+
+        withLogin(() -> service.audit(ORDER_ID, passAudit()));
+
+        // 拆行后单据项数随明细行数回写，列表与详情不再显示登记时的商品数
+        assertEquals(Integer.valueOf(2), order.getTotalItems());
+        // 首行沿用原明细，第二个批次插入子行；金额按登记单价分摊，末行承接差额后合计仍是 6.00
+        ArgumentCaptor<WmsTransferItem> updatedCaptor = ArgumentCaptor.forClass(WmsTransferItem.class);
+        verify(transferItemMapper).updateById(updatedCaptor.capture());
+        WmsTransferItem first = updatedCaptor.getValue();
+        assertEquals(301L, first.getId());
+        assertEquals("B-EARLY", first.getBatchNo());
+        assertEquals(earlyExpiry, first.getExpiryDate());
+        assertEquals(88L, first.getSupplierId());
+        assertEquals(0, new BigDecimal("2.00").compareTo(first.getTransferQty()));
+        assertEquals(0, new BigDecimal("4.00").compareTo(first.getAmount()));
+
+        ArgumentCaptor<WmsTransferItem> insertedCaptor = ArgumentCaptor.forClass(WmsTransferItem.class);
+        verify(transferItemMapper).insert(insertedCaptor.capture());
+        WmsTransferItem second = insertedCaptor.getValue();
+        assertNull(second.getId());
+        assertEquals(ORDER_ID, second.getTransferId());
+        assertEquals("B-LATE", second.getBatchNo());
+        assertEquals(lateExpiry, second.getExpiryDate());
+        assertEquals(88L, second.getSupplierId());
+        assertEquals(0, new BigDecimal("1.00").compareTo(second.getTransferQty()));
+        assertEquals(0, new BigDecimal("2.00").compareTo(second.getAmount()));
+
+        // 调入按批次实际成本各落一笔，在途占用也锚定同一批次
+        ArgumentCaptor<WmsInventoryMoveDTO> inCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport, times(2)).move(inCaptor.capture());
+        List<WmsInventoryMoveDTO> inMoves = inCaptor.getAllValues();
+        assertMove(inMoves.get(0), 21L, TO_WAREHOUSE_ID, TO_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "2");
+        assertEquals("B-EARLY", inMoves.get(0).getBatchNo());
+        assertEquals(0, new BigDecimal("2.0000").compareTo(inMoves.get(0).getUnitCost()));
+        assertEquals(earlyExpiry, inMoves.get(0).getExpiryDate());
+        assertEquals(88L, inMoves.get(0).getSupplierId());
+        assertMove(inMoves.get(1), 21L, TO_WAREHOUSE_ID, TO_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "1");
+        assertEquals("B-LATE", inMoves.get(1).getBatchNo());
+        assertEquals(0, new BigDecimal("2.5000").compareTo(inMoves.get(1).getUnitCost()));
+        verify(inventoryMovementSupport).lockInTransit(TO_WAREHOUSE_ID, 21L, "商品21",
+                new BigDecimal("2.00"), "B-EARLY");
+        verify(inventoryMovementSupport).lockInTransit(TO_WAREHOUSE_ID, 21L, "商品21",
+                new BigDecimal("1.00"), "B-LATE");
+
+        // 成对凭证明细逐批次留痕，入库凭证同时携带生产日期
+        ArgumentCaptor<WmsOutboundItem> outItemCaptor = ArgumentCaptor.forClass(WmsOutboundItem.class);
+        verify(outboundItemMapper, times(2)).insert(outItemCaptor.capture());
+        List<WmsOutboundItem> outboundItems = outItemCaptor.getAllValues();
+        assertEquals("B-EARLY", outboundItems.get(0).getBatchNo());
+        assertEquals(earlyExpiry, outboundItems.get(0).getExpiryDate());
+        assertEquals("B-LATE", outboundItems.get(1).getBatchNo());
+        assertEquals(lateExpiry, outboundItems.get(1).getExpiryDate());
+
+        ArgumentCaptor<WmsInboundItem> inItemCaptor = ArgumentCaptor.forClass(WmsInboundItem.class);
+        verify(inboundItemMapper, times(2)).insert(inItemCaptor.capture());
+        List<WmsInboundItem> inboundItems = inItemCaptor.getAllValues();
+        assertEquals("B-EARLY", inboundItems.get(0).getBatchNo());
+        assertEquals(production, inboundItems.get(0).getProductionDate());
+        assertEquals(earlyExpiry, inboundItems.get(0).getExpiryDate());
+        assertEquals(0, new BigDecimal("2.00").compareTo(inboundItems.get(0).getExpectedQty()));
+        assertEquals("B-LATE", inboundItems.get(1).getBatchNo());
+        assertEquals(0, new BigDecimal("1.00").compareTo(inboundItems.get(1).getExpectedQty()));
+    }
+
+    @Test
+    void auditShouldPlanFefoWhenFromWarehouseLocksSecond() {
+        WmsTransferServiceImpl service = newService();
+        Long highWarehouseId = 40L;
+        Long lowWarehouseId = 30L;
+        WmsTransferOrder order = pendingOrder();
+        order.setFromWarehouseId(highWarehouseId);
+        order.setToWarehouseId(lowWarehouseId);
+        order.setTotalItems(1);
+        order.setTotalQty(new BigDecimal("3"));
+        order.setTotalAmount(new BigDecimal("6.00"));
+        List<WmsTransferItem> items = new ArrayList<>(List.of(item(21L, "3", "2.00")));
+
+        when(transferOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
+        when(transferItemMapper.selectList(any())).thenReturn(items);
+        when(transferOrderMapper.update(any(), any())).thenReturn(1);
+        when(outboundOrderMapper.insert(any(WmsOutboundOrder.class))).thenAnswer(invocation -> {
+            ((WmsOutboundOrder) invocation.getArgument(0)).setId(501L);
+            return 1;
+        });
+        when(inboundOrderMapper.insert(any(WmsInboundOrder.class))).thenAnswer(invocation -> {
+            ((WmsInboundOrder) invocation.getArgument(0)).setId(601L);
+            return 1;
+        });
+        when(storeNameSupport.loadStoreNames(any()))
+                .thenReturn(Map.of(FROM_STORE_ID, "调出门店", TO_STORE_ID, "调入门店"));
+        when(inventoryMovementSupport.planFefo(highWarehouseId, 21L, "商品21", new BigDecimal("3")))
+                .thenReturn(List.of(
+                        moveLine("B-EARLY", "-2", "2.0000", null, null, null),
+                        moveLine("B-LATE", "-1", "2.5000", null, null, null)));
+
+        withLogin(() -> service.audit(ORDER_ID, passAudit()));
+
+        verify(inventoryMovementSupport).planFefo(highWarehouseId, 21L, "商品21", new BigDecimal("3"));
+        // 调出仓 ID 更大时必须先锁调入仓：先把预排的批次搬进调入仓，再逐批从调出仓扣减
+        ArgumentCaptor<WmsInventoryMoveDTO> moveCaptor = ArgumentCaptor.forClass(WmsInventoryMoveDTO.class);
+        verify(inventoryMovementSupport, times(4)).move(moveCaptor.capture());
+        List<WmsInventoryMoveDTO> moves = moveCaptor.getAllValues();
+        assertMove(moves.get(0), 21L, lowWarehouseId, TO_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "2");
+        assertEquals("B-EARLY", moves.get(0).getBatchNo());
+        assertMove(moves.get(1), 21L, lowWarehouseId, TO_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_IN.getValue(), "1");
+        assertEquals("B-LATE", moves.get(1).getBatchNo());
+        assertMove(moves.get(2), 21L, highWarehouseId, FROM_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_OUT.getValue(), "-2");
+        assertEquals("B-EARLY", moves.get(2).getBatchNo());
+        assertTrue(moves.get(2).getForceBatch());
+        assertMove(moves.get(3), 21L, highWarehouseId, FROM_STORE_ID,
+                StatusEnum.WmsChangeType.TRANSFER_OUT.getValue(), "-1");
+        assertEquals("B-LATE", moves.get(3).getBatchNo());
+        assertTrue(moves.get(3).getForceBatch());
+        verify(inventoryMovementSupport, never()).moveWithCost(any(WmsInventoryMoveDTO.class));
+    }
+
+    @Test
     void auditShouldRollbackWhenAvailableStockNotEnough() {
         WmsTransferServiceImpl service = newService();
         WmsTransferOrder order = pendingOrder();
@@ -214,7 +383,7 @@ class WmsTransferServiceImplTest {
         when(transferOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(transferItemMapper.selectList(any())).thenReturn(items);
         doThrow(new BusinessException("INSUFFICIENT_STOCK", "商品[商品21]可用库存不足"))
-                .when(inventoryMovementSupport).move(any(WmsInventoryMoveDTO.class));
+                .when(inventoryMovementSupport).moveWithCost(any(WmsInventoryMoveDTO.class));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> withLogin(() -> service.audit(ORDER_ID, passAudit())));
@@ -233,6 +402,10 @@ class WmsTransferServiceImplTest {
         when(transferOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(transferItemMapper.selectList(any())).thenReturn(items);
         when(transferOrderMapper.update(any(), any())).thenReturn(0);
+        when(inventoryMovementSupport.moveWithCost(any(WmsInventoryMoveDTO.class))).thenAnswer(invocation -> {
+            WmsInventoryMoveDTO cmd = invocation.getArgument(0);
+            return moveResult("B" + cmd.getProductId(), cmd.getChangeQty(), "3.0000", null, null, null);
+        });
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> withLogin(() -> service.audit(ORDER_ID, passAudit())));
@@ -257,9 +430,11 @@ class WmsTransferServiceImplTest {
         receiveVO.setRemark("已清点无误");
         withLogin(() -> service.receive(ORDER_ID, receiveVO, TO_STORE_ID));
 
-        // 商品 ID 升序逐行解锁，数量不再走流水
-        verify(inventoryMovementSupport).unlockInTransit(TO_WAREHOUSE_ID, 21L, "商品21", new BigDecimal("3"));
-        verify(inventoryMovementSupport).unlockInTransit(TO_WAREHOUSE_ID, 22L, "商品22", new BigDecimal("2"));
+        // 商品 ID 升序逐行解锁，数量不再走流水；历史明细批次为空时按先到期先出释放
+        verify(inventoryMovementSupport).unlockInTransit(TO_WAREHOUSE_ID, 21L, "商品21",
+                new BigDecimal("3"), null);
+        verify(inventoryMovementSupport).unlockInTransit(TO_WAREHOUSE_ID, 22L, "商品22",
+                new BigDecimal("2"), null);
         verify(inventoryMovementSupport, never()).move(any(WmsInventoryMoveDTO.class));
         verify(inboundOrderMapper).update(any(), any());
         verifyNoInteractions(notificationService);
@@ -345,7 +520,8 @@ class WmsTransferServiceImplTest {
 
     private WmsTransferServiceImpl newService() {
         WmsTransferSupport transferSupport = new WmsTransferSupport(inventoryMapper, outboundOrderMapper,
-                outboundItemMapper, inboundOrderMapper, inboundItemMapper, inventoryMovementSupport);
+                outboundItemMapper, inboundOrderMapper, inboundItemMapper, transferItemMapper,
+                inventoryMovementSupport);
         return new WmsTransferServiceImpl(transferOrderMapper, transferItemMapper, inboundOrderMapper, storeMapper,
                 storeWarehouseSupport, transferSupport, storeNameSupport, productSupport, notificationService);
     }
@@ -393,6 +569,33 @@ class WmsTransferServiceImplTest {
 
     private void assertNullInboundTime(WmsInboundOrder inbound) {
         assertNull(inbound.getInboundTime());
+    }
+
+    private InventoryMoveLine moveLine(String batchNo, String changeQty, String unitCost,
+                                       LocalDate productionDate, LocalDate expiryDate, Long supplierId) {
+        return InventoryMoveLine.builder()
+                .batchNo(batchNo)
+                .changeQty(new BigDecimal(changeQty))
+                .productionDate(productionDate)
+                .expiryDate(expiryDate)
+                .supplierId(supplierId)
+                .unitCost(unitCost == null ? null : new BigDecimal(unitCost))
+                .build();
+    }
+
+    private InventoryMoveResult moveResult(String batchNo, BigDecimal changeQty, String unitCost,
+                                           LocalDate productionDate, LocalDate expiryDate, Long supplierId) {
+        return moveResult(moveLine(batchNo, changeQty.toPlainString(), unitCost,
+                productionDate, expiryDate, supplierId));
+    }
+
+    private InventoryMoveResult moveResult(InventoryMoveLine... lines) {
+        return InventoryMoveResult.builder()
+                .afterQty(BigDecimal.ZERO)
+                .unitCost(BigDecimal.ZERO)
+                .costAmount(BigDecimal.ZERO)
+                .lines(List.of(lines))
+                .build();
     }
 
     private WmsTransferAuditVO passAudit() {

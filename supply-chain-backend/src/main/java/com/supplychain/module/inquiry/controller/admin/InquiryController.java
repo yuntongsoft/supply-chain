@@ -54,7 +54,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/admin/inquiry")
 @SaCheckPermission("inquiry:view")
-@Tag(name = "InquiryController", description = "询价管理")
+@Tag(name = "询价管理")
 @RequiredArgsConstructor
 public class InquiryController {
 

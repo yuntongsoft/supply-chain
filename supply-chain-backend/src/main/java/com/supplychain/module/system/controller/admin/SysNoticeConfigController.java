@@ -31,7 +31,7 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/system/notice-config")
-@Tag(name = "SysNoticeConfigController", description = "消息通知配置管理")
+@Tag(name = "消息通知配置管理")
 @RequiredArgsConstructor
 public class SysNoticeConfigController {
 

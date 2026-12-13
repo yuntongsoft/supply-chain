@@ -37,7 +37,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/purchase-request")
 @SaCheckPermission("purchaseRequest:view")
-@Tag(name = "PurchaseRequestController", description = "要货单审核管理")
+@Tag(name = "要货单审核管理")
 @RequiredArgsConstructor
 public class PurchaseRequestController {
 

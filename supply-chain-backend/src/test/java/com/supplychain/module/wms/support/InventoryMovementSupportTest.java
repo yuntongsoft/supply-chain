@@ -1,6 +1,7 @@
 package com.supplychain.module.wms.support;
 
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.wms.dto.InventoryMoveLine;
 import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
@@ -19,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -219,6 +221,50 @@ class InventoryMovementSupportTest {
         assertEquals(77L, log.getSourceItemId());
         assertDecimal("0", log.getRestoredQty());
         assertEquals("B1", log.getBatchNo());
+    }
+
+    @Test
+    void planFefoShouldAllocateAcrossBatchesWithoutTouchingStock() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory blank = inventory(1L, null, "4", "5", null);
+        WmsInventory late = inventory(2L, "B-LATE", "10", "6", LocalDate.of(2027, 6, 1));
+        WmsInventory early = inventory(3L, "B-EARLY", "3", "7", LocalDate.of(2026, 12, 31));
+        early.setProductionDate(LocalDate.of(2026, 6, 1));
+        early.setSupplierId(88L);
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(late, early, blank));
+
+        List<InventoryMoveLine> lines = support.planFefo(WAREHOUSE_ID, PRODUCT_ID, "测试商品",
+                new BigDecimal("9"));
+
+        // 有效期最早的先扣，扣满即止，未分批行没有有效期所以排在最后且本次未用到
+        assertEquals(2, lines.size());
+        assertEquals("B-EARLY", lines.get(0).getBatchNo());
+        assertDecimal("-3", lines.get(0).getChangeQty());
+        assertDecimal("7", lines.get(0).getUnitCost());
+        assertEquals(LocalDate.of(2026, 6, 1), lines.get(0).getProductionDate());
+        assertEquals(LocalDate.of(2026, 12, 31), lines.get(0).getExpiryDate());
+        assertEquals(88L, lines.get(0).getSupplierId());
+        assertDecimal("0", lines.get(0).getAfterQty());
+        assertEquals("B-LATE", lines.get(1).getBatchNo());
+        assertDecimal("-6", lines.get(1).getChangeQty());
+        assertDecimal("4", lines.get(1).getAfterQty());
+        // 预排只读：不加锁、不改库存、不写流水
+        verify(inventoryMapper, never()).deductAvailableById(any(), any());
+        verify(inventoryMapper, never()).addQuantityById(any(), any(), any());
+    }
+
+    @Test
+    void planFefoShouldRejectWhenAvailableNotEnoughAndSkipNonPositive() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory row = inventory(1L, "B1", "2", "9", null);
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(row));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> support.planFefo(WAREHOUSE_ID, PRODUCT_ID, "测试商品", new BigDecimal("3")));
+        assertEquals("INSUFFICIENT_STOCK", exception.getErrorCode());
+
+        assertTrue(support.planFefo(WAREHOUSE_ID, PRODUCT_ID, "测试商品", BigDecimal.ZERO).isEmpty());
+        verify(inventoryMapper, never()).deductAvailableById(any(), any());
     }
 
     private InventoryMovementSupport newSupport() {

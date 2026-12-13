@@ -32,6 +32,11 @@ public class InventoryMoveLine {
     private LocalDate expiryDate;
 
     /**
+     * 批次原供应商，调拨时随批次带到调入仓
+     */
+    private Long supplierId;
+
+    /**
      * 带符号变动数量：入库为正、出库为负
      */
     private BigDecimal changeQty;

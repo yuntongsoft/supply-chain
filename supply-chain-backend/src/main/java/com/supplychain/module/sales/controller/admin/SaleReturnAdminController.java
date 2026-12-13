@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/sales/return")
-@Tag(name = "SaleReturnAdminController", description = "销售退货登记与作废")
+@Tag(name = "销售退货登记与作废")
 @SaCheckPermission("saleReturn:view")
 @RequiredArgsConstructor
 public class SaleReturnAdminController {

@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin/store-account")
 @SaCheckPermission("store:view")
-@Tag(name = "StoreAccountController", description = "门店账号管理")
+@Tag(name = "门店账号管理")
 @RequiredArgsConstructor
 public class StoreAccountController {
 

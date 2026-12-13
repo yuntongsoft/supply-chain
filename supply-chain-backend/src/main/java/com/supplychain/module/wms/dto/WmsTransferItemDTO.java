@@ -4,9 +4,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 调拨明细行
+ * 审核时跨批次调拨会在同一单下拆成多行，每行对应一个实际搬运的批次
  *
  * @author supply-chain
  * @since 2026-11-23
@@ -32,6 +34,12 @@ public class WmsTransferItemDTO {
 
     @Schema(description = "计量单位，字典 product_unit")
     private String unit;
+
+    @Schema(description = "实际调拨批次，空为未分批或拆行前单据")
+    private String batchNo;
+
+    @Schema(description = "批次有效期")
+    private LocalDate expiryDate;
 
     @Schema(description = "登记时调出仓库的账面可用量快照")
     private BigDecimal bookQty;

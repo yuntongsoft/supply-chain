@@ -11,7 +11,7 @@
           </view>
           <view class="type-option" :class="{ active: form.stocktakeType === '0' }" @tap="switchType('0')">
             <text class="type-name">全盘</text>
-            <text class="type-desc">按在库商品生成清单，逐项清点</text>
+            <text class="type-desc">按在库批次生成清单，逐批清点</text>
           </view>
         </view>
       </view>
@@ -65,8 +65,8 @@
       <view v-else class="card">
         <view class="section-title">全盘范围</view>
         <text class="type-tip">
-          系统按本店在库商品自动生成清点清单，含在途占用的商品（按可用数量盘点）。
-          创建后进入清点页，可分批保存；漏盘的商品提交时按账面保留、不改账。
+          系统按本店在库批次自动生成清点清单，一个批次一行，含在途占用的批次（按可用数量盘点）。
+          创建后进入清点页，可随时保存；漏盘的批次提交时按账面保留、不改账。
         </text>
       </view>
 
@@ -128,6 +128,7 @@
 import { computed, reactive, ref } from 'vue'
 import { createStoreStocktake, getStoreInventoryList } from '@/utils/store-api.js'
 import { formatQty, getUnitLabel } from '@/utils/dict'
+import { appendInventoryRows, mergeInventoryByProduct } from '@/utils/inventory'
 
 /** 全盘由系统按在库商品生成清单，抽盘由门店手选差异商品 */
 const STOCKTAKE_TYPE_FULL = '0'
@@ -187,10 +188,10 @@ async function fetchStock(isLoadMore) {
     if (pickerKeyword.value) params.keyword = pickerKeyword.value.trim()
     const res = await getStoreInventoryList(params)
     if (res.code === 200 && res.data) {
-      const records = res.data.records || []
-      stockRows.value = isLoadMore ? [...stockRows.value, ...records] : records
+      const records = mergeInventoryByProduct(res.data.records || [])
+      stockRows.value = appendInventoryRows(isLoadMore ? stockRows.value : [], records)
       stockPage.value = requestPage
-      stockHasMore.value = stockRows.value.length < (res.data.total || 0)
+      stockHasMore.value = requestPage * pageSize < (res.data.total || 0)
     }
   } catch (e) {
     if (!e || !e.code) uni.showToast({ title: '加载失败，请重试', icon: 'none' })

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/supplier/ai")
-@Tag(name = "SupplierAiController", description = "供应商端 AI 入口")
+@Tag(name = "供应商端 AI 入口")
 @RequiredArgsConstructor
 public class SupplierAiController {
 

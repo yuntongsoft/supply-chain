@@ -145,7 +145,7 @@
               :value="item.itemValue"
             />
           </el-select>
-          <span class="form-tip">{{ createForm.stocktakeType === FULL_TYPE ? '按门店仓在库商品自动生成明细，需到门店端逐项清点后提交' : '只登记现场清点的差异商品，提交即待审核' }}</span>
+          <span class="form-tip">{{ createForm.stocktakeType === FULL_TYPE ? '按门店仓在库批次自动生成明细，需到门店端逐批清点后提交' : '只登记现场清点的差异商品，提交即待审核' }}</span>
         </el-form-item>
         <el-form-item label="清点日期">
           <el-date-picker
@@ -160,9 +160,9 @@
 
         <el-form-item v-if="createForm.stocktakeType === FULL_TYPE" label="全盘范围">
           <el-alert type="info" :closable="false" show-icon>
-            <template #title>盘点明细由系统按门店仓当前在库商品自动生成</template>
+            <template #title>盘点明细由系统按门店仓当前在库批次自动生成，一个批次一行</template>
             <div class="text-muted">
-              在途占用的商品按可用数量盘点并标注占用数；生成后需在门店端逐项录入实盘数量再提交，漏盘的商品按账面保留、不改账。
+              账面取该批次可用数量并标注在途占用；生成后需在门店端逐批录入实盘数量再提交，漏盘的批次按账面保留、不改账。
             </div>
           </el-alert>
         </el-form-item>
@@ -296,6 +296,14 @@
         <el-table-column label="单位" width="70" align="center">
           <template #default="{ row }">{{ getDictLabel('product_unit', row.unit) }}</template>
         </el-table-column>
+        <el-table-column label="批次 / 有效期" min-width="170" show-overflow-tooltip>
+          <template #default="{ row }">
+            <template v-if="row.batchNo != null || row.expiryDate">
+              {{ row.batchNo || (row.batchNo === '' ? '未分批' : '-') }}<span v-if="row.expiryDate"> · 效期至 {{ row.expiryDate }}</span>
+            </template>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="账面数量" width="100" align="right">
           <template #default="{ row }">{{ formatQty(row.bookQty) }}</template>
         </el-table-column>
@@ -372,6 +380,8 @@ interface StocktakeItem {
   productName?: string
   specification?: string
   unit?: string
+  batchNo?: string | null
+  expiryDate?: string | null
   bookQty?: number
   lockedQty?: number
   actualQty?: number | null

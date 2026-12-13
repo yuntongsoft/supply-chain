@@ -25,7 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/admin/purchase-order")
 @SaCheckPermission("purchaseOrder:view")
-@Tag(name = "ReceivingAdminController", description = "采购单收货记录")
+@Tag(name = "采购单收货记录")
 @RequiredArgsConstructor
 public class ReceivingAdminController {
 

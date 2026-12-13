@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/wms/stocktake")
-@Tag(name = "WmsStocktakeAdminController", description = "盘点单登记与审核")
+@Tag(name = "盘点单登记与审核")
 @SaCheckPermission("wmsStocktake:view")
 @RequiredArgsConstructor
 public class WmsStocktakeAdminController {

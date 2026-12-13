@@ -224,6 +224,7 @@ public class WmsTransferServiceImpl implements WmsTransferService {
                         ? StatusEnum.WmsTransferStatus.PENDING_RECEIPT.getValue()
                         : StatusEnum.WmsTransferStatus.REJECTED.getValue())
                 .set(pass, WmsTransferOrder::getTransferTime, order.getTransferTime())
+                .set(pass, WmsTransferOrder::getTotalItems, order.getTotalItems())
                 .set(pass, WmsTransferOrder::getOutboundId, order.getOutboundId())
                 .set(pass, WmsTransferOrder::getOutboundNo, order.getOutboundNo())
                 .set(pass, WmsTransferOrder::getInboundId, order.getInboundId())
@@ -446,6 +447,8 @@ public class WmsTransferServiceImpl implements WmsTransferService {
         dto.setProductName(source.getProductName());
         dto.setSpecification(source.getSpecification());
         dto.setUnit(source.getUnit());
+        dto.setBatchNo(source.getBatchNo());
+        dto.setExpiryDate(source.getExpiryDate());
         dto.setBookQty(source.getBookQty());
         dto.setTransferQty(source.getTransferQty());
         dto.setUnitPrice(source.getUnitPrice());

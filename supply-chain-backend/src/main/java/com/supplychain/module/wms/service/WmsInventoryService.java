@@ -20,12 +20,13 @@ public interface WmsInventoryService {
     /**
      * 分页查询库存
      *
-     * @param param 分页参数
+     * @param param   分页参数
      * @param storeId 门店ID，为空表示全部门店（管理端）
      * @param keyword 商品名称或编码模糊词
+     * @param batchNo 批次号模糊词，为空不过滤
      * @return 库存分页结果
      */
-    PageResult<WmsInventoryDTO> pageInventory(PageParam param, Long storeId, String keyword);
+    PageResult<WmsInventoryDTO> pageInventory(PageParam param, Long storeId, String keyword, String batchNo);
 
     /**
      * 库存汇总统计

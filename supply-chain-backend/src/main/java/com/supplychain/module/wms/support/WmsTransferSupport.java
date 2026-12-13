@@ -4,6 +4,9 @@ import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.exception.BusinessException;
+import com.supplychain.common.util.DecimalScale;
+import com.supplychain.module.wms.dto.InventoryMoveLine;
+import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInboundItem;
 import com.supplychain.module.wms.entity.WmsInboundOrder;
@@ -17,23 +20,23 @@ import com.supplychain.module.wms.mapper.WmsInboundOrderMapper;
 import com.supplychain.module.wms.mapper.WmsInventoryMapper;
 import com.supplychain.module.wms.mapper.WmsOutboundItemMapper;
 import com.supplychain.module.wms.mapper.WmsOutboundOrderMapper;
+import com.supplychain.module.wms.mapper.WmsTransferItemMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 调拨规则收口：调出扣减、调入在途入账、收货解锁与成对凭证生成
+ * 审核时按先到期先出消耗调出仓批次，跨批次把一条明细拆成多行，调入仓落到同一批次，
+ * 在途占用也按批次登记与释放，批次与成本随货走；
  * 库存数量只能通过 InventoryMovementSupport 变更，本类负责把调拨单翻译成两侧变动指令
  *
  * @author supply-chain
@@ -64,6 +67,7 @@ public class WmsTransferSupport {
     private final WmsOutboundItemMapper outboundItemMapper;
     private final WmsInboundOrderMapper inboundOrderMapper;
     private final WmsInboundItemMapper inboundItemMapper;
+    private final WmsTransferItemMapper transferItemMapper;
     private final InventoryMovementSupport inventoryMovementSupport;
 
     /**
@@ -97,7 +101,8 @@ public class WmsTransferSupport {
 
     /**
      * 审核通过入账：调出扣减、调入增加在途占用，并成对生成出库单与待收货入库单。
-     * 商品按 ID 升序、同一商品按仓库 ID 升序加锁，避免交叉调拨互相等待形成死锁
+     * 商品按 ID 升序、同一商品按仓库 ID 升序加锁，避免交叉调拨互相等待形成死锁；
+     * 调出按先到期先出消耗批次，跨批次拆成多条明细后逐批搬运，调入仓落到同批次
      *
      * @param order        待审核调拨单，凭证号与关联 ID 在本方法内回填
      * @param items        调拨明细
@@ -116,52 +121,110 @@ public class WmsTransferSupport {
         }
 
         boolean fromFirst = order.getFromWarehouseId().compareTo(order.getToWarehouseId()) <= 0;
-        // 调入成本取调出仓的实际均价，让成本随货走；调出仓尚无成本时退回登记时的单价快照
-        Map<Long, BigDecimal> fromCosts = loadUnitCosts(order.getFromWarehouseId(), sorted);
+        List<WmsTransferItem> expanded = new ArrayList<>();
         for (WmsTransferItem item : sorted) {
+            List<InventoryMoveLine> lines;
+            List<WmsTransferItem> rows;
             if (fromFirst) {
-                moveOut(order, item, operatorId, operatorName, now);
-                moveIn(order, item, fromCosts.get(item.getProductId()), operatorId, operatorName, now);
+                lines = deductFromSource(order, item, operatorId, operatorName, now);
+                rows = splitByBatch(order, item, lines);
+                for (int i = 0; i < rows.size(); i++) {
+                    moveIn(order, rows.get(i), unitCostOf(lines.get(i)), operatorId, operatorName, now);
+                }
             } else {
-                moveIn(order, item, fromCosts.get(item.getProductId()), operatorId, operatorName, now);
-                moveOut(order, item, operatorId, operatorName, now);
+                // 先入后出时调出仓尚未加锁，先按只读 FEFO 预排批次，扣减时逐批严格校验
+                lines = inventoryMovementSupport.planFefo(order.getFromWarehouseId(), item.getProductId(),
+                        item.getProductName(), item.getTransferQty());
+                rows = splitByBatch(order, item, lines);
+                for (int i = 0; i < rows.size(); i++) {
+                    moveIn(order, rows.get(i), unitCostOf(lines.get(i)), operatorId, operatorName, now);
+                }
+                for (WmsTransferItem row : rows) {
+                    moveOut(order, row, operatorId, operatorName, now);
+                }
             }
+            expanded.addAll(rows);
         }
-        createVouchers(order, sorted, operatorId, operatorName, now);
+        // 跨批次拆行后明细行数增加，项数按拆行后的行数回写，与详情列表一致
+        order.setTotalItems(expanded.size());
+        createVouchers(order, expanded, operatorId, operatorName, now);
     }
 
     /**
-     * 调出仓各商品的当前单位成本：按批次数量加权平均，用于调入仓按成本价入账
+     * 调出扣减：先到期先出跨批次消耗，返回逐批次结果用于拆行
      */
-    private Map<Long, BigDecimal> loadUnitCosts(Long warehouseId, List<WmsTransferItem> items) {
-        List<Long> productIds = items.stream()
-                .map(WmsTransferItem::getProductId)
-                .distinct()
-                .collect(Collectors.toList());
-        if (productIds.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, BigDecimal> qtyMap = new HashMap<>();
-        Map<Long, BigDecimal> amountMap = new HashMap<>();
-        for (WmsInventory inventory : inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
-                .eq(WmsInventory::getWarehouseId, warehouseId)
-                .in(WmsInventory::getProductId, productIds))) {
-            BigDecimal qty = nvl(inventory.getQuantity());
-            BigDecimal cost = nvl(inventory.getUnitCost());
-            if (qty.signum() <= 0 || cost.signum() <= 0) {
-                continue;
-            }
-            qtyMap.merge(inventory.getProductId(), qty, BigDecimal::add);
-            amountMap.merge(inventory.getProductId(), qty.multiply(cost), BigDecimal::add);
-        }
-        Map<Long, BigDecimal> result = new HashMap<>();
-        qtyMap.forEach((productId, qty) -> result.put(productId,
-                amountMap.get(productId).divide(qty, 4, RoundingMode.HALF_UP)));
-        return result;
+    private List<InventoryMoveLine> deductFromSource(WmsTransferOrder order, WmsTransferItem item,
+                                                     Long operatorId, String operatorName, LocalDateTime now) {
+        String changeType = StatusEnum.WmsChangeType.TRANSFER_OUT.getValue();
+        InventoryMoveResult result = inventoryMovementSupport.moveWithCost(moveCmd(order,
+                order.getFromWarehouseId(), order.getFromStoreId(), item, nvl(item.getTransferQty()).negate(),
+                operatorId, operatorName, now)
+                .changeType(changeType)
+                .remark(StatusEnum.WmsChangeType.getLabel(changeType))
+                .build());
+        return result.getLines();
     }
 
     /**
-     * 收货确认：释放在途占用，入库单转为已入库；库存数量不再变化
+     * 把明细按实际消耗批次拆行：首行沿用原明细，其余批次追加新行。
+     * 金额按拆分前单价分摊且末行承接舍分差额，拆完各行合计仍等于原行金额
+     */
+    private List<WmsTransferItem> splitByBatch(WmsTransferOrder order, WmsTransferItem item,
+                                               List<InventoryMoveLine> lines) {
+        BigDecimal totalAmount = nvl(item.getAmount());
+        BigDecimal allocated = BigDecimal.ZERO;
+        List<WmsTransferItem> rows = new ArrayList<>(lines.size());
+        for (int i = 0; i < lines.size(); i++) {
+            InventoryMoveLine line = lines.get(i);
+            BigDecimal qty = nvl(line.getChangeQty()).abs();
+            BigDecimal amount = i == lines.size() - 1
+                    ? totalAmount.subtract(allocated)
+                    : nvl(DecimalScale.subtotal(item.getUnitPrice(), qty));
+            allocated = allocated.add(amount);
+            WmsTransferItem row = i == 0 ? item : copyOf(item);
+            row.setBatchNo(line.getBatchNo() == null ? "" : line.getBatchNo());
+            row.setProductionDate(line.getProductionDate());
+            row.setExpiryDate(line.getExpiryDate());
+            row.setSupplierId(line.getSupplierId());
+            row.setTransferQty(qty);
+            row.setAmount(amount);
+            if (i == 0) {
+                transferItemMapper.updateById(row);
+            } else {
+                row.setId(null);
+                row.setTransferId(order.getId());
+                // 账面可用是登记时的整单快照，子行没有独立快照；book_qty 列非空，落库后是默认 0，页面按无快照显示
+                row.setBookQty(null);
+                transferItemMapper.insert(row);
+            }
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private WmsTransferItem copyOf(WmsTransferItem source) {
+        WmsTransferItem copy = new WmsTransferItem();
+        copy.setTransferId(source.getTransferId());
+        copy.setProductId(source.getProductId());
+        copy.setProductCode(source.getProductCode());
+        copy.setProductName(source.getProductName());
+        copy.setSpecification(source.getSpecification());
+        copy.setUnit(source.getUnit());
+        copy.setUnitPrice(source.getUnitPrice());
+        copy.setRemark(source.getRemark());
+        return copy;
+    }
+
+    /**
+     * 调入单价取调出批次的实际均价；批次无成本时返回 null，由 moveIn 退回登记单价
+     */
+    private BigDecimal unitCostOf(InventoryMoveLine line) {
+        BigDecimal cost = line.getUnitCost();
+        return cost != null && cost.signum() > 0 ? cost : null;
+    }
+
+    /**
+     * 收货确认：按审核时占用的批次释放在途占用，入库单转为已入库；库存数量不再变化
      *
      * @param order 待收货调拨单
      * @param items 调拨明细
@@ -171,56 +234,60 @@ public class WmsTransferSupport {
                 .filter(item -> nvl(item.getTransferQty()).signum() > 0)
                 .sorted(Comparator.comparing(WmsTransferItem::getProductId))
                 .forEach(item -> inventoryMovementSupport.unlockInTransit(order.getToWarehouseId(),
-                        item.getProductId(), item.getProductName(), item.getTransferQty()));
+                        item.getProductId(), item.getProductName(), item.getTransferQty(), item.getBatchNo()));
     }
 
     private void moveOut(WmsTransferOrder order, WmsTransferItem item, Long operatorId, String operatorName,
                          LocalDateTime now) {
         String changeType = StatusEnum.WmsChangeType.TRANSFER_OUT.getValue();
-        inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
-                .warehouseId(order.getFromWarehouseId())
-                .storeId(order.getFromStoreId())
-                .productId(item.getProductId())
-                .productCode(item.getProductCode())
-                .productName(item.getProductName())
-                .specification(item.getSpecification())
-                .unit(item.getUnit())
+        inventoryMovementSupport.move(moveCmd(order, order.getFromWarehouseId(), order.getFromStoreId(), item,
+                nvl(item.getTransferQty()).negate(), operatorId, operatorName, now)
                 .changeType(changeType)
-                .changeQty(item.getTransferQty().negate())
-                .sourceType(LOG_SOURCE_TYPE_TRANSFER)
-                .sourceId(order.getId())
-                .sourceNo(order.getTransferNo())
-                .operatorId(operatorId)
-                .operatorName(operatorName)
-                .operateTime(now)
+                .batchNo(item.getBatchNo())
+                .forceBatch(true)
                 .remark(StatusEnum.WmsChangeType.getLabel(changeType))
                 .build());
     }
 
+    /**
+     * 调入落账与在途占用都锚定同一批次，避免在途占用按先到期先出锁到调入仓的既有库存
+     */
     private void moveIn(WmsTransferOrder order, WmsTransferItem item, BigDecimal unitCost,
                         Long operatorId, String operatorName, LocalDateTime now) {
         String changeType = StatusEnum.WmsChangeType.TRANSFER_IN.getValue();
-        inventoryMovementSupport.move(WmsInventoryMoveDTO.builder()
-                .warehouseId(order.getToWarehouseId())
-                .storeId(order.getToStoreId())
+        inventoryMovementSupport.move(moveCmd(order, order.getToWarehouseId(), order.getToStoreId(), item,
+                item.getTransferQty(), operatorId, operatorName, now)
+                .changeType(changeType)
+                .unitCost(unitCost != null ? unitCost : item.getUnitPrice())
+                .batchNo(item.getBatchNo())
+                .productionDate(item.getProductionDate())
+                .expiryDate(item.getExpiryDate())
+                .supplierId(item.getSupplierId())
+                .remark("调拨入库（在途）")
+                .build());
+        inventoryMovementSupport.lockInTransit(order.getToWarehouseId(), item.getProductId(),
+                item.getProductName(), item.getTransferQty(), item.getBatchNo());
+    }
+
+    private WmsInventoryMoveDTO.WmsInventoryMoveDTOBuilder moveCmd(WmsTransferOrder order, Long warehouseId,
+                                                                   Long storeId, WmsTransferItem item,
+                                                                   BigDecimal changeQty, Long operatorId,
+                                                                   String operatorName, LocalDateTime now) {
+        return WmsInventoryMoveDTO.builder()
+                .warehouseId(warehouseId)
+                .storeId(storeId)
                 .productId(item.getProductId())
                 .productCode(item.getProductCode())
                 .productName(item.getProductName())
                 .specification(item.getSpecification())
                 .unit(item.getUnit())
-                .changeType(changeType)
-                .changeQty(item.getTransferQty())
-                .unitCost(unitCost != null && unitCost.signum() > 0 ? unitCost : item.getUnitPrice())
+                .changeQty(changeQty)
                 .sourceType(LOG_SOURCE_TYPE_TRANSFER)
                 .sourceId(order.getId())
                 .sourceNo(order.getTransferNo())
                 .operatorId(operatorId)
                 .operatorName(operatorName)
-                .operateTime(now)
-                .remark("调拨入库（在途）")
-                .build());
-        inventoryMovementSupport.lockInTransit(order.getToWarehouseId(), item.getProductId(),
-                item.getProductName(), item.getTransferQty());
+                .operateTime(now);
     }
 
     /**
@@ -256,6 +323,8 @@ public class WmsTransferSupport {
             outboundItem.setProductName(item.getProductName());
             outboundItem.setSpecification(item.getSpecification());
             outboundItem.setUnit(item.getUnit());
+            outboundItem.setBatchNo(item.getBatchNo());
+            outboundItem.setExpiryDate(item.getExpiryDate());
             outboundItem.setOutboundQty(item.getTransferQty());
             outboundItem.setUnitPrice(item.getUnitPrice());
             outboundItem.setAmount(item.getAmount());
@@ -287,6 +356,9 @@ public class WmsTransferSupport {
             inboundItem.setProductName(item.getProductName());
             inboundItem.setSpecification(item.getSpecification());
             inboundItem.setUnit(item.getUnit());
+            inboundItem.setBatchNo(item.getBatchNo());
+            inboundItem.setProductionDate(item.getProductionDate());
+            inboundItem.setExpiryDate(item.getExpiryDate());
             inboundItem.setExpectedQty(item.getTransferQty());
             inboundItem.setReceivedQty(item.getTransferQty());
             inboundItem.setQualifiedQty(item.getTransferQty());
