@@ -10,7 +10,7 @@
 --   3) 成本按批次移动加权：各批次独立均价，出库取该批次出库前均价；
 --      同一单据跨批次出库时，按批次逐行写流水，成本金额相加
 --   4) 有效期按 FEFO 消费：先到期先出，无有效期的批次排在最后；
---      收货时由 product.valid_days + 生产日期推算，手工批次可不填日期
+--      收货时由 product.valid_days + 生产日期推算，生产日期可不填
 --   5) 退货与作废回到原出库批次：流水 source_item_id 指向原单据明细，
 --      restored_qty 记该行已恢复额度（0 表示尚未恢复），wms_stock_restore_action
 --      以 action_key 去重，同一作废动作重放不会二次回补
@@ -272,11 +272,11 @@ CREATE TABLE IF NOT EXISTS `wms_stock_restore_action` (
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '原出库恢复动作凭证' ROW_FORMAT = DYNAMIC;
 
 -- ------------------------------------------------------------
--- 4) 单据明细：收货采集批次与效期，出入库/盘点记录批次快照
+-- 4) 单据明细：收货落批次与效期，出入库/盘点记录批次快照
 -- ------------------------------------------------------------
 SET @ddl = (
     SELECT IF(COUNT(*) = 0,
-        'ALTER TABLE `receiving_item` ADD COLUMN `batch_no` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT ''批次号，门店收货时填报，可空'' AFTER `unit`',
+        'ALTER TABLE `receiving_item` ADD COLUMN `batch_no` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT ''批次号，收货入库时由系统按入库单号生成'' AFTER `unit`',
         'SELECT ''SKIP：receiving_item.batch_no 已存在'' AS skip_note')
     FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receiving_item' AND COLUMN_NAME = 'batch_no');
@@ -284,7 +284,7 @@ PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @ddl = (
     SELECT IF(COUNT(*) = 0,
-        'ALTER TABLE `receiving_item` ADD COLUMN `production_date` date NULL DEFAULT NULL COMMENT ''生产日期，有效期按商品保质期推算'' AFTER `batch_no`',
+        'ALTER TABLE `receiving_item` ADD COLUMN `production_date` date NULL DEFAULT NULL COMMENT ''生产日期，门店可选填'' AFTER `batch_no`',
         'SELECT ''SKIP：receiving_item.production_date 已存在'' AS skip_note')
     FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receiving_item' AND COLUMN_NAME = 'production_date');
@@ -292,7 +292,7 @@ PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @ddl = (
     SELECT IF(COUNT(*) = 0,
-        'ALTER TABLE `receiving_item` ADD COLUMN `expiry_date` date NULL DEFAULT NULL COMMENT ''有效期至，未填时按生产日期+商品保质期推算'' AFTER `production_date`',
+        'ALTER TABLE `receiving_item` ADD COLUMN `expiry_date` date NULL DEFAULT NULL COMMENT ''有效期至，按生产日期+商品保质期推算'' AFTER `production_date`',
         'SELECT ''SKIP：receiving_item.expiry_date 已存在'' AS skip_note')
     FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receiving_item' AND COLUMN_NAME = 'expiry_date');

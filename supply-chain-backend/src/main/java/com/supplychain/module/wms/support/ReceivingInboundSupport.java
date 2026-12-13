@@ -6,10 +6,13 @@ import com.supplychain.common.enums.StatusEnum;
 import com.supplychain.common.util.DecimalScale;
 import com.supplychain.module.finance.dto.LedgerMoveDTO;
 import com.supplychain.module.finance.support.LedgerSupport;
+import com.supplychain.module.product.entity.Product;
+import com.supplychain.module.product.mapper.ProductMapper;
 import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.entity.PurchaseOrderItem;
 import com.supplychain.module.store.entity.ReceivingItem;
 import com.supplychain.module.store.entity.ReceivingRecord;
+import com.supplychain.module.store.mapper.ReceivingItemMapper;
 import com.supplychain.module.supplier.entity.Supplier;
 import com.supplychain.module.supplier.mapper.SupplierMapper;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
@@ -26,11 +29,15 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 收货入库单生成：门店确认收货后按「实收-破损」建入库单并加库存
+ * 批次号由系统按「入库单号-行号」生成；填了生产日期的行按商品保质期推算有效期
  *
  * @author supply-chain
  * @since 2026-11-18
@@ -55,6 +62,8 @@ public class ReceivingInboundSupport {
     private final InventoryMovementSupport inventoryMovementSupport;
     private final SupplierMapper supplierMapper;
     private final LedgerSupport ledgerSupport;
+    private final ProductMapper productMapper;
+    private final ReceivingItemMapper receivingItemMapper;
 
     /**
      * 按收货记录生成入库单并增加库存，同一收货记录只会生成一张
@@ -118,7 +127,18 @@ public class ReceivingInboundSupport {
         LocalDate bizDate = receiveTime.toLocalDate();
         Long supplierId = order == null ? null : order.getSupplierId();
         LocalDate dueDate = supplierId == null ? null : bizDate.plusDays(paymentTermDays(supplierId));
+        Map<Long, Integer> validDaysMap = loadValidDays(items);
+        int lineNo = 0;
         for (ReceivingItem receivingItem : items) {
+            // 批次由系统按入库单号与行号生成，用户不维护批次；有效期只有填了生产日期才推算
+            lineNo++;
+            String batchNo = inbound.getInboundNo() + "-" + lineNo;
+            LocalDate productionDate = receivingItem.getProductionDate();
+            LocalDate expiryDate = deriveExpiry(productionDate, validDaysMap.get(receivingItem.getProductId()));
+            receivingItem.setBatchNo(batchNo);
+            receivingItem.setExpiryDate(expiryDate);
+            receivingItemMapper.updateById(receivingItem);
+
             PurchaseOrderItem orderItem = orderItemMap == null ? null : orderItemMap.get(receivingItem.getOrderItemId());
             BigDecimal actual = nvl(receivingItem.getActualQuantity());
             BigDecimal damaged = nvl(receivingItem.getDamagedQuantity());
@@ -136,6 +156,9 @@ public class ReceivingInboundSupport {
             inboundItem.setProductName(receivingItem.getProductName());
             inboundItem.setSpecification(receivingItem.getSpecification());
             inboundItem.setUnit(receivingItem.getUnit());
+            inboundItem.setBatchNo(batchNo);
+            inboundItem.setProductionDate(productionDate);
+            inboundItem.setExpiryDate(expiryDate);
             inboundItem.setExpectedQty(nvl(receivingItem.getOrderedQuantity()));
             inboundItem.setReceivedQty(actual);
             inboundItem.setQualifiedQty(qualified);
@@ -187,6 +210,10 @@ public class ReceivingInboundSupport {
                         .changeType(StatusEnum.WmsChangeType.PURCHASE_IN.getValue())
                         .changeQty(qualified)
                         .unitCost(orderItem != null ? orderItem.getUnitPrice() : null)
+                        .batchNo(batchNo)
+                        .productionDate(productionDate)
+                        .expiryDate(expiryDate)
+                        .supplierId(supplierId)
                         .sourceType(WmsInboundSupport.LOG_SOURCE_TYPE_INBOUND)
                         .sourceId(inbound.getId())
                         .sourceNo(inbound.getInboundNo())
@@ -209,6 +236,28 @@ public class ReceivingInboundSupport {
         log.info("[收货入库] receivingId: {}, inboundNo: {}, totalQty: {}",
                 record.getId(), inbound.getInboundNo(), totalQty.stripTrailingZeros().toPlainString());
         return inbound;
+    }
+
+    private Map<Long, Integer> loadValidDays(List<ReceivingItem> items) {
+        List<Long> productIds = items.stream()
+                .map(ReceivingItem::getProductId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return productMapper.selectBatchIds(productIds).stream()
+                // 0 与空都按未配置保质期处理，不推算有效期
+                .filter(product -> product.getValidDays() != null && product.getValidDays() > 0)
+                .collect(Collectors.toMap(Product::getId, Product::getValidDays));
+    }
+
+    private LocalDate deriveExpiry(LocalDate productionDate, Integer validDays) {
+        if (productionDate == null || validDays == null || validDays <= 0) {
+            return null;
+        }
+        return productionDate.plusDays(validDays);
     }
 
     /**

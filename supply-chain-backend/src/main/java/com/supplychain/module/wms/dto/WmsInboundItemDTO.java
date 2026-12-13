@@ -34,7 +34,7 @@ public class WmsInboundItemDTO {
     @Schema(description = "计量单位，字典 product_unit")
     private String unit;
 
-    @Schema(description = "批次号，空为未分批")
+    @Schema(description = "批次号，收货入库时由系统生成；空为未分批（历史行与手工入库）")
     private String batchNo;
 
     @Schema(description = "生产日期")

@@ -56,6 +56,9 @@ public class WmsInboundSupport {
                             .unit(item.getUnit())
                             .changeType(changeType)
                             .changeQty(item.getQualifiedQty().negate())
+                            // 冲销只回到这张入库单带来的批次，不能按先到期先出扣别批
+                            .batchNo(item.getBatchNo())
+                            .forceBatch(true)
                             .sourceType(LOG_SOURCE_TYPE_INBOUND)
                             .sourceId(order.getId())
                             .sourceNo(order.getInboundNo())

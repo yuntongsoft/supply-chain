@@ -165,6 +165,9 @@ public class WmsInboundServiceImpl implements WmsInboundService {
         dto.setProductName(source.getProductName());
         dto.setSpecification(source.getSpecification());
         dto.setUnit(source.getUnit());
+        dto.setBatchNo(source.getBatchNo());
+        dto.setProductionDate(source.getProductionDate());
+        dto.setExpiryDate(source.getExpiryDate());
         dto.setExpectedQty(source.getExpectedQty());
         dto.setReceivedQty(source.getReceivedQty());
         dto.setQualifiedQty(source.getQualifiedQty());

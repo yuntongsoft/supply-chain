@@ -5,9 +5,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PastOrPresent;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -46,6 +48,10 @@ public class StoreReceivingConfirmVO {
         @DecimalMin(value = "0", message = "破损数量不能小于 0")
         @Schema(description = "破损数量")
         private BigDecimal damagedQuantity;
+
+        @Schema(description = "生产日期，可选；填写后按商品保质期推算有效期，不填不影响入库")
+        @PastOrPresent(message = "生产日期不能晚于今天")
+        private LocalDate productionDate;
 
         @Schema(description = "差异原因（短缺/破损/过期/质量不符/其他）")
         private String diffReason;

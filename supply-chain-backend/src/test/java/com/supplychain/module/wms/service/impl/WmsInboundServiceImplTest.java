@@ -205,6 +205,7 @@ class WmsInboundServiceImplTest {
         item.setProductName("商品" + productId);
         item.setSpecification("规格");
         item.setUnit("斤");
+        item.setBatchNo("B" + productId);
         item.setQualifiedQty(new BigDecimal(qualifiedQty));
         item.setReceivingItemId(productId + 900);
         return item;
@@ -216,6 +217,9 @@ class WmsInboundServiceImplTest {
         assertEquals(STORE_ID, move.getStoreId());
         assertEquals(StatusEnum.WmsChangeType.INBOUND_CANCEL_OUT.getValue(), move.getChangeType());
         assertEquals(0, new BigDecimal(changeQty).compareTo(move.getChangeQty()));
+        // 作废只冲回原入库批次，不能按先到期先出扣别的批
+        assertEquals("B" + productId, move.getBatchNo());
+        assertEquals(Boolean.TRUE, move.getForceBatch());
     }
 
     private void withLogin(Runnable action) {

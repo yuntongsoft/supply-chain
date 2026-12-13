@@ -289,6 +289,8 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
             // 破损数量与差异原因由门店现场登记，差异原因存入备注列
             item.setDamagedQuantity(damaged);
             item.setRemark(itemVO.getDiffReason() != null ? itemVO.getDiffReason() : "");
+            // 生产日期可选，有效期由收货入库时按商品保质期推算
+            item.setProductionDate(itemVO.getProductionDate());
 
             // 短缺数量以供应商实际发货量为基准，缺少发货量时退回采购数量
             BigDecimal shipped = orderItem.getActualShippedQuantity() != null
@@ -466,6 +468,9 @@ public class StoreReceivingServiceImpl implements StoreReceivingService {
         dto.setProductCode(item.getProductCode());
         dto.setSpecification(item.getSpecification());
         dto.setUnit(item.getUnit());
+        dto.setBatchNo(item.getBatchNo());
+        dto.setProductionDate(item.getProductionDate());
+        dto.setExpiryDate(item.getExpiryDate());
         dto.setOrderedQuantity(item.getOrderedQuantity());
         dto.setActualQuantity(item.getActualQuantity());
         dto.setDamagedQuantity(item.getDamagedQuantity());

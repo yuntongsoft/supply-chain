@@ -64,19 +64,19 @@ public class ReceivingItem extends BaseEntity {
     private String unit;
 
     /**
-     * 批次号，门店收货时填报，可空
+     * 批次号，收货入库时由系统按「入库单号-行号」生成
      */
     @TableField("batch_no")
     private String batchNo;
 
     /**
-     * 生产日期，有效期按商品保质期推算
+     * 生产日期，门店可选填；有日期时按商品保质期推算有效期
      */
     @TableField("production_date")
     private LocalDate productionDate;
 
     /**
-     * 有效期至，未填时按生产日期 + 商品保质期推算
+     * 有效期至，收货入库时按生产日期 + 商品保质期推算；生产日期为空则留空
      */
     @TableField("expiry_date")
     private LocalDate expiryDate;

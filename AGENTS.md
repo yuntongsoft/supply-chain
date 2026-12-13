@@ -54,6 +54,7 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 - `2026-12-08-purchase-request-reject-ack.sql`（要货单的门店驳回已读时间列）
 - `2026-12-09-money-precision.sql`（单价列收敛到 4 位、金额列收敛到 2 位，最后只读核对存量单据是否仍不自洽）
 - `2026-12-10-ledger-payable.sql`（往来台账流水表、结算单表与财务菜单，并回填存量采购/收货/退供/赔款单据；须在精度收敛之后执行）
+- `2026-12-12-wms-batch.sql`（库存批次维度与 batch_key 唯一索引、available_qty 列、原批次恢复凭证表、单据明细批次列、商品保质期与仓库临期预警窗口、临期预警菜单；须在十一期 WMS 各期次之后执行）
 
 旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。
 

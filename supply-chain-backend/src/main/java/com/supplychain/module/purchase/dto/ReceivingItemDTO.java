@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 收货明细 DTO
@@ -38,6 +39,15 @@ public class ReceivingItemDTO {
 
     @Schema(description = "单位")
     private String unit;
+
+    @Schema(description = "批次号，收货入库时由系统生成")
+    private String batchNo;
+
+    @Schema(description = "生产日期，门店可选填")
+    private LocalDate productionDate;
+
+    @Schema(description = "有效期至，按商品保质期由生产日期推算")
+    private LocalDate expiryDate;
 
     @Schema(description = "应收数量")
     private BigDecimal orderedQuantity;

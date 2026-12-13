@@ -40,7 +40,7 @@ public class WmsInboundItem extends BaseEntity {
     private Long orderItemId;
 
     /**
-     * 商品ID（关联product），库存行按「仓库+商品」定位
+     * 商品ID（关联product），与入库仓库、批次号共同确定库存行
      */
     @TableField("product_id")
     private Long productId;
