@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -18,7 +19,7 @@ import java.time.LocalDateTime;
 public class WmsInventoryMoveDTO {
 
     /**
-     * 仓库ID，与 productId 共同定位库存行，缺失时 move 直接抛错
+     * 仓库ID，与 productId 共同确定要变动的库存行集合（同商品可有多批次），缺失时 move 直接抛错
      */
     private Long warehouseId;
 
@@ -68,6 +69,31 @@ public class WmsInventoryMoveDTO {
     private BigDecimal unitCost;
 
     /**
+     * 批次号：入库由系统生成后传入；出库只有 forceBatch=true 时才只从该批次扣减，否则忽略本字段按有效期先到期先出
+     */
+    private String batchNo;
+
+    /**
+     * 是否严格按 batchNo 扣减：退货与作废回原批次时置 true，空批次也是有效目标，不走先到期先出
+     */
+    private Boolean forceBatch;
+
+    /**
+     * 生产日期，仅入库落账使用
+     */
+    private LocalDate productionDate;
+
+    /**
+     * 有效期至，仅入库落账使用；出库的批次有效期取自库存行
+     */
+    private LocalDate expiryDate;
+
+    /**
+     * 入库来源供应商，仅入库落账使用
+     */
+    private Long supplierId;
+
+    /**
      * 来源单据类型，如 wms_inbound_order
      */
     private String sourceType;
@@ -81,6 +107,21 @@ public class WmsInventoryMoveDTO {
      * 来源单据编号
      */
     private String sourceNo;
+
+    /**
+     * 来源单据明细ID，真实出库流水必须带，退货与作废据此回到原批次
+     */
+    private Long sourceItemId;
+
+    /**
+     * 恢复动作关联的原出库流水ID，只有退货与作废回填
+     */
+    private Long originalLogId;
+
+    /**
+     * 恢复动作ID，与 originalLogId 组成同一动作唯一约束
+     */
+    private Long restoreActionId;
 
     /**
      * 操作人ID

@@ -29,7 +29,9 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,7 +77,8 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
     @Override
     public WmsInventorySummaryDTO summary(Long storeId) {
         QueryWrapper<WmsInventory> wrapper = new QueryWrapper<>();
-        wrapper.select("COUNT(*) AS product_count");
+        // 库存行按批次拆分，商品数要去重，否则同商品多批次会被重复计数
+        wrapper.select("COUNT(DISTINCT product_id) AS product_count");
         wrapper.eq(storeId != null, "store_id", storeId);
         Map<String, Object> row = inventoryMapper.selectMaps(wrapper).stream()
                 .findFirst().orElse(Collections.emptyMap());
@@ -127,7 +130,7 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
 
         List<WmsCostItemDTO> items = new ArrayList<>();
         Set<String> covered = new HashSet<>();
-        for (WmsInventory inventory : inventories) {
+        for (WmsInventory inventory : aggregateStock(inventories).values()) {
             String key = costKey(inventory.getStoreId(), inventory.getProductId());
             WmsCostLogAggDTO agg = aggMap.get(key);
             covered.add(key);
@@ -159,6 +162,38 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
         report.setStocktakeLossCost(sumCost(items, WmsCostItemDTO::getStocktakeLossCost));
         report.setProfitCost(sumCost(items, WmsCostItemDTO::getProfitCost));
         return report;
+    }
+
+    /**
+     * 成本报表按「门店 + 商品」出一行：库存行已按批次拆分，先汇总数量与金额再回算加权均价
+     */
+    private Map<String, WmsInventory> aggregateStock(List<WmsInventory> inventories) {
+        Map<String, WmsInventory> rows = new LinkedHashMap<>();
+        Map<String, BigDecimal> amounts = new HashMap<>();
+        for (WmsInventory source : inventories) {
+            String key = costKey(source.getStoreId(), source.getProductId());
+            WmsInventory row = rows.get(key);
+            if (row == null) {
+                row = new WmsInventory();
+                row.setStoreId(source.getStoreId());
+                row.setProductId(source.getProductId());
+                row.setProductCode(source.getProductCode());
+                row.setProductName(source.getProductName());
+                row.setUnit(source.getUnit());
+                row.setQuantity(BigDecimal.ZERO);
+                rows.put(key, row);
+            }
+            BigDecimal qty = nvl(source.getQuantity());
+            row.setQuantity(nvl(row.getQuantity()).add(qty));
+            amounts.merge(key, qty.multiply(nvl(source.getUnitCost())), BigDecimal::add);
+        }
+        rows.forEach((key, row) -> {
+            BigDecimal qty = nvl(row.getQuantity());
+            BigDecimal amount = amounts.getOrDefault(key, BigDecimal.ZERO);
+            row.setUnitCost(qty.signum() == 0 ? BigDecimal.ZERO
+                    : amount.divide(qty, 4, RoundingMode.HALF_UP));
+        });
+        return rows;
     }
 
     private WmsCostItemDTO toCostItem(WmsInventory inventory, WmsCostLogAggDTO agg) {
@@ -217,12 +252,17 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
         dto.setProductName(source.getProductName());
         dto.setSpecification(source.getSpecification());
         dto.setUnit(source.getUnit());
+        dto.setBatchNo(source.getBatchNo());
+        dto.setProductionDate(source.getProductionDate());
+        dto.setExpiryDate(source.getExpiryDate());
+        dto.setSupplierId(source.getSupplierId());
         dto.setQuantity(source.getQuantity());
         dto.setLockedQty(source.getLockedQty());
         BigDecimal quantity = source.getQuantity() == null ? BigDecimal.ZERO : source.getQuantity();
         BigDecimal locked = source.getLockedQty() == null ? BigDecimal.ZERO : source.getLockedQty();
         BigDecimal unitCost = source.getUnitCost() == null ? BigDecimal.ZERO : source.getUnitCost();
-        dto.setAvailableQty(quantity.subtract(locked));
+        dto.setAvailableQty(source.getAvailableQty() != null ? source.getAvailableQty()
+                : quantity.subtract(locked));
         dto.setUnitCost(unitCost);
         dto.setAmount(quantity.multiply(unitCost).setScale(2, RoundingMode.HALF_UP));
         dto.setUpdateTime(source.getUpdateTime());
@@ -239,6 +279,10 @@ public class WmsInventoryServiceImpl implements WmsInventoryService {
         dto.setProductCode(source.getProductCode());
         dto.setProductName(source.getProductName());
         dto.setUnit(source.getUnit());
+        dto.setBatchNo(source.getBatchNo());
+        dto.setProductionDate(source.getProductionDate());
+        dto.setExpiryDate(source.getExpiryDate());
+        dto.setSupplierId(source.getSupplierId());
         dto.setChangeType(source.getChangeType());
         dto.setChangeQty(source.getChangeQty());
         dto.setBeforeQty(source.getBeforeQty());

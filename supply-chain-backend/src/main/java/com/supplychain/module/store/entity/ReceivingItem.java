@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 收货明细实体类
@@ -61,6 +62,24 @@ public class ReceivingItem extends BaseEntity {
      */
     @TableField("unit")
     private String unit;
+
+    /**
+     * 批次号，门店收货时填报，可空
+     */
+    @TableField("batch_no")
+    private String batchNo;
+
+    /**
+     * 生产日期，有效期按商品保质期推算
+     */
+    @TableField("production_date")
+    private LocalDate productionDate;
+
+    /**
+     * 有效期至，未填时按生产日期 + 商品保质期推算
+     */
+    @TableField("expiry_date")
+    private LocalDate expiryDate;
 
     /**
      * 约定数量

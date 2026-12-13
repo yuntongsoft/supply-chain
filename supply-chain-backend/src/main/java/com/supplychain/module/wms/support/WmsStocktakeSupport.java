@@ -18,6 +18,7 @@ import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,29 +71,32 @@ public class WmsStocktakeSupport {
     }
 
     /**
-     * 在途占用数，只返回占用不为 0 的商品
+     * 在途占用数，按商品汇总全部批次后只返回占用不为 0 的商品
      */
     public Map<Long, BigDecimal> lockedQtyMap(Long warehouseId, Collection<Long> productIds) {
         if (warehouseId == null || productIds == null || productIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        return inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
-                        .eq(WmsInventory::getWarehouseId, warehouseId)
-                        .in(WmsInventory::getProductId, productIds))
-                .stream()
-                .filter(inventory -> nvl(inventory.getLockedQty()).signum() != 0)
-                .collect(Collectors.toMap(WmsInventory::getProductId, WmsInventory::getLockedQty, (a, b) -> a));
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (WmsInventory inventory : inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
+                .eq(WmsInventory::getWarehouseId, warehouseId)
+                .in(WmsInventory::getProductId, productIds))) {
+            result.merge(inventory.getProductId(), nvl(inventory.getLockedQty()), BigDecimal::add);
+        }
+        result.values().removeIf(value -> value.signum() == 0);
+        return result;
     }
 
     /**
-     * 账面数量：取库存行可用量（在库减去在途占用），尚无库存行按 0 计（盘盈新品即属此类）。
+     * 账面数量：取库存行可用量（在库减去在途占用）按批次汇总，尚无库存行按 0 计（盘盈新品即属此类）。
      * 在途商品尚未到店，不计入盘点基准，否则收货后会再涨一次
      */
     public BigDecimal currentQuantity(Long warehouseId, Long productId) {
-        WmsInventory inventory = inventoryMapper.selectOne(new LambdaQueryWrapper<WmsInventory>()
+        List<WmsInventory> inventories = inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
                 .eq(WmsInventory::getWarehouseId, warehouseId)
                 .eq(WmsInventory::getProductId, productId));
-        return inventory == null ? BigDecimal.ZERO : availableQty(inventory);
+        return inventories.stream().map(this::availableQty)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /**
@@ -148,6 +152,8 @@ public class WmsStocktakeSupport {
                         .productName(item.getProductName())
                         .specification(item.getSpecification())
                         .unit(item.getUnit())
+                        .batchNo(item.getBatchNo())
+                        .forceBatch(item.getBatchNo() != null)
                         .changeType(changeType)
                         .changeQty(diffQty)
                         .unitCost(item.getUnitPrice())
@@ -176,7 +182,7 @@ public class WmsStocktakeSupport {
     }
 
     /**
-     * 漏盘行的实时可用量，只读不加锁：漏盘不改账，不存在与并发出入库争用行锁的问题
+     * 漏盘行的实时可用量（按商品汇总全部批次），只读不加锁：漏盘不改账，不存在与并发出入库争用行锁的问题
      */
     private Map<Long, BigDecimal> missedBookQtyMap(Long warehouseId, List<WmsStocktakeItem> items) {
         List<Long> missedProductIds = items.stream()
@@ -187,15 +193,17 @@ public class WmsStocktakeSupport {
         if (missedProductIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        return inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
-                        .eq(WmsInventory::getWarehouseId, warehouseId)
-                        .in(WmsInventory::getProductId, missedProductIds))
-                .stream()
-                .collect(Collectors.toMap(WmsInventory::getProductId, this::availableQty, (a, b) -> a));
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (WmsInventory inventory : inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
+                .eq(WmsInventory::getWarehouseId, warehouseId)
+                .in(WmsInventory::getProductId, missedProductIds))) {
+            result.merge(inventory.getProductId(), availableQty(inventory), BigDecimal::add);
+        }
+        return result;
     }
 
     /**
-     * 改账基准：库存行存在时加锁读取可用量，使改账后的账面严格等于实盘；
+     * 改账基准：库存行存在时按商品加锁读取可用量合计，使改账后的账面严格等于实盘；
      * 行不存在时按 0 计且不取锁，与 InventoryMovementSupport 的无锁探测同一考量——
      * 对不存在的行执行 FOR UPDATE 会锁住索引间隙，与并发的首笔入库相互卡死
      */
@@ -205,11 +213,15 @@ public class WmsStocktakeSupport {
                 .eq(WmsInventory::getProductId, productId)) == 0) {
             return BigDecimal.ZERO;
         }
-        WmsInventory inventory = inventoryMapper.selectForUpdate(warehouseId, productId);
-        return inventory == null ? BigDecimal.ZERO : availableQty(inventory);
+        List<WmsInventory> inventories = inventoryMapper.selectAllForUpdate(warehouseId, productId);
+        return inventories.stream().map(this::availableQty)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private BigDecimal availableQty(WmsInventory inventory) {
+        if (inventory.getAvailableQty() != null) {
+            return inventory.getAvailableQty();
+        }
         return nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty()));
     }
 

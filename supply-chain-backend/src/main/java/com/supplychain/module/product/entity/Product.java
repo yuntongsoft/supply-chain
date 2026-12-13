@@ -63,6 +63,12 @@ public class Product extends BaseEntity {
     private BigDecimal referencePrice;
 
     /**
+     * 保质期天数；为空表示收货时不自动推算有效期
+     */
+    @TableField("valid_days")
+    private Integer validDays;
+
+    /**
      * 商品状态：0-上架 1-下架
      */
     @TableField("status")

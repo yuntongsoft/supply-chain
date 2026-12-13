@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -33,6 +34,12 @@ public class WmsStocktakeItemDTO {
 
     @Schema(description = "计量单位，字典 product_unit")
     private String unit;
+
+    @Schema(description = "批次号，空为未分批")
+    private String batchNo;
+
+    @Schema(description = "有效期至")
+    private LocalDate expiryDate;
 
     @Schema(description = "账面数量，待审核时为登记时点快照，审核生效后为实时库存")
     private BigDecimal bookQty;

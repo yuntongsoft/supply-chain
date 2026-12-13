@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 出库明细实体类，对应 wms_outbound_item 表
@@ -61,6 +62,18 @@ public class WmsOutboundItem extends BaseEntity {
      */
     @TableField("unit")
     private String unit;
+
+    /**
+     * 批次号快照；一次出库跨多个批次时按批次拆行
+     */
+    @TableField("batch_no")
+    private String batchNo;
+
+    /**
+     * 有效期快照
+     */
+    @TableField("expiry_date")
+    private LocalDate expiryDate;
 
     /**
      * 出库数量

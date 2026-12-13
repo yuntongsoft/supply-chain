@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -39,6 +40,18 @@ public class WmsInventoryLogDTO {
 
     @Schema(description = "计量单位，字典 product_unit")
     private String unit;
+
+    @Schema(description = "批次号，空为未分批")
+    private String batchNo;
+
+    @Schema(description = "生产日期")
+    private LocalDate productionDate;
+
+    @Schema(description = "有效期至")
+    private LocalDate expiryDate;
+
+    @Schema(description = "入库来源供应商ID")
+    private Long supplierId;
 
     @Schema(description = "变动类型：1-6、14、16 为入库方向，7-13、15 为出库方向，字典 wms_change_type")
     private String changeType;

@@ -7,10 +7,11 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 盘点明细实体类，对应 wms_stocktake_item 表
- * 一行对应一个商品的清点结果，账面数量以审核生效时的实时库存为准回写
+ * 一行对应一个商品（或一个批次）的清点结果，账面数量以审核生效时的实时库存为准回写
  *
  * @author supply-chain
  * @since 2026-11-21
@@ -55,6 +56,18 @@ public class WmsStocktakeItem extends BaseEntity {
      */
     @TableField("unit")
     private String unit;
+
+    /**
+     * 批次号快照；批次盘点按行清点，商品级盘点为空
+     */
+    @TableField("batch_no")
+    private String batchNo;
+
+    /**
+     * 有效期快照
+     */
+    @TableField("expiry_date")
+    private LocalDate expiryDate;
 
     /**
      * 账面数量，登记时取库存行数量，审核生效时按实时库存回写

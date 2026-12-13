@@ -46,6 +46,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -432,32 +433,37 @@ public class WmsStocktakeServiceImpl implements WmsStocktakeService {
     }
 
     /**
-     * 全盘明细：按在库商品生成账面快照，实盘留空等门店清点
+     * 全盘明细：按在库商品生成账面快照，实盘留空等门店清点。
+     * 库存行按批次拆分，账面量按商品汇总后出一行
      */
     private List<WmsStocktakeItem> buildFullItems(WmsWarehouse warehouse) {
         List<WmsInventory> inventories = stocktakeSupport.listInStock(warehouse.getId());
         if (inventories.isEmpty()) {
             throw new BusinessException("STOCKTAKE_EMPTY", "该门店当前没有在库商品，无需全盘");
         }
-        List<Long> productIds = inventories.stream()
-                .map(WmsInventory::getProductId)
-                .collect(Collectors.toList());
-        Map<Long, Product> productMap = productSupport.loadProducts(productIds);
+        Map<Long, List<WmsInventory>> byProduct = inventories.stream()
+                .collect(Collectors.groupingBy(WmsInventory::getProductId, LinkedHashMap::new, Collectors.toList()));
+        Map<Long, Product> productMap = productSupport.loadProducts(new ArrayList<>(byProduct.keySet()));
 
-        List<WmsStocktakeItem> items = new ArrayList<>(inventories.size());
-        for (WmsInventory inventory : inventories) {
+        List<WmsStocktakeItem> items = new ArrayList<>(byProduct.size());
+        byProduct.forEach((productId, group) -> {
+            WmsInventory head = group.get(0);
             WmsStocktakeItem item = new WmsStocktakeItem();
-            item.setProductId(inventory.getProductId());
-            item.setProductCode(nullToEmpty(inventory.getProductCode()));
-            item.setProductName(nullToEmpty(inventory.getProductName()));
-            item.setSpecification(nullToEmpty(inventory.getSpecification()));
-            item.setUnit(nullToEmpty(inventory.getUnit()));
+            item.setProductId(productId);
+            item.setProductCode(nullToEmpty(head.getProductCode()));
+            item.setProductName(nullToEmpty(head.getProductName()));
+            item.setSpecification(nullToEmpty(head.getSpecification()));
+            item.setUnit(nullToEmpty(head.getUnit()));
             // 盘点基准取可用量，调拨在途占用不算门店货架上的实物
-            item.setBookQty(nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty())));
-            item.setUnitPrice(fullItemUnitPrice(warehouse.getId(), inventory.getProductId(), productMap));
+            BigDecimal bookQty = group.stream()
+                    .map(inventory -> inventory.getAvailableQty() != null ? inventory.getAvailableQty()
+                            : nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty())))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            item.setBookQty(bookQty);
+            item.setUnitPrice(fullItemUnitPrice(warehouse.getId(), productId, productMap));
             item.setRemark("");
             items.add(item);
-        }
+        });
         return items;
     }
 

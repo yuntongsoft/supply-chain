@@ -289,7 +289,7 @@ class WmsTransferServiceImplTest {
         when(storeWarehouseSupport.ensureWarehouse(FROM_STORE_ID)).thenReturn(warehouse(FROM_WAREHOUSE_ID));
         when(storeWarehouseSupport.ensureWarehouse(TO_STORE_ID)).thenReturn(warehouse(TO_WAREHOUSE_ID));
         when(productSupport.requireProducts(anyList(), anyString())).thenReturn(Map.of(21L, product(21L)));
-        when(inventoryMapper.selectOne(any())).thenReturn(inventory(21L, "10", "2"));
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(inventory(21L, "10", "2")));
         when(productSupport.latestUnitPrice(FROM_WAREHOUSE_ID, 21L)).thenReturn(new BigDecimal("3.00"));
         when(transferOrderMapper.insert(any(WmsTransferOrder.class))).thenAnswer(invocation -> {
             WmsTransferOrder inserted = invocation.getArgument(0);
@@ -333,7 +333,7 @@ class WmsTransferServiceImplTest {
         when(storeWarehouseSupport.ensureWarehouse(FROM_STORE_ID)).thenReturn(warehouse(FROM_WAREHOUSE_ID));
         when(storeWarehouseSupport.ensureWarehouse(TO_STORE_ID)).thenReturn(warehouse(TO_WAREHOUSE_ID));
         when(productSupport.requireProducts(anyList(), anyString())).thenReturn(Map.of(21L, product(21L)));
-        when(inventoryMapper.selectOne(any())).thenReturn(inventory(21L, "10", "2"));
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(inventory(21L, "10", "2")));
 
         // 可用量校验发生在取操作人之前，不需要登录态
         BusinessException exception = assertThrows(BusinessException.class,

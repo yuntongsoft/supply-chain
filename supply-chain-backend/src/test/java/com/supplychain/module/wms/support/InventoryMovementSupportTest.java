@@ -1,5 +1,7 @@
 package com.supplychain.module.wms.support;
 
+import com.supplychain.common.exception.BusinessException;
+import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
 import com.supplychain.module.wms.entity.WmsInventoryLog;
@@ -12,15 +14,19 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 库存变动入口的成本落账：移动加权平均、出库取变动前均价、流水成本快照。
+ * 库存变动入口：按批次移动加权平均、先到期先出、可用量校验与流水成本快照。
  * 断言里的变动量写成 10.00 而不是 10，是台账数量 decimal(10,2) 的口径
  *
  * @author supply-chain
@@ -41,18 +47,17 @@ class InventoryMovementSupportTest {
     @Test
     void firstInboundShouldLandUnitCostAsInventoryAverage() {
         InventoryMovementSupport support = newSupport();
+        WmsInventory row = inventory(1L, null, "0", "0", null);
         when(inventoryMapper.selectOne(any())).thenReturn(null);
         when(inventoryMapper.insert(any(WmsInventory.class))).thenReturn(1);
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("0", "0"));
-        when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("10.00")), any())).thenReturn(1);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(row));
+        when(inventoryMapper.addQuantityById(eq(1L), eq(new BigDecimal("10.00")), any())).thenReturn(1);
 
         BigDecimal afterQty = support.move(cmd("10", "8.5"));
 
         assertEquals(0, afterQty.compareTo(new BigDecimal("10")));
-        verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("10.00"), new BigDecimal("8.5000"));
-        WmsInventoryLog log = capturedLog();
+        verify(inventoryMapper).addQuantityById(1L, new BigDecimal("10.00"), new BigDecimal("8.5000"));
+        WmsInventoryLog log = capturedLogs().get(0);
         assertDecimal("8.5", log.getUnitCost());
         assertDecimal("85.00", log.getCostAmount());
     }
@@ -60,16 +65,15 @@ class InventoryMovementSupportTest {
     @Test
     void secondInboundShouldWeightByExistingStockAmount() {
         InventoryMovementSupport support = newSupport();
-        when(inventoryMapper.selectOne(any())).thenReturn(inventory("10", "8"));
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("10", "8"));
-        when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("10.00")), any())).thenReturn(1);
+        WmsInventory row = inventory(1L, null, "10", "8", null);
+        when(inventoryMapper.selectOne(any())).thenReturn(row);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(row));
+        when(inventoryMapper.addQuantityById(eq(1L), eq(new BigDecimal("10.00")), any())).thenReturn(1);
 
         support.move(cmd("10", "10"));
 
-        verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("10.00"), new BigDecimal("9.0000"));
-        WmsInventoryLog log = capturedLog();
+        verify(inventoryMapper).addQuantityById(1L, new BigDecimal("10.00"), new BigDecimal("9.0000"));
+        WmsInventoryLog log = capturedLogs().get(0);
         assertDecimal("9", log.getUnitCost());
         assertDecimal("90.00", log.getCostAmount());
     }
@@ -77,16 +81,14 @@ class InventoryMovementSupportTest {
     @Test
     void outboundShouldKeepAverageAndLogBeforeCost() {
         InventoryMovementSupport support = newSupport();
-        when(inventoryMapper.selectOne(any())).thenReturn(inventory("20", "9"));
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("20", "9"));
-        when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("-5.00")), any())).thenReturn(1);
+        WmsInventory row = inventory(1L, null, "20", "9", null);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(row));
+        when(inventoryMapper.deductAvailableById(1L, new BigDecimal("-5.00"))).thenReturn(1);
 
         support.move(cmd("-5", null));
 
-        verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("-5.00"), new BigDecimal("9.0000"));
-        WmsInventoryLog log = capturedLog();
+        verify(inventoryMapper).deductAvailableById(1L, new BigDecimal("-5.00"));
+        WmsInventoryLog log = capturedLogs().get(0);
         assertDecimal("9", log.getUnitCost());
         assertDecimal("-45.00", log.getCostAmount());
     }
@@ -94,33 +96,116 @@ class InventoryMovementSupportTest {
     @Test
     void inboundWithoutPriceShouldKeepCurrentAverage() {
         InventoryMovementSupport support = newSupport();
-        when(inventoryMapper.selectOne(any())).thenReturn(inventory("10", "8"));
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(inventory("10", "8"));
-        when(inventoryMapper.updateQuantityAndCostIfEnough(eq(WAREHOUSE_ID), eq(PRODUCT_ID),
-                eq(new BigDecimal("5.00")), any())).thenReturn(1);
+        WmsInventory row = inventory(1L, null, "10", "8", null);
+        when(inventoryMapper.selectOne(any())).thenReturn(row);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(row));
+        when(inventoryMapper.addQuantityById(eq(1L), eq(new BigDecimal("5.00")), any())).thenReturn(1);
 
         support.move(cmd("5", null));
 
-        verify(inventoryMapper).updateQuantityAndCostIfEnough(WAREHOUSE_ID, PRODUCT_ID,
-                new BigDecimal("5.00"), new BigDecimal("8.0000"));
-        WmsInventoryLog log = capturedLog();
+        verify(inventoryMapper).addQuantityById(1L, new BigDecimal("5.00"), new BigDecimal("8.0000"));
+        WmsInventoryLog log = capturedLogs().get(0);
         assertDecimal("8", log.getUnitCost());
         assertDecimal("40.00", log.getCostAmount());
+    }
+
+    @Test
+    void outboundShouldConsumeEarlierExpiryFirstAcrossBatches() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory late = inventory(1L, "B-LATE", "10", "10", LocalDate.of(2027, 1, 1));
+        WmsInventory early = inventory(2L, "B-EARLY", "3", "12", LocalDate.of(2026, 12, 31));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(late, early));
+        when(inventoryMapper.deductAvailableById(eq(2L), any())).thenReturn(1);
+        when(inventoryMapper.deductAvailableById(eq(1L), any())).thenReturn(1);
+
+        InventoryMoveResult result = support.moveWithCost(cmd("-5", null));
+
+        verify(inventoryMapper).deductAvailableById(2L, new BigDecimal("-3.00"));
+        verify(inventoryMapper).deductAvailableById(1L, new BigDecimal("-2.00"));
+        assertEquals(2, result.getLines().size());
+        assertEquals("B-EARLY", result.getLines().get(0).getBatchNo());
+        assertEquals("B-LATE", result.getLines().get(1).getBatchNo());
+        assertDecimal("8", result.getAfterQty());
+        assertDecimal("-56.00", result.getCostAmount());
+        assertDecimal("11.2", result.getUnitCost());
+    }
+
+    @Test
+    void strictBatchShouldDeductOnlyThatBatch() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory late = inventory(1L, "B-LATE", "3", "10", LocalDate.of(2027, 1, 1));
+        WmsInventory early = inventory(2L, "B-EARLY", "10", "12", LocalDate.of(2026, 12, 31));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(late, early));
+        when(inventoryMapper.deductAvailableById(eq(1L), any())).thenReturn(1);
+
+        InventoryMoveResult result = support.moveWithCost(WmsInventoryMoveDTO.builder()
+                .warehouseId(WAREHOUSE_ID)
+                .storeId(STORE_ID)
+                .productId(PRODUCT_ID)
+                .productName("测试商品")
+                .changeType("7")
+                .changeQty(new BigDecimal("-2"))
+                .batchNo("B-LATE")
+                .forceBatch(true)
+                .build());
+
+        verify(inventoryMapper).deductAvailableById(1L, new BigDecimal("-2.00"));
+        verify(inventoryMapper, never()).deductAvailableById(eq(2L), any());
+        assertEquals(1, result.getLines().size());
+        assertDecimal("10", result.getLines().get(0).getUnitCost());
+    }
+
+    @Test
+    void insufficientAvailableShouldRejectBeforeAnyDeduction() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory row = inventory(1L, null, "1", "9", null);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(row));
+
+        assertThrows(BusinessException.class, () -> support.moveWithCost(cmd("-2", null)));
+
+        verify(inventoryMapper, never()).deductAvailableById(any(), any());
+    }
+
+    @Test
+    void realOutboundLogShouldRegisterRestoreQuota() {
+        InventoryMovementSupport support = newSupport();
+        WmsInventory row = inventory(1L, "B1", "10", "9", null);
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, PRODUCT_ID)).thenReturn(List.of(row));
+        when(inventoryMapper.deductAvailableById(eq(1L), any())).thenReturn(1);
+
+        support.moveWithCost(WmsInventoryMoveDTO.builder()
+                .warehouseId(WAREHOUSE_ID)
+                .storeId(STORE_ID)
+                .productId(PRODUCT_ID)
+                .productName("测试商品")
+                .changeType("7")
+                .changeQty(new BigDecimal("-2"))
+                .sourceItemId(77L)
+                .build());
+
+        WmsInventoryLog log = capturedLogs().get(0);
+        assertEquals(77L, log.getSourceItemId());
+        assertDecimal("0", log.getRestoredQty());
+        assertEquals("B1", log.getBatchNo());
     }
 
     private InventoryMovementSupport newSupport() {
         return new InventoryMovementSupport(inventoryMapper, inventoryLogMapper);
     }
 
-    private WmsInventory inventory(String quantity, String unitCost) {
+    private WmsInventory inventory(Long id, String batchNo, String quantity, String unitCost, LocalDate expiry) {
         WmsInventory inventory = new WmsInventory();
+        inventory.setId(id);
         inventory.setWarehouseId(WAREHOUSE_ID);
         inventory.setStoreId(STORE_ID);
         inventory.setProductId(PRODUCT_ID);
+        inventory.setBatchNo(batchNo);
         inventory.setProductName("测试商品");
         inventory.setQuantity(new BigDecimal(quantity));
         inventory.setLockedQty(BigDecimal.ZERO);
+        inventory.setAvailableQty(new BigDecimal(quantity));
         inventory.setUnitCost(new BigDecimal(unitCost));
+        inventory.setExpiryDate(expiry);
         return inventory;
     }
 
@@ -136,10 +221,10 @@ class InventoryMovementSupportTest {
                 .build();
     }
 
-    private WmsInventoryLog capturedLog() {
+    private List<WmsInventoryLog> capturedLogs() {
         ArgumentCaptor<WmsInventoryLog> captor = ArgumentCaptor.forClass(WmsInventoryLog.class);
-        verify(inventoryLogMapper).insert(captor.capture());
-        return captor.getValue();
+        verify(inventoryLogMapper, org.mockito.Mockito.atLeastOnce()).insert(captor.capture());
+        return captor.getAllValues();
     }
 
     private void assertDecimal(String expected, BigDecimal actual) {

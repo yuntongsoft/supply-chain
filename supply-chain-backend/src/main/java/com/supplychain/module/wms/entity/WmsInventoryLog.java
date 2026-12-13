@@ -7,11 +7,12 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
  * 库存流水实体类，对应 wms_inventory_log 表
- * 库存行的数量应恒等于该仓库+商品全部流水 change_qty 之和，账实核对以此为准
+ * 库存行的数量应恒等于该仓库+商品+批次全部流水 change_qty 之和，账实核对以此为准
  *
  * @author supply-chain
  * @since 2026-11-18
@@ -34,7 +35,7 @@ public class WmsInventoryLog extends BaseEntity {
     private Long storeId;
 
     /**
-     * 商品ID（关联product），与 warehouseId 共同定位受影响的库存行
+     * 商品ID（关联product），与 warehouseId、batchNo 共同定位受影响的库存行
      */
     @TableField("product_id")
     private Long productId;
@@ -56,6 +57,30 @@ public class WmsInventoryLog extends BaseEntity {
      */
     @TableField("unit")
     private String unit;
+
+    /**
+     * 批次号快照
+     */
+    @TableField("batch_no")
+    private String batchNo;
+
+    /**
+     * 生产日期快照
+     */
+    @TableField("production_date")
+    private LocalDate productionDate;
+
+    /**
+     * 有效期快照
+     */
+    @TableField("expiry_date")
+    private LocalDate expiryDate;
+
+    /**
+     * 原供应商快照
+     */
+    @TableField("supplier_id")
+    private Long supplierId;
 
     /**
      * 变动类型：1-6、14、16 为入库方向，7-13、15 为出库方向，与 StatusEnum.WmsChangeType 一致
@@ -110,6 +135,30 @@ public class WmsInventoryLog extends BaseEntity {
      */
     @TableField("source_no")
     private String sourceNo;
+
+    /**
+     * 来源单据明细ID；真实出库流水指向原明细，退货与作废按此回到原批次
+     */
+    @TableField("source_item_id")
+    private Long sourceItemId;
+
+    /**
+     * 该流水已恢复数量：NULL 表示历史行额度未核实，0 表示有明细可恢复但尚未恢复
+     */
+    @TableField("restored_qty")
+    private BigDecimal restoredQty;
+
+    /**
+     * 恢复关联的原出库流水ID
+     */
+    @TableField("original_log_id")
+    private Long originalLogId;
+
+    /**
+     * 恢复动作ID，与 originalLogId 组成同一动作唯一约束
+     */
+    @TableField("restore_action_id")
+    private Long restoreActionId;
 
     /**
      * 操作人ID

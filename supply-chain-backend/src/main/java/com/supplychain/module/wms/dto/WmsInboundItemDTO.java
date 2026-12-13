@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 入库明细行
@@ -32,6 +33,15 @@ public class WmsInboundItemDTO {
 
     @Schema(description = "计量单位，字典 product_unit")
     private String unit;
+
+    @Schema(description = "批次号，空为未分批")
+    private String batchNo;
+
+    @Schema(description = "生产日期")
+    private LocalDate productionDate;
+
+    @Schema(description = "有效期至")
+    private LocalDate expiryDate;
 
     @Schema(description = "应收数量，取采购明细数量")
     private BigDecimal expectedQty;

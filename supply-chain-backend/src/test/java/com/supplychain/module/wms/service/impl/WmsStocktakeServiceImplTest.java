@@ -134,9 +134,9 @@ class WmsStocktakeServiceImplTest {
         when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(stocktakeItemMapper.selectList(any())).thenReturn(items);
         when(inventoryMapper.selectCount(any())).thenReturn(1L);
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, 20L)).thenReturn(inventory(20L, "6"));
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, 21L)).thenReturn(inventory(21L, "12"));
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, 22L)).thenReturn(inventory(22L, "3"));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 20L)).thenReturn(List.of(inventory(20L, "6")));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 21L)).thenReturn(List.of(inventory(21L, "12")));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 22L)).thenReturn(List.of(inventory(22L, "3")));
         when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
 
         auditWithLogin(service, passAudit());
@@ -195,7 +195,7 @@ class WmsStocktakeServiceImplTest {
         when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(stocktakeItemMapper.selectList(any())).thenReturn(items);
         when(inventoryMapper.selectCount(any())).thenReturn(1L);
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, 21L)).thenReturn(inventory(21L, "9"));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 21L)).thenReturn(List.of(inventory(21L, "9")));
         doThrow(new BusinessException("INSUFFICIENT_STOCK", "商品[叶菜]库存不足"))
                 .when(inventoryMovementSupport).move(any(WmsInventoryMoveDTO.class));
 
@@ -215,7 +215,7 @@ class WmsStocktakeServiceImplTest {
         when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(stocktakeItemMapper.selectList(any())).thenReturn(items);
         when(inventoryMapper.selectCount(any())).thenReturn(1L);
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, 21L)).thenReturn(inventory(21L, "6"));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 21L)).thenReturn(List.of(inventory(21L, "6")));
         when(stocktakeOrderMapper.update(any(), any())).thenReturn(0);
 
         BusinessException exception = assertThrows(BusinessException.class, () -> auditWithLogin(service, passAudit()));
@@ -300,7 +300,7 @@ class WmsStocktakeServiceImplTest {
         when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(stocktakeItemMapper.selectList(any())).thenReturn(items);
         when(productSupport.requireProducts(any(), any())).thenReturn(Map.of(23L, product(23L, "2.00")));
-        when(inventoryMapper.selectOne(any())).thenReturn(inventory(23L, "1"));
+        when(inventoryMapper.selectList(any())).thenReturn(List.of(inventory(23L, "1")));
         when(productSupport.latestUnitPrice(WAREHOUSE_ID, 23L)).thenReturn(new BigDecimal("2.50"));
         when(stocktakeItemMapper.update(any(), any())).thenReturn(1);
         when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
@@ -403,7 +403,7 @@ class WmsStocktakeServiceImplTest {
         when(stocktakeOrderMapper.selectByIdForUpdate(ORDER_ID)).thenReturn(order);
         when(stocktakeItemMapper.selectList(any())).thenReturn(items);
         when(inventoryMapper.selectCount(any())).thenReturn(1L);
-        when(inventoryMapper.selectForUpdate(WAREHOUSE_ID, 21L)).thenReturn(inventory(21L, "8"));
+        when(inventoryMapper.selectAllForUpdate(WAREHOUSE_ID, 21L)).thenReturn(List.of(inventory(21L, "8")));
         when(inventoryMapper.selectList(any())).thenReturn(List.of(inventory(22L, "5")));
         when(stocktakeOrderMapper.update(any(), any())).thenReturn(1);
 

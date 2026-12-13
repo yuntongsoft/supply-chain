@@ -67,6 +67,12 @@ public class WmsWarehouse extends BaseEntity {
     private String status;
 
     /**
+     * 临期预警提前天数，0 表示不预警
+     */
+    @TableField("expiry_warn_days")
+    private Integer expiryWarnDays;
+
+    /**
      * 备注
      */
     @TableField("remark")

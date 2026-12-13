@@ -22,9 +22,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,16 +83,16 @@ public class WmsTransferSupport {
     }
 
     /**
-     * 调出仓库的可用量（在库减去在途占用），登记时用于提示，审核时由扣减环节强校验
+     * 调出仓库的可用量（在库减去在途占用），按批次汇总；登记时用于提示，审核时由扣减环节强校验
      */
     public BigDecimal availableQty(Long warehouseId, Long productId) {
-        WmsInventory inventory = inventoryMapper.selectOne(new LambdaQueryWrapper<WmsInventory>()
-                .eq(WmsInventory::getWarehouseId, warehouseId)
-                .eq(WmsInventory::getProductId, productId));
-        if (inventory == null) {
-            return BigDecimal.ZERO;
-        }
-        return nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty()));
+        return inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
+                        .eq(WmsInventory::getWarehouseId, warehouseId)
+                        .eq(WmsInventory::getProductId, productId))
+                .stream()
+                .map(inventory -> inventory.getAvailableQty() != null ? inventory.getAvailableQty()
+                        : nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /**
@@ -129,7 +131,7 @@ public class WmsTransferSupport {
     }
 
     /**
-     * 调出仓各商品的当前单位成本，用于调入仓按成本价入账
+     * 调出仓各商品的当前单位成本：按批次数量加权平均，用于调入仓按成本价入账
      */
     private Map<Long, BigDecimal> loadUnitCosts(Long warehouseId, List<WmsTransferItem> items) {
         List<Long> productIds = items.stream()
@@ -139,12 +141,23 @@ public class WmsTransferSupport {
         if (productIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        return inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
-                        .eq(WmsInventory::getWarehouseId, warehouseId)
-                        .in(WmsInventory::getProductId, productIds))
-                .stream()
-                .filter(inventory -> nvl(inventory.getUnitCost()).signum() > 0)
-                .collect(Collectors.toMap(WmsInventory::getProductId, WmsInventory::getUnitCost, (a, b) -> a));
+        Map<Long, BigDecimal> qtyMap = new HashMap<>();
+        Map<Long, BigDecimal> amountMap = new HashMap<>();
+        for (WmsInventory inventory : inventoryMapper.selectList(new LambdaQueryWrapper<WmsInventory>()
+                .eq(WmsInventory::getWarehouseId, warehouseId)
+                .in(WmsInventory::getProductId, productIds))) {
+            BigDecimal qty = nvl(inventory.getQuantity());
+            BigDecimal cost = nvl(inventory.getUnitCost());
+            if (qty.signum() <= 0 || cost.signum() <= 0) {
+                continue;
+            }
+            qtyMap.merge(inventory.getProductId(), qty, BigDecimal::add);
+            amountMap.merge(inventory.getProductId(), qty.multiply(cost), BigDecimal::add);
+        }
+        Map<Long, BigDecimal> result = new HashMap<>();
+        qtyMap.forEach((productId, qty) -> result.put(productId,
+                amountMap.get(productId).divide(qty, 4, RoundingMode.HALF_UP)));
+        return result;
     }
 
     /**

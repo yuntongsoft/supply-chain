@@ -8,9 +8,13 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 库存 Mapper 接口
+ * 库存行按「仓库 + 商品 + 批次」拆分，同一商品的多行必须一次性按 id 升序加锁，
+ * 既避免交叉审核死锁，也让先到期先出的扣减在同一份快照上完成
  *
  * @author supply-chain
  * @since 2026-11-18
@@ -19,46 +23,67 @@ import java.math.BigDecimal;
 public interface WmsInventoryMapper extends BaseMapper<WmsInventory> {
 
     /**
-     * 行锁读取库存行，串行化同一仓库同一商品的并发出入库
+     * 锁读同一仓库同一商品的全部批次行，按主键升序取锁
      */
     @Select("SELECT * FROM wms_inventory WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} "
-            + "AND deleted = 0 FOR UPDATE")
-    WmsInventory selectForUpdate(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
+            + "AND deleted = 0 ORDER BY id FOR UPDATE")
+    List<WmsInventory> selectAllForUpdate(@Param("warehouseId") Long warehouseId,
+                                          @Param("productId") Long productId);
 
     /**
-     * 按增量更新库存数量与单位成本并推进版本号；条件带上可用量校验（在库减去在途占用），
-     * 扣不够时返回 0 行而不是把可用量扣成负数
+     * 入库增量：数量与可用量同步增加，单位成本按批次移动加权平均重算
      *
      * @return 实际更新行数
      */
-    @Update("UPDATE wms_inventory SET quantity = quantity + #{deltaQty}, unit_cost = #{unitCost}, "
+    @Update("UPDATE wms_inventory SET quantity = quantity + #{deltaQty}, "
+            + "available_qty = available_qty + #{deltaQty}, unit_cost = #{unitCost}, "
             + "version = version + 1, update_time = NOW() "
-            + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0 "
-            + "AND quantity + #{deltaQty} >= locked_qty")
-    int updateQuantityAndCostIfEnough(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
-                                      @Param("deltaQty") BigDecimal deltaQty,
-                                      @Param("unitCost") BigDecimal unitCost);
+            + "WHERE id = #{id} AND deleted = 0")
+    int addQuantityById(@Param("id") Long id, @Param("deltaQty") BigDecimal deltaQty,
+                        @Param("unitCost") BigDecimal unitCost);
 
     /**
-     * 增加在途占用数量；占用不计入可用量，只做账面上的到货占位
-     *
-     * @return 实际更新行数，库存行不存在时返回 0
-     */
-    @Update("UPDATE wms_inventory SET locked_qty = locked_qty + #{qty}, version = version + 1, "
-            + "update_time = NOW() "
-            + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0")
-    int increaseLocked(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
-                       @Param("qty") BigDecimal qty);
-
-    /**
-     * 释放在途占用数量；带占用充足校验，重复解锁时返回 0 行
+     * 出库扣减：数量与可用量同步减少，可用量不足时返回 0 行而不是扣成负数
      *
      * @return 实际更新行数
      */
-    @Update("UPDATE wms_inventory SET locked_qty = locked_qty - #{qty}, version = version + 1, "
-            + "update_time = NOW() "
-            + "WHERE warehouse_id = #{warehouseId} AND product_id = #{productId} AND deleted = 0 "
-            + "AND locked_qty >= #{qty}")
-    int decreaseLocked(@Param("warehouseId") Long warehouseId, @Param("productId") Long productId,
-                       @Param("qty") BigDecimal qty);
+    @Update("UPDATE wms_inventory SET quantity = quantity + #{deltaQty}, "
+            + "available_qty = available_qty + #{deltaQty}, "
+            + "version = version + 1, update_time = NOW() "
+            + "WHERE id = #{id} AND deleted = 0 AND available_qty + #{deltaQty} >= 0")
+    int deductAvailableById(@Param("id") Long id, @Param("deltaQty") BigDecimal deltaQty);
+
+    /**
+     * 在途占用：锁定数量增加、可用量等额减少；可用量不足时返回 0 行
+     *
+     * @return 实际更新行数
+     */
+    @Update("UPDATE wms_inventory SET locked_qty = locked_qty + #{qty}, "
+            + "available_qty = available_qty - #{qty}, "
+            + "version = version + 1, update_time = NOW() "
+            + "WHERE id = #{id} AND deleted = 0 AND available_qty >= #{qty}")
+    int increaseLockedById(@Param("id") Long id, @Param("qty") BigDecimal qty);
+
+    /**
+     * 释放在途占用：锁定数量减少、可用量等额增加；占用不足时返回 0 行
+     *
+     * @return 实际更新行数
+     */
+    @Update("UPDATE wms_inventory SET locked_qty = locked_qty - #{qty}, "
+            + "available_qty = available_qty + #{qty}, "
+            + "version = version + 1, update_time = NOW() "
+            + "WHERE id = #{id} AND deleted = 0 AND locked_qty >= #{qty}")
+    int decreaseLockedById(@Param("id") Long id, @Param("qty") BigDecimal qty);
+
+    /**
+     * 补全批次元数据：同一批次行首次拿到生产日期、有效期或供应商时写入，已有值不覆盖
+     *
+     * @return 实际更新行数
+     */
+    @Update("UPDATE wms_inventory SET production_date = #{productionDate}, expiry_date = #{expiryDate}, "
+            + "supplier_id = #{supplierId}, update_time = NOW() "
+            + "WHERE id = #{id} AND deleted = 0")
+    int updateBatchMetaById(@Param("id") Long id, @Param("productionDate") LocalDate productionDate,
+                            @Param("expiryDate") LocalDate expiryDate,
+                            @Param("supplierId") Long supplierId);
 }

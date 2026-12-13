@@ -3,6 +3,7 @@ package com.supplychain.module.wms.support;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.util.DecimalScale;
+import com.supplychain.module.wms.dto.InventoryMoveLine;
 import com.supplychain.module.wms.dto.InventoryMoveResult;
 import com.supplychain.module.wms.dto.WmsInventoryMoveDTO;
 import com.supplychain.module.wms.entity.WmsInventory;
@@ -17,10 +18,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * 库存变动唯一入口：锁行、校验、改数量、写流水
+ * 库存行按「仓库 + 商品 + 批次」拆分，出库按有效期先到期先出跨批次扣减，
  * 业务代码不得绕过本类直接更新 wms_inventory，否则流水与库存数量会失去一致性
  *
  * @author supply-chain
@@ -33,6 +41,11 @@ public class InventoryMovementSupport {
 
     /** 成本单价精度，与 wms_inventory.unit_cost decimal(12,4) 一致 */
     private static final int COST_SCALE = 4;
+
+    /** 先到期先出：有效期升序、空值排后，同效期按主键升序 */
+    private static final Comparator<WmsInventory> FEFO = Comparator
+            .comparing(WmsInventory::getExpiryDate, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(WmsInventory::getId);
 
     private final WmsInventoryMapper inventoryMapper;
     private final WmsInventoryLogMapper inventoryLogMapper;
@@ -53,7 +66,7 @@ public class InventoryMovementSupport {
      * 销售出库要在同一事务里把成本落到销售明细，不能等事务提交后再回查流水
      *
      * @param cmd 变动参数，changeQty 带符号
-     * @return 变动后数量、本次成本单价与成本金额（带符号）
+     * @return 变动后数量、本次成本单价与成本金额（带符号），以及逐批次明细
      */
     @Transactional(rollbackFor = Exception.class)
     public InventoryMoveResult moveWithCost(WmsInventoryMoveDTO cmd) {
@@ -68,51 +81,140 @@ public class InventoryMovementSupport {
                     .afterQty(BigDecimal.ZERO)
                     .unitCost(BigDecimal.ZERO)
                     .costAmount(BigDecimal.ZERO)
+                    .lines(Collections.emptyList())
                     .build();
         }
 
-        // 无锁探测库存行：首笔入库先建行再锁读，避免对不存在的行加锁引发间隙锁死锁
-        WmsInventory probe = inventoryMapper.selectOne(new LambdaQueryWrapper<WmsInventory>()
-                .eq(WmsInventory::getWarehouseId, cmd.getWarehouseId())
-                .eq(WmsInventory::getProductId, cmd.getProductId()));
-        if (probe == null) {
-            try {
-                inventoryMapper.insert(buildBlankRow(cmd));
-            } catch (DuplicateKeyException ignored) {
-                // 并发首笔入库，另一路已建行
-            }
+        String batchNo = normalizeBatchNo(cmd.getBatchNo());
+        if (delta.signum() > 0) {
+            ensureInboundRow(cmd, batchNo);
         }
-        WmsInventory inventory = inventoryMapper.selectForUpdate(cmd.getWarehouseId(), cmd.getProductId());
-        if (inventory == null) {
+        List<WmsInventory> rows = inventoryMapper.selectAllForUpdate(cmd.getWarehouseId(), cmd.getProductId());
+        if (rows.isEmpty()) {
             throw new BusinessException("INSUFFICIENT_STOCK",
                     String.format("商品[%s]尚无库存记录，不能出库", cmd.getProductName()));
         }
+        return delta.signum() > 0
+                ? moveIn(cmd, rows, batchNo, delta)
+                : moveOut(cmd, rows, batchNo, delta);
+    }
 
-        BigDecimal beforeQty = inventory.getQuantity() == null ? BigDecimal.ZERO : inventory.getQuantity();
-        BigDecimal lockedQty = inventory.getLockedQty() == null ? BigDecimal.ZERO : inventory.getLockedQty();
-        BigDecimal beforeCost = nvlCost(inventory.getUnitCost());
-        BigDecimal availableQty = beforeQty.subtract(lockedQty);
-        BigDecimal afterQty = beforeQty.add(delta);
-        if (afterQty.compareTo(lockedQty) < 0) {
-            throw new BusinessException("INSUFFICIENT_STOCK",
-                    String.format("商品[%s]可用库存不足，当前可用 %s，本次需扣减 %s",
-                            cmd.getProductName(), availableQty.stripTrailingZeros().toPlainString(),
-                            delta.abs().stripTrailingZeros().toPlainString()));
-        }
+    /**
+     * 入库落账到指定批次：批次行不存在时先建行，再按批次移动加权平均重算成本
+     */
+    private InventoryMoveResult moveIn(WmsInventoryMoveDTO cmd, List<WmsInventory> rows,
+                                       String batchNo, BigDecimal delta) {
+        WmsInventory row = rows.stream()
+                .filter(item -> sameBatch(item.getBatchNo(), batchNo))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException("INVENTORY_ROW_MISSING",
+                        String.format("商品[%s]的批次[%s]库存行不存在，请重试", cmd.getProductName(), batchNo)));
+
+        BigDecimal beforeQty = nvl(row.getQuantity());
+        BigDecimal beforeCost = nvl(row.getUnitCost());
         BigDecimal afterCost = movingAverage(beforeQty, beforeCost, delta, cmd.getUnitCost());
-        if (inventoryMapper.updateQuantityAndCostIfEnough(cmd.getWarehouseId(), cmd.getProductId(),
-                delta, afterCost) == 0) {
-            throw new BusinessException("INSUFFICIENT_STOCK",
-                    String.format("商品[%s]可用库存不足，请刷新后重试", cmd.getProductName()));
+        if (inventoryMapper.addQuantityById(row.getId(), delta, afterCost) == 0) {
+            throw new BusinessException("INVENTORY_ROW_MISSING",
+                    String.format("商品[%s]库存行已变更，请刷新后重试", cmd.getProductName()));
         }
 
-        // 入库按入账后的新均价记成本，出库按出库前均价记成本
-        BigDecimal moveCost = delta.signum() > 0 ? afterCost : beforeCost;
-        BigDecimal costAmount = writeLog(cmd, beforeQty, delta, afterQty, moveCost);
+        LocalDate productionDate = cmd.getProductionDate() != null ? cmd.getProductionDate() : row.getProductionDate();
+        LocalDate expiryDate = cmd.getExpiryDate() != null ? cmd.getExpiryDate() : row.getExpiryDate();
+        Long supplierId = cmd.getSupplierId() != null ? cmd.getSupplierId() : row.getSupplierId();
+        if (!sameMeta(row, productionDate, expiryDate, supplierId)) {
+            inventoryMapper.updateBatchMetaById(row.getId(), productionDate, expiryDate, supplierId);
+        }
+
+        BigDecimal afterQty = beforeQty.add(delta);
+        BigDecimal costAmount = writeLog(cmd, batchNo, productionDate, expiryDate, supplierId,
+                beforeQty, delta, afterQty, afterCost);
+        InventoryMoveLine line = InventoryMoveLine.builder()
+                .batchNo(batchNo)
+                .productionDate(productionDate)
+                .expiryDate(expiryDate)
+                .changeQty(delta)
+                .beforeQty(beforeQty)
+                .afterQty(afterQty)
+                .unitCost(afterCost)
+                .costAmount(costAmount)
+                .build();
         return InventoryMoveResult.builder()
                 .afterQty(afterQty)
-                .unitCost(moveCost)
+                .unitCost(afterCost)
                 .costAmount(costAmount)
+                .lines(List.of(line))
+                .build();
+    }
+
+    /**
+     * 出库扣减：严格批次只扣该行，否则按先到期先出跨批次扣减并逐批次写流水
+     */
+    private InventoryMoveResult moveOut(WmsInventoryMoveDTO cmd, List<WmsInventory> rows,
+                                        String batchNo, BigDecimal delta) {
+        boolean exactBatch = Boolean.TRUE.equals(cmd.getForceBatch());
+        List<WmsInventory> candidates = new ArrayList<>();
+        for (WmsInventory row : rows) {
+            if (exactBatch && !sameBatch(row.getBatchNo(), batchNo)) {
+                continue;
+            }
+            if (availableOf(row).signum() > 0) {
+                candidates.add(row);
+            }
+        }
+        candidates.sort(FEFO);
+        BigDecimal totalBefore = rows.stream().map(row -> nvl(row.getQuantity()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal remaining = delta.abs();
+        BigDecimal totalCost = BigDecimal.ZERO;
+        BigDecimal availableSum = candidates.stream().map(this::availableOf)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 先按候选行合计校验，不足时整笔拒绝，避免扣掉一部分批次再抛异常
+        if (availableSum.compareTo(remaining) < 0) {
+            throw new BusinessException("INSUFFICIENT_STOCK",
+                    String.format("商品[%s]可用库存不足，当前可用 %s，本次需扣减 %s",
+                            cmd.getProductName(), plain(availableSum), plain(remaining)));
+        }
+        List<InventoryMoveLine> lines = new ArrayList<>();
+        for (WmsInventory row : candidates) {
+            if (remaining.signum() == 0) {
+                break;
+            }
+            BigDecimal take = DecimalScale.quantity(availableOf(row).min(remaining));
+            if (take.signum() <= 0) {
+                continue;
+            }
+            BigDecimal beforeQty = nvl(row.getQuantity());
+            BigDecimal unitCost = nvlCost(row.getUnitCost());
+            BigDecimal changeQty = take.negate();
+            if (inventoryMapper.deductAvailableById(row.getId(), changeQty) == 0) {
+                throw new BusinessException("INSUFFICIENT_STOCK",
+                        String.format("商品[%s]可用库存不足，请刷新后重试", cmd.getProductName()));
+            }
+            BigDecimal costAmount = writeLog(cmd, normalizeBatchNo(row.getBatchNo()),
+                    row.getProductionDate(), row.getExpiryDate(), row.getSupplierId(),
+                    beforeQty, changeQty, beforeQty.subtract(take), unitCost);
+            totalCost = totalCost.add(costAmount);
+            lines.add(InventoryMoveLine.builder()
+                    .batchNo(normalizeBatchNo(row.getBatchNo()))
+                    .productionDate(row.getProductionDate())
+                    .expiryDate(row.getExpiryDate())
+                    .changeQty(changeQty)
+                    .beforeQty(beforeQty)
+                    .afterQty(beforeQty.subtract(take))
+                    .unitCost(unitCost)
+                    .costAmount(costAmount)
+                    .build());
+            remaining = remaining.subtract(take);
+        }
+        BigDecimal afterQty = totalBefore.add(delta);
+        BigDecimal unitCost = delta.abs().signum() == 0 ? BigDecimal.ZERO
+                : totalCost.abs().divide(delta.abs(), COST_SCALE, RoundingMode.HALF_UP);
+        return InventoryMoveResult.builder()
+                .afterQty(afterQty)
+                .unitCost(unitCost)
+                .costAmount(totalCost)
+                .lines(lines)
                 .build();
     }
 
@@ -133,7 +235,8 @@ public class InventoryMovementSupport {
 
     /**
      * 在途占用：调拨审核时把调入数量标记为不可用，收货确认后释放。
-     * 占用只影响可用量，不改在库数量，因此不写流水；调用方须在本次事务内先对同一库存行完成入库变动
+     * 占用只影响可用量，不改在库数量，因此不写流水；调用方须在本次事务内先对同一库存行完成入库变动。
+     * 未指定批次时按先到期先出占用，指定批次时只占用该批次
      *
      * @param warehouseId 库存行所在仓库
      * @param productId   商品ID
@@ -142,12 +245,51 @@ public class InventoryMovementSupport {
      */
     @Transactional(rollbackFor = Exception.class)
     public void lockInTransit(Long warehouseId, Long productId, String productName, BigDecimal qty) {
+        lockInTransit(warehouseId, productId, productName, qty, null);
+    }
+
+    /**
+     * 指定批次的在途占用，批次为空表示不限定批次
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void lockInTransit(Long warehouseId, Long productId, String productName, BigDecimal qty,
+                              String batchNo) {
         if (qty == null || qty.signum() <= 0) {
             throw new BusinessException("WMS_LOCK_PARAM_INVALID", "在途占用数量必须大于 0");
         }
-        if (inventoryMapper.increaseLocked(warehouseId, productId, qty) == 0) {
+        List<WmsInventory> rows = inventoryMapper.selectAllForUpdate(warehouseId, productId);
+        if (rows.isEmpty()) {
             throw new BusinessException("INVENTORY_LOCK_FAILED",
                     String.format("商品[%s]缺少库存行，无法登记在途占用", productName));
+        }
+        String targetBatch = normalizeBatchNo(batchNo);
+        boolean exactBatch = batchNo != null;
+        List<WmsInventory> candidates = new ArrayList<>();
+        for (WmsInventory row : rows) {
+            if ((!exactBatch || sameBatch(row.getBatchNo(), targetBatch)) && availableOf(row).signum() > 0) {
+                candidates.add(row);
+            }
+        }
+        candidates.sort(FEFO);
+
+        BigDecimal remaining = DecimalScale.quantity(qty);
+        for (WmsInventory row : candidates) {
+            if (remaining.signum() == 0) {
+                break;
+            }
+            BigDecimal take = DecimalScale.quantity(availableOf(row).min(remaining));
+            if (take.signum() <= 0) {
+                continue;
+            }
+            if (inventoryMapper.increaseLockedById(row.getId(), take) == 0) {
+                throw new BusinessException("INVENTORY_LOCK_FAILED",
+                        String.format("商品[%s]可用库存不足，无法登记在途占用", productName));
+            }
+            remaining = remaining.subtract(take);
+        }
+        if (remaining.signum() > 0) {
+            throw new BusinessException("INVENTORY_LOCK_FAILED",
+                    String.format("商品[%s]可用库存不足，无法登记在途占用", productName));
         }
     }
 
@@ -161,36 +303,103 @@ public class InventoryMovementSupport {
      */
     @Transactional(rollbackFor = Exception.class)
     public void unlockInTransit(Long warehouseId, Long productId, String productName, BigDecimal qty) {
+        unlockInTransit(warehouseId, productId, productName, qty, null);
+    }
+
+    /**
+     * 指定批次的在途释放，批次为空表示不限定批次
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void unlockInTransit(Long warehouseId, Long productId, String productName, BigDecimal qty,
+                                String batchNo) {
         if (qty == null || qty.signum() <= 0) {
             throw new BusinessException("WMS_LOCK_PARAM_INVALID", "在途释放数量必须大于 0");
         }
-        if (inventoryMapper.decreaseLocked(warehouseId, productId, qty) == 0) {
+        List<WmsInventory> rows = inventoryMapper.selectAllForUpdate(warehouseId, productId);
+        String targetBatch = normalizeBatchNo(batchNo);
+        boolean exactBatch = batchNo != null;
+        List<WmsInventory> candidates = new ArrayList<>();
+        for (WmsInventory row : rows) {
+            if ((!exactBatch || sameBatch(row.getBatchNo(), targetBatch)) && nvl(row.getLockedQty()).signum() > 0) {
+                candidates.add(row);
+            }
+        }
+        candidates.sort(FEFO);
+
+        BigDecimal remaining = DecimalScale.quantity(qty);
+        for (WmsInventory row : candidates) {
+            if (remaining.signum() == 0) {
+                break;
+            }
+            BigDecimal take = DecimalScale.quantity(nvl(row.getLockedQty()).min(remaining));
+            if (take.signum() <= 0) {
+                continue;
+            }
+            if (inventoryMapper.decreaseLockedById(row.getId(), take) == 0) {
+                throw new BusinessException("INVENTORY_UNLOCK_FAILED",
+                        String.format("商品[%s]在途占用不足，请刷新后重试", productName));
+            }
+            remaining = remaining.subtract(take);
+        }
+        if (remaining.signum() > 0) {
             throw new BusinessException("INVENTORY_UNLOCK_FAILED",
                     String.format("商品[%s]在途占用不足，请刷新后重试", productName));
         }
     }
 
     /**
+     * 入库前先确认批次行存在：无锁探测后再插入，避免对不存在的行加锁引发间隙锁死锁
+     */
+    private void ensureInboundRow(WmsInventoryMoveDTO cmd, String batchNo) {
+        if (probeRow(cmd.getWarehouseId(), cmd.getProductId(), batchNo) != null) {
+            return;
+        }
+        try {
+            inventoryMapper.insert(buildBlankRow(cmd, batchNo));
+        } catch (DuplicateKeyException ignored) {
+            // 并发首笔入库，另一路已建行
+        }
+    }
+
+    private WmsInventory probeRow(Long warehouseId, Long productId, String batchNo) {
+        LambdaQueryWrapper<WmsInventory> wrapper = new LambdaQueryWrapper<WmsInventory>()
+                .eq(WmsInventory::getWarehouseId, warehouseId)
+                .eq(WmsInventory::getProductId, productId);
+        if (batchNo == null || batchNo.isEmpty()) {
+            wrapper.and(q -> q.isNull(WmsInventory::getBatchNo).or().eq(WmsInventory::getBatchNo, ""));
+        } else {
+            wrapper.eq(WmsInventory::getBatchNo, batchNo);
+        }
+        return inventoryMapper.selectOne(wrapper);
+    }
+
+    /**
      * 新建库存行时用变动来源的商品快照，后续商品资料变更不影响已有库存行
      */
-    private WmsInventory buildBlankRow(WmsInventoryMoveDTO cmd) {
+    private WmsInventory buildBlankRow(WmsInventoryMoveDTO cmd, String batchNo) {
         WmsInventory inventory = new WmsInventory();
         inventory.setWarehouseId(cmd.getWarehouseId());
         inventory.setStoreId(cmd.getStoreId());
         inventory.setProductId(cmd.getProductId());
+        inventory.setBatchNo(batchNo);
         inventory.setProductCode(nullToEmpty(cmd.getProductCode()));
         inventory.setProductName(nullToEmpty(cmd.getProductName()));
         inventory.setSpecification(nullToEmpty(cmd.getSpecification()));
         inventory.setUnit(nullToEmpty(cmd.getUnit()));
         inventory.setQuantity(BigDecimal.ZERO);
         inventory.setLockedQty(BigDecimal.ZERO);
+        inventory.setAvailableQty(BigDecimal.ZERO);
         inventory.setUnitCost(BigDecimal.ZERO);
+        inventory.setProductionDate(cmd.getProductionDate());
+        inventory.setExpiryDate(cmd.getExpiryDate());
+        inventory.setSupplierId(cmd.getSupplierId());
         inventory.setVersion(0);
         return inventory;
     }
 
-    private BigDecimal writeLog(WmsInventoryMoveDTO cmd, BigDecimal beforeQty, BigDecimal delta,
-                                BigDecimal afterQty, BigDecimal unitCost) {
+    private BigDecimal writeLog(WmsInventoryMoveDTO cmd, String batchNo, LocalDate productionDate,
+                                LocalDate expiryDate, Long supplierId, BigDecimal beforeQty,
+                                BigDecimal delta, BigDecimal afterQty, BigDecimal unitCost) {
         WmsInventoryLog entity = new WmsInventoryLog();
         entity.setWarehouseId(cmd.getWarehouseId());
         entity.setStoreId(cmd.getStoreId());
@@ -198,6 +407,10 @@ public class InventoryMovementSupport {
         entity.setProductCode(nullToEmpty(cmd.getProductCode()));
         entity.setProductName(nullToEmpty(cmd.getProductName()));
         entity.setUnit(nullToEmpty(cmd.getUnit()));
+        entity.setBatchNo(nullToEmpty(batchNo));
+        entity.setProductionDate(productionDate);
+        entity.setExpiryDate(expiryDate);
+        entity.setSupplierId(supplierId);
         entity.setChangeType(cmd.getChangeType());
         entity.setChangeQty(delta);
         entity.setBeforeQty(beforeQty);
@@ -207,6 +420,13 @@ public class InventoryMovementSupport {
         entity.setSourceType(nullToEmpty(cmd.getSourceType()));
         entity.setSourceId(cmd.getSourceId());
         entity.setSourceNo(nullToEmpty(cmd.getSourceNo()));
+        entity.setSourceItemId(cmd.getSourceItemId());
+        // 真实出库流水登记恢复额度；退回与作废产生的补货流水不带额度
+        if (cmd.getSourceItemId() != null && cmd.getOriginalLogId() == null) {
+            entity.setRestoredQty(BigDecimal.ZERO);
+        }
+        entity.setOriginalLogId(cmd.getOriginalLogId());
+        entity.setRestoreActionId(cmd.getRestoreActionId());
         entity.setOperatorId(cmd.getOperatorId());
         entity.setOperatorName(nullToEmpty(cmd.getOperatorName()));
         entity.setOperateTime(cmd.getOperateTime() != null ? cmd.getOperateTime() : LocalDateTime.now());
@@ -215,8 +435,41 @@ public class InventoryMovementSupport {
         return entity.getCostAmount();
     }
 
+    private boolean sameMeta(WmsInventory row, LocalDate productionDate, LocalDate expiryDate, Long supplierId) {
+        return Objects.equals(row.getProductionDate(), productionDate)
+                && Objects.equals(row.getExpiryDate(), expiryDate)
+                && Objects.equals(row.getSupplierId(), supplierId);
+    }
+
+    private boolean sameBatch(String rowBatchNo, String batchNo) {
+        return normalizeBatchNo(rowBatchNo).equals(normalizeBatchNo(batchNo));
+    }
+
+    private String normalizeBatchNo(String batchNo) {
+        if (batchNo == null) {
+            return "";
+        }
+        String trimmed = batchNo.trim();
+        return trimmed.isEmpty() ? "" : trimmed;
+    }
+
+    private BigDecimal availableOf(WmsInventory inventory) {
+        if (inventory.getAvailableQty() != null) {
+            return inventory.getAvailableQty();
+        }
+        return nvl(inventory.getQuantity()).subtract(nvl(inventory.getLockedQty()));
+    }
+
+    private String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
     private String nullToEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    private BigDecimal nvl(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private BigDecimal nvlCost(BigDecimal value) {

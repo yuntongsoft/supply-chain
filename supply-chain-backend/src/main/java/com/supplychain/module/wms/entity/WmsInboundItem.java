@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 入库明细实体类，对应 wms_inbound_item 表
@@ -67,6 +68,24 @@ public class WmsInboundItem extends BaseEntity {
      */
     @TableField("unit")
     private String unit;
+
+    /**
+     * 批次号快照
+     */
+    @TableField("batch_no")
+    private String batchNo;
+
+    /**
+     * 生产日期快照
+     */
+    @TableField("production_date")
+    private LocalDate productionDate;
+
+    /**
+     * 有效期快照
+     */
+    @TableField("expiry_date")
+    private LocalDate expiryDate;
 
     /**
      * 应收数量，取采购明细数量
