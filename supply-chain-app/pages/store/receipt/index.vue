@@ -101,6 +101,11 @@
                 :class="receiveDiffClass(item)"
             >{{ receiveDiffLabel(item) }}（预计 {{ expectedQty(item) }}{{ unitOf(item) }}）</text>
 
+            <!-- 已收货展示当时登记的生产日期与推算出的有效期 -->
+            <text v-if="isOrderReceived(order) && item.productionDate" class="batch-line">
+              生产日期 {{ item.productionDate }}<text v-if="item.expiryDate"> · 效期至 {{ item.expiryDate }}</text>
+            </text>
+
             <!-- 验收结果：门店现场点数，不合格必须说明破损量与差异原因，总部据此对账 -->
             <view v-if="!isOrderReceived(order)" class="accept-block">
               <view class="accept-row">
@@ -139,6 +144,19 @@
                 >
                   <view class="accept-picker" :class="{ placeholder: !item.diffReason }">
                     {{ item.diffReason || '请选择（短缺/破损等）' }}
+                  </view>
+                </picker>
+              </view>
+              <view class="accept-row">
+                <text class="accept-label">生产日期</text>
+                <picker
+                    mode="date"
+                    :value="item.productionDate || todayStr"
+                    :end="todayStr"
+                    @change="onProductionDateChange($event, item)"
+                >
+                  <view class="accept-picker" :class="{ placeholder: !item.productionDate }">
+                    {{ item.productionDate || '选填，填后按保质期推算效期' }}
                   </view>
                 </picker>
               </view>
@@ -351,7 +369,8 @@ function snapshotEditable(item) {
     actualNetWeight: item.actualNetWeight,
     qualityStatus: item.qualityStatus,
     damagedQuantity: item.damagedQuantity,
-    diffReason: item.diffReason
+    diffReason: item.diffReason,
+    productionDate: item.productionDate
   }
 }
 
@@ -451,7 +470,9 @@ async function fetchPendingList(isLoadMore = false) {
                 ? 'UNQUALIFIED' : 'QUALIFIED',
             // 已收货保留服务端登记的破损数量，未收货时为空表示未登记
             damagedQuantity: received ? (item.damagedQuantity ?? '') : '',
-            diffReason: ''
+            diffReason: '',
+            // 生产日期选填，提交后由后端按商品保质期推算有效期
+            productionDate: received ? (item.productionDate || '') : ''
           }))
 
         return {
@@ -605,6 +626,14 @@ function statusTagClass(status) {
 /** 差异原因选项：与总部对账口径保持一致 */
 const DIFF_REASONS = ['短缺', '破损', '过期', '质量不符', '其他']
 
+// 生产日期选择器的上限：日期选择器只认 yyyy-MM-dd，后端同时用 @PastOrPresent 兜底
+const todayStr = (() => {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+})()
+
 /**
  * 切换单个商品的验收结果
  */
@@ -645,6 +674,10 @@ function diffReasonIndex(item) {
 
 function onDiffReasonChange(event, item) {
   item.diffReason = DIFF_REASONS[Number(event.detail.value)] || ''
+}
+
+function onProductionDateChange(event, item) {
+  item.productionDate = event.detail.value || ''
 }
 
 /**
@@ -722,6 +755,8 @@ async function handleConfirmReceive(order) {
               damagedQuantity: item.damagedQuantity === '' || item.damagedQuantity === null
                   ? null : parseFloat(item.damagedQuantity),
               diffReason: item.diffReason || null,
+              // 生产日期选填，不填则入库时不算有效期
+              productionDate: item.productionDate || null,
               // 包装物核对数据
               actualContainerQuantity: item.actualContainerQuantity ? parseFloat(item.actualContainerQuantity) : null,
               actualGrossWeight: item.actualGrossWeight ? parseFloat(item.actualGrossWeight) : null,
@@ -1006,6 +1041,13 @@ onShow(onPageShow)
 
 .diff-short { color: #d64545; }
 .diff-over { color: #b45309; }
+
+.batch-line {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #8a94a6;
+}
 
 .qty-receive {
   display: flex;

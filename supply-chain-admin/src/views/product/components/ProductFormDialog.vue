@@ -57,12 +57,17 @@
         </el-col>
       </el-row>
       <el-row :gutter="20">
-        <el-col :span="12">
+        <el-col :span="8">
           <el-form-item label="参考价(元)" prop="referencePrice">
             <el-input-number v-model="form.referencePrice" :min="0" :precision="4" :step="0.1" style="width:100%" controls-position="right" />
           </el-form-item>
         </el-col>
-        <el-col :span="12">
+        <el-col :span="8">
+          <el-form-item label="保质期(天)">
+            <el-input-number v-model="form.validDays" :min="1" :precision="0" :step="1" style="width:100%" controls-position="right" placeholder="不填不推算" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="8">
           <el-form-item label="状态">
             <el-switch v-model="form.status" active-value="0" inactive-value="1" active-text="启用" inactive-text="禁用" />
           </el-form-item>
@@ -96,6 +101,7 @@ interface ProductItem {
   unit: string
   categoryId: number
   referencePrice: number
+  validDays?: number | null
   status: string
   remark?: string
 }
@@ -128,6 +134,7 @@ const form = reactive({
   unit: '',
   categoryId: null as number | null,
   referencePrice: 0,
+  validDays: null as number | null,
   status: '0',
   remark: '',
 })
@@ -199,6 +206,7 @@ watch(() => props.visible, (val) => {
       unit: props.product.unit || '',
       categoryId: props.product.categoryId || null,
       referencePrice: props.product.referencePrice || 0,
+      validDays: props.product.validDays ?? null,
       status: props.product.status ?? '0',
       remark: props.product.remark || '',
     })
@@ -211,6 +219,7 @@ watch(() => props.visible, (val) => {
       unit: '',
       categoryId: null,
       referencePrice: 0,
+      validDays: null,
       status: '0',
       remark: '',
     })
@@ -236,6 +245,7 @@ const handleSave = async () => {
         unit: form.unit,
         categoryId: form.categoryId ?? undefined,
         referencePrice: form.referencePrice,
+        validDays: form.validDays ?? undefined,
         remark: form.remark,
         status: form.status
       })
@@ -249,6 +259,7 @@ const handleSave = async () => {
         unit: form.unit,
         categoryId: form.categoryId ?? undefined,
         referencePrice: form.referencePrice,
+        validDays: form.validDays ?? undefined,
         remark: form.remark,
         status: form.status,
       })

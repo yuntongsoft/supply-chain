@@ -412,10 +412,10 @@ export const productApi = {
   getList(params: { categoryId?: number; keyword?: string; status?: string; pageNum?: number; pageSize?: number; excludeStoreId?: number }) {
     return request.get('/product/list', { params })
   },
-  save(data: { productName: string; productCode?: string; brand?: string; specification?: string; unit?: string; categoryId?: number; referencePrice?: number; remark?: string; status?: string }) {
+  save(data: { productName: string; productCode?: string; brand?: string; specification?: string; unit?: string; categoryId?: number; referencePrice?: number; validDays?: number; remark?: string; status?: string }) {
     return request.post('/product/save', data)
   },
-  update(data: { id: number; productName?: string; brand?: string; specification?: string; unit?: string; categoryId?: number; referencePrice?: number; remark?: string; status?: string }) {
+  update(data: { id: number; productName?: string; brand?: string; specification?: string; unit?: string; categoryId?: number; referencePrice?: number; validDays?: number; remark?: string; status?: string }) {
     return request.put('/product/update', data)
   },
   delete(id: number) {

@@ -1,6 +1,7 @@
 package com.supplychain.module.product.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.supplychain.common.exception.BusinessException;
 import com.supplychain.common.dto.PageParam;
@@ -189,6 +190,12 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public void update(Product product) {
         productMapper.updateById(product);
+        // updateById 跳过 null 字段，表单把保质期清空时要显式落库，否则旧值会继续参与效期推算
+        if (product.getValidDays() == null) {
+            productMapper.update(null, new LambdaUpdateWrapper<Product>()
+                    .eq(Product::getId, product.getId())
+                    .set(Product::getValidDays, null));
+        }
     }
 
     /**

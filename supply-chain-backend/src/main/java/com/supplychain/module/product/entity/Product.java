@@ -3,6 +3,7 @@ package com.supplychain.module.product.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.supplychain.common.entity.BaseEntity;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -65,6 +66,7 @@ public class Product extends BaseEntity {
     /**
      * 保质期天数；为空表示收货时不自动推算有效期
      */
+    @Min(value = 1, message = "保质期天数至少为 1 天")
     @TableField("valid_days")
     private Integer validDays;
 
