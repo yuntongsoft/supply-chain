@@ -1,6 +1,6 @@
 # 开发指南
 
-面向新贡献者和 AI 编码助手。功能清单、业务规则与迭代规划以根目录 [README.md](README.md) 为准；`supply-chain-backend/README.md` 是旧版说明，版本号和目录结构已过期，不要引用。
+面向新贡献者，功能清单、业务规则与迭代规划以根目录 [README.md](README.md) 为准；`supply-chain-backend/README.md` 是旧版说明，版本号和目录结构已过期，不要引用。
 
 ## 仓库结构
 
