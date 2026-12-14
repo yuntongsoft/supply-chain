@@ -1,5 +1,9 @@
 # 开源多门店采购协同 + 门店仓两本流水｜AI 只起草不提交
-
+ <p align="center">
+    <a href="https://atomgit.com/Liushengdong123/supply-chain"><img alt="AtomGit Star" src="https://atomgit.com/Liushengdong123/supply-chain/star/badge.svg"></a>
+    <a href="https://atomgit.com/Liushengdong123/supply-chain"><img alt="AtomGit Fork" src="https://atomgit.com/Liushengdong123/supply-chain/fork/badge.svg"></a>
+    <a href="https://atomgit.com/Liushengdong123/supply-chain"><img alt="AtomGit Download" src="https://atomgit.com/Liushengdong123/supply-chain/download/badge.svg"></a>
+</p>
 服务有多家门店、总部统一采购的连锁：门店要货、需求汇总、询价报价、采购下单、配货发货、收货与异常是一条链路；门店仓的入库、出库、盘点、调拨、库存流水与成本，销售和退货毛利，采购产生的应付与结算，都落在这条链路后面。后端是 Spring Boot 3 单体，前端有 Vue 3 管理后台和门店端、供应商端两个 uni-app 小程序。
 
 采购、仓储、销售三段，加库存和应付两本流水，就是它的全部范围：库存粒度到门店仓、商品和系统生成的批次，批次带生产日期与有效期，出库按先到期先出，不做库位和货架；资金只到应付，没有总账凭证、没有应收、没有生产计划。
