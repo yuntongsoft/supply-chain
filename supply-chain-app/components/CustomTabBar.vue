@@ -14,8 +14,8 @@
           class="tab-icon"
           :name="item.icon"
           :size="44"
-          :color="currentPath === item.pagePath ? '#3b5bdb' : '#9aa3b2'"
-          :stroke="currentPath === item.pagePath ? 2.3 : 2"
+          :color="currentPath === item.pagePath ? '#3b5bdb' : '#667085'"
+          :stroke="currentPath === item.pagePath ? 2.2 : 2"
         />
         <text class="tab-text">{{ item.text }}</text>
       </view>
@@ -57,7 +57,7 @@ const supplierTabs = [
 const storeTabs = [
   { pagePath: '/pages/store/home/index', text: '首页', icon: 'home' },
   { pagePath: '/pages/store/index/index', text: '要货', icon: 'clipboard-plus' },
-  { pagePath: '/pages/store/inquiry/index', text: '进度', icon: 'truck' },
+  { pagePath: '/pages/store/inquiry/index', text: '进度', icon: 'chart' },
   { pagePath: '/pages/store/receipt/index', text: '收货', icon: 'receipt' },
   { pagePath: '/pages/store/mine/index', text: '我的', icon: 'user' }
 ]
@@ -96,15 +96,15 @@ defineExpose({ onPageShow: syncPath })
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 999;
+  z-index: 900;
   box-sizing: border-box;
   /* 半透明 + 模糊让下方内容透上来，层次比纯白平涂更轻；
      旧版安卓 WebView 不支持 backdrop-filter 时靠 0.94 的白底兜底 */
   background: rgba(255, 255, 255, 0.94);
   -webkit-backdrop-filter: blur(24rpx) saturate(180%);
   backdrop-filter: blur(24rpx) saturate(180%);
-  border-top: 1rpx solid rgba(17, 24, 39, 0.06);
-  box-shadow: 0 -8rpx 28rpx rgba(17, 24, 39, 0.06);
+  /* 只留一道发丝线收口，再叠投影会和内容滚动时的阴影打架 */
+  border-top: 1rpx solid rgba(17, 24, 39, 0.07);
 }
 
 .tabbar-inner {
@@ -129,8 +129,7 @@ defineExpose({ onPageShow: syncPath })
   justify-content: center;
   height: 88rpx;
   margin: 0 6rpx;
-  border-radius: 24rpx;
-  transition: background-color 0.22s ease, transform 0.12s ease;
+  transition: transform 0.12s ease;
 }
 
 /* 小程序不支持 :active 伪类，统一用 hover-class 做按压缩放 */
@@ -138,19 +137,11 @@ defineExpose({ onPageShow: syncPath })
   transform: scale(0.94);
 }
 
-/* 选中态用淡色胶囊承载，比只换文字颜色更明确 */
-.tab-item.active {
-  background: rgba(59, 91, 219, 0.08);
-}
-
-/* 图标尺寸由 ScIcon 的行内 style 给出，这里只负责选中态位移 */
+/* 选中态只换颜色与线宽，不加整块底、不缩放图标：
+   底块会把图标和文字裹成一颗大按钮，5 个 tab 时更挤；
+   缩放会让图标与文字的间距在切换瞬间抖一下 */
 .tab-icon {
   display: flex;
-  transition: transform 0.22s ease;
-}
-
-.tab-item.active .tab-icon {
-  transform: translateY(-1rpx) scale(1.08);
 }
 
 /* 用 margin 代替 flex gap：旧版安卓 WebView / 小程序不支持 gap 时会图标文字相贴 */
@@ -158,10 +149,9 @@ defineExpose({ onPageShow: syncPath })
   margin-top: 6rpx;
   font-size: 20rpx;
   line-height: 1.2;
-  color: #9aa3b2;
+  color: #667085;
   font-weight: 500;
   white-space: nowrap;
-  transition: color 0.22s ease;
 }
 
 .tab-item.active .tab-text {
