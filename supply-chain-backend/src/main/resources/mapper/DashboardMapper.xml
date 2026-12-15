@@ -130,15 +130,16 @@
 
     <!--
       采购趋势：待审核(9)/已驳回(10)/已作废(11) 未进入履约，不能算成一笔采购。
+      归期取承诺时刻（审核通过优先，定标建单取建单时刻），与报表「进入履约」同源。
       分桶表达式由 Service 判定：跨自然年的按日区间必须带上年来格式化，否则 '%m-%d'
       会把两个 12-05 归进同一格，排序也会把 12 月排到 1 月后面。
     -->
     <select id="getTrendData" resultType="java.util.HashMap">
         SELECT
         <choose>
-            <when test="byMonth">DATE_FORMAT(create_time, '%Y-%m')</when>
-            <when test="withYear">DATE_FORMAT(create_time, '%Y-%m-%d')</when>
-            <otherwise>DATE_FORMAT(create_time, '%m-%d')</otherwise>
+            <when test="byMonth">DATE_FORMAT(COALESCE(audit_time, create_time), '%Y-%m')</when>
+            <when test="withYear">DATE_FORMAT(COALESCE(audit_time, create_time), '%Y-%m-%d')</when>
+            <otherwise>DATE_FORMAT(COALESCE(audit_time, create_time), '%m-%d')</otherwise>
         </choose>
             AS bucket,
             COUNT(*) AS quantity,
@@ -146,7 +147,7 @@
         FROM purchase_order
         WHERE deleted = 0
           AND status NOT IN ('9', '10', '11')
-          AND create_time BETWEEN #{start} AND #{end}
+          AND COALESCE(audit_time, create_time) BETWEEN #{start} AND #{end}
         GROUP BY bucket
         ORDER BY bucket ASC
     </select>

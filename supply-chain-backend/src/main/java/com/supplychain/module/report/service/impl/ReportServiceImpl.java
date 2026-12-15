@@ -88,6 +88,7 @@ public class ReportServiceImpl implements ReportService {
         Long activeStoreCount = storeMapper.selectCount(
                 new LambdaQueryWrapper<Store>().eq(Store::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
 
+        // 要货单没有事件时间列，只能按建档时刻归期
         Long totalRequestCount = purchaseRequestMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseRequest>()
                         .between(PurchaseRequest::getCreateTime, start, end));
@@ -349,6 +350,7 @@ public class ReportServiceImpl implements ReportService {
         Long activeSupplierCount = supplierMapper.selectCount(
                 new LambdaQueryWrapper<Supplier>().eq(Supplier::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
 
+        // 供应商档案没有审核时间列，只能按建档时刻归期
         Long newSupplierCount = supplierMapper.selectCount(
                 new LambdaQueryWrapper<Supplier>().between(Supplier::getCreateTime, start, end));
 

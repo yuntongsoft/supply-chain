@@ -157,11 +157,18 @@ class DashboardSqlParityTest {
     @Test
     void trendBucketsFollowTheGranularityTheServicePicks() {
         assertTrue(flatten(boundSql("getTrendData", trendParams(true, false)))
-                .contains("DATE_FORMAT(create_time, '%Y-%m')"), "按月分桶没有用年-月格式");
+                .contains("DATE_FORMAT(COALESCE(audit_time, create_time), '%Y-%m')"), "按月分桶没有用年-月格式");
         assertTrue(flatten(boundSql("getTrendData", trendParams(false, true)))
-                .contains("DATE_FORMAT(create_time, '%Y-%m-%d')"), "跨年按日分桶没有带年份");
+                .contains("DATE_FORMAT(COALESCE(audit_time, create_time), '%Y-%m-%d')"), "跨年按日分桶没有带年份");
         assertTrue(flatten(boundSql("getTrendData", trendParams(false, false)))
-                .contains("DATE_FORMAT(create_time, '%m-%d')"), "同一年内的按日分桶格式变了");
+                .contains("DATE_FORMAT(COALESCE(audit_time, create_time), '%m-%d')"), "同一年内的按日分桶格式变了");
+    }
+
+    /** 趋势窗口按承诺归期进窗，与报表「进入履约」同一时刻 */
+    @Test
+    void trendWindowUsesCommitmentTime() {
+        assertTrue(flatten(boundSql("getTrendData", trendParams(false, false)))
+                .contains("COALESCE(audit_time, create_time) BETWEEN ? AND ?"), "趋势窗口没有按承诺归期过滤");
     }
 
     /** 要货待审核的数量由 Service 传枚举值，写死在 XML 里就成了第二个真相 */

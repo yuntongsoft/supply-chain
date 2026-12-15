@@ -1,10 +1,12 @@
 package com.supplychain.module.report.support;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.supplychain.common.ai.AiCallRequest;
 import com.supplychain.common.ai.AiCallResult;
 import com.supplychain.common.ai.AiErrorCode;
 import com.supplychain.common.ai.AiGateway;
 import com.supplychain.common.ai.AiTaskType;
+import com.supplychain.module.purchase.entity.PurchaseOrder;
 import com.supplychain.module.purchase.mapper.PurchaseOrderMapper;
 import com.supplychain.module.report.dto.PurchaseStatsDTO;
 import com.supplychain.module.report.dto.WeeklyReportDTO;
@@ -217,6 +219,20 @@ class WeeklyReportSupportTest {
 
         assertTrue(buffer.size() > 0);
         verify(aiGateway, never()).call(any());
+    }
+
+    /** 异常单数与采购报表异常率分子同一谓词：按承诺归期进窗 */
+    @Test
+    void abnormalOrdersFollowCommitmentEventLikePurchaseReport() {
+        stubData();
+
+        support.weekly(ANCHOR);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Wrapper<PurchaseOrder>> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(purchaseOrderMapper, times(2)).selectCount(captor.capture());
+        assertTrue(captor.getAllValues().stream()
+                .allMatch(wrapper -> wrapper.getSqlSegment().contains("COALESCE(audit_time, create_time)")));
     }
 
     private void stubData() {

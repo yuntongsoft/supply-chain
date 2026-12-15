@@ -64,14 +64,14 @@
             poi.unit_price   AS unitPrice,
             poi.quantity     AS quantity,
             poi.subtotal     AS subtotal,
-            po.create_time   AS purchaseTime
+            COALESCE(po.audit_time, po.create_time) AS purchaseTime
         FROM purchase_order_item poi
         JOIN purchase_order po ON poi.order_id = po.id AND po.deleted = 0
         WHERE poi.product_id = #{productId}
           AND poi.deleted = 0
           AND poi.unit_price IS NOT NULL
           AND po.status = '5'
-        ORDER BY po.create_time DESC, poi.id DESC
+        ORDER BY COALESCE(po.audit_time, po.create_time) DESC, poi.id DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
@@ -82,9 +82,9 @@
             COUNT(*)                                                                AS totalCount,
             MIN(poi.unit_price)                                                     AS historicalLowest,
             MAX(poi.unit_price)                                                     AS historicalHighest,
-            COALESCE(SUM(CASE WHEN po.create_time &gt;= #{recentFrom} THEN poi.unit_price ELSE 0 END), 0) AS recentSum,
-            SUM(CASE WHEN po.create_time &gt;= #{recentFrom} THEN 1 ELSE 0 END)      AS recentCount,
-            MIN(CASE WHEN po.create_time &gt;= #{recentFrom} THEN poi.unit_price END) AS recentMin
+            COALESCE(SUM(CASE WHEN COALESCE(po.audit_time, po.create_time) &gt;= #{recentFrom} THEN poi.unit_price ELSE 0 END), 0) AS recentSum,
+            SUM(CASE WHEN COALESCE(po.audit_time, po.create_time) &gt;= #{recentFrom} THEN 1 ELSE 0 END)      AS recentCount,
+            MIN(CASE WHEN COALESCE(po.audit_time, po.create_time) &gt;= #{recentFrom} THEN poi.unit_price END) AS recentMin
         FROM purchase_order_item poi
         JOIN purchase_order po ON poi.order_id = po.id AND po.deleted = 0
         WHERE poi.deleted = 0
@@ -101,7 +101,7 @@
     <select id="selectLatestPriceByProducts" resultType="java.util.HashMap">
         SELECT poi.product_id   AS productId,
                poi.unit_price   AS lastPrice,
-               po.create_time   AS lastPurchaseTime,
+               COALESCE(po.audit_time, po.create_time) AS lastPurchaseTime,
                po.supplier_name AS lastSupplierName
         FROM purchase_order_item poi
         JOIN purchase_order po ON poi.order_id = po.id AND po.deleted = 0
@@ -112,7 +112,7 @@
           <foreach collection="productIds" item="pid" open="(" separator="," close=")">
               #{pid}
           </foreach>
-        ORDER BY poi.product_id, po.create_time DESC, poi.id DESC
+        ORDER BY poi.product_id, COALESCE(po.audit_time, po.create_time) DESC, poi.id DESC
     </select>
 
 </mapper>

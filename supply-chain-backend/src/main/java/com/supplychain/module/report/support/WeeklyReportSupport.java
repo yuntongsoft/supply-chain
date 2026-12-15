@@ -116,7 +116,7 @@ public class WeeklyReportSupport {
                 "已收货采购单数，与采购报表同口径", true));
         metrics.add(metric("abnormalOrders", "异常采购单", BigDecimal.valueOf(abnormal),
                 BigDecimal.valueOf(prevAbnormal), "单", null,
-                "本区间内创建的异常状态采购单数，与采购报表异常率分子同一谓词", true));
+                "按承诺归期进窗的异常状态采购单数，与采购报表异常率分子同一谓词", true));
         metrics.add(metric("salesNetAmount", "销售净额", scale(margin.getNetSalesAmount()),
                 scale(prevMargin.getNetSalesAmount()), "元", moneyBand(margin.getNetSalesAmount()),
                 "销售金额减退货金额，按业务时间归期，与毛利报表同口径", true));
@@ -364,8 +364,10 @@ public class WeeklyReportSupport {
 
     private Long abnormalCount(LocalDate start, LocalDate end) {
         return purchaseOrderMapper.selectCount(new LambdaQueryWrapper<PurchaseOrder>()
+                .notIn(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.INACTIVE_VALUES)
                 .eq(PurchaseOrder::getStatus, StatusEnum.PurchaseOrderStatus.ABNORMAL.getValue())
-                .between(PurchaseOrder::getCreateTime, start.atStartOfDay(), end.atTime(LocalTime.MAX)));
+                .apply("COALESCE(audit_time, create_time) >= {0}", start.atStartOfDay())
+                .apply("COALESCE(audit_time, create_time) <= {0}", end.atTime(LocalTime.MAX)));
     }
 
     private WeeklyReportDTO.Metric metric(String key, String label, BigDecimal value, BigDecimal previous,
