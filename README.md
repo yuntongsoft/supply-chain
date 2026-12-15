@@ -36,7 +36,7 @@
 
 表关系、字段含义和完整不变式在 [docs/database-design.md](docs/database-design.md)。
 
-## 在线体验
+## 在线体验（注：服务器资源有限，开源版可基于演示版看最终效果）
 
 ### 管理后台（PC 端）
 
