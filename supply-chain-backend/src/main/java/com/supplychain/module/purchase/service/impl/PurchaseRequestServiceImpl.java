@@ -103,7 +103,7 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     // 分页查询
 
     /**
-     * 要货单分页查询，支持按门店、单号关键字、状态、紧急程度与创建时间区间过滤，按创建时间倒序
+     * 要货单分页查询，支持按门店、单号关键字、状态、紧急程度与提交时间区间过滤，按创建时间倒序
      *
      * @param param   分页参数
      * @param queryVO 查询条件，可为空
@@ -112,18 +112,17 @@ public class PurchaseRequestServiceImpl implements PurchaseRequestService {
     @Override
     public PageResult<PurchaseRequest> page(PageParam param, PurchaseRequestQueryVO queryVO) {
         Page<PurchaseRequest> page = new Page<>(param.getPageNum(), param.getPageSize());
+        PurchaseRequestQueryVO asked = queryVO != null ? queryVO : new PurchaseRequestQueryVO();
         LambdaQueryWrapper<PurchaseRequest> wrapper = new LambdaQueryWrapper<PurchaseRequest>()
-                .eq(queryVO != null && queryVO.getStoreId() != null, PurchaseRequest::getStoreId, queryVO.getStoreId())
-                .like(queryVO != null && queryVO.getKeyword() != null && !queryVO.getKeyword().isEmpty(), 
-                        PurchaseRequest::getRequestNo, queryVO.getKeyword())
-                .eq(queryVO != null && queryVO.getStatus() != null && !queryVO.getStatus().isEmpty(), 
-                        PurchaseRequest::getStatus, queryVO.getStatus())
-                .eq(queryVO != null && queryVO.getUrgency() != null && !queryVO.getUrgency().isEmpty(), 
-                        PurchaseRequest::getUrgentLevel, queryVO.getUrgency())
-                .ge(queryVO != null && queryVO.getStartTime() != null, 
-                        PurchaseRequest::getCreateTime, queryVO.getStartTime())
-                .le(queryVO != null && queryVO.getEndTime() != null, 
-                        PurchaseRequest::getCreateTime, queryVO.getEndTime())
+                .eq(asked.getStoreId() != null, PurchaseRequest::getStoreId, asked.getStoreId())
+                .like(asked.getKeyword() != null && !asked.getKeyword().isEmpty(),
+                        PurchaseRequest::getRequestNo, asked.getKeyword())
+                .eq(asked.getStatus() != null && !asked.getStatus().isEmpty(),
+                        PurchaseRequest::getStatus, asked.getStatus())
+                .eq(asked.getUrgency() != null && !asked.getUrgency().isEmpty(),
+                        PurchaseRequest::getUrgentLevel, asked.getUrgency())
+                .apply(asked.getStartTime() != null, "COALESCE(submit_time, create_time) >= {0}", asked.getStartTime())
+                .apply(asked.getEndTime() != null, "COALESCE(submit_time, create_time) <= {0}", asked.getEndTime())
                 .orderByDesc(PurchaseRequest::getCreateTime);
         Page<PurchaseRequest> result = purchaseRequestMapper.selectPage(page, wrapper);
         return PageResult.of(result.getRecords(), result.getTotal(), param.getPageNum(), param.getPageSize());

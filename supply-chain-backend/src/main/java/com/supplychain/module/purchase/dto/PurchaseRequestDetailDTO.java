@@ -41,6 +41,9 @@ public class PurchaseRequestDetailDTO {
     @Schema(description = "备注")
     private String remark;
 
+    @Schema(description = "门店提交时刻")
+    private LocalDateTime submitTime;
+
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
 

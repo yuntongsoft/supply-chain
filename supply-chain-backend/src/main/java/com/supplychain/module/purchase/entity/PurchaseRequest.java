@@ -66,6 +66,12 @@ public class PurchaseRequest extends BaseEntity {
     private String status;
 
     /**
+     * 门店提交要货的时刻，期间归集依据；补录进来的单据以它而不是建档日归期
+     */
+    @TableField("submit_time")
+    private LocalDateTime submitTime;
+
+    /**
      * 门店查看驳回原因的时间，为空表示驳回提醒未读
      */
     @TableField("reject_ack_time")

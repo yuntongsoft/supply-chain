@@ -300,7 +300,7 @@ async function loadHomeData() {
         orderNo: item.requestNo,
         summary: items.length ? `${items[0].productName} 等 ${items.length} 项` : '查看详情',
         // 后端固定下发 yyyy-MM-dd HH:mm:ss，截 MM-DD 即可，不必过 Date 解析
-        dateText: String(item.createTime || '').slice(5, 10),
+        dateText: String(item.submitTime || item.createTime || '').slice(5, 10),
         status: item.status,
         statusLabel: getDictLabel('purchase_request_status', item.status, item.status)
       }

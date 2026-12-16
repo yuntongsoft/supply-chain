@@ -30,6 +30,7 @@ services:
       - ./sql/2026-12-10-ledger-payable.sql:/docker-entrypoint-initdb.d/18-ledger-payable.sql:ro
       - ./sql/2026-12-12-wms-batch.sql:/docker-entrypoint-initdb.d/19-wms-batch.sql:ro
       - ./sql/2026-12-13-wms-transfer-batch.sql:/docker-entrypoint-initdb.d/20-wms-transfer-batch.sql:ro
+      - ./sql/2026-12-16-request-supplier-event-time.sql:/docker-entrypoint-initdb.d/21-request-supplier-event-time.sql:ro
       - mysql-data:/var/lib/mysql
     command:
       --default-authentication-plugin=mysql_native_password

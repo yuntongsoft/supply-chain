@@ -23,15 +23,15 @@ MySQL 8.0.13+（迁移脚本使用函数索引）、InnoDB、utf8mb4。基线为
 | --- | --- | --- | --- |
 | 业务日期 | `sale_order.sale_time`、`sale_return_order.return_time`、`wms_stocktake_order.check_date` | 人填，缺省时落当天 | 期间归集的依据；提交、审核只补缺，不覆盖已填的值 |
 | 期间键 | `replenishment_suggestion.as_of_date` | 生成任务写入 | 标记「哪一天的建议」，同一键下的行整批重算 |
-| 事件时间 | `audit_time`、`quote_submit_time`、`inbound_time`、`outbound_time`、`transfer_time`、`receive_time`、`wms_stocktake_order.effective_time`、`void_time`、`receiving_time`、`reject_ack_time`、`resolve_time` | 服务器时钟在状态流转那一刻写一次 | 之后不回写，作废也不清空；没有业务日期的单据按它归期 |
+| 事件时间 | `audit_time`、`supplier.audit_time`、`quote_submit_time`、`inbound_time`、`outbound_time`、`transfer_time`、`receive_time`、`wms_stocktake_order.effective_time`、`void_time`、`receiving_time`、`reject_ack_time`、`resolve_time`、`purchase_request.submit_time` | 服务器时钟在状态流转那一刻写一次 | 之后不回写，作废也不清空；没有业务日期的单据按它归期 |
 | 计划与截止 | `inquiry_order.deadline`、`inquiry_order.expire_time`、`purchase_order.delivery_time`、`purchase_request.expected_arrival_time`、`replenishment_suggestion.ignored_until` | 人填或由规则算出的未来时点 | 只用于逾期与冷却判定，不作归属期 |
 | 系统写入时间 | 每张表的 `create_time`、`update_time` | MySQL `DEFAULT CURRENT_TIMESTAMP` / `ON UPDATE CURRENT_TIMESTAMP` | 不是业务日期；`update_time` 不参与任何期间归集 |
 
 - 代码里没有 `MetaObjectHandler`，也没有 `@TableField(fill = ...)`，`create_time` / `update_time` 全部由数据库写；唯一的显式写入是 `sys_log`。因此补录单据的 `create_time` 是录入日，不是业务发生日，不能拿它归期。
-- 采购单、入库单、出库单、调拨单没有业务日期列，归期只能落在事件时间上，而未生效的单据事件时间是 NULL。入库、出库、调拨三个列表因此按 `IFNULL(inbound_time, create_time)`、`IFNULL(outbound_time, create_time)`、`IFNULL(transfer_time, create_time)` 过滤，否则这些单子在任意区间里都查不出来；采购单列表不提供时间区间，要货单列表按 `create_time` 筛。
+- 采购单、入库单、出库单、调拨单没有业务日期列，归期只能落在事件时间上，而未生效的单据事件时间是 NULL。入库、出库、调拨三个列表因此按 `IFNULL(inbound_time, create_time)`、`IFNULL(outbound_time, create_time)`、`IFNULL(transfer_time, create_time)` 过滤，否则这些单子在任意区间里都查不出来；采购单列表不提供时间区间，要货单列表按 `COALESCE(submit_time, create_time)` 筛。
 - 盘点单有业务日期 `check_date`，列表筛选与展示列同源，都取清点日期并按整天粒度比较（`pageStocktake` 的起止入参是日期，不是时刻）；未生效的单子也有清点日期，不会漏在区间外。`effective_time` 只是审核生效事件，不作区间筛选。
 - 采购单没有业务日期，报表的归期全部落在事件上，不再按录入日或会被改单刷新的 `update_time` 归集：「已完结金额与单量」「供应商本月完结额」取完结事件——该单最后一笔非占位收货的 `receiving_time` 与已解除异常的 `resolve_time` 中较晚者（`PurchaseOrderCompletionSupport`）；履约率、异常率与准时交付率的分子分母取同一批「按承诺归期进入窗口」的订单，跨月完成也不会超过 100%；供应商成交金额按承诺归期进窗，定标建单没有审核时间时以建单时刻充当承诺时刻（`COALESCE(audit_time, create_time)`，与台账下单承诺同源）；首页采购趋势、周报异常采购单数与询价页历史成交参考也取这一承诺时刻归期；报价统计按 `quote_submit_time` 归期。
-- 要货单量与新增供应商数仍按 `create_time`：`purchase_request` 与 `supplier` 没有事件时间列；门店列表的本月要货数同样取 `purchase_request.create_time`。
+- 要货与入驻各有事件时刻：`purchase_request.submit_time` 在门店提交要货的那一刻写下（提交即建单，存量由 `2026-12-16-request-supplier-event-time.sql` 按建档时刻回填），报表的要货单量与各门店要货数、门店列表的本月要货数、AI 审批风险的回溯窗口都按 `COALESCE(submit_time, create_time)` 归期，两端要货列表与详情显示的「提交时间」也取同一列。`supplier.audit_time` 只在第一次入驻审核通过时写下，「新增入驻」按它归期——待审核与驳回的申请还没入驻，不进任何期间，这两态该列为空。
 - 台账流水不另设业务日期录入：`ledger_entry.biz_date` 由写入方从来源单据取（下单取审核通过日、收货取收货日、退供取出库日、折让取结案日、结算单取开票日或付款日），`period_key` 是它的生成列且只用于分组——没有期间关闭与锁期机制，补录旧单照样入账；`event_time` 记录实际时刻，不参与分桶。
 - 作废窗口是业务日期与服务器时钟的双条件：`requireWithinVoidWindow` 判业务日期是否落在当日或次日，回填更早的单据照样能登记，只是落库后不能再作废，跨期只能走退货。
 - 时钟只有一个来源：应用服务器本地时区，不做跨时区换算。日期判定用 `LocalDate`，截止与逾期判定用 `LocalDateTime`；同一方法内既比日期又比时刻时只取一次当前时间再派生，避免跨午夜时两次取值差一天。

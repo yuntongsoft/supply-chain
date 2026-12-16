@@ -19,7 +19,7 @@
         </view>
         <view class="card-meta">
           <text class="order-no">{{ order.orderNo }}</text>
-          <text class="order-time">{{ order.createTime }}</text>
+          <text class="order-time">{{ order.submitTime }}</text>
         </view>
         <view class="card-foot">
           <view class="foot-right">
@@ -150,7 +150,7 @@ async function fetchOrders(isLoadMore = false) {
 					orderNo: item.requestNo,
 					summary: item.items && item.items.length > 0 ? item.items[0].productName + ' 等' + item
 						.items.length + '项' : '查看详情',
-					createTime: formatTime(item.createTime),
+					submitTime: formatTime(item.submitTime || item.createTime),
 					status: item.status,
 					statusLabel: getDictLabelStr('purchase_request_status', item.status),
 					rejectReason: item.rejectReason || '',

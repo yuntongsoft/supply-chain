@@ -24,6 +24,8 @@ export interface PurchaseRequest {
   urgentLevel: string
   remark: string
   status: string
+  /** 门店提交时刻；回填前的旧行为空 */
+  submitTime?: string
   createTime: string
   items: RequestItemDetail[]
 }

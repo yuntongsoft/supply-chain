@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -114,7 +115,7 @@ public class SupplierServiceImpl implements SupplierService {
     }
 
     /**
-     * 入驻审核：通过则启用供应商，驳回则同步禁用并踢掉该供应商的全部在线账号，
+     * 入驻审核：通过则启用供应商并落下首次通过的入驻时刻，驳回则同步禁用并踢掉该供应商的全部在线账号，
      * 避免驳回后仍能凭旧会话或再次登录进入供应商端
      *
      * @param id 供应商 ID
@@ -137,6 +138,10 @@ public class SupplierServiceImpl implements SupplierService {
         supplier.setStatus(approved
                 ? StatusEnum.CommontStatus.ENABLED.getValue()
                 : StatusEnum.CommontStatus.DISABLED.getValue());
+        // 入驻时刻只在第一次通过时落下：事件时间写一次不回写，驳回后重新通过不该把上次的入驻挪到新月份
+        if (approved && existing.getAuditTime() == null) {
+            supplier.setAuditTime(LocalDateTime.now());
+        }
         supplierMapper.updateById(supplier);
 
         if (rejected) {

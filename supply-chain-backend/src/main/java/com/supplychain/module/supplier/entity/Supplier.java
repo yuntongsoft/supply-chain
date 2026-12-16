@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /**
  * 供应商实体类
@@ -73,6 +74,12 @@ public class Supplier extends BaseEntity {
      */
     @TableField("audit_status")
     private String auditStatus;
+
+    /**
+     * 入驻审核通过的时刻，待审核与驳回为空；报表的「新增入驻」按它归期
+     */
+    @TableField("audit_time")
+    private LocalDateTime auditTime;
 
     /**
      * 报价次数

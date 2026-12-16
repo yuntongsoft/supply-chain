@@ -25,7 +25,7 @@
           {{ getDictLabel('audit_status', detail?.status || '') }}
         </el-tag>
       </el-descriptions-item>
-      <el-descriptions-item label="提交时间">{{ formatDateTimeMinute(detail?.createTime) || '-' }}</el-descriptions-item>
+      <el-descriptions-item label="提交时间">{{ formatDateTimeMinute(detail?.submitTime || detail?.createTime) || '-' }}</el-descriptions-item>
       <el-descriptions-item label="备注说明" :span="2">{{ detail?.remark || '-' }}</el-descriptions-item>
     </el-descriptions>
 

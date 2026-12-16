@@ -88,10 +88,11 @@ public class ReportServiceImpl implements ReportService {
         Long activeStoreCount = storeMapper.selectCount(
                 new LambdaQueryWrapper<Store>().eq(Store::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
 
-        // 要货单没有事件时间列，只能按建档时刻归期
+        // 要货单量按门店提交时刻归期：补录进来的单据，建档日不是要货发生日
         Long totalRequestCount = purchaseRequestMapper.selectCount(
                 new LambdaQueryWrapper<PurchaseRequest>()
-                        .between(PurchaseRequest::getCreateTime, start, end));
+                        .apply("COALESCE(submit_time, create_time) >= {0}", start)
+                        .apply("COALESCE(submit_time, create_time) <= {0}", end));
 
         // 已完结金额按完结事件归期：最后一笔收货或异常解除落在窗口内才算本期
         Map<Long, LocalDateTime> completionTimes = purchaseOrderCompletionSupport.completionTimesBetween(start, end);
@@ -124,11 +125,12 @@ public class ReportServiceImpl implements ReportService {
         if (!stores.isEmpty()) {
             List<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toList());
 
-            // 批量查询各门店要货单数量（按门店分组）
+            // 批量查询各门店要货单数量（按门店分组），归期同要货总量
             List<PurchaseRequest> allRequests = purchaseRequestMapper.selectList(
                     new LambdaQueryWrapper<PurchaseRequest>()
                             .in(PurchaseRequest::getStoreId, storeIds)
-                            .between(PurchaseRequest::getCreateTime, start, end)
+                            .apply("COALESCE(submit_time, create_time) >= {0}", start)
+                            .apply("COALESCE(submit_time, create_time) <= {0}", end)
                             .select(PurchaseRequest::getStoreId));
             Map<Long, Long> requestCountByStore = allRequests.stream()
                     .collect(Collectors.groupingBy(PurchaseRequest::getStoreId, Collectors.counting()));
@@ -350,9 +352,12 @@ public class ReportServiceImpl implements ReportService {
         Long activeSupplierCount = supplierMapper.selectCount(
                 new LambdaQueryWrapper<Supplier>().eq(Supplier::getStatus, StatusEnum.CommontStatus.ENABLED.getValue()));
 
-        // 供应商档案没有审核时间列，只能按建档时刻归期
+        // 新增入驻按审核通过时刻归期：待审核与驳回的申请还没入驻，不进本期
         Long newSupplierCount = supplierMapper.selectCount(
-                new LambdaQueryWrapper<Supplier>().between(Supplier::getCreateTime, start, end));
+                new LambdaQueryWrapper<Supplier>()
+                        .eq(Supplier::getAuditStatus, StatusEnum.AuditStatus.APPROVED.getValue())
+                        .apply("COALESCE(audit_time, create_time) >= {0}", start)
+                        .apply("COALESCE(audit_time, create_time) <= {0}", end));
 
         List<Supplier> allSuppliers = supplierMapper.selectList(
                 new LambdaQueryWrapper<Supplier>().select(Supplier::getPerformanceScore));

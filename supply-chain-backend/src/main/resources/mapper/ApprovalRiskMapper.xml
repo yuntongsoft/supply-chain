@@ -11,7 +11,7 @@
         JOIN purchase_request_item pri ON pri.request_id = pr.id AND pri.deleted = 0
         WHERE pr.deleted = 0
           AND pr.status = '1'
-          AND pr.create_time &gt;= #{startTime}
+          AND COALESCE(pr.submit_time, pr.create_time) &gt;= #{startTime}
           AND pr.store_id IN
           <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>
           AND pri.product_id IN
@@ -84,7 +84,7 @@
         FROM purchase_request pr
         JOIN purchase_request_item pri ON pri.request_id = pr.id AND pri.deleted = 0
         WHERE pr.deleted = 0
-          AND pr.create_time &gt;= #{startTime}
+          AND COALESCE(pr.submit_time, pr.create_time) &gt;= #{startTime}
           AND (pr.status = '0' OR (pr.status = '1' AND pr.aggregated = '0'))
           AND pr.store_id IN
           <foreach collection="storeIds" item="sid" open="(" separator="," close=")">#{sid}</foreach>

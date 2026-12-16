@@ -76,7 +76,7 @@
           </template>
         </el-table-column>
         <el-table-column label="提交时间" width="150" align="center">
-          <template #default="{ row }">{{ formatDateTimeMinute(row.createTime) || '-' }}</template>
+          <template #default="{ row }">{{ formatDateTimeMinute(row.submitTime || row.createTime) || '-' }}</template>
         </el-table-column>
         <el-table-column label="备注" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '-' }}</template>

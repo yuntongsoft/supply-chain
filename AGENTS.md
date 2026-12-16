@@ -56,6 +56,7 @@ mysql -u root -p gitee_supply_chain < supply-chain-backend/sql/supply_chain.sql
 - `2026-12-10-ledger-payable.sql`（往来台账流水表、结算单表与财务菜单，并回填存量采购/收货/退供/赔款单据；须在精度收敛之后执行）
 - `2026-12-12-wms-batch.sql`（库存批次维度与 batch_key 唯一索引、available_qty 列、原批次恢复凭证表、单据明细批次列、商品保质期与仓库临期预警窗口、临期预警菜单；须在十一期 WMS 各期次之后执行）
 - `2026-12-13-wms-transfer-batch.sql`（调拨明细记录实际搬运批次：batch_no/production_date/expiry_date/supplier_id；审核时调出仓同商品多批次会拆行；须在 `2026-12-12-wms-batch.sql` 之后执行）
+- `2026-12-16-request-supplier-event-time.sql`（要货单的提交时刻 `submit_time` 与供应商的入驻通过时刻 `audit_time`，含存量回填，报表归期靠这两列）
 
 旧库升级另按需执行 `2026-11-05-rbac-index-password.sql`（RBAC、唯一索引、密码升级）。若旧库在菜单修复前跑过一期脚本，先执行 `2026-11-20-menu-repair.sql`，再重跑一遍 `2026-11-19-wms-outbound.sql`。
 
@@ -152,7 +153,7 @@ module/<模块>/
 - 作废与冲销通过写反向流水完成，不删除历史流水。
 - 门店端 WMS 响应通过 `WmsStoreViewSupport` 抹掉成本、单价、毛利；销售门店端接口不下发成本与毛利，页面也不得展示这些字段。
 - 销售提交与成本快照在同一事务内完成；退货按累计可退量校验；销售与退货作废仅限业务时间为当日或次日。
-- 单据归期看业务日期（`sale_time`、`return_time`、`check_date`），没有业务日期的看事件时间；`create_time` 是录入日、`update_time` 会被任何改动刷新，两者都不作期间归集。提交与审核只补填业务日期，不得覆盖人已填的值，完整口径见 `docs/database-design.md` 的「时间与期间口径」。
+- 单据归期看业务日期（`sale_time`、`return_time`、`check_date`），没有业务日期的看事件时间（要货单量看 `purchase_request.submit_time`、新增入驻看 `supplier.audit_time`，读取一律 `COALESCE(事件列, create_time)` 兜住回填前的旧行）；`create_time` 是录入日、`update_time` 会被任何改动刷新，两者都不作期间归集。提交与审核只补填业务日期，不得覆盖人已填的值，完整口径见 `docs/database-design.md` 的「时间与期间口径」。
 - `purchase_order.status` 的 `9`/`10`/`11`（待审核、已驳回、已作废）不进履约、库存、在途、风险与报表分母；读取面按这三值枚举排除（Java 用 `PurchaseOrderStatus.INACTIVE_VALUES`，XML 用 `NOT IN`），不要用「状态小于某值」的范围比较。
 - 总部直接采购建单只占用需求不起履约：提交即 `9`；`9` 是唯一可改档，改单必须「先退本单旧占用 → 再按新行占用 → 整单换明细」，顺序反过来会把自己占的量当成别人买走的，锁键取新旧需求行的并集并排重排序；审核通过的同一事务里才建 `purchase_order_fulfillment` 并通知供应商；驳回与作废按 `purchase_order_item.agg_item_id` 把数量退回 `demand_aggregate_item.purchased_quantity`。
 - `demand_aggregate_item.purchased_quantity` 只由直接采购写入；剩余需求 = `total_quantity - purchased_quantity`，它是询价建单与门店自动分配共用的唯一分母，不分批次、不设唯一索引，分批采购靠同一批 `agg_item_id` 的分布式锁加条件更新防超占。

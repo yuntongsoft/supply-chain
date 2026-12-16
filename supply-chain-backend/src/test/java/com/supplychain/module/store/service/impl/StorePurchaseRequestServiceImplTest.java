@@ -17,6 +17,9 @@ import com.supplychain.module.purchase.entity.PurchaseRequest;
 import com.supplychain.module.purchase.mapper.PurchaseRequestMapper;
 import com.supplychain.module.purchase.service.ReplenishmentSuggestionService;
 import com.supplychain.module.store.entity.StoreAccount;
+import com.supplychain.module.store.mapper.StoreMapper;
+import com.supplychain.module.store.vo.StorePurchaseRequestCreateVO;
+import com.supplychain.module.system.service.SysNotificationService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,8 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,6 +58,10 @@ class StorePurchaseRequestServiceImplTest {
 
     @Mock
     private PurchaseRequestMapper purchaseRequestMapper;
+    @Mock
+    private StoreMapper storeMapper;
+    @Mock
+    private SysNotificationService sysNotificationService;
     @Mock
     private AiAdoptionSupport aiAdoptionSupport;
     @Mock
@@ -147,6 +156,28 @@ class StorePurchaseRequestServiceImplTest {
         runAsStore(() -> service.getList(new PageParam(), null, null, null, null, null));
 
         assertTrue(!capturedListSql().contains("reject_ack_time"), capturedListSql());
+    }
+
+    /** 列表的区间筛选与报表「要货单量」同一归期，否则统计里有数、点进列表却筛不出来 */
+    @Test
+    void listRangeFilterUsesSubmitTime() {
+        givenEmptyPage();
+
+        runAsStore(() -> service.getList(new PageParam(), null, null,
+                "2026-12-01T00:00:00", "2026-12-10T23:59:59", null));
+
+        assertTrue(capturedListSql().contains("COALESCE(submit_time, create_time)"), capturedListSql());
+    }
+
+    /** 提交即要货事件：时刻由服务端在落库那一刻写下，报表归期靠它而不是建档日 */
+    @Test
+    void createStampsSubmitTimeWhenSubmitted() {
+        runAsStore(() -> service.create(new StorePurchaseRequestCreateVO()));
+
+        ArgumentCaptor<PurchaseRequest> captor = ArgumentCaptor.forClass(PurchaseRequest.class);
+        verify(purchaseRequestMapper).insert(captor.capture());
+        assertNotNull(captor.getValue().getSubmitTime());
+        assertEquals(StatusEnum.AuditStatus.PENDING_AUDIT.getValue(), captor.getValue().getStatus());
     }
 
     private void givenEmptyPage() {

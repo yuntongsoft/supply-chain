@@ -124,6 +124,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         request.setUrgentLevel(vo.getUrgentLevel() != null ? vo.getUrgentLevel() : "NORMAL");
         request.setRemark(vo.getRemark() != null ? vo.getRemark() : "");
         request.setStatus(StatusEnum.AuditStatus.PENDING_AUDIT.getValue());
+        request.setSubmitTime(LocalDateTime.now());
         purchaseRequestMapper.insert(request);
 
         if (vo.getItems() != null && !vo.getItems().isEmpty()) {
@@ -171,14 +172,14 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
     }
 
     /**
-     * 门店端分页查询本门店要货单，支持状态、单号关键词与创建时间区间过滤，
+     * 门店端分页查询本门店要货单，支持状态、单号关键词与提交时间区间过滤，
      * 结果批量补全明细与供应商信息。
      *
      * @param param 分页参数
      * @param status 要货单状态，为空时不过滤
      * @param keyword 要货单号关键词，模糊匹配
-     * @param startTime 创建时间起，格式 yyyy-MM-dd'T'HH:mm:ss
-     * @param endTime 创建时间止，格式 yyyy-MM-dd'T'HH:mm:ss
+     * @param startTime 提交时间起，格式 yyyy-MM-dd'T'HH:mm:ss
+     * @param endTime 提交时间止，格式 yyyy-MM-dd'T'HH:mm:ss
      * @param rejectedUnread 为 1 时只返回门店还没查看过驳回原因的驳回单
      * @return 要货单分页结果
      */
@@ -197,11 +198,12 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
             wrapper.eq(PurchaseRequest::getStatus, StatusEnum.AuditStatus.REJECTED.getValue())
                     .isNull(PurchaseRequest::getRejectAckTime);
         }
+        // 与报表的「要货单量」同口径归期
         if (startTime != null && !startTime.isEmpty()) {
-            wrapper.ge(PurchaseRequest::getCreateTime, parseQueryTime(startTime));
+            wrapper.apply("COALESCE(submit_time, create_time) >= {0}", parseQueryTime(startTime));
         }
         if (endTime != null && !endTime.isEmpty()) {
-            wrapper.le(PurchaseRequest::getCreateTime, parseQueryTime(endTime));
+            wrapper.apply("COALESCE(submit_time, create_time) <= {0}", parseQueryTime(endTime));
         }
         Page<PurchaseRequest> result = purchaseRequestMapper.selectPage(page, wrapper);
 
@@ -310,6 +312,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         dto.setUrgentLevel(request.getUrgentLevel());
         dto.setStatus(request.getStatus());
         dto.setRemark(request.getRemark());
+        dto.setSubmitTime(request.getSubmitTime());
         dto.setCreateTime(request.getCreateTime());
         return dto;
     }
@@ -327,6 +330,7 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         dto.setUrgentLevel(request.getUrgentLevel());
         dto.setStatus(request.getStatus());
         dto.setRemark(request.getRemark());
+        dto.setSubmitTime(request.getSubmitTime());
         dto.setCreateTime(request.getCreateTime());
         return dto;
     }
@@ -496,7 +500,8 @@ public class StorePurchaseRequestServiceImpl implements StorePurchaseRequestServ
         timeline.add(PurchaseRequestTimelineDTO.builder()
                 .title("提交要货申请")
                 .detail("门店提交了要货申请")
-                .time(formatDateTime(request.getCreateTime()))
+                .time(formatDateTime(request.getSubmitTime() != null
+                        ? request.getSubmitTime() : request.getCreateTime()))
                 .active(true)
                 .type("request")
                 .relatedId(request.getId())
