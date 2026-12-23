@@ -1,6 +1,9 @@
 package com.supplychain.module.report.support;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.core.toolkit.LambdaUtils;
 import com.supplychain.common.ai.AiCallRequest;
 import com.supplychain.common.ai.AiCallResult;
 import com.supplychain.common.ai.AiErrorCode;
@@ -15,6 +18,8 @@ import com.supplychain.module.sales.dto.SaleMarginReportDTO;
 import com.supplychain.module.sales.service.SaleMarginService;
 import com.supplychain.module.wms.dto.WmsCostReportDTO;
 import com.supplychain.module.wms.service.WmsInventoryService;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -72,6 +77,13 @@ class WeeklyReportSupportTest {
 
     @InjectMocks
     private WeeklyReportSupport support;
+
+    /** LambdaQueryWrapper 拼条件要读实体的列缓存，纯 Mockito 用例不会经过 Mapper 初始化 */
+    @BeforeAll
+    static void installColumnCache() {
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        LambdaUtils.installCache(TableInfoHelper.initTableInfo(assistant, PurchaseOrder.class));
+    }
 
     /** 任一周内的日期都归到自然周，环比基准是紧邻的前七天 */
     @Test
