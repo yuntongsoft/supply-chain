@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 /**
  * 库存可用量行：quantity − locked_qty，按门店与商品聚合
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

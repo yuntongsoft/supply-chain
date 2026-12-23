@@ -10,7 +10,7 @@ import java.time.LocalDate;
  * 门店端看到的补货建议行。说明文案由服务端按固定模板拼装，
  * 类里不定义模型依据字段——那是 LLM 自由文本，容易写出进价、毛利这类门店端不能看的话。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

@@ -25,7 +25,7 @@ import com.supplychain.module.store.mapper.StoreAccountMapper;
 /**
  * 门店小程序端 - 消息通知 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-26
  */
 @Slf4j

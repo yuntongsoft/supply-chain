@@ -10,7 +10,7 @@ import lombok.EqualsAndHashCode;
 /**
  * 消息通知配置 Entity
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-12
  */
 @Data

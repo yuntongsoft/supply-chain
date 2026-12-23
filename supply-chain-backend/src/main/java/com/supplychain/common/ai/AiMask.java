@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * S3 个人信息与凭据的正则打码，脱敏、失败结论与入站过滤共用同一套规则，
  * 否则三处口径会各自漂移（一处漏了银行卡，日志里就留着卡号）。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public final class AiMask {

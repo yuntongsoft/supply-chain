@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
  * 在途占用也按批次登记与释放，批次与成本随货走；
  * 库存数量只能通过 InventoryMovementSupport 变更，本类负责把调拨单翻译成两侧变动指令
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Slf4j

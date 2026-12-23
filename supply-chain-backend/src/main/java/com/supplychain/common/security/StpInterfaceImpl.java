@@ -16,7 +16,7 @@ import java.util.function.Supplier;
  * Sa-Token 权限数据源
  * 只对管理后台账号生效，门店与供应商账号不参与后台权限判定
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 而「分录类型 = 金额方向」「重跑不重复插」这两条不变量一旦旁落，界面上两张单据都显示自己那一笔是对的，
  * 只在月底对账时表现为差额。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 class LedgerWriteAccessScanTest {

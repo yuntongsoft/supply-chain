@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 审核通过时同一事务内完成调出扣减、调入在途入账，并成对生成出库单与入库单；
  * 调入店确认收货只释放在途占用，完成单据
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Data

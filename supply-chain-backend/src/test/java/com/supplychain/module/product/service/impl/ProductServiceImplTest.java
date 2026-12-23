@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verify;
 /**
  * 商品更新单元测试：更新按 null 跳过字段，保质期清空需要显式写回
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @ExtendWith(MockitoExtension.class)

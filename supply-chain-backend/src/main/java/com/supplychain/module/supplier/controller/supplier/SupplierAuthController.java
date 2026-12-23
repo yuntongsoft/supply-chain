@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
  * 供应商小程序端 - 认证 Controller
  * 处理供应商账号登录、登出、获取信息、修改密码等认证相关操作
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-02
  */
 @Slf4j

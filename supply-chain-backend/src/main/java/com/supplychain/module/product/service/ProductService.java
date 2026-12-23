@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * 商品 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-01
  */
 public interface ProductService {

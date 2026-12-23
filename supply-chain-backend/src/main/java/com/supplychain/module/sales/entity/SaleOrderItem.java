@@ -12,7 +12,7 @@ import java.math.BigDecimal;
  * 销售明细实体类，对应 sale_order_item 表
  * cost_unit / cost_amount 是出库时点的成本快照，毛利报表只读这两个字段，不再回查流水
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

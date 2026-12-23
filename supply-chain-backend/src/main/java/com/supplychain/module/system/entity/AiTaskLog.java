@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * AI 调用审计实体，对应 ai_task_log 表。
  * 默认只存摘要、字符数与计数，不存业务表原文；draft_values 只装结构化引用。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

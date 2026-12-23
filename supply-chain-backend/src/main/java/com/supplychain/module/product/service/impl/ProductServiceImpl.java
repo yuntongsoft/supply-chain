@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 /**
  * 商品 Service 实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-08
  */
 @Slf4j

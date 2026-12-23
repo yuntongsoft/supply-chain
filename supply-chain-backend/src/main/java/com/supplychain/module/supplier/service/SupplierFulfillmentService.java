@@ -11,7 +11,7 @@ import com.supplychain.module.supplier.vo.SupplierShippingVO;
 /**
  * 供应商履约 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-16
  */
 public interface SupplierFulfillmentService {

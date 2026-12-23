@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 门店小程序端 - 入库单 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Slf4j

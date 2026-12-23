@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 系统配置修改
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-03
  */
 @Data

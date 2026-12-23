@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 /**
  * 首页待办事项行：Mapper 把各类待办单据按同一列形 UNION 出来，文案与落点由 Service 补齐
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-09
  */
 @Data

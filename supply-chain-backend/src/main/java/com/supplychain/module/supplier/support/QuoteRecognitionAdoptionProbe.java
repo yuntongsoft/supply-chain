@@ -22,7 +22,7 @@ import java.util.Map;
  * 识别只到「预填」，供应商改完才提交，所以这里的既成事实是 {@code quote_item} 的当前值，
  * 而不是识别结果被回显过——回显过一次不等于用了。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

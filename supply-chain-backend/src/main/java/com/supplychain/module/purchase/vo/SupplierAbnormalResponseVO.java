@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 供应商响应异常 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-15
  */
 @Data

@@ -50,7 +50,7 @@ import static org.mockito.Mockito.when;
  * AI 调用记录页的口径闸门：状态计数与分页必须走同一段筛选、同一组回查连接。
  * 本项目反复出现「计数 12、列表只有 9」，这一段只能靠 SQL 文本自证，Mockito 摸不到 XML。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)

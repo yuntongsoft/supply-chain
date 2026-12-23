@@ -22,7 +22,7 @@ import java.util.List;
  * 以免库存总量因缺一条可追溯流水而少记；撤销恢复时按补货流水回到同一批次出库，
  * 批次在期间已被卖掉的部分按可用量兜底
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @Component

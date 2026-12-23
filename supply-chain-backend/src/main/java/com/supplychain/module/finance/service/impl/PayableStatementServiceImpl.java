@@ -46,7 +46,7 @@ import java.util.Set;
  * 表头与明细共用同一段投影定义、同一截止日，所以各行合计必然等于表头；
  * 超付与开票超出只在此处按差额暴露，不在登记侧拦截，避免把「先开票后补货」这类正常节奏挡死
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

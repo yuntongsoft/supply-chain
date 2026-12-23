@@ -19,7 +19,7 @@ import static org.mockito.Mockito.verify;
  * 关闭询价单之后的失效回退接线：这里的 bizType 必须与落 ai_task_log 时写的那一列同名，
  * 写错字符串不会报错，只会让这张单上的已采纳行永远留在分子里。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-05
  */
 @ExtendWith(MockitoExtension.class)

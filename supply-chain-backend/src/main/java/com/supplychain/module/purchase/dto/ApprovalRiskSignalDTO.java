@@ -11,7 +11,7 @@ import java.math.BigDecimal;
  * 审批风险信号：一条一个可核对的事实，命中与否由服务端规则算出，与模型无关——
  * AI 关闸时这些行照常返回，摘要是另外的字段。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

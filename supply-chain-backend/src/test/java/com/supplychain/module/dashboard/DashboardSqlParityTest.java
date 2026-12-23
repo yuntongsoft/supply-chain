@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 三者只要有一处改写就会出现「卡片有数、点进去是空列表」，而这种错在界面上看着完全正常。
  * 这里把 XML 里的每个状态字面量按分支钉回枚举，改枚举值或用错枚举时测试先红。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-09
  */
 class DashboardSqlParityTest {

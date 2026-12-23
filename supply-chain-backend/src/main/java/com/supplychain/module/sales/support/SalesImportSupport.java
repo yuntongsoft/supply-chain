@@ -26,7 +26,7 @@ import java.util.Set;
  * 上送里只有列名、没有单元格取值，顾客与会员列在组样本前就被剔除；
  * 认列结论回显给前端确认后，导入提交不再调用模型，只按确认过的映射重放，保证「预览即落库」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

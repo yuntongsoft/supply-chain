@@ -14,7 +14,7 @@ import org.springframework.web.multipart.MultipartFile;
  * 销售单服务：登记即出库、按外部单号导入、当期作废
  * 毛利报表只读销售明细上的成本快照，本服务负责把成本在出库时点固定下来
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 public interface SaleOrderService {

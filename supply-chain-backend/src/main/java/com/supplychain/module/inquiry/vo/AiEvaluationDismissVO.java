@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 忽略一条 AI 评标建议的请求
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @Data

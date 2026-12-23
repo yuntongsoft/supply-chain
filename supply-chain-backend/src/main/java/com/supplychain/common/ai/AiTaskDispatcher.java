@@ -13,7 +13,7 @@ import java.util.concurrent.RejectedExecutionException;
  * AI 任务投递：一次调用 5~30 秒，绝不能挂在业务事务里，也不能和操作日志线程池抢人。
  * 队列满时只回「没投进去」，由调用侧决定是留 status=0 等兜底，还是直接回 QUEUE_BUSY。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

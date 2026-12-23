@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 /**
  * List<Long> 的类型转换器类
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-25
  */
 @MappedTypes(List.class)

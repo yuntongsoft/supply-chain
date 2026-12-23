@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
  * 未登记的环节发起模型调用等于把一次没有提示词模板的调用发给模型，
  * 而事务内直接调用模型会让一次 30 秒超时把上游审核整笔带回滚。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

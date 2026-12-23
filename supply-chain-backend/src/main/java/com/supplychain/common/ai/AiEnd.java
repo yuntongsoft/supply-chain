@@ -5,7 +5,7 @@ import lombok.Getter;
 /**
  * AI 调用的发起端，决定入站商业词的处理方式与 entrances 可见性
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Getter

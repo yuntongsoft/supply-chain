@@ -13,7 +13,7 @@ import java.util.List;
  * 审批风险摘要出参：规则信号是主体，模型只多给一句话。AI 未开启、没有可用模型或摘要没通过复核时，
  * signals 与各项可比数值照常返回，只有 aiSummary 为空——风险核对这件事不能因为模型不可用就消失。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  * 管理端补货建议行。与门店端出参不同，这里带模型依据与关联要货单状态：
  * 管理员要能回答「这条为什么被忽略」「采纳后又撤回的单还挂着吗」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

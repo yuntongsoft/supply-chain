@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 /**
  * 可直接采购的要货单 DTO：审核通过后仍有未询价、没被买满的需求行
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-08
  */
 @Data

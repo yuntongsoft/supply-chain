@@ -9,7 +9,7 @@ import com.supplychain.module.sales.vo.SaleReturnSaveVO;
 /**
  * 销售退货服务：按原销售明细冲减收入与成本，库存按原成本回补
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 public interface SaleReturnService {

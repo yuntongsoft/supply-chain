@@ -6,7 +6,7 @@ import lombok.Getter;
 /**
  * 文件存储类型枚举，定义 x-file-storage 支持的存储平台编码与展示名称
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-28
  */
 @Getter

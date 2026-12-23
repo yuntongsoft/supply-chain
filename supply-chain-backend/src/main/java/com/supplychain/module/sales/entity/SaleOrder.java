@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 销售单实体类，对应 sale_order 表
  * 提交即生效：同一事务里扣减门店仓库存并写类型 15 流水，出库成本快照到明细
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

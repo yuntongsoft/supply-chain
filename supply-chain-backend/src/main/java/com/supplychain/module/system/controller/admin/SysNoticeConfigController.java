@@ -25,7 +25,7 @@ import java.util.List;
 /**
  * 管理后台 - 消息通知配置 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-15
  */
 @Slf4j

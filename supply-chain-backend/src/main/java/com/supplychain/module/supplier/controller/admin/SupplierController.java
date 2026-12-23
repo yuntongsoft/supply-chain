@@ -26,7 +26,7 @@ import java.util.List;
 /**
  * 供应商管理 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-15
  */
 @Slf4j

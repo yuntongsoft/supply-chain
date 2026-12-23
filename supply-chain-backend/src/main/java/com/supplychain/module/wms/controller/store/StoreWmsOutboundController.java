@@ -35,7 +35,7 @@ import java.io.IOException;
  * 门店小程序端 - 出库申请 Controller
  * 门店只能发起与撤回自己的出库申请，扣减库存由总部审核触发
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-19
  */
 @Slf4j

@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  * 采购单没有完结时间列，状态回写也不留痕，按最后一次改动（update_time）归期会被改备注、走异常刷新，
  * 所以报表与供应商业绩都以这里的事件为准；没有收货记录的订单没有完结时间，不落进任何期间。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-12
  */
 @Component

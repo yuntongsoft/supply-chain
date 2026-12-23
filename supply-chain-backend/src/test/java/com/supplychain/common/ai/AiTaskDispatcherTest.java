@@ -28,7 +28,7 @@ import static org.mockito.Mockito.verify;
 /**
  * 投递时序：事务内绝不能调用模型（AI 超时会回滚整笔审核），队列满也不能把已提交的业务带崩。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

@@ -62,7 +62,7 @@ import static org.mockito.Mockito.when;
  * 匹配侧钉住「宁可留空也不猜」：同名不同规格不唯一、模型编的明细编号不采信、买方需求量不当可供量、
  * 越界单价与读不成数字的质保都要回显原文而不是填 0。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

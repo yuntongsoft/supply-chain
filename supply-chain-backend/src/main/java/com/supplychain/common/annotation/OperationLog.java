@@ -12,7 +12,7 @@ import java.lang.annotation.*;
  * public Result<Void> createUser(@RequestBody UserDTO dto) { ... }
  * </pre>
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-25
  */
 @Target({ElementType.METHOD})

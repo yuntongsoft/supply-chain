@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
  *
  * @param <T> 数据类型
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-08
  */
 @Data

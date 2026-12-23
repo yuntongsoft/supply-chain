@@ -13,7 +13,7 @@ import java.util.List;
  * 不含模型名、密钥、模型分级上限与调用指标——门店与供应商端拿到这些也没有可用之处，
  * 而接口能被直接调，前端的 v-if 挡不住。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

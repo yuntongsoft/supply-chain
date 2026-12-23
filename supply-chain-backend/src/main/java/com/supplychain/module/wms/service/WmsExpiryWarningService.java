@@ -8,7 +8,7 @@ import com.supplychain.module.wms.dto.WmsExpiryWarningDTO;
 /**
  * 临期预警查询 Service
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 public interface WmsExpiryWarningService {

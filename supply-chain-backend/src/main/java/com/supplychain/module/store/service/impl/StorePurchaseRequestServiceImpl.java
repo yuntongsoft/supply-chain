@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
  * 时间轴按要货单状态和采购单状态两套枚举分别比较；流程链路里的 JSON 关联
  * 按明细 ID 精确匹配，避免字符串包含造成的误匹配。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-22
  */
 @Slf4j

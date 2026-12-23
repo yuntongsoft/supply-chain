@@ -4,7 +4,7 @@ package com.supplychain.common.ai;
  * 出网唯一出口的抽象：实现只有 {@link JdkAiClient}，测试注入 stub。
  * 业务代码不允许实现或持有本接口的 HTTP 细节。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public interface AiClient {

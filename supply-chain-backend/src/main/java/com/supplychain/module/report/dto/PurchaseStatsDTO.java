@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * 采购统计响应 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-13
  */
 @Data

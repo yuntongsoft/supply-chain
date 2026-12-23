@@ -43,7 +43,7 @@ import java.util.stream.Collectors;
 /**
  * 询价单创建与报价单初始化
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

@@ -22,7 +22,7 @@ import java.util.Set;
  * 白名单与分级拦截按键名生效、逐层递归：明细数组统一登记为 rows，
  * rows 里每个商品的单价与成本同样要被拦住，不会因为套了一层就出得去。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

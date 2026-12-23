@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 管理端 - 毛利报表 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Slf4j

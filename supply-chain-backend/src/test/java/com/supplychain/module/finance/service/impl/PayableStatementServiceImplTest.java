@@ -44,7 +44,7 @@ import static org.mockito.Mockito.when;
  * 供应商对账单单元测试：表头与明细必须同源，各行四投影之和等于表头；
  * 开票超出与超付只在差额里暴露，期间缺省按当月，未挂采购单的结算行不能掉出对账单
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @ExtendWith(MockitoExtension.class)

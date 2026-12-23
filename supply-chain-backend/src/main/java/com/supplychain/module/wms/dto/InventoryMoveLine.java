@@ -9,7 +9,7 @@ import java.time.LocalDate;
 /**
  * 库存变动的逐批次明细：一笔变动跨多个批次扣减时，每个批次对应一行
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-12
  */
 @Data

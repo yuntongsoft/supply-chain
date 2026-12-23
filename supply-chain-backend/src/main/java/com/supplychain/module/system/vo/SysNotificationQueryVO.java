@@ -5,7 +5,7 @@ import lombok.Data;
 /**
  * 系统通知查询条件 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-01
  */
 @Data

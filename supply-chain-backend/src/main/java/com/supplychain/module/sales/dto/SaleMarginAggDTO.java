@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 /**
  * 毛利报表聚合行：销售与退货在 Service 层按门店 + 商品合并
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

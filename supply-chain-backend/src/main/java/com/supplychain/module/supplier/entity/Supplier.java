@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 供应商实体类
  * 对应 supplier 表，管理供应商基本信息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-18
  */
 @Data

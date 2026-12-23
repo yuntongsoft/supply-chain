@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 两边都没有时页面会多出一个永远为 0 的采纳率，读的人以为建议没人用——这类静默错位只有构建能抓住，
  * 所以这里钉的是实现类本身：注释掉一个 {@code @Component} 或删掉一个实现，构建即失败。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class AiAdoptionProbeCoverageTest {

@@ -60,7 +60,7 @@ import java.util.stream.Collectors;
  * <p>
  * 关闸只停模型依据，不停规则行；冷却期内的门店商品直接跳过，且不动同日已采纳/已忽略的行。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

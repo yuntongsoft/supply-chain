@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Java 与文档两侧一起钉：注释里写出的类型必须与它点名的列同类，单价舍入不许按 2 位，
  * 入参校验的小数位要放到与列一致。这类漂移不会让构建变红，只会在对账时表现为「单价 × 数量 ≠ 小计」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-09
  */
 class MoneyPrecisionScanTest {

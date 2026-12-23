@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 门店小程序端 - 盘点 Controller
  * 门店只能录入本店的清点结果与撤回，差异改账由总部审核触发
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Slf4j

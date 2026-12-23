@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * 要货单 Mapper 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-04
  */
 @Mapper

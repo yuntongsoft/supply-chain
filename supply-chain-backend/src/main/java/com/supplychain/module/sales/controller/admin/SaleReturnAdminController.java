@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 管理后台 - 销售退货 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Slf4j

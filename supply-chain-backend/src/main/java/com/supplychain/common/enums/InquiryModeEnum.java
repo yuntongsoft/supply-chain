@@ -6,7 +6,7 @@ import lombok.Getter;
  * 询价方式枚举
  * 0.自动询价 1.手动询价 2.直接询价
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-26
  */
 @Getter

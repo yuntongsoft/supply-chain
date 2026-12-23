@@ -9,7 +9,7 @@ import com.supplychain.module.system.entity.AiTaskLog;
  * 实现必须是「只凭滞留行就能重建请求」的纯读取：兜底任务在进程重启后跑，
  * 内存里的上下文早没了，能从库里读回来的才算可重放。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public interface AiDraftJob {

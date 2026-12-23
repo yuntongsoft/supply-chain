@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  * 指标是按环节全量分布，不跟随调用记录页的环节、端、模型筛选，
  * 否则页面上会出现「按评标筛过」实际却算了所有环节的误导。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

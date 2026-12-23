@@ -8,7 +8,7 @@ package com.supplychain.module.report.support;
  * @param name 送给模型的中文名称，也是答案里的展示名
  * @param unit 单位，用于拼装答案句子
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public record ReportMetric(String code, String name, String unit) {

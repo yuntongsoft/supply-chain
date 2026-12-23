@@ -26,7 +26,7 @@ import java.util.List;
  * <p>所有键统一加本项目的命名空间前缀：本机 Redis 可能和别的应用共用同一个库，Sa-Token 的
  * 会话键只带 token 名（默认 Authorization），不加前缀会和其他 Sa-Token 应用互相覆盖。</p>
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-30
  */
 @Component

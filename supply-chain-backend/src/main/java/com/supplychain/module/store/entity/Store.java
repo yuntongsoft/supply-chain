@@ -10,7 +10,7 @@ import lombok.EqualsAndHashCode;
  * 门店实体类
  * 对应 store 表，管理门店基本信息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-10
  */
 @Data

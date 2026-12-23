@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 管理端写接口必须声明 @SaCheckPermission，遗漏时构建失败。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 class AdminEndpointPermissionScanTest {

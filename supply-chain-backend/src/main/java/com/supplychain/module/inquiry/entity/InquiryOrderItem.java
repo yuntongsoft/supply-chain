@@ -12,7 +12,7 @@ import java.math.BigDecimal;
  * 询价单明细实体类
  * 对应 inquiry_order_item 表，记录询价单中的具体商品明细
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-19
  */
 @Data

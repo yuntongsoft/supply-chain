@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
  * 往来台账流水实体类，对应 ledger_entry 表
  * 供应商某一时点的应付由本表按分录类型分投影求和得出，任何单一合计都不是余额
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

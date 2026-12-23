@@ -25,7 +25,7 @@ import java.util.Map;
 /**
  * 报价明细采购价与实际供货量维护
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

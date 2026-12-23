@@ -77,7 +77,7 @@ import static org.mockito.Mockito.when;
  * 盘点审核链单元测试：差异以审核时点的实时库存重算、盘亏不足整笔拦截、状态被并发抢占时不落库。
  * 用真实的 WmsStocktakeSupport 走改账规则，只 mock 库存移动入口，保证被测的是本模块规则而非桩行为。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @ExtendWith(MockitoExtension.class)

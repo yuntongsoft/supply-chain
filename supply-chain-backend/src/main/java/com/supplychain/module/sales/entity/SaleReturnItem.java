@@ -12,7 +12,7 @@ import java.math.BigDecimal;
  * 销售退货明细实体类，对应 sale_return_item 表
  * 绑定原销售明细，冲减成本取原行 cost_unit，保证毛利能按原单回退
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

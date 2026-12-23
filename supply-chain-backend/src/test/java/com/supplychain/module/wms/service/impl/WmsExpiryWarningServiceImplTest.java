@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 /**
  * 临期预警单元测试：三档分桶、默认窗口与边界收敛
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @ExtendWith(MockitoExtension.class)

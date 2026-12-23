@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  * 操作日志切面
  * 自动拦截带有 @OperationLog 注解的方法，记录操作日志
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-27
  */
 @Slf4j

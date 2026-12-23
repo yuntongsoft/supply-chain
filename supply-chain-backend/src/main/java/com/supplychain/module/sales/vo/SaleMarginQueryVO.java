@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 /**
  * 毛利报表查询参数：按销售/退货业务时间归期，未选时间统计全部历史
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

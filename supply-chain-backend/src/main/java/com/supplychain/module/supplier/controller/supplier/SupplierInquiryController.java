@@ -26,7 +26,7 @@ import java.util.Map;
  * - 供应商可以查看询价单详情、提交报价、查看报价状态
  * </p>
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-08
  */
 @Slf4j

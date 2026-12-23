@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 /**
  * 需求汇总商品统计 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-10
  */
 @Data

@@ -24,7 +24,7 @@ import java.util.Locale;
  * 只负责把格子变成文本网格，认列与对明细在 {@link AiQuoteRecognitionSupport}，
  * 这样表头别名改动不会牵到文件解析。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public final class QuoteSheetReader {

@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 /**
  * 评标阶段的门店分配：分配保存、自动分配与要货汇总查询
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * 库存流水 Mapper 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Mapper

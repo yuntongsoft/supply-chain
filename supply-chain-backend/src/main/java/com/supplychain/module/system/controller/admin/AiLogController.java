@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.*;
  * 只读视图：一行都不写 ai_task_log，也不碰业务单据，所以全部 GET
  * （POST 的要求只针对会落审计行的起草入口）。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @Slf4j

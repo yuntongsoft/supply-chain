@@ -8,7 +8,7 @@ import java.time.LocalDate;
 /**
  * 管理端补货建议查询条件。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

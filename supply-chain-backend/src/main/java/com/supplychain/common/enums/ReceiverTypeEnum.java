@@ -7,7 +7,7 @@ import lombok.Getter;
  * 收货人类型枚举
  * 接收者类型：0-门店 1-供应商 2-管理员
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-12
  */
 @Getter

@@ -23,7 +23,7 @@ import java.time.format.DateTimeFormatter;
  * Jackson 序列化配置
  * 统一处理 Java 8 时间类型的序列化和反序列化格式
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-25
  */
 @Configuration

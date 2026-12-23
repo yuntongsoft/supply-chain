@@ -18,7 +18,7 @@ import java.util.List;
 /**
  * 管理后台 - 采购单收货记录 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-01
  */
 @Slf4j

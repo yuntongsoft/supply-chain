@@ -5,7 +5,7 @@ import lombok.Getter;
 /**
  * AI 调用错误码，落 ai_task_log.error_msg，前端按码给文案
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Getter

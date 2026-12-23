@@ -10,7 +10,7 @@ import java.util.List;
  * 全盘补录入参
  * 门店在盘点中分次保存实盘数量，单据保持盘点中，提交后才进入待审核
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-27
  */
 @Data

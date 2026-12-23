@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 且只有 module.system 能看到选模与记账细节。这条只能靠构建期扫源码来守——
  * 一旦某个业务 Service 直接持了 HttpClient 或自己去读密文，密钥外泄与超时拖垮事务就都没了拦点。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 class AiLayeringTest {

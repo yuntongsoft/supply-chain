@@ -13,7 +13,7 @@ import java.math.RoundingMode;
  * 直接把未舍入的乘积交给 MySQL，会得到「库里存的单价 × 数量 ≠ 库里存的金额」，
  * 而这类差异只在月底对账时才暴露，且没有任何一处代码能复现它。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-09
  */
 public final class DecimalScale {

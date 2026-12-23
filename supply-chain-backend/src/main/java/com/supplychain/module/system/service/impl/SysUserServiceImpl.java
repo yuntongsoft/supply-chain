@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 系统用户 Service 实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-03
  */
 @Slf4j

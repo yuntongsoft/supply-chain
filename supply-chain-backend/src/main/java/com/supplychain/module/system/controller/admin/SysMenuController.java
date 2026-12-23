@@ -22,7 +22,7 @@ import java.util.List;
 /**
  * 管理后台 - 系统菜单管理 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-12
  */
 @Slf4j

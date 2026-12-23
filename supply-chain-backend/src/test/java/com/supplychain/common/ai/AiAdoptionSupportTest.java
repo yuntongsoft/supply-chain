@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
  * 撤回后的失效回退要把已采纳行退回，否则采纳率分子里永远留着一次已经撤销的定标；
  * 「不再提示」走的是同一条校验，但要当场生效而不是等提交。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

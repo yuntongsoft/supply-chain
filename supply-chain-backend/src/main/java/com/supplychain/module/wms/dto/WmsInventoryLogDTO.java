@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 /**
  * 库存流水行
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

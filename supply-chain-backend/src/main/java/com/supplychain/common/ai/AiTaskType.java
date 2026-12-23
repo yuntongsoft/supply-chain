@@ -10,7 +10,7 @@ import java.util.Set;
  * AI 环节注册表：能力位、数据分级上限、字段白名单与端可见性都在这里登记，
  * 改这里就是改契约：就绪判定、选模型与脱敏范围都跟着这张表走。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Getter

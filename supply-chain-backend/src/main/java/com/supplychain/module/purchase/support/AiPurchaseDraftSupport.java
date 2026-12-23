@@ -41,7 +41,7 @@ import java.util.Set;
  * 单价与金额一律不出网，模型只能引用行代号与门店代号；建议不改动采购单，
  * 落地仍由采购员在预编辑弹窗保存，改门店数量的门在门店分配而不是这里。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @Slf4j

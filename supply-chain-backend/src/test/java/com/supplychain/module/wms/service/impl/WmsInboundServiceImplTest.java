@@ -48,7 +48,7 @@ import static org.mockito.Mockito.when;
  * 入库单作废单元测试：按合格入库数量写类型 13 反向流水，待收货与调拨凭证不在单据级作废。
  * 用真实的 WmsInboundSupport 走冲销规则，只 mock 库存变动入口。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-27
  */
 @ExtendWith(MockitoExtension.class)

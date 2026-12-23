@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 只有要打开密码的才拒收（导出件普遍带所有者密码，一并拒掉等于整条通道不能用）、
  * 后缀写成 pdf 但内容不是的要在渲染前挡下。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class AiPdfSupportTest {

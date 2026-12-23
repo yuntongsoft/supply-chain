@@ -11,7 +11,7 @@ import java.math.BigDecimal;
  * 需要审核人重点核对的明细行：只给可比数值与一句本地算出来的说明，
  * 不给模型写的自由文本——门店端与供应商端本来也拿不到这个接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

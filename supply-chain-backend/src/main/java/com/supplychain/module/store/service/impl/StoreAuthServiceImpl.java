@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 /**
  * 门店认证 Service 实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-18
  */
 @Slf4j

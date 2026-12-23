@@ -42,7 +42,7 @@ import static org.mockito.Mockito.when;
  * 销售退货单元测试：累计退量不得超过原销量；整行退完时退款与成本用
  * 「原行金额 − 已退金额」收口，避免按单价乘数量产生的分位尾差。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @ExtendWith(MockitoExtension.class)

@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 管理后台 - 临期预警 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @RestController

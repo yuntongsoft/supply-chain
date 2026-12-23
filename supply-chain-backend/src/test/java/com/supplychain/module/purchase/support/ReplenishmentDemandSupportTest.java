@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * 补货口径的逐条断言：多次收货累计、破损不参与到货、退货冲减、无销售、缺供货周期、取整；
  * 已收合格量只是展示位，不得再与可用库存相加
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class ReplenishmentDemandSupportTest {

@@ -3,7 +3,7 @@ package com.supplychain.common.ai;
 /**
  * 触发方式，落 ai_task_log.trigger_type。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public enum AiTrigger {

@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * 门店调拨 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 public interface WmsTransferService {

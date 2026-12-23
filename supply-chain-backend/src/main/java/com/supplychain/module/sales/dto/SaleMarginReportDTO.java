@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * 毛利报表：只汇总已作废单据之外的销售额与退货额，再减去对应成本快照
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

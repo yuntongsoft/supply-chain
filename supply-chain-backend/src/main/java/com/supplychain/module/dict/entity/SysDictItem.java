@@ -10,7 +10,7 @@ import lombok.EqualsAndHashCode;
  * 数据字典项实体类
  * 对应 sys_dict_item 表，存储字典分类下的具体字典项
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-29
  */
 @Data

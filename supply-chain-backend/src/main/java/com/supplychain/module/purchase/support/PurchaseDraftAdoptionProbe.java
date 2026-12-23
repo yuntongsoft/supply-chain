@@ -29,7 +29,7 @@ import java.util.Objects;
  * 云端模型没被放开到商业敏感时，门店分配整列在出网前就被剔掉，草稿只剩行级数量，
  * 这时只核对行合计，不能因为少了一层就判「与建议不同」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

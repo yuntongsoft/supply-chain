@@ -65,7 +65,7 @@ import static org.mockito.Mockito.when;
  * 审批风险摘要的口径：规则信号与模型解耦（不点摘要也要有结论）、样本不足时不给基线、
  * 整单只报最紧张的一行、日均按各行自己的回溯窗口算，以及出境的单据标识只是 PR/PO + 主键。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

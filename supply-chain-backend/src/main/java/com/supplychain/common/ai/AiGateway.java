@@ -24,7 +24,7 @@ import java.util.Set;
  * 任何模型侧失败都只返回「不可用」，不抛给业务，更不让业务事务陪着回滚；
  * 关闸与无模型两条路径不新建日志行，串联行则按原行置为跳过并写清原因。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

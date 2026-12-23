@@ -12,7 +12,7 @@ import java.util.Map;
  * <p>
  * 这里的说明句会原样出现在采纳效果视图上，所以只写人看得懂的话，不写表名、列名与枚举名。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public final class AdoptionExemptions {

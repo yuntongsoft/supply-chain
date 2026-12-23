@@ -10,7 +10,7 @@ import java.util.List;
  * 销售导入预检结果：只读，不写业务表。给出的映射可回传给导入接口，
  * 出问题的行逐条列出，未匹配商品的行允许在页面上手工指定，避免静默丢行。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

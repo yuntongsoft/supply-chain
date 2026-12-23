@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 /**
  * 效期判定边界：到期当天仍可销售、预警窗口取闭区间、未登记效期不参与判定
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 class WmsExpirySupportTest {

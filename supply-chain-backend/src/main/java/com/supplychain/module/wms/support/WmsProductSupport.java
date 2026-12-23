@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  * 单据明细的商品口径：批量取商品资料、最近入库单价
  * 出库与盘点的明细快照都从这里取，商品存在性校验与单价回退规则只维护一份
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Component

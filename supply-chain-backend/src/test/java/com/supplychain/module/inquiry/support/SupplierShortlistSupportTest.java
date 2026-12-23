@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
  * 截止日建议必须是确定性算法，逐个口径钉一条：样本不足退回默认有效期、4 条取第 4 位、脏值不参与、
  * 一张询价单的同类目明细只算一次、跨类目取最慢。名单侧钉住「推荐位是盖住全部商品的最小集合」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

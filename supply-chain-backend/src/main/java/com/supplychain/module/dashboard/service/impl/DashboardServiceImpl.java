@@ -41,7 +41,7 @@ import java.util.function.Supplier;
  * 首页看板 Service 实现
  * 提供分组统计卡片、待办事项、采购趋势和品类金额分布
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-02
  */
 @Slf4j

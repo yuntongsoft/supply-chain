@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * 留一半端点后缀入库，拼出的对话地址会指向一个不存在的型号，回 404 之后分不清是自己拼错还是对方下架，
  * 所以这一步必须在保存时就做完。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public final class AiUrlSupport {

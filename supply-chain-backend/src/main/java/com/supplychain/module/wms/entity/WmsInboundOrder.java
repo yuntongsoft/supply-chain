@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 入库单实体类，对应 wms_inbound_order 表
  * source_type + source_id 唯一，收货确认重复提交时靠唯一索引兜底
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

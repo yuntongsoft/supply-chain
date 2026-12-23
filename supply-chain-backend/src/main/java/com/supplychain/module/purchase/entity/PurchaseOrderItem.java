@@ -12,7 +12,7 @@ import java.math.BigDecimal;
  * 采购单明细实体类
  * 对应 purchase_order_item 表，记录采购单中按门店拆分的商品明细
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-11
  */
 @Data

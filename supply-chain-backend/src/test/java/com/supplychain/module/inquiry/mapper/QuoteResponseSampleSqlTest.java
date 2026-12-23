@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 把 EXISTS 换成 JOIN 会让一张单的多个同类目明细重复计入样本，漏掉 quote_submit_time IS NOT NULL
  * 会把「还没报价」当成一次极快的响应。断言写死在这些字面量上，改坏了就变红。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class QuoteResponseSampleSqlTest {

@@ -8,7 +8,7 @@ import lombok.Data;
 /**
  * 系统配置添加请求 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-01
  */
 @Data

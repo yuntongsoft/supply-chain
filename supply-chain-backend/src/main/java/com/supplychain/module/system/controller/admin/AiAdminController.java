@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 管理后台 - AI 状态与管理页配置 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

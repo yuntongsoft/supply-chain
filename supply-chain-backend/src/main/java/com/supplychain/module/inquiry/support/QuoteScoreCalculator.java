@@ -6,7 +6,7 @@ import java.math.RoundingMode;
 /**
  * 询价报价综合评分计算，价格、履约、交期三维加权
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 public final class QuoteScoreCalculator {

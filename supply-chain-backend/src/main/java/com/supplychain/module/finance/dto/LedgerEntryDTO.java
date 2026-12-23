@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  * 往来台账流水行，只读投影
  * 界面按 entryType 与 amount 的符号解释方向，本 DTO 不出「余额」这类需要上下文才成立的数
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

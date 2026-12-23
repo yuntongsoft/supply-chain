@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
  * ai_task_log 写入面：列宽截断、默认值补齐、条件更新是这张表仅有的三道正确性闸门，
  * 少一道就会出现「1406 拦掉整行」或「重复采纳覆盖首次采纳人」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

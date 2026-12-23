@@ -7,7 +7,7 @@ import lombok.Data;
  * 全盘提交入参
  * 仍有未盘项时须由门店确认按账面保留，避免漏盘被当成盘亏直接冲减库存
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-27
  */
 @Data

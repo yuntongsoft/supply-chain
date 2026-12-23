@@ -11,7 +11,7 @@ import java.util.List;
  * AI 开关保存入参。两个字段落的是 sys_config 的两行，必须一次请求一起写：
  * 分两次调参数接口的话，总闸已开而环节串保存失败，库里就留下半套状态。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

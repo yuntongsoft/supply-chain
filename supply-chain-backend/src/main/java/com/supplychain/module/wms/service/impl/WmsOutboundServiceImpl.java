@@ -53,7 +53,7 @@ import java.util.stream.Collectors;
  * 出库单 Service 实现
  * 出库单只负责单据与审批，库存数量一律经 WmsOutboundSupport 转成变动指令，保证流水与账存同源
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-19
  */
 @Slf4j

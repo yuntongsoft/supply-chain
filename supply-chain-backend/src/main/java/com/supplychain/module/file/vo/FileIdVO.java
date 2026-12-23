@@ -8,7 +8,7 @@ import lombok.experimental.Accessors;
 /**
  * 文件编号参数
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-01
  */
 @Data

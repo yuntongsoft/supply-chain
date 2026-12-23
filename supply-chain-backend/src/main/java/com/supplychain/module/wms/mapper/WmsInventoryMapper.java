@@ -16,7 +16,7 @@ import java.util.List;
  * 库存行按「仓库 + 商品 + 批次」拆分，同一商品的多行必须一次性按 id 升序加锁，
  * 既避免交叉审核死锁，也让先到期先出的扣减在同一份快照上完成
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Mapper

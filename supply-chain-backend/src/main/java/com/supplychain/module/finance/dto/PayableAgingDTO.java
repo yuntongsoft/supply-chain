@@ -9,7 +9,7 @@ import java.time.LocalDate;
 /**
  * 应付账龄分布：把各供应商摊派后的未清余额按到期日合并，供台账页顶部卡片一次读全
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

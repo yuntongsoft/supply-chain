@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
  * AI 模型注册表实现。三条硬口径：密钥只写不回显、启用以连通测试通过为前提、
  * 连接信息一改就把测试结论清零并停用——留着旧的「通过」等于让线上跑着一个没人测过的地址。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

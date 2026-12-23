@@ -25,7 +25,7 @@ import java.util.List;
 /**
  * 管理后台 - 系统角色管理 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-17
  */
 @Slf4j

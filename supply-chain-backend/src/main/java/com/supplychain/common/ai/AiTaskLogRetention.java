@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 /**
  * ai_task_log 保留期清理。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

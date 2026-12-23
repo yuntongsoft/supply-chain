@@ -10,7 +10,7 @@ import lombok.EqualsAndHashCode;
  * 文件存储配置实体类
  * 对应 file_storage_config 表，管理文件存储相关配置
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-06
  */
 @Data

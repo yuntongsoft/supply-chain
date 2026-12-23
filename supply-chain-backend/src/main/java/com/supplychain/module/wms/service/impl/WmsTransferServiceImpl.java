@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
  * 门店调拨 Service 实现
  * 调拨单负责单据与审批，两侧库存变动与凭证生成一律经 WmsTransferSupport 收口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Slf4j

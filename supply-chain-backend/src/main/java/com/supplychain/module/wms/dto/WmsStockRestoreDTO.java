@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  * 原出库批次恢复入参：退货与作废把库存按当初消耗的批次逐条补回
  * 原流水额度不足或未核实（存量未回填）时，剩余数量按调用方给的成本快照补进未分批库存行
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @Data

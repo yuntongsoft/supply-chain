@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 管理后台 - 应付台账 Controller
  * 余额与账龄都是 ledger_entry 的投影，不落第二张表
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

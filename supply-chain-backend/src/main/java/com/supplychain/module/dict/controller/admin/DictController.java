@@ -22,7 +22,7 @@ import java.util.Map;
 /**
  * 数据字典管理 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-04
  */
 @Slf4j

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * 秩必须是整数运算：写成 Math.ceil(0.9 * n) 时 double 下 0.9*10 是 9.000000000000002，
  * n=10 会取到第 10 位（即最大值），样本量刚好凑整十时 P90 被抬成 P100。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class QuantileUtilTest {

@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
  * 额度不足或未核实时剩余量补进未分批库存行，同一 action_key 重放不二次回补；
  * 撤销恢复时按补货流水回到同一批次出库，批次被卖空的部分按先到期先出兜底
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @ExtendWith(MockitoExtension.class)

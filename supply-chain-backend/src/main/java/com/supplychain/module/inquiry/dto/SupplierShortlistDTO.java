@@ -13,7 +13,7 @@ import java.util.List;
  * 询价供应商名单建议出参：绑定关系、中标率、履约分、供货周期与历史响应时长全部来自既有表，
  * 由规则算出，不调用模型，因此不受 AI 总开关影响，建单选供应商时实时计算。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

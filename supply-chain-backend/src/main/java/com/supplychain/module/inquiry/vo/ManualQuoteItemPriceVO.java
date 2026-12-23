@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 /**
  * 采购员设定采购价与实际供货量请求 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-19
  */
 @Data

@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * 毛利报表聚合查询：销售与退货各自按门店 + 商品汇总，Service 层再合并
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Mapper

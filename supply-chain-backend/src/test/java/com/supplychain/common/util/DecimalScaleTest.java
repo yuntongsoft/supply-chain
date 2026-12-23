@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * 单价 8.572149 落库是 8.5721，乘 7 得 60.0047 即 60.00，先乘后舍却会得到 60.01，
  * 这半分钱没有任何一处代码能复现，只在月底对账时露头。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-09
  */
 class DecimalScaleTest {

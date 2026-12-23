@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
  * 网关分支表：关闸、越级、无模型、缺口令、缺输入、入站拦截、无理由、截断、重试，
  * 每一条都必须「只降级不抛异常」并把结论落进 ai_task_log，否则模型侧故障会带着业务事务一起回滚。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

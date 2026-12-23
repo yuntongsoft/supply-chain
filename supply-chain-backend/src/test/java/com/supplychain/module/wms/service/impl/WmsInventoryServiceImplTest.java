@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
 /**
  * 成本报表单元测试：库存行与期间流水合并、无库存但有流水的行保留、金额合计
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @ExtendWith(MockitoExtension.class)

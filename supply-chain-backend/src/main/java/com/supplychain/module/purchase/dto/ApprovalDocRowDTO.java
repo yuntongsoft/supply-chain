@@ -8,7 +8,7 @@ import java.math.BigDecimal;
  * 重复或并行在途的单据行：给审核人一个能点进去核对的落点，只回单据号与数量，
  * 不回门店名与供应商名（这两项页面本来就有）
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

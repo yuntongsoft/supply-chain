@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * 模型自由文本交付前的三条判据，所有环节共用一处：超位宽、把话说成「单据或资金已经变了」、
  * 出现上送事实里指认不到的数字。命中任一条就不交付原文，结构化值照常给。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public final class AiTextGuard {

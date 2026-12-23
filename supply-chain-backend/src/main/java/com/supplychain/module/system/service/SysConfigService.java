@@ -10,7 +10,7 @@ import com.supplychain.module.system.vo.SysConfigUpdateVO;
 /**
  * 系统参数配置 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-08
  */
 public interface SysConfigService {

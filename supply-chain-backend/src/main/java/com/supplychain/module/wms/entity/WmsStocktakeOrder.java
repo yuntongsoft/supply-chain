@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 盘点单实体类，对应 wms_stocktake_order 表
  * 盘点单登记现场清点结果，审核通过时按实时库存生成盘盈入库与盘亏出库流水，使账面回到实盘数量
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Data

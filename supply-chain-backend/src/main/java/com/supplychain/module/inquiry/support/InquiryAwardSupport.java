@@ -26,7 +26,7 @@ import java.util.List;
 /**
  * 询价单定标：报价选中、取消选中与相关状态回写
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

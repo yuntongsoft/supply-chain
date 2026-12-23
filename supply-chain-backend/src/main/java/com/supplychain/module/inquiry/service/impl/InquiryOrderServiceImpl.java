@@ -59,7 +59,7 @@ import java.util.stream.Collectors;
  * 询价单 Service 实现
  * 提供询价单的查询、创建、状态管理等功能
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-02
  */
 @Slf4j

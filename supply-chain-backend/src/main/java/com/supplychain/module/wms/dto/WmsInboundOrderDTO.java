@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * 入库单
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

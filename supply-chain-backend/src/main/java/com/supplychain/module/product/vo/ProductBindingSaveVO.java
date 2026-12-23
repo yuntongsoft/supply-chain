@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 商品供应商绑定保存请求
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Data

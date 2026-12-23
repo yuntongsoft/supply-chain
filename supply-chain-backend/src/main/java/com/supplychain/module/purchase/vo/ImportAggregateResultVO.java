@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * 要货明细 Excel 导入结果
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-10
  */
 @Data

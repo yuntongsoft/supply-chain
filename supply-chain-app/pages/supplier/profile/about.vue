@@ -3,15 +3,15 @@
     <!-- 品牌区 -->
     <view class="brand">
       <image class="brand-logo" src="/static/logo.png" mode="aspectFit" />
-      <text class="brand-name">供应链协同采购平台</text>
-      <text class="brand-ver">v1.0.0</text>
+      <text class="brand-name">{{ brandName }}</text>
+      <text class="brand-ver">v{{ appVersion }}</text>
     </view>
 
     <!-- 平台介绍 -->
     <view class="card">
       <text class="card-title">平台介绍</text>
       <text class="para">
-        供应链协同采购平台连接连锁门店、总部仓与供应商，覆盖要货提报、总部审核、询价报价、比价定标、采购履约、门店收货与异常处理。
+        店采销运营平台连接连锁门店、中心仓与供应商，覆盖要货提报、审核、询价报价、入库分拣、配送签收与对账结算。
       </text>
     </view>
 
@@ -19,28 +19,36 @@
     <view class="card">
       <text class="card-title">核心功能</text>
       <view class="feat">
-        <ScIcon name="clipboard-plus" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="amber" />
+        <view class="feat-icon tone-blue">
+          <ScIcon name="clipboard-plus" :size="38" :stroke="1.8" />
+        </view>
         <view class="feat-body">
           <text class="feat-name">智能要货</text>
           <text class="feat-desc">门店快速提交要货需求，实时跟踪审核状态</text>
         </view>
       </view>
       <view class="feat">
-        <ScIcon name="tag" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="brand" />
+        <view class="feat-icon tone-green">
+          <ScIcon name="tag" :size="38" :stroke="1.8" />
+        </view>
         <view class="feat-body">
           <text class="feat-name">询价报价</text>
           <text class="feat-desc">供应商在线报价，透明公正的比价机制</text>
         </view>
       </view>
       <view class="feat">
-        <ScIcon name="box-check" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="teal" />
+        <view class="feat-icon tone-orange">
+          <ScIcon name="box-check" :size="38" :stroke="1.8" />
+        </view>
         <view class="feat-body">
           <text class="feat-name">采购履约</text>
           <text class="feat-desc">全流程采购管理，从下单到收货全程可视化</text>
         </view>
       </view>
       <view class="feat">
-        <ScIcon name="chart" :size="36" :tile="72" :radius="18" :stroke="1.8" tone="violet" />
+        <view class="feat-icon tone-purple">
+          <ScIcon name="chart" :size="38" :stroke="1.8" />
+        </view>
         <view class="feat-body">
           <text class="feat-name">数据报表</text>
           <text class="feat-desc">采购数据多维度分析，辅助经营决策</text>
@@ -53,7 +61,11 @@
       <text class="card-title">联系我们</text>
       <view class="cell">
         <text class="cell-label">联系电话</text>
-        <text class="cell-value">18252040633</text>
+        <view class="cell-right">
+          <text class="cell-value">{{ servicePhone }}</text>
+          <view class="cell-act cell-act-call" hover-class="cell-act-hover" @tap="callService">拨打</view>
+          <view class="cell-act" hover-class="cell-act-hover" @tap="copyPhone">复制</view>
+        </view>
       </view>
       <view class="cell">
         <text class="cell-label">服务邮箱</text>
@@ -61,12 +73,39 @@
       </view>
     </view>
 
-    <text class="footer">© 2026 供应链协同采购平台</text>
+    <text class="footer">© {{ copyrightYear }} {{ brandName }}</text>
   </view>
 </template>
 
 <script setup>
 import ScIcon from '../../../components/ScIcon.vue'
+import { BRAND_NAME, COPYRIGHT_YEAR, getAppVersion } from '../../../utils/app-info'
+
+const brandName = BRAND_NAME
+const copyrightYear = COPYRIGHT_YEAR
+const appVersion = getAppVersion()
+
+const servicePhone = '18252040633'
+
+function callService() {
+  uni.makePhoneCall({
+    phoneNumber: servicePhone,
+    // 桌面端与部分模拟器不允许拨号，失败就把号码复制出去，至少能手动粘贴
+    fail: () => {
+      uni.setClipboardData({
+        data: servicePhone,
+        success: () => uni.showToast({ title: '拨号不可用，号码已复制', icon: 'none' })
+      })
+    }
+  })
+}
+
+function copyPhone() {
+  uni.setClipboardData({
+    data: servicePhone,
+    success: () => uni.showToast({ title: '电话已复制', icon: 'none' })
+  })
+}
 </script>
 
 <style scoped>
@@ -85,27 +124,27 @@ import ScIcon from '../../../components/ScIcon.vue'
   padding: 48rpx 0;
   background: #ffffff;
   border-radius: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.04);
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
 .brand-logo {
   width: 112rpx;
   height: 112rpx;
-  border-radius: 26rpx;
+  border-radius: 24rpx;
   box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.08);
 }
 
 .brand-name {
   margin-top: 24rpx;
-  font-size: 34rpx;
+  font-size: 32rpx;
   font-weight: 700;
-  color: #111827;
+  color: #1f2937;
 }
 
 .brand-ver {
   margin-top: 8rpx;
   font-size: 22rpx;
-  color: #98a2b3;
+  color: #9aa3b2;
 }
 
 /* 卡片 */
@@ -114,14 +153,14 @@ import ScIcon from '../../../components/ScIcon.vue'
   padding: 28rpx;
   background: #ffffff;
   border-radius: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.04);
+  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.05);
 }
 
-.card-title {
+.card-title  {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  color: #111827;
+  color: #1f2937;
   margin-bottom: 20rpx;
 }
 
@@ -140,8 +179,24 @@ import ScIcon from '../../../components/ScIcon.vue'
 }
 
 .feat + .feat {
-  border-top: 1rpx solid #f2f4f7;
+  border-top: 1rpx solid #f0f2f5;
 }
+
+.feat-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+
+.tone-blue { background: #f4f6fb; }
+.tone-green { background: #f4f6fb; }
+.tone-orange { background: #f4f6fb; }
+.tone-purple { background: #f4f6fb; }
 
 .feat-body {
   flex: 1;
@@ -150,7 +205,7 @@ import ScIcon from '../../../components/ScIcon.vue'
 
 .feat-name {
   display: block;
-  font-size: 27rpx;
+  font-size: 26rpx;
   font-weight: 500;
   color: #1f2937;
 }
@@ -158,8 +213,8 @@ import ScIcon from '../../../components/ScIcon.vue'
 .feat-desc {
   display: block;
   margin-top: 6rpx;
-  font-size: 23rpx;
-  color: #98a2b3;
+  font-size: 22rpx;
+  color: #9aa3b2;
   line-height: 1.6;
 }
 
@@ -172,7 +227,7 @@ import ScIcon from '../../../components/ScIcon.vue'
 }
 
 .cell + .cell {
-  border-top: 1rpx solid #f2f4f7;
+  border-top: 1rpx solid #f0f2f5;
 }
 
 .cell-label {
@@ -185,11 +240,37 @@ import ScIcon from '../../../components/ScIcon.vue'
   color: #1f2937;
 }
 
+.cell-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.cell-act {
+  padding: 0 18rpx;
+  height: 48rpx;
+  line-height: 48rpx;
+  border-radius: 24rpx;
+  background: #f3f4f8;
+  font-size: 22rpx;
+  color: #4b5563;
+}
+
+.cell-act-call {
+  background: #eef2ff;
+  color: #3b5bdb;
+  font-weight: 600;
+}
+
+.cell-act-hover {
+  opacity: 0.7;
+}
+
 .footer {
   display: block;
   margin-top: 40rpx;
   text-align: center;
   font-size: 22rpx;
-  color: #98a2b3;
+  color: #9aa3b2;
 }
 </style>

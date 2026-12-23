@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 供应商小程序端 - AI 入口显隐 Controller，与门店端同型：只判登录态，不挂权限码
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

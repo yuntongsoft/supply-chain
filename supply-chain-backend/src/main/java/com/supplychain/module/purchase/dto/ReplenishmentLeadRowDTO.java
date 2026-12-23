@@ -5,7 +5,7 @@ import lombok.Data;
 /**
  * 历史供货周期样本：发货时间到收货时间的天数，脏值已在 SQL 侧剔除
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

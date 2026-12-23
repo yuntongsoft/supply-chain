@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
  * AI 接入参数。开关与模型连接信息都在库里（sys_config / ai_model），
  * 这里只留加密口令、超时重试与本地 mock 等进程级参数。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

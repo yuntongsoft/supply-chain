@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * 通用状态枚举
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-22
  */
 public class StatusEnum {

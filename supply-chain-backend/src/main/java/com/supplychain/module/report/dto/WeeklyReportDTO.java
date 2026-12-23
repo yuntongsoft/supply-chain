@@ -14,7 +14,7 @@ import java.util.List;
  * 周报出参。九行指标全部由现有报表接口原样算出，环比与结论文句在服务端拼；
  * 模型只拿到区间化后的表述，因此文件与页面里的数字都能在报表页复现。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

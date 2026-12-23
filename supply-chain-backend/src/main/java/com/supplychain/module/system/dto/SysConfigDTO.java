@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 /**
  * 系统参数配置
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-01
  */
 @Data

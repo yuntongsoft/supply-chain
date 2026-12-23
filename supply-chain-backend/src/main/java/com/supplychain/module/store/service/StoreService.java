@@ -8,7 +8,7 @@ import com.supplychain.module.store.entity.Store;
 /**
  * 门店 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-17
  */
 public interface StoreService {

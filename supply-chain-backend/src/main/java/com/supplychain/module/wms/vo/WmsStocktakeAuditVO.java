@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 盘点单审核入参
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Data

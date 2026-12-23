@@ -26,7 +26,7 @@ import java.util.Set;
  * <p>渲染发生在请求线程上，所以页数与 DPI 都要有上限：A4 在 150DPI 是 1240×1754，
  * 再高对价目表的识别没有增益，只会把堆和 CPU 一起吃掉。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

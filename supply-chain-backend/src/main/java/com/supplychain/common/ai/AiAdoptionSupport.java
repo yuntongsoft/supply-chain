@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
  * 一切回写都发生在业务事务提交之后且吞异常——不带该字段的请求必须与今天行为完全一致，
  * 也要求回写失败不能把已经落库的业务动作一起带回去。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

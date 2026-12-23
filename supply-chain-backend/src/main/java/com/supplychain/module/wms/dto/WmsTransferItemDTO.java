@@ -10,7 +10,7 @@ import java.time.LocalDate;
  * 调拨明细行
  * 审核时跨批次调拨会在同一单下拆成多行，每行对应一个实际搬运的批次
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Data

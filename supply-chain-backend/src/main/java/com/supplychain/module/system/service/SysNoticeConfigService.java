@@ -7,7 +7,7 @@ import com.supplychain.module.system.entity.SysNoticeConfig;
 /**
  * 消息通知配置 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-05
  */
 public interface SysNoticeConfigService {

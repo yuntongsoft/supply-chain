@@ -37,7 +37,7 @@ import java.util.Set;
  * 目录只有现有三张报表的指标，模型报出的目录外编码一律丢弃，因此它既拿不到表名列名，
  * 也没有任何路径把查询扩到报表之外的数据面；答案里的每个数字都由报表接口原样算出后格式化。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

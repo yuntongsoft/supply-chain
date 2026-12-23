@@ -20,7 +20,7 @@ import java.time.format.DateTimeFormatter;
 /**
  * 系统日志管理 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-12
  */
 @Slf4j

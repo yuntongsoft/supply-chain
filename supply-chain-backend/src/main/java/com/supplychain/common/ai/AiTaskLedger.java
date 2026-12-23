@@ -21,7 +21,7 @@ import java.util.List;
  * 记账走 REQUIRES_NEW 独立事务并吞异常：业务回滚不能带走拦截记录，记账失败也不能带崩业务。
  * 例外是串联行（{@link #insertPending}）——它要与业务事务一起提交，充当轻量 outbox。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

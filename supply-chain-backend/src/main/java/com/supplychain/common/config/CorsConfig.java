@@ -12,7 +12,7 @@ import org.springframework.web.filter.CorsFilter;
  * 跨域配置
  * 仅允许配置白名单中的来源跨域访问后端接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-12
  */
 @Configuration

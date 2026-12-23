@@ -47,7 +47,7 @@ import static org.mockito.Mockito.when;
  * 应付台账读取单元测试：账龄桶与投影合计按同一批供应商一次算完，顶部卡片与列表必须同源；
  * 流水列表按业务日期倒序，关键字同时命中来源单号与供应商名
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @ExtendWith(MockitoExtension.class)

@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 只要登录态，不挂任何权限码：门店账号没有管理端配置权限，
  * 挂权限会让「AI 开着却看不到按钮」变成一条 403 日志。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

@@ -14,7 +14,7 @@ import java.util.List;
  * 报价单实体类
  * 对应 quote 表，供应商对询价单的报价记录
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-18
  */
 @Data

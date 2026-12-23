@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 界面不会报错，只会给出一张自相平衡却与业务无关的表。这里把 XML 里的每个状态字面量
  * 按投影钉回 StatusEnum，改枚举值或在 SQL 里手写一套口径时测试先红。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 class LedgerSqlParityTest {

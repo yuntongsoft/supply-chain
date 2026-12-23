@@ -10,7 +10,7 @@ import java.util.List;
  * 销售单 Excel 导入结果
  * 同一外部单号的多行合并成一张销售单；整批事务落库，任一行校验失败或库存不足都会整批回滚
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

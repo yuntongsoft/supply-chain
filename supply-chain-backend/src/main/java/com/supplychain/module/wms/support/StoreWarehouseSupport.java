@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 /**
  * 门店仓开通与解析
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Slf4j

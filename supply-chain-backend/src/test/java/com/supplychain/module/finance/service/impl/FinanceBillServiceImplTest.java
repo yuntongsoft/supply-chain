@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
  * 结算单链单元测试：登记只落单据不动台账，确认才逐行写分录并回写 ledger_id，
  * 作废按 ledger_id 反向冲回；挂采购明细的行必须回到同一供应商的已生效单。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @ExtendWith(MockitoExtension.class)

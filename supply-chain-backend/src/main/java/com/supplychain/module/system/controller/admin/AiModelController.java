@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
  * 管理后台 - AI 模型管理 Controller
  * 密钥只写不回显：所有出参只有 hasApiKey 与固定掩码。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

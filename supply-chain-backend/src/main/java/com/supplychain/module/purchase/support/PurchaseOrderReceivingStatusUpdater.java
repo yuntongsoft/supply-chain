@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
  * 门店正常收货与异常处理两条链路都会回写采购单状态，规则统一在此维护：
  * 以“订单涉及的门店是否都已提交收货记录”判定完成度，以收货记录中是否含异常判定异常程度。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-02
  */
 @Slf4j

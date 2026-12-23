@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 /**
  * 首页分类数据项 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-23
  */
 @Data

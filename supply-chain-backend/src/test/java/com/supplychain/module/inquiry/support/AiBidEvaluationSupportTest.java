@@ -58,7 +58,7 @@ import static org.mockito.Mockito.when;
  * 门店分配用真实的 {@link InquiryStoreAllocationSupport} 而不是 mock，否则「合计量相等」这条断言
  * 只是在复述被测代码自己的返回值。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)

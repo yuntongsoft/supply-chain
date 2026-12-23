@@ -13,7 +13,7 @@ import java.util.concurrent.ThreadPoolExecutor;
  * 异步任务配置
  * 启用 @Async 注解支持，配置线程池
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-11
  */
 @Slf4j

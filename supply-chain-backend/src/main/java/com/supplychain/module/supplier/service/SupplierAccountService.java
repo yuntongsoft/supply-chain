@@ -7,7 +7,7 @@ import com.supplychain.module.supplier.entity.SupplierAccount;
 /**
  * 供应商账号 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-22
  */
 public interface SupplierAccountService {

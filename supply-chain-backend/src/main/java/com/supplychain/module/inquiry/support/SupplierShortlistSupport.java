@@ -38,7 +38,7 @@ import java.util.Set;
  * 全程不调模型、不落 ai_task_log——它是既有绑定关系与既有报价行的算法结论，
  * 拿 AI 总开关关掉它就等于用 AI 开关关掉建单功能。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

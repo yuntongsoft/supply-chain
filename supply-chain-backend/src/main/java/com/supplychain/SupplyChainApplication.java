@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * 供应链协同采购平台-主启动类
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-06
  */
 @SpringBootApplication

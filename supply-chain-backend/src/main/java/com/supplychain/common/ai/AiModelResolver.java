@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
  * 模型选择：按能力位与数据分级过滤，默认标记优先，其次 priority。
  * 返回带明文密钥的临时对象，不缓存、不外泄给业务层。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 /**
  * 采购单管理端 DTO 转换与查询条件构建
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Component

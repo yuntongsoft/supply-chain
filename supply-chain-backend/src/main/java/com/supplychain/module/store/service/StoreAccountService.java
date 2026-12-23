@@ -9,7 +9,7 @@ import com.supplychain.module.store.vo.StoreAccountUpdateVO;
 /**
  * 门店账号 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-16
  */
 public interface StoreAccountService {

@@ -14,7 +14,7 @@ import java.util.List;
  * 往来台账流水 Mapper 接口
  * 本表的写入只经 LedgerSupport，业务 Service 不得直接 insert 或 update
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Mapper

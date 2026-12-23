@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 /**
  * 期间收货行：实收与破损分开累加，破损是实收里不可销售的部分
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

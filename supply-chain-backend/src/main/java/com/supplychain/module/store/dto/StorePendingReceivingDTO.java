@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * 门店待收货订单 DTO（包含商品明细）
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-08
  */
 @Data

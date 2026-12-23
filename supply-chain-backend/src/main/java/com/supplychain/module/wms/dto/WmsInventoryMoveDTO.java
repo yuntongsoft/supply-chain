@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  * 库存变动入参，InventoryMovementSupport 的唯一入口载体
  * changeQty 为带符号数量：入库为正、出库为负
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

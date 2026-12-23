@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * 文件配置信息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-01
  */
 @Data

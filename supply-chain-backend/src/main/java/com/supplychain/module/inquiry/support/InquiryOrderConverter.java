@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 /**
  * 询价单实体与 DTO 转换、列表查询条件构建
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Component

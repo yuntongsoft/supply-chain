@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 /**
  * AI 环节状态：管理端配置页与三端 entrances 共用同一条判定结果
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

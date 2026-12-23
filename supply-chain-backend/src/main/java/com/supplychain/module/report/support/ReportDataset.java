@@ -12,7 +12,7 @@ import java.util.Set;
  * summary 与 detail 的编码分别对应统计 DTO 的 stats 字段与 records 字段。
  * 模型只能在这份目录里选，目录外没有任何取数通道，因此也不存在越权查询另一张表的路径。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Getter

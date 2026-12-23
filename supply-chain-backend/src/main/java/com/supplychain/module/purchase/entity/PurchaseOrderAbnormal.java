@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 采购单异常记录实体类
  * 对应 purchase_order_abnormal 表，记录履约过程中的异常情况
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-05
  */
 @Data

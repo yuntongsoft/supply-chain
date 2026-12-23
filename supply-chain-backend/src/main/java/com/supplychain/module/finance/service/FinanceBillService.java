@@ -10,7 +10,7 @@ import com.supplychain.module.finance.vo.FinanceBillSaveVO;
 /**
  * 结算单 Service 接口：发票登记与付款登记共用一条链
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 public interface FinanceBillService {

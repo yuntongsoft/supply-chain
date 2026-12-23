@@ -15,7 +15,7 @@ import java.util.List;
  * 环节名与原因文案在服务端按枚举翻成中文随参带出，页面只渲染这些标签：
  * 表名、列名与枚举码一旦出现在读给管理员的那句话里，这张表就成了只有写代码的人看得懂的东西。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

@@ -5,7 +5,7 @@ import lombok.Data;
 /**
  * 商品绑定列表 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-02
  */
 @Data

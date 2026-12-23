@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
  * 库存变动入口：按批次移动加权平均、先到期先出、可用量校验与流水成本快照。
  * 断言里的变动量写成 10.00 而不是 10，是台账数量 decimal(10,2) 的口径
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @ExtendWith(MockitoExtension.class)

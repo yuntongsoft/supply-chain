@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
 /**
  * 文件上传信息服务实现类
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-08
  */
 @Slf4j

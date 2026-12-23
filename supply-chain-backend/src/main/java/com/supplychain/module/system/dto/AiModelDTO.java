@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 /**
  * AI 模型出参：密钥密文不出这张表，只有「是否已配置」与固定掩码
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

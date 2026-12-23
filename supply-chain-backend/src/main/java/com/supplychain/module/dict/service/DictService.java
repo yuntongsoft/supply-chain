@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * 数据字典 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-20
  */
 public interface DictService {

@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
  * 门店端建议行的边界：跨门店引用直接拒绝；已处置的行不覆盖首次归属；
  * 撤回/驳回把建议退回待处理并清空 request_id，批量日志只在批内最后一条采纳被撤回时才退回。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

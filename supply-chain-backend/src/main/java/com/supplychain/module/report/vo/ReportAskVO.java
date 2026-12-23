@@ -12,7 +12,7 @@ import java.time.LocalDate;
  * 报表问答入参。数据集、指标、区间都不由前端指定，前端只把自己当前筛选的区间作为默认值传上来，
  * 这样「问屏幕上这批数」与报表页口径一致，而提问里点名的时间范围由服务端解析后再覆盖它。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

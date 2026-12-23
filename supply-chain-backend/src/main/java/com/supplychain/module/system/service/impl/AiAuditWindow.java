@@ -7,7 +7,7 @@ import java.time.temporal.ChronoUnit;
  * AI 审计视图的时间窗归一：调用记录页与采纳效果页共用，避免一个查窗一个查全表。
  * 账本表按月增长，无界区间会让计数跟着保留期一起变慢，两个入口各算各的还会让同一天的两份数字对不上。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 final class AiAuditWindow {

@@ -33,7 +33,7 @@ import java.io.IOException;
  * - 提交报价后状态变更为 "1"（平台比价中），等待采购方评标
  * </p>
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-13
  */
 @Slf4j

@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 /**
  * 门店名解析：单据列表与详情统一按门店ID批量取名，避免逐单查询
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Component

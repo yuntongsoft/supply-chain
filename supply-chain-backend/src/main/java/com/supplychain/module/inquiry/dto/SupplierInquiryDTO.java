@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * 供应商询价单 DTO，向供应商端输出询价单摘要、商品概况与报价进度
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-15
  */
 @Data

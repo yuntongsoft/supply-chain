@@ -17,7 +17,7 @@ import java.util.List;
  * {@link com.supplychain.module.purchase.support.ReplenishmentDemandSupport} 里，
  * 单测才能覆盖多次收货、退货冲减这类跨行规则
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Mapper

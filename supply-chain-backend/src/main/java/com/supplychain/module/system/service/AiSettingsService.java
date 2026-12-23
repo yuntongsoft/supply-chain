@@ -8,7 +8,7 @@ import com.supplychain.module.system.vo.AiSettingsSaveVO;
 /**
  * AI 状态查询：管理端配置页与三端入口窄接口共用同一判定
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public interface AiSettingsService {

@@ -8,7 +8,7 @@ import com.supplychain.module.wms.vo.WmsInboundQueryVO;
 /**
  * 入库单查询 Service
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 public interface WmsInboundService {

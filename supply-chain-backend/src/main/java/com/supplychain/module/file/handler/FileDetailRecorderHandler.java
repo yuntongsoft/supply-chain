@@ -19,7 +19,7 @@ import java.util.List;
  * 文件上传时会自动调用 save 方法保存记录
  * </p>
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-10
  */
 @Slf4j

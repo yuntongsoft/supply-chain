@@ -13,7 +13,7 @@ import java.util.List;
  * AI 管理页出参：总闸状态、就绪状态与默认模型摘要。
  * enabled 与 ready 是两个字段，不能合并成一个布尔——已开启但未就绪、已关闭在页面上的处置动作完全不同。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

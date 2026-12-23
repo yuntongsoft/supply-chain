@@ -9,7 +9,7 @@ import java.util.Map;
 /**
  * 文件配置编辑参数
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-06
  */
 @Data

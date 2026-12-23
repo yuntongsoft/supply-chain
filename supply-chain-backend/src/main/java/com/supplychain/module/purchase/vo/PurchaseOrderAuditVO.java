@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * 采购单审核入参：通过才进入履约，驳回必须说明原因
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-08
  */
 @Data

@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 /**
  * 成本报表的流水汇总行，按门店 + 商品聚合一个时间区间内的数量与成本
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

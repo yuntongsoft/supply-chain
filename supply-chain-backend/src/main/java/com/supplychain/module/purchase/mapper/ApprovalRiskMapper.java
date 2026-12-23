@@ -15,7 +15,7 @@ import java.util.List;
  * 补货建议的取数是无过滤批处理口径，审核弹窗是同步等待的交互路径，两者不能共用一份 SQL。
  * 累计与阈值判定在 {@link com.supplychain.module.purchase.support.ApprovalRiskSupport} 里完成。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Mapper

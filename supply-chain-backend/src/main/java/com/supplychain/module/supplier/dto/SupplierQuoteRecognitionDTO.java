@@ -13,7 +13,7 @@ import java.util.List;
  * <p>出参类里没有依据文本字段：门店端与供应商端不下发模型生成的自由文本，
  * 行级 {@code note} 是服务端按固定模板拼的确认提示，不是模型原文。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

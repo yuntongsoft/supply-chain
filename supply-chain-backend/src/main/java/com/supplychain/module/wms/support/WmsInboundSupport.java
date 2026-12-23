@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * 入库规则收口：入库单作废时按合格入库数量反向冲销库存
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-27
  */
 @Component

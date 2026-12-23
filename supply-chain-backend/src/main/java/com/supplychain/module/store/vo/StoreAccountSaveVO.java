@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotNull;
 /**
  * 门店账号保存请求 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-09
  */
 @Data

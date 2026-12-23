@@ -6,7 +6,7 @@ import java.time.temporal.ChronoUnit;
 /**
  * 效期判定：库存列表与临期预警共用同一口径，预警窗口取仓库配置的提前天数
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 public final class WmsExpirySupport {

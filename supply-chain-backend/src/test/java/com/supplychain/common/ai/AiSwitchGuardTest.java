@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 /**
  * 唯一开闸的读取点：判定必须 fail-closed，且表读不到时不能把业务动作带崩。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
  * 不复用 SysConfigService.getByCode——它在行缺失时抛 BusinessException，
  * 而这里的三态（行缺失 / 参数被禁用 / 值非 '1'）都必须平静地判「未启用」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

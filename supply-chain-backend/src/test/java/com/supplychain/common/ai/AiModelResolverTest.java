@@ -18,7 +18,7 @@ import static org.mockito.Mockito.when;
 /**
  * 缺项成因与选模条件必须同源：条件改了而成因还停在上一版说法，页面上那句提示就成了误导。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 class AiModelResolverTest {

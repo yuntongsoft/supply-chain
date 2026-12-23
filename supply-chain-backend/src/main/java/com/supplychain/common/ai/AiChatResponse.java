@@ -3,7 +3,7 @@ package com.supplychain.common.ai;
 /**
  * 客户端单次调用的归一结果：成功带内容与 token 用量，失败带错误码与上游响应片段
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public record AiChatResponse(boolean success,

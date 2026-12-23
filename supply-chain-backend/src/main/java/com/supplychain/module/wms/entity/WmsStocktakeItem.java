@@ -13,7 +13,7 @@ import java.time.LocalDate;
  * 盘点明细实体类，对应 wms_stocktake_item 表
  * 一行对应一个商品（或一个批次）的清点结果，账面数量以审核生效时的实时库存为准回写
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Data

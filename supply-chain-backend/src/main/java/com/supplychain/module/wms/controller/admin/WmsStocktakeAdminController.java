@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 管理后台 - 盘点单 Controller
  * 总部在此代登记盘点单并审核门店提交的差异
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Slf4j

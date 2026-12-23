@@ -10,7 +10,7 @@ import java.time.LocalDate;
  * 供应商应付汇总：四个投影各是一个合计，没有哪一列单独等于「欠多少」
  * 金额列由 SQL 按分录类型分桶求和，账龄列由付款先进先出摊派后回填
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

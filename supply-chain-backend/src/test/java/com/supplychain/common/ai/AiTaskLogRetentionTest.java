@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 /**
  * 保留期清理要守的三件事：窗口按配置算、抢不到锁不动数据、库没迁移也不能把调度线程带崩。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 class AiTaskLogRetentionTest {

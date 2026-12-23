@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
  * 两条通道都只解析本次询价里该供应商自己能报的明细，
  * 结果一律落到「预填 + 人工确认」，本类不写任何业务表。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

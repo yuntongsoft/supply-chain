@@ -27,7 +27,7 @@ import java.util.List;
 /**
  * 系统角色 Service 实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-08
  */
 @Slf4j

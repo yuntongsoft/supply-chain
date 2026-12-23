@@ -10,7 +10,7 @@ import java.time.LocalDate;
  * 对账单行：一张采购单的四个投影差额，三单匹配落在行级
  * 未挂采购单的结算（整单核销、折让赔款）单独成行，orderId 为空
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

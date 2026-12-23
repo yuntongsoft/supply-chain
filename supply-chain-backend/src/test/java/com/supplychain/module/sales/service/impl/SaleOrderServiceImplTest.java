@@ -73,7 +73,7 @@ import static org.mockito.Mockito.when;
  * 销售单单元测试：折扣按行净额比例分摊且余数落最后一行，出库成本快照到明细；
  * 作废受当日/次日窗口与在途退货限制，通过后写类型 14 回补库存。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @ExtendWith(MockitoExtension.class)

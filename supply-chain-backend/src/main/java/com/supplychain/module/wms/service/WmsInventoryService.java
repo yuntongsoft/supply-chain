@@ -12,7 +12,7 @@ import com.supplychain.module.wms.vo.WmsInventoryLogQueryVO;
 /**
  * 库存查询 Service
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 public interface WmsInventoryService {

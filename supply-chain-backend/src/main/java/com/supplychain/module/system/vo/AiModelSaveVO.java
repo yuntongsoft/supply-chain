@@ -15,7 +15,7 @@ import java.math.BigDecimal;
 /**
  * AI 模型新增/编辑入参
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

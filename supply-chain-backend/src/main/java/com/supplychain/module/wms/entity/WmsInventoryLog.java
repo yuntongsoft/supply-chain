@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 库存流水实体类，对应 wms_inventory_log 表
  * 库存行的数量应恒等于该仓库+商品+批次全部流水 change_qty 之和，账实核对以此为准
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

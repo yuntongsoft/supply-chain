@@ -23,7 +23,7 @@ import java.util.List;
  * 业务代码不得绕过本类直接写 ledger_entry，否则「分录类型 = 金额方向」「重跑不重复插」
  * 这两条会在对账时一起失效
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

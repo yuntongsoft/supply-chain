@@ -7,7 +7,7 @@ import java.time.ZoneId;
 /**
  * Mapper 结果值转换工具，兼容数据库返回的数值、字符串与时间类型
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 public final class ValueConverter {

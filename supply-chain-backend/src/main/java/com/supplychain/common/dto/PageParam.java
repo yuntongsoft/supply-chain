@@ -6,7 +6,7 @@ import lombok.Data;
  * 分页参数类
  * 兼容前端 page/size 和后端 pageNum/pageSize 两种命名
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-15
  */
 @Data

@@ -29,7 +29,7 @@ import java.util.Set;
  * <p>像素上限管的是解码时的内存放大：几百 KB 的图解开可以是几十亿像素，一张就能把请求线程连队列一起拖死，
  * 而这条链路没有任何监控会告诉我们。超限一律拒收并让供应商重拍，不发起模型调用。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public final class AiImageSupport {

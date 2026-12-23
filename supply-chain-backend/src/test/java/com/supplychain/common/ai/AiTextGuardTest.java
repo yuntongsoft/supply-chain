@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 三条交付判据的可失败断言：按词组枚举实现的版本过不了「已经自动生成了要货单」这一条。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class AiTextGuardTest {

@@ -16,7 +16,7 @@ import java.util.Map;
  * 直接发起供应商询价请求 VO
  * 不依赖门店要货汇总，直接选择商品和供应商发起询价
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-12
  */
 @Data

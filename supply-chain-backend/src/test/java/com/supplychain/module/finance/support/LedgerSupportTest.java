@@ -41,7 +41,7 @@ import static org.mockito.Mockito.when;
  * 台账唯一写入口单元测试：幂等键拼法、金额方向由分录类型说了算、到期日只落收货行、
  * 作废只写反向行且落在当天。这四条在页面上都看不出对错，只在月底对账的差额里现形。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @ExtendWith(MockitoExtension.class)

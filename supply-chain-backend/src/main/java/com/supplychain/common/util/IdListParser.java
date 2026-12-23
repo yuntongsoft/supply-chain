@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * ID 列表解析工具，兼容 JSON 数组与逗号分隔的历史格式
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

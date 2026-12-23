@@ -27,7 +27,7 @@ import java.util.TreeSet;
  * 不落行级核销表，核销关系只在读取时成立，所以作废反向行天然参与摊派；
  * 摊不掉的冲减即超付，单独出列，保证「五个账龄桶之和 − 超付 = 未付」
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

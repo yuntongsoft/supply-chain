@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 文件存储配置
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-20
  */
 @Slf4j

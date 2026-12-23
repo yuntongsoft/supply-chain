@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * 自动创建询价单请求 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-15
  */
 @Data

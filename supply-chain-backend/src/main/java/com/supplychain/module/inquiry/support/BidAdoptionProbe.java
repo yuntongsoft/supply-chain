@@ -25,7 +25,7 @@ import java.util.Set;
  * 草稿只记 (明细键, 第几家)，不记供应商 ID，所以位次必须按生成时同一套报价顺序还原，
  * 还原规则收在 {@link AiBidEvaluationSupport#candidateSuppliers(Long)} 里，探针不自己排一遍。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

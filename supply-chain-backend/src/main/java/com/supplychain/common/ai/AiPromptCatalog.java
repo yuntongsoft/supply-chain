@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 提示词目录：resources/ai/prompt/{task_type}.txt，版本号随 ai_task_log.prompt_version 落库，
  * 出问题能定位是哪一版提示词。文件缺失时退回通用骨架，不因缺文件而模型调用失败。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

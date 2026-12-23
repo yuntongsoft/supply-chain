@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
 /**
  * 管理端补货建议的查询与维护。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

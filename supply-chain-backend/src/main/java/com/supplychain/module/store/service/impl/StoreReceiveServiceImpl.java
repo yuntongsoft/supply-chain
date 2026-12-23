@@ -15,7 +15,7 @@ import java.util.List;
 /**
  * 门店收货记录 Service 实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-15
  */
 @Slf4j

@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 门店小程序端 - 认证 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-26
  */
 @Slf4j

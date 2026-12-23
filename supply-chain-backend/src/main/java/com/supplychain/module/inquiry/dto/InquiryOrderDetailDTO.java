@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 询价单详情 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-15
  */
 @Data

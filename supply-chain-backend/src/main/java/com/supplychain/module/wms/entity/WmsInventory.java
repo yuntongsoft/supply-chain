@@ -14,7 +14,7 @@ import java.time.LocalDate;
  * 粒度为「仓库 + 商品 + 批次」，同一商品在一座仓库里可以有多行；
  * 数量只能通过 InventoryMovementSupport 变更，业务代码不得直接更新本表
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

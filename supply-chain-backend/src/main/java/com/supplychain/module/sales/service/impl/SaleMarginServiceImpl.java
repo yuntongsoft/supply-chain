@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 /**
  * 毛利报表实现：销售额与成本都取销售/退货落账时的快照，报表只做汇总不回算
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Slf4j

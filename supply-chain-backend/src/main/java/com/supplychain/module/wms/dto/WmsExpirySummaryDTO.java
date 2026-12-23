@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 临期预警汇总，按批次行计数
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @Data

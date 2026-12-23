@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
  * AI 状态查询与开关写入。判定只发生在 AiSwitchGuard 与 AiReadiness，本类按端裁剪并组装出参——
  * 三端结论必须来自同一个方法，否则就会出现「管理页显示已开启、业务页的 AI 入口不出现」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

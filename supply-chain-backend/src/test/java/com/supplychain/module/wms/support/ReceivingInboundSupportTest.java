@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
 /**
  * 收货入库批次：批次由系统按入库单号生成，生产日期可选，有效期按商品保质期推算
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @ExtendWith(MockitoExtension.class)

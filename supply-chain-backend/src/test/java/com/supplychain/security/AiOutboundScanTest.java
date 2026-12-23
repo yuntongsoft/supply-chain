@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 运行期脱敏由 AiDataSanitizerTest 覆盖，这里守的是人会直接写进仓库的东西：
  * 硬编码密钥、没有专属提示词的环节、以及把模型自由文本带到门店端与供应商端的出参类。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 class AiOutboundScanTest {

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 /**
  * AI 模型注册表实体，对应 ai_model 表
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

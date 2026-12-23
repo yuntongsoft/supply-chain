@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 附件最小化不是压缩质量问题，是两道闸：字节与像素要在真正解码之前挡住（一张几百 KB 的图解开可以是几十亿像素），
  * EXIF/GPS 必须随重编码一起丢掉——客户端「已清理」不算数，微信侧的临时文件本身就带定位。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class AiImageSupportTest {

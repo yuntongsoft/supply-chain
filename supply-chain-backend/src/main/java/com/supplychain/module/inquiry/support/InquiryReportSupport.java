@@ -38,7 +38,7 @@ import static com.supplychain.module.inquiry.support.QuoteScoreCalculator.parseC
 /**
  * 多维比价报告与商品历史价格参考
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

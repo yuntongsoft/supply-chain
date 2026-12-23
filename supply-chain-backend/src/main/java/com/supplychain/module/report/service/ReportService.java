@@ -10,7 +10,7 @@ import java.time.LocalDate;
 /**
  * 报表统计 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-17
  */
 public interface ReportService {

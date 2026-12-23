@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 门店小程序端 - 销售单 Controller
  * 门店手工补录或登记当日销售，提交即扣减本店库存
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Slf4j

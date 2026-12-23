@@ -9,7 +9,7 @@ import java.time.LocalDate;
 /**
  * 临期预警行，粒度为批次
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @Data

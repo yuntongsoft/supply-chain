@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
 /**
  * 直接询价模式下按门店要货数量生成采购单
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

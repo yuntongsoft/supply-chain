@@ -26,7 +26,7 @@ import java.util.Set;
 /**
  * 后台账号权限查询服务实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Service

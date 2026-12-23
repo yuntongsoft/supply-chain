@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * 角色菜单关联 Mapper
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-29
  */
 @Mapper

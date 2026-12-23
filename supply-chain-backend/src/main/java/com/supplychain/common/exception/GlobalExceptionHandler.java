@@ -30,7 +30,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  * 业务与参数校验错误返回 HTTP 200 + body 中的业务 code；
  * 服务端异常返回 HTTP 500。前端按此约定分流，新增 handler 时不要混用。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-15
  */
 @Slf4j

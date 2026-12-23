@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
  * 重点在只有一层可比时不要硬找第二层——云端没放开商业敏感时门店分配整列就被剔掉了，
  * 这时只核对行合计，判成「改过」等于把模型能力位写进采纳率。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

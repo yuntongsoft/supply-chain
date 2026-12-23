@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 /**
  * 系统日志 Service 实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-04
  */
 @Slf4j

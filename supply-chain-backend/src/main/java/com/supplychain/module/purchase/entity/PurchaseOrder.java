@@ -14,7 +14,7 @@ import java.util.List;
  * 采购单实体类
  * 对应 purchase_order 表，平台择优下单后生成的正式采购单据
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-26
  */
 @Data

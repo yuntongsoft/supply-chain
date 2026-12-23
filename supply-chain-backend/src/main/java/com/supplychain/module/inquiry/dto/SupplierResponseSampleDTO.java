@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  * 一次报价响应样本的原始两列：询价单发起时间与供应商提交时间。
  * 时长与脏值过滤放在规则侧算，SQL 只负责取行，否则「≤0 与 >30 天」这类口径没法单测。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

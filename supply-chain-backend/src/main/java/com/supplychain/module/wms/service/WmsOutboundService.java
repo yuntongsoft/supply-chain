@@ -10,7 +10,7 @@ import com.supplychain.module.wms.vo.WmsOutboundQueryVO;
 /**
  * 出库单 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-19
  */
 public interface WmsOutboundService {

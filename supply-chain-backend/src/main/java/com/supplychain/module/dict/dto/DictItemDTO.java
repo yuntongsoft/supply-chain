@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
  * 字典项 DTO
  * 字段名与 SysDictItem Entity 保持一致，方便 BeanUtils.copyProperties()
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-18
  */
 @Data

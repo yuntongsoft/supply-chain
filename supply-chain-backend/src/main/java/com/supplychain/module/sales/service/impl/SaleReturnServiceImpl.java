@@ -48,7 +48,7 @@ import java.util.stream.Collectors;
  * 销售退货 Service 实现
  * 退货必须挂在原销售单上：退款按原行净额单价，成本按原行成本单价冲减，库存按原成本回补
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Slf4j

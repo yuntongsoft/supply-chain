@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  * 往来台账写入入参，LedgerSupport 的唯一载体
  * amount 为带符号金额，方向由 entryType 决定并在写入时校验
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

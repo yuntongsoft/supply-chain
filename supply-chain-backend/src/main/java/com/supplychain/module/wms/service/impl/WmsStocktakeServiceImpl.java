@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
  * 盘点单 Service 实现
  * 盘点单只负责清点结果与审批，差异改账一律经 WmsStocktakeSupport 转成变动指令，保证流水与账存同源
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Slf4j

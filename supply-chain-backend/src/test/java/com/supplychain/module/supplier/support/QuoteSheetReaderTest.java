@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 列要按绝对位置对齐（整列留空会把「单价」读进「备注」），编码与分隔符要自己探，
  * 数值格不能读成「45000」这种序列号，损坏文件要给一句照做得了的提示。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class QuoteSheetReaderTest {

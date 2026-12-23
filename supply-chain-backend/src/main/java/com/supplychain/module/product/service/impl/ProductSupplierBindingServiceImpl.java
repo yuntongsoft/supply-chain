@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 /**
  * 商品-供应商绑定 Service 实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-13
  */
 @Slf4j

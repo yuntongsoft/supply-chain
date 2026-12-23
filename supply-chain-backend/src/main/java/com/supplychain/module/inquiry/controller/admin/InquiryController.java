@@ -47,7 +47,7 @@ import java.util.Map;
 /**
  * 询价管理 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-06
  */
 @Slf4j

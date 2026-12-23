@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 /**
  * 供应商绑定商品 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-12
  */
 @Data

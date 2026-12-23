@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * 结算单实体类，对应 finance_bill 表
  * 发票与付款共用一表由 billType 分流，审核、作废与附件链只实现一遍
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

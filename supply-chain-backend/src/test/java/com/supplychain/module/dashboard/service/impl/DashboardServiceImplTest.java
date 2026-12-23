@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  * 首页看板取数编排：窗口收敛、分块降级、卡片与下钻链接同口径、待办的分级与排序。
  * 状态字面量与 SQL 的对应关系由 DashboardSqlParityTest 守，这里只盯 Service 这一层能错的东西。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-09
  */
 @ExtendWith(MockitoExtension.class)

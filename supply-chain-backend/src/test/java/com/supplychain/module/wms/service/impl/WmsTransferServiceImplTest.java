@@ -77,7 +77,7 @@ import static org.mockito.Mockito.when;
  * 收货只解锁不改数量，状态被并发推进或非调入店收货时不落库。
  * 用真实的 WmsTransferSupport 走规则，只 mock 库存移动入口与凭证 Mapper。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @ExtendWith(MockitoExtension.class)

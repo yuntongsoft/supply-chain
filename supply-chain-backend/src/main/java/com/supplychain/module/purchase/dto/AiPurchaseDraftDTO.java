@@ -14,7 +14,7 @@ import java.util.List;
  * 草稿由建单事务提交后的串联任务生成，打开预编辑弹窗时可能还没跑完，
  * 那种情况本单明细照常返回，只在 aiReason 上说明为什么没有建议。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @Data

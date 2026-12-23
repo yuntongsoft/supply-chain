@@ -47,7 +47,7 @@
       </view>
 
       <view class="logout" hover-class="logout-hover" :hover-stay-time="60" @tap="handleLogout">退出登录</view>
-      <text class="version">供应链协同采购平台 v1.0.0</text>
+      <text class="version">{{ brandName }} v{{ appVersion }}</text>
     </view>
 
     <!-- 自定义 TabBar -->
@@ -62,10 +62,12 @@ import CustomTabBar from '../../../components/CustomTabBar.vue'
 import ScIcon from '../../../components/ScIcon.vue'
 import { getStoreInfo, storeLogout } from '../../../utils/store-api'
 import { applyStatusBar, getHeaderActionsStyle, getHeaderRowStyle, getStatusPadStyle } from '../../../utils/nav.js'
-
+import { BRAND_NAME, getAppVersion } from '../../../utils/app-info'
 // 头部顶端实际渲染色（插图 + head-tint 叠加后的结果），
 // 状态栏底色必须取这个值，直接取插图原色会重新出现一条浅色拼接带
 const HEAD_TOP_COLOR = '#f0dabf'
+const brandName = BRAND_NAME
+const appVersion = getAppVersion()
 // 右上角齿轮避让小程序胶囊
 const gearStyle = ref(getHeaderActionsStyle())
 // 状态栏占位用真实高度，避免固定 25px 把头部基准顶偏

@@ -4,7 +4,7 @@ package com.supplychain.module.sales.support;
  * 销售单据状态与来源常量，与 sale_order.status / source_type 一致
  * 销售是已发生的交易，登记即生效，不再走总部审核
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 public final class SaleConstants {

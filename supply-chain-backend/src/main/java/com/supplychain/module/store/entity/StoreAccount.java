@@ -11,7 +11,7 @@ import lombok.EqualsAndHashCode;
  * 门店账号实体类
  * 对应 store_account 表，存储门店操作员账号信息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-04
  */
 @Data

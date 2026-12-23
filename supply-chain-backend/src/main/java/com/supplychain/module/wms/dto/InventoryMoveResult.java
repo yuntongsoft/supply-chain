@@ -10,7 +10,7 @@ import java.util.List;
  * 库存变动结果：变动后数量与本次成本快照
  * 成本金额与流水一致，入库为正、出库为负
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

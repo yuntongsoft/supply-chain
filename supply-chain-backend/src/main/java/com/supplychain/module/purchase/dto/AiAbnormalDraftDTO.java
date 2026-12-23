@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  * 异常处理草稿出参：归类、处置建议与回复正文都是模型原文，页面可改，发送仍走既有的处理与响应接口。
  * 本环节不落业务表，aiTaskId 只是提交时回写采纳的句柄。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

@@ -6,7 +6,7 @@ import com.supplychain.module.sales.vo.SaleMarginQueryVO;
 /**
  * 毛利报表服务
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 public interface SaleMarginService {

@@ -23,7 +23,7 @@ import java.util.List;
  * 销售单据到库存流水的翻译
  * 销售出库、退货入库、作废回滚都从这里走，保证流水类型与数量方向只有一处定义
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Component

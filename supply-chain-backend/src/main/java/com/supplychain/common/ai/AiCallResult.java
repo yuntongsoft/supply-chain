@@ -12,7 +12,7 @@ import java.util.Set;
  * 网关返回给业务层的结果：成功带结构化字段与依据，失败带错误码与一句结论。
  * 业务层拿不到 HttpClient、密钥与模型地址，只能拿到这些。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

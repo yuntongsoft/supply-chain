@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 出库单实体类，对应 wms_outbound_order 表
  * 出库为资产流出，单据经总部审核后才会扣减库存，审核动作以带状态条件的更新收口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-19
  */
 @Data

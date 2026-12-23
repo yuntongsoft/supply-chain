@@ -11,7 +11,7 @@ import java.util.List;
  * 销售退货登记入参
  * 退货必须挂在原销售单上，按原销售明细行冲减收入与成本
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

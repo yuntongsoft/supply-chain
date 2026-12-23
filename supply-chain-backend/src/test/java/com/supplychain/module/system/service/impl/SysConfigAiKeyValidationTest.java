@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
  * AI 开关的写侧。读取侧只认 '1' 与登记过的环节编码，保存时不拦就会留下
  * 「管理员以为开了、判定却按未启用走」的死配置。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

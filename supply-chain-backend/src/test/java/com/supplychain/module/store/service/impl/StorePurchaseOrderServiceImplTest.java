@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
 /**
  * 门店端采购单详情的可见范围：还没生效或已终止的单据不能只靠列表 SQL 拦住
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-08
  */
 @ExtendWith(MockitoExtension.class)

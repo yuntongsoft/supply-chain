@@ -10,7 +10,7 @@ import java.util.List;
  * 销售导入确认入参：预览阶段确认过的表头映射与手工修正行。
  * 提交时不再调用模型，只按这份映射把文件重新解析一遍，保证预览看到的就是落库的结果。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

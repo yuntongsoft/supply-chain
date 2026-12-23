@@ -63,7 +63,7 @@ import static org.mockito.Mockito.when;
  * 门店不能作废已出库单据，调拨凭证不在单据级作废。
  * 用真实的 WmsOutboundSupport 走回冲规则，只 mock 库存变动入口。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-27
  */
 @ExtendWith(MockitoExtension.class)

@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 供应商认证 Service 实现
  * 处理供应商账号登录、登出、获取信息、修改密码等认证相关业务逻辑
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-02
  */
 @Slf4j

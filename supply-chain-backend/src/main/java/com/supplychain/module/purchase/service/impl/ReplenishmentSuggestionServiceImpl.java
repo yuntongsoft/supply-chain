@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
  * 采纳与失效都在要货单事务内改建议行，日志回写交给 afterCommit，
  * 与「AI 只起草、采纳由业务提交回写」同一条时序。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

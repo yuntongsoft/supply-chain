@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * 文件上传信息服务接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-06
  */
 public interface FileUploadInfoService {

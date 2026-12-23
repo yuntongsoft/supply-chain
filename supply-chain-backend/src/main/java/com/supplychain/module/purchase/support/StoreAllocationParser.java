@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * 报价明细 store_allocations JSON 解析
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

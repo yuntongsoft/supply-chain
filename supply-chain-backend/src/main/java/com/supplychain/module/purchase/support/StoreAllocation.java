@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 /**
  * 报价明细中保存的门店分配信息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Data

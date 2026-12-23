@@ -9,7 +9,7 @@ import java.time.LocalDate;
  * 一次补货建议生成的结果摘要。AI 依据是异步补的，这里的计数只反映规则行与已投递的批任务，
  * 页面刷新后才能看到 reason 是否回来。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

@@ -10,7 +10,7 @@ import jakarta.validation.constraints.Size;
 /**
  * 门店账号修改密码请求 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-09
  */
 @Data

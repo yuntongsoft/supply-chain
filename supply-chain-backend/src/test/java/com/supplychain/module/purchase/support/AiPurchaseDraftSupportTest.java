@@ -42,7 +42,7 @@ import static org.mockito.Mockito.when;
  * 采购单草稿的两条硬口径：单价行上有值也绝不能出网，模型的建议只能按行代号/门店代号对回来。
  * 出境键集一律写死字面量——登记表改了但这里没跟着改，说明 payload 形状变了，正是要变红的地方。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

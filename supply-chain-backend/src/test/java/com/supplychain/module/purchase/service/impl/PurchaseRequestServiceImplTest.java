@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
  * 后台要货列表的区间筛选要与报表「要货单量」同口径，否则统计里有数、点进列表却筛不出；
  * 不填区间时这段条件必须整段消失，不然默认列表会被隐式截断成近一段时间。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-16
  */
 @ExtendWith(MockitoExtension.class)

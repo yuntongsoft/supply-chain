@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 密钥只写不回显的前提是密文可用且解不开时不炸链：口令缺失或变更后必须让调用侧
  * 拿到「不可用」而不是异常，否则一条坏记录会把整次选模带崩。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 class AiCredentialCipherTest {

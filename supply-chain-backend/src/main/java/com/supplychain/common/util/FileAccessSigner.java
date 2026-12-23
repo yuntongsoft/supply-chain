@@ -14,7 +14,7 @@ import java.util.HexFormat;
  * 文件访问签名器
  * 为预览、下载地址生成带过期时间的 HMAC 签名，避免未登录用户通过枚举 ID 读取文件
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-02
  */
 @Component

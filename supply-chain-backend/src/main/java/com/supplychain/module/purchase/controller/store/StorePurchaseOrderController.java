@@ -20,7 +20,7 @@ import java.util.ArrayList;
 /**
  * 门店小程序端 - 采购单 Controller，提供门店采购单查询、统计与详情接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-03
  */
 @Slf4j

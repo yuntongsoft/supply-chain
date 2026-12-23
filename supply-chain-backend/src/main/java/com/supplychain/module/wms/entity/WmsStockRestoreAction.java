@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
  * 原出库恢复动作凭证，对应 wms_stock_restore_action 表
  * 退货与作废回补原批次时先凭 action_key 唯一键登记，同一动作重放不会二次回补库存
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-12
  */
 @Data

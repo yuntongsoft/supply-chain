@@ -12,7 +12,7 @@ import java.math.BigDecimal;
  * 补货策略实体，对应 replenishment_policy 表。
  * 范围优先级由服务层按 商品 > 分类 > 门店 > 全局 解析，表里只存各自的值。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

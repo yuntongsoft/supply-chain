@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 销售退货单实体类，对应 sale_return_order 表
  * 退货按原销售明细冲减收入与成本，库存侧写类型 16 入库流水
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

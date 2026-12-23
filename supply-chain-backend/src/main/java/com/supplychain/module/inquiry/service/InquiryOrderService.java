@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * 询价单 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-22
  */
 public interface InquiryOrderService {

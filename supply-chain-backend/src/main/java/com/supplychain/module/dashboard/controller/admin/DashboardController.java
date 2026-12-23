@@ -19,7 +19,7 @@ import java.time.LocalDate;
  * 首页看板 Controller
  * 管理端总览页，当前定位不按岗位区分可见性，登录了管理端就能看，因此不挂按钮权限
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-20
  */
 @Slf4j

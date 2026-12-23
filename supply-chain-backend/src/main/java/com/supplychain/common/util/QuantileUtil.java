@@ -10,7 +10,7 @@ import java.util.List;
  * 秩用整数求 ceil(0.9n)，不能写成 Math.ceil(0.9 * n)——double 下 0.9*10 是 9.000000000000002，
  * 会多取一位，n=10 时取到的就是最大样本而不是第 9 位。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public final class QuantileUtil {

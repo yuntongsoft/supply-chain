@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotBlank;
 /**
  * 门店登录请求 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-12
  */
 @Data

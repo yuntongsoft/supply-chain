@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
  * 这里的重点不是算得对不对，而是位次还原必须沿用生成时那一套顺序——探针自己排一遍，
  * 供应商后来补了一次报价就会把历史上的结论判成被人改过。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

@@ -13,7 +13,7 @@ import java.util.List;
  * 商品历史价格参考 DTO
  * 用于询价比价时展示同一商品的历史成交价信息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-11
  */
 @Data

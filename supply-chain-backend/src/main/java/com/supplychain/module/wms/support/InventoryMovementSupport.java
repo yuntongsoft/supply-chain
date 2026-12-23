@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
  * 库存行按「仓库 + 商品 + 批次」拆分，出库按有效期先到期先出跨批次扣减，
  * 业务代码不得绕过本类直接更新 wms_inventory，否则流水与库存数量会失去一致性
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Slf4j

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 环节确实没有既成事实可比时，登记进 {@link AdoptionExemptions} 而不是在这里返回「无可比对」：
  * 前者是设计决定，后者是运行时事实，混成一个值之后「探针漏装」就会看起来像「用户没用建议」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public interface AdoptionEvidenceProbe {

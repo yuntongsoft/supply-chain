@@ -12,7 +12,7 @@ import java.util.List;
  * 多维比价报告 DTO
  * 聚合同一询价单下所有供应商的报价，并附带供应商历史数据、价格异常标记、综合评分
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-12
  */
 @Data

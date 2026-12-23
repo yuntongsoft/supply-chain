@@ -31,7 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
  * 管理后台 - 销售单 Controller
  * 总部在此跨门店查看销售单、代登记补录、导入外部销售数据并作废错单
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Slf4j

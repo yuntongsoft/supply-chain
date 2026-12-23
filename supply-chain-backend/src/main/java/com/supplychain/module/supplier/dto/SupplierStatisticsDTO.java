@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 /**
  * 供应商统计 DTO，汇总供应商的报价、中标、绑定商品与履约指标
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-19
  */
 @Data

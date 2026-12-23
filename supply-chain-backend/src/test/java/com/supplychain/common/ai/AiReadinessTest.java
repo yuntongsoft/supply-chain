@@ -21,7 +21,7 @@ import static org.mockito.Mockito.when;
  * 就绪判定是配置页与三端入口共用的唯一口径，因此码的分支必须齐全：
  * 同样是「没出建议」，开总闸、补模型、配环境变量是三种完全不同的处置。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

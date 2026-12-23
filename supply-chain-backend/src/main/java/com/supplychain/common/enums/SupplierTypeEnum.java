@@ -7,7 +7,7 @@ import lombok.Getter;
  * 供应商类型枚举
  * 0.主供应商 1.备选供应商
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-11
  */
 @Getter

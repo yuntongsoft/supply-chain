@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 要货单在 XML 里的归期口径门禁：门店列表的本月要货数与 AI 审批风险的回溯窗口
  * 都要落在提交时刻上，写回 create_time 就会出现「报表算本期、列表按录入日筛不出来」。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-16
  */
 class PurchaseRequestSqlParityTest {

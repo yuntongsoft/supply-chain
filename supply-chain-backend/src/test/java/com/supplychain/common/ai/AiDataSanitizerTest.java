@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 出境数据的契约测试：白名单是 S2 出境的唯一守点，正则打码管不住「库里本来就有的成本字段」。
  * 用例里的手机号、身份证、卡号都是伪造样本，与任何真实主体无关。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 class AiDataSanitizerTest {

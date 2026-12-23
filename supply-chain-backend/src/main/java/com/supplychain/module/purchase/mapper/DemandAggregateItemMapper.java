@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * 需求汇总明细 Mapper 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-09
  */
 @Mapper

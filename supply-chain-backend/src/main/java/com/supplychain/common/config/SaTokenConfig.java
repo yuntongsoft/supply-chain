@@ -12,7 +12,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * Sa-Token 权限认证配置
  * 注册路由拦截器，定义需要登录认证的接口路径，并按接口前缀校验账号来源
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-07
  */
 @Configuration

@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * 补货建议在门店端的读取与采纳回写。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public interface ReplenishmentSuggestionService {

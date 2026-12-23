@@ -71,7 +71,7 @@ import java.util.stream.Collectors;
  * 销售单 Service 实现
  * 销售是已发生的交易：登记即出库，不再走总部审核；成本在出库时点快照到明细，供毛利报表直接汇总
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Slf4j

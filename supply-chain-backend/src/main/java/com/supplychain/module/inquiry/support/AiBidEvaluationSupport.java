@@ -47,7 +47,7 @@ import java.util.Set;
  * 模型只能引用行号不能改数量，分配沿用 {@link InquiryStoreAllocationSupport} 的同一套算法与剩余需求分母；
  * 模型侧的任何结果都不改动业务表，也不影响本地得分列。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @Slf4j

@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
  * 毛利报表单元测试：销售与退货按门店 + 商品合并，净额与毛利只做已落账快照相减，
  * 净销售额不大于 0 时毛利率留空。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @ExtendWith(MockitoExtension.class)

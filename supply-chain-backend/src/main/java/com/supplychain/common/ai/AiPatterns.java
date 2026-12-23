@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * 脱敏与入站过滤共用的规则集。版本位 {@link #VERSION} 随日志落库，
  * 规则调整后能区分是哪一版脱敏产出的结果。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public final class AiPatterns {

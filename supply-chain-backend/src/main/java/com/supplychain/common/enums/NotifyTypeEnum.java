@@ -6,7 +6,7 @@ import lombok.Getter;
  * 通知类型枚举
  * 业务通知:系统通知 warning:预警提醒 system:系统消息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-19
  */
 @Getter

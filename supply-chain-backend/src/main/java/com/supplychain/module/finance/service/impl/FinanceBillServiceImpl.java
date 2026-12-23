@@ -51,7 +51,7 @@ import java.util.stream.Collectors;
  * 单据只登记与审批，金额一律经 LedgerSupport 转成分录，确认时逐行回写 ledger_id，
  * 作废据此定位原行写反向行，保证「结算单合计 = 台账该来源行的合计」
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

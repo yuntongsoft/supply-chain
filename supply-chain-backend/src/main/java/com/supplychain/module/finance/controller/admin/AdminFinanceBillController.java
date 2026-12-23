@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 管理后台 - 结算单 Controller
  * 发票登记与付款登记在此收口，确认后才写往来台账
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

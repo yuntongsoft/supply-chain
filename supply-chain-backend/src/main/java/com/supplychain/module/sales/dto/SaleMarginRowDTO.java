@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 /**
  * 毛利明细行：同一门店同一商品汇总销售与退货
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

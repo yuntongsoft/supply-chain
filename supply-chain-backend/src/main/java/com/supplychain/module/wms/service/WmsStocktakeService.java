@@ -12,7 +12,7 @@ import com.supplychain.module.wms.vo.WmsStocktakeQueryVO;
 /**
  * 盘点单 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 public interface WmsStocktakeService {

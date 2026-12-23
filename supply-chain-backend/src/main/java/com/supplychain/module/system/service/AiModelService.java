@@ -8,7 +8,7 @@ import com.supplychain.module.system.vo.AiModelSaveVO;
 /**
  * AI 模型注册表：连接信息、密钥与连通测试
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public interface AiModelService {

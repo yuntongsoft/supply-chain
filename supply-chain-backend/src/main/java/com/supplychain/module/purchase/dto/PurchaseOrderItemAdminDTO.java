@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 /**
  * 采购单明细 DTO（管理端）
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-10
  */
 @Data

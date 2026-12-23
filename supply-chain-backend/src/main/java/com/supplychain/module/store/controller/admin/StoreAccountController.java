@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.*;
 /**
  * 门店账号管理 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-29
  */
 @Slf4j

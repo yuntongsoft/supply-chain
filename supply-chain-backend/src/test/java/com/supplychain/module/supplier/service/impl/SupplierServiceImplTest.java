@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
  * 入驻时刻只在第一次审核通过时写下：报表的「新增入驻」按它归期，
  * 驳回后重新通过不该把上个月的入驻挪进本期，驳回本身也不该留下入驻时刻。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-16
  */
 @ExtendWith(MockitoExtension.class)

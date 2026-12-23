@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 批量更新报价明细采购价请求 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-15
  */
 @Data

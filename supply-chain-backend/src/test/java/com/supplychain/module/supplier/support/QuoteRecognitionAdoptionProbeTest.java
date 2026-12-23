@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
  * 报价识别的采纳效果：识别只到预填，供应商改完才提交，所以比的是提交后的报价行。
  * 未填价的占位行不算既成事实——否则「识别出 5 行、供应商只提交了 2 行」会被读成改了 3 行。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

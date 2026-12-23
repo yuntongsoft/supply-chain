@@ -13,7 +13,7 @@ import java.math.BigDecimal;
  * 补货策略新增/编辑入参。范围命中哪一行就整行生效，因此保存时不允许
  * 同一 (scope_type, scope_id) 出现两条未删除记录。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

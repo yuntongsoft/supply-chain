@@ -12,7 +12,7 @@ import java.util.List;
  * 流量列（期初/本期发生/本期开票/本期付款/期末）按业务日期切片，
  * 明细行与未开票/未付差额一律取截至期末的全量口径，两者不能混算
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 /**
  * 入库明细 Mapper 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Mapper

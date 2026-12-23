@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 /**
  * 补货策略列表行。scopeName 由服务层一次性解析，前端不必为每条策略再查门店/分类/商品。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

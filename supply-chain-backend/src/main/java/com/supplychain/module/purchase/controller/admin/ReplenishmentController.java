@@ -35,7 +35,7 @@ import java.util.List;
 /**
  * 管理后台 - 补货建议 Controller
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

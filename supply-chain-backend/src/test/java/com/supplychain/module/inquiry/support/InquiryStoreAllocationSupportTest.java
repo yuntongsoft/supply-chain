@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
 /**
  * 评标门店分配以「总需求 − 已直接采购量」为分母的回归测试
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-08
  */
 @ExtendWith(MockitoExtension.class)

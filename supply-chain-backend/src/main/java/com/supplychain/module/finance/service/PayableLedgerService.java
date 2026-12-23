@@ -11,7 +11,7 @@ import com.supplychain.module.finance.vo.PayableQueryVO;
 /**
  * 应付台账 Service 接口：读取面全部来自 ledger_entry
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 public interface PayableLedgerService {

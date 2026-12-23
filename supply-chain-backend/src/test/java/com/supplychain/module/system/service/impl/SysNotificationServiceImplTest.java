@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
  * 未读角标与消息列表的未读点必须同一口径：角标一旦与列表脱钩，门店按数字点进去
  * 对不上条数，就再不会信首页的任何计数。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-08
  */
 @ExtendWith(MockitoExtension.class)

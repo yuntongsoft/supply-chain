@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  * 投影合计交给 SQL 分桶，账龄交给付款先进先出摊派，两者都只读 ledger_entry，
  * 不回查采购单的快照金额，避免「台账说欠 1 万、采购单说欠 9 千8」
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

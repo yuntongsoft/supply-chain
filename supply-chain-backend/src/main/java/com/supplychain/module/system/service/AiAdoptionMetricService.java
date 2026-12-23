@@ -8,7 +8,7 @@ import com.supplychain.module.system.vo.AiAdoptionMetricQueryVO;
  * 调用记录页只回答「这一条发生了什么」，本服务回答「这个环节有没有人用、改了多少」，
  * 两处各算各的分母迟早会给出两个不同的采纳率。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public interface AiAdoptionMetricService {

@@ -61,7 +61,7 @@ import static org.mockito.Mockito.when;
  * 归类与处置方式只在系统清单内取值，以及任何分支都不写业务表。
  * 出境键写死字面量是故意的——payload 形状变了而白名单没跟着改，这里就该变红。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

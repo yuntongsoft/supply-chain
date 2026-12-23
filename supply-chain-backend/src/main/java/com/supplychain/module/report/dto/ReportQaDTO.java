@@ -13,7 +13,7 @@ import java.util.List;
  * 报表问答出参。数字全部来自现有三个统计接口，answer 句子由服务端按这些数字拼，
  * 模型只提供「查哪张报表、取哪些指标、什么区间」的描述，因此答案里的数一定能在报表页复现。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
  * 商品-供应商绑定 DTO
  * 包含供应商信息
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-29
  */
 @Data

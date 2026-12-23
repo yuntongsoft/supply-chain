@@ -12,7 +12,7 @@ import java.util.Map;
  * @param temperature 采样温度，为空用模型配置
  * @param maxTokens   单次回复上限
  * @param timeoutMs   本次请求超时
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public record AiChatRequest(List<AiChatMessage> messages,

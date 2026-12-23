@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 /**
  * 系统参数配置 Mapper 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-21
  */
 @Mapper

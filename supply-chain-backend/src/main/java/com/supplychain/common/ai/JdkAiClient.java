@@ -22,7 +22,7 @@ import java.util.Map;
  * 全仓唯一的出网 HTTP 出口（AI-outbound-scan 门禁的白名单类）。
  * 使用 JDK 自带 HttpClient，不引入 Spring AI；单例复用连接池，禁止跟随重定向。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

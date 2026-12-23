@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
  * 模型只补本地认不出的列，既不能抢已认到的列位，也不能凭一句话改列；
  * AI 关闸时本地认列照常可用，不缺列就不报错。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * 系统菜单 Entity
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-10
  */
 @Data

@@ -8,7 +8,7 @@ import java.io.OutputStream;
 /**
  * 供应商对账单 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 public interface PayableStatementService {

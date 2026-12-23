@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 /**
  * 门店登录响应 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-08
  */
 @Data

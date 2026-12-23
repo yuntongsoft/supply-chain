@@ -9,7 +9,7 @@ import com.supplychain.module.supplier.vo.SupplierLoginVO;
  * 供应商认证 Service 接口
  * 处理供应商账号登录、登出、获取信息、修改密码等认证相关业务逻辑
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-02
  */
 public interface SupplierAuthService {

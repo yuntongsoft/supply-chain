@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
  * 收货入库单生成：门店确认收货后按「实收-破损」建入库单并加库存
  * 批次号由系统按「入库单号-行号」生成；填了生产日期的行按商品保质期推算有效期
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Slf4j

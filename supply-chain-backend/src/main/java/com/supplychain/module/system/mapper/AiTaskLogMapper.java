@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * AI 调用审计 Mapper，写入一律经 common/ai 的 AiTaskLedger
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Mapper

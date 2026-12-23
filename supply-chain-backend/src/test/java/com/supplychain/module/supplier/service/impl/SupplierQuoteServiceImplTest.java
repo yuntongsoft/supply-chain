@@ -31,7 +31,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
  * 一旦挪进事务里，「回滚了的报价」就会留下一条已采纳记录，采纳率再也对不上账。
  * 只 mock 锁、事务模板与回写三处，提交本身的校验不在本文件范围内。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-05
  */
 @ExtendWith(MockitoExtension.class)

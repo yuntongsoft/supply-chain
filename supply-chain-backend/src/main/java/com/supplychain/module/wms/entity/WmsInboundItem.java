@@ -13,7 +13,7 @@ import java.time.LocalDate;
  * 入库明细实体类，对应 wms_inbound_item 表
  * 数量口径与收货明细保持一致，只有 qualified_qty（实收-破损）会进库存
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

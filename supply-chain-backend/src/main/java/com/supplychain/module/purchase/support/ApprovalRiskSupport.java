@@ -58,7 +58,7 @@ import java.util.stream.Collectors;
  * 风险核对是审核本身的一部分，不能做成模型的附属品。本类不写任何业务表，也不给自动审批留口子：
  * 出参里没有「建议通过/建议驳回」这一项，判断权在审核人。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

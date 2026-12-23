@@ -14,7 +14,7 @@ import java.util.List;
  * 管理端补货建议的查询、忽略与策略维护。这里只读建议行或改建议自身状态，
  * 不代建要货单，也不改库存——采纳仍由门店在建要货单时完成。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 public interface ReplenishmentAdminService {

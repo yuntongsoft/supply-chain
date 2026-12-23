@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  * 盘点规则收口：差异重算、盘盈盘亏流水生成
  * 库存数量只能通过 InventoryMovementSupport 变更，本类负责把盘点差异翻译成变动指令
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Slf4j

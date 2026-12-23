@@ -3,7 +3,7 @@ package com.supplychain.common.ai;
 /**
  * 解析后的模型连接信息：基址 + 端点 + 密钥明文，只在单次调用内存活，不进缓存、不出 common/ai
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public record AiEndpoint(Long modelId,

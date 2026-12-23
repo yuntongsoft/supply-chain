@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 /**
  * 询价单过期检查与状态批量更新
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Slf4j

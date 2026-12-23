@@ -40,7 +40,7 @@ import java.util.Map;
  * 供应商端这一趟不带我方允许的处置方式清单，出参也只有回复正文。本类不写任何业务表，也不自动发送——
  * 发送仍是既有的处理与响应接口，那两处带 aiTaskId 回来才把这一行标成已采纳。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

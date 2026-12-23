@@ -41,7 +41,7 @@ import static org.mockito.Mockito.when;
  * 采纳效果口径：三个指标的分母在这里钉死。
  * 这一页的数字没有第二处可以对照，一旦分母混进未处置的行，指标只会安静地变好或变差，没人会去复核。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

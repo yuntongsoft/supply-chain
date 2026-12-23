@@ -12,7 +12,7 @@ import java.math.BigDecimal;
  * 结算明细实体类，对应 finance_bill_item 表
  * 确认后每行写一条台账行，三单匹配因此在采购单明细行级对齐开票与付款
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

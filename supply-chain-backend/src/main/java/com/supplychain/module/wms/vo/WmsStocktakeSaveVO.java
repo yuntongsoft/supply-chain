@@ -11,7 +11,7 @@ import java.util.List;
  * 盘点单登记入参
  * 管理端与门店端共用；门店端的 storeId 由登录态覆盖，账面数量由后端按库存行取，不接受前端传入
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-21
  */
 @Data

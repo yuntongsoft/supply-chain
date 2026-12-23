@@ -13,7 +13,7 @@ import java.util.Map;
  * 首页看板 Mapper 接口
  * 跨表 UNION 与聚合统计集中在 XML 中实现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-19
  */
 @Mapper

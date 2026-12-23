@@ -57,7 +57,7 @@ import java.util.Map;
  * 模型只收到区间化后的表述（金额不进 prompt），因此摘要说错了也不会带出没算过的数。
  * 本类不写业务表，唯一落库是 ai_task_log，所以摘要接口用 POST。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Slf4j

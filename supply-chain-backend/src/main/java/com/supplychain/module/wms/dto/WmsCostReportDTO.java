@@ -11,7 +11,7 @@ import java.util.List;
  * 成本报表：按门店与商品汇总的当前库存成本与期间成本流水。
  * 数量单位不统一，合计只给金额；期间口径按流水操作时间筛选。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

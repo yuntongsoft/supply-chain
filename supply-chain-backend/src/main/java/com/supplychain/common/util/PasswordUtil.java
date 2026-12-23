@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * <p>新密码统一使用 BCrypt 加盐哈希存储；同时兼容历史数据：
  * 32 位十六进制视为旧版无盐 MD5，登录校验成功后由调用方升级为 BCrypt。</p>
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-12
  */
 public final class PasswordUtil {

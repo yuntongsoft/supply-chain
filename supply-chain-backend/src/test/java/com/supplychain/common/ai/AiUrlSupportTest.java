@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * 地址归一：管理员粘的是控制台整串，落库只存基址，拼错时上游只回 404，
  * 现场分不清是自己拼错还是对方没这个型号，所以必须在保存时就拦。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 class AiUrlSupportTest {

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 我方允许的处置方式也不进这一端的 prompt；这里的 {@code replyDraft} 是供应商自己要发出正文，
  * 填进输入框后仍需本人确认。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Data

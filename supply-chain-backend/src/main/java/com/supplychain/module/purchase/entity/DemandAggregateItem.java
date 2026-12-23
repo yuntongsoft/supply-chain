@@ -12,7 +12,7 @@ import java.math.BigDecimal;
  * 需求汇总明细实体类
  * 对应 demand_aggregate_item 表，记录汇总需求中的具体商品及汇总数量
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-08
  */
 @Data

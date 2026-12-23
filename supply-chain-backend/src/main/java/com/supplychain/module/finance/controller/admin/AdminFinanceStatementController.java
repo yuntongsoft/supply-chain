@@ -24,7 +24,7 @@ import java.time.LocalDate;
  * 管理后台 - 供应商对账单 Controller
  * 表头与明细共用同一次聚合，导出只是同一份数据的另一种呈现
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Slf4j

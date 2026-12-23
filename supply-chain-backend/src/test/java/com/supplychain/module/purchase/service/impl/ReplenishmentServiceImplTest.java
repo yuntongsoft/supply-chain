@@ -68,7 +68,7 @@ import static org.mockito.Mockito.when;
  * 生成任务的行为约束：关闸只停依据不停规则行；同日覆盖不重复插行、不动已采纳/已忽略的行；
  * 冷却期跳过；一家门店一行批日志；队列满时日志留待重跑而不是假装投递成功。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

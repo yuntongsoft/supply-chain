@@ -16,7 +16,7 @@ import java.util.concurrent.TimeoutException;
  * 加工顺序定死为「先替换明文密钥 → 再脱敏 → 再按列宽截断」，写反的后果是静默的：
  * 先截断会把手机号切成正则认不出的形态，漏掉替换会把密钥留在给前端看的提示里。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Component

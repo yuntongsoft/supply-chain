@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * 门店端单据响应抹掉成本金额：门店只看数量，进价与成本仅在管理端可见
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 public final class WmsStoreViewSupport {

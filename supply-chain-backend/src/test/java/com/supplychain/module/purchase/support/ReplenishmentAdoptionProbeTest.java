@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  * 补货建议的采纳效果：一行日志代表某门店当日整批建议，所以按建议行计数，
  * 「改没过建议」看的是门店最终提交的要货数量，而不是模型写的那段依据。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

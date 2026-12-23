@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 /**
  * 下单时同步的报价明细采购价
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 @Data

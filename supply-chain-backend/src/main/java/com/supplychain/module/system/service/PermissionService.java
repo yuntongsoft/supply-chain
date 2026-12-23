@@ -9,7 +9,7 @@ import java.util.List;
  * 后台账号权限查询服务
  * 统一提供角色编码与权限标识，供 Sa-Token 鉴权与前端按钮权限共用
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-05
  */
 public interface PermissionService {

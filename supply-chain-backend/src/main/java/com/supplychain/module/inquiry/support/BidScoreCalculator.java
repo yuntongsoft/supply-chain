@@ -24,7 +24,7 @@ import static com.supplychain.module.inquiry.support.QuoteScoreCalculator.parseC
  * <p>归一化分两类：单价、供货周期、质保天数没有绝对好坏，按本组最优最差拉到 0~100；
  * 可供率、配送档位、中标率、履约分本身就是刻度，直接取值，不再参与组内相对化。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 public final class BidScoreCalculator {

@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * - 删除时自动执行 UPDATE SET deleted = 1
  * - 无需在代码中手动处理 deleted 字段
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-08
  */
 @Data

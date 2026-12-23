@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  * AI 调用记录出参。业务单号、门店与供应商名是顺着 biz_id/store_id/supplier_id 回查出来的，
  * 审计表本身只存 ID——这里不能出现第二份真相。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @Data

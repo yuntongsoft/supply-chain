@@ -13,7 +13,7 @@ import java.time.LocalDate;
  * 出库明细实体类，对应 wms_outbound_item 表
  * 商品名称、规格、单位均为下单时的快照，商品资料后续变更不影响历史单据
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-19
  */
 @Data

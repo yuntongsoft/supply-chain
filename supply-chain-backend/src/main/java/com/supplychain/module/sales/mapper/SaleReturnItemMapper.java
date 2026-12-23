@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 销售退货明细 Mapper
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Mapper

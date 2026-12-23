@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 /**
  * 系统用户新增 VO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-01
  */
 @Data

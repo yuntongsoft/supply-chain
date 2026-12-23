@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
  * entrances 是三端业务页唯一能看到的 AI 状态，出参形状本身就是安全边界：
  * 只给结论与码，不给模型名、地址、分级上限与调用指标。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

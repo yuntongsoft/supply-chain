@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * 结算单登记入参：发票与付款共用一套字段，billType 分流
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @Data

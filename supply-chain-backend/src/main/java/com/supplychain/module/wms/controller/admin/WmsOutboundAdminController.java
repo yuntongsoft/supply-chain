@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 管理后台 - 出库单 Controller
  * 总部在此代登记出库单并审核门店发起的申请
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-19
  */
 @Slf4j

@@ -41,7 +41,7 @@ import static org.mockito.Mockito.when;
  * 定标与取消中标的 AI 回写接线：bizId 用错对象、异常出口漏退，都会让采纳分子与业务既成事实
  * 长期对不上，而支撑层的用例只知道自己收到了什么，管不到调用方传了什么。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-05
  */
 @ExtendWith(MockitoExtension.class)

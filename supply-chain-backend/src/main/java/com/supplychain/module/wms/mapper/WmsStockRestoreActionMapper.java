@@ -13,7 +13,7 @@ import java.math.BigDecimal;
 /**
  * 原出库恢复动作 Mapper
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-12
  */
 @Mapper

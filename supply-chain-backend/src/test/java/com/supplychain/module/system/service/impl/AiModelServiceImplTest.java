@@ -54,7 +54,7 @@ import static org.mockito.Mockito.when;
  * 模型注册表的三条硬口径：密钥只写不回显、启用以连通测试为前提、改连接信息就把测试结论清零。
  * 断言直接落在 UPDATE 的 SET 片段上，因为这几列都要能被写回空值，不能指望 updateById。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @ExtendWith(MockitoExtension.class)

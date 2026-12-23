@@ -10,7 +10,7 @@ import java.util.Set;
 /**
  * 一次 AI 起草请求。业务层只组装结构化 payload 与业务范围，不接触 HTTP 与密钥。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Data

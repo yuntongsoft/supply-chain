@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 /**
  * 管理员用户信息 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-28
  */
 @Data

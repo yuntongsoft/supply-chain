@@ -9,7 +9,7 @@ import java.time.LocalDate;
 /**
  * 收货明细 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-11
  */
 @Data

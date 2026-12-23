@@ -66,7 +66,7 @@ import static org.mockito.Mockito.when;
 /**
  * 总部直接采购建单/改单/审核/作废主链的单元测试
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-08
  */
 @ExtendWith(MockitoExtension.class)

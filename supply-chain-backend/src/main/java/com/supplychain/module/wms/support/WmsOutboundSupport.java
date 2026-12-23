@@ -27,7 +27,7 @@ import java.util.Set;
  * 出库规则收口：类型到流水类型的映射、退供额度校验、按明细扣减与作废回冲库存
  * 库存数量只能通过 InventoryMovementSupport 变更，本类只负责把出库单翻译成变动指令
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-19
  */
 @Slf4j

@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
  * MyBatis-Plus 配置
  * 注册分页插件等核心功能
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-07
  */
 @Configuration

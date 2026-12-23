@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 /**
  * 商品分类简化 DTO（用于列表展示）
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-26
  */
 @Data

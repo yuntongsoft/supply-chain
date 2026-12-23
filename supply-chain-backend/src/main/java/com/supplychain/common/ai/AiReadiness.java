@@ -15,7 +15,7 @@ import java.util.Map;
  * 「本环节现在到底能不能出建议」的唯一判定，管理端配置页与三端 entrances 都走这里，
  * 否则会出现页面显示已开启、业务页入口却不显示的两种结论。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Component

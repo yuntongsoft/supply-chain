@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 /**
  * 采购单履约记录 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-11
  */
 @Data

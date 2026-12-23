@@ -10,7 +10,7 @@ import lombok.EqualsAndHashCode;
  * 仓库实体类，对应 wms_warehouse 表
  * 本期只有门店仓：门店创建时自动开通，与 store 一一对应
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-18
  */
 @Data

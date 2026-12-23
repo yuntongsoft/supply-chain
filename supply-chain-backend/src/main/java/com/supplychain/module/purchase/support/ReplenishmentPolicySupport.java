@@ -16,7 +16,7 @@ import java.util.Set;
  * 命中哪一行就整行生效，不逐字段向下继承：否则「商品级只想改复核周期」会静默继承
  * 门店级的最小起订量，管理员在页面上看到的和系统实际用的不是同一套参数。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @Component

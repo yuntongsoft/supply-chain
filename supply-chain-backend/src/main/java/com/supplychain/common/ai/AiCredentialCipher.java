@@ -18,7 +18,7 @@ import java.util.Base64;
  * 模型密钥的 AES-GCM 加解密。口令来自环境变量 AI_CREDENTIAL_KEY，
  * 与文件签名密钥分开：同一把口令既签 URL 又加模型密钥时，泄露一次会同时丢掉两类防线。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

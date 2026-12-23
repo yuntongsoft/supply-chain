@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 /**
  * 直接采购候选商品行 DTO：一张已审核要货单里该供应商可供、且仍有未采购需求的汇总明细
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-08
  */
 @Data

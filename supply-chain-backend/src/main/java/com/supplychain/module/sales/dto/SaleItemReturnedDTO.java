@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 /**
  * 原销售明细的已退数量
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data

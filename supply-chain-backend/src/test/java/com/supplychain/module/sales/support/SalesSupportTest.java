@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 /**
  * 销售流水翻译：出库挂销售明细键，退货与作废按原明细回到原批次，退货作废按补回批次再出库
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-13
  */
 @ExtendWith(MockitoExtension.class)

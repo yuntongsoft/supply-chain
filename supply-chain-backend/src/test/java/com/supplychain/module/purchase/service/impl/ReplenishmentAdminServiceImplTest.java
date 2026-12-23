@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
  * 同一范围只允许一条策略；全局策略不校验范围对象并把 scope_id 归一为 0；
  * 数据不足的行要说清缺的是供货周期还是销售天数。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 @ExtendWith(MockitoExtension.class)

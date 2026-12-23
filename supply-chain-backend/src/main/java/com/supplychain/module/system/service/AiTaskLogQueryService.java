@@ -12,7 +12,7 @@ import com.supplychain.module.system.vo.AiTaskLogQueryVO;
 /**
  * AI 调用记录只读查询，不影响 ai_task_log 的写入链
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 public interface AiTaskLogQueryService {

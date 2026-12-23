@@ -14,7 +14,7 @@ import java.time.LocalDate;
  * 一行对应一个商品的一条实际调拨批次：审核时跨批次会在同一单下拆成多行，
  * 账面快照仅用于展示，审核按实时可用量校验
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Data

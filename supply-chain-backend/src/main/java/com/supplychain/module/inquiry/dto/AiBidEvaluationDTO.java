@@ -14,7 +14,7 @@ import java.util.List;
  * 关闸、本环节关了 LLM、无可用模型三种情况都照常返回 200 与这份得分，
  * 只在 aiReason/aiMessage 上说明为什么没有推荐，规则列不受开关影响。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-06
  */
 @Data

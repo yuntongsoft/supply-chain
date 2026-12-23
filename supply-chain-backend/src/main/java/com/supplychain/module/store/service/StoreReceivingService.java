@@ -9,7 +9,7 @@ import com.supplychain.module.store.vo.StoreReceivingConfirmVO;
 /**
  * 门店收货 Service 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-17
  */
 public interface StoreReceivingService {

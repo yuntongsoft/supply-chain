@@ -4,7 +4,7 @@ package com.supplychain.common.ai;
  * 连通测试结论：耗时、是否支持 JSON 输出、一句给人看的结论。
  * 探针不含业务数据，结果只写回 ai_model 的连通测试列，不落 ai_task_log。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 public record AiProbeResult(boolean success,

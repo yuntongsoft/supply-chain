@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
  * 应付账龄摊派单元测试：付款按业务日期先进先出吃掉最早的未清收货行，
  * 结算单作废反向行要按被冲销的原行类型归位，超付单独出列以保住「桶之和 − 超付 = 未付」
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-10
  */
 @ExtendWith(MockitoExtension.class)

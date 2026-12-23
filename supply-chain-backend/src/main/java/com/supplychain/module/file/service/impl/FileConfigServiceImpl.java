@@ -44,7 +44,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * 文件配置服务实现类
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-07-09
  */
 @Slf4j

@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 /**
  * 销售退货单 Mapper
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Mapper

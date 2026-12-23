@@ -22,7 +22,7 @@ import java.util.Map;
  * {@link #skipOutbox}。业务模块一律经本类读闸与落 ai_task_log，不直接持 {@link AiSwitchGuard} 或 {@link AiTaskLedger}，
  * 否则「唯一写入点」和「唯一开闸判定」两处红线都要另找拦点。
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-04
  */
 @Slf4j

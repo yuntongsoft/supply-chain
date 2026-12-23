@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 策略优先级与冷却判定：更具体的范围整行覆盖上级，不逐字段继承；冷却只看 ignored_until
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-12-07
  */
 class ReplenishmentPolicySupportTest {

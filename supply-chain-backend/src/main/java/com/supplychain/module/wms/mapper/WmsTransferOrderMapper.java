@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 /**
  * 调拨单 Mapper 接口
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-23
  */
 @Mapper

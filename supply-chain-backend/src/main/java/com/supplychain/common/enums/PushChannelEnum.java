@@ -6,7 +6,7 @@ import lombok.Getter;
  * 推送渠道枚举
  * 推送渠道: 0-站内 1-小程序模板 2-全部
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-05-15
  */
 @Getter

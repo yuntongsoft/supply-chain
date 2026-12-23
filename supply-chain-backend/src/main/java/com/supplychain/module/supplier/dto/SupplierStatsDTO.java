@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 /**
  * 供应商统计数据 DTO
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-06-19
  */
 @Data

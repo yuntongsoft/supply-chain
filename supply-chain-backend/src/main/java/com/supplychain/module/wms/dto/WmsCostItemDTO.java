@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 /**
  * 成本报表行：一个门店仓商品的当前库存成本与期间成本流水
  *
- * @author supply-chain
+ * @author LiuShengDong
  * @since 2026-11-29
  */
 @Data
