@@ -57,6 +57,13 @@ https://scm.yuntongsoft.cn
 | 门店 | DEMO_RT01 | 123456 |
 | 供应商 | 13905341001 | 123456 |
 
+### 连锁餐饮供应链平台（PC 端）
+https://catering.scm.yuntongsoft.cn
+
+| 角色 | 账号 | 密码 |
+| --- | --- | --- |
+| 管理员 | admin | 123456 |
+
 线上演示跑的是功能更多的一个构建，界面品牌显示为「店采销」，和仓库名不同；上面的口令也与仓库种子不一致。本地导入 `supply-chain-backend/sql/supply_chain.sql` 之后是另外三个账号：后台 `admin`、门店 `store_bj_cy`、供应商 `supp_xinyuan`，口令统一 `123456`。演示数据会定期重置。
 
 ## 快速开始
